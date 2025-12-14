@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:;">
+  <title>PromptCatcher</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="container">
+    <!-- Left sidebar with templates -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <h2>Templates</h2>
+        <button id="addTemplateBtn" class="btn btn-primary" title="Add new template">+ New</button>
+      </div>
+      <div id="templateList" class="template-list">
+        <!-- Templates will be loaded here -->
+      </div>
+    </aside>
+
+    <!-- Main content area -->
+    <main class="main-content">
+      <!-- Top bar with input text and controls -->
+      <div class="top-bar">
+        <div class="input-section">
+          <label for="selectedText">Selected Text:</label>
+          <textarea id="selectedText" placeholder="Select text in any app and press Ctrl+Alt+Space" rows="3"></textarea>
+        </div>
+        <div class="controls">
+          <button id="sendBtn" class="btn btn-primary btn-large">Send to Chatbot</button>
+          <button id="refreshTextBtn" class="btn btn-secondary">Refresh Text</button>
+        </div>
+      </div>
+
+      <!-- WebView container for chatbot -->
+      <div class="webview-container">
+        <div class="webview-header">
+          <span id="chatbotName">ChatGPT</span>
+          <input type="text" id="chatbotUrl" value="https://chatgpt.com/" placeholder="Chatbot URL">
+          <button id="loadUrlBtn" class="btn btn-secondary btn-small">Load</button>
+        </div>
+        <webview id="chatbotWebview" src="https://chatgpt.com/" partition="persist:chatbot"></webview>
+      </div>
+    </main>
+  </div>
+
+  <!-- Template modal -->
+  <div id="templateModal" class="modal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 id="modalTitle">Add Template</h3>
+        <button class="close-btn" id="closeModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <form id="templateForm">
+          <div class="form-group">
+            <label for="templateName">Template Name:</label>
+            <input type="text" id="templateName" required placeholder="e.g., Improve Text">
+          </div>
+          
+          <div class="form-group">
+            <label for="templatePrompt">Prompt Template:</label>
+            <textarea id="templatePrompt" rows="6" required placeholder="Enter your prompt. Use {{input}} where selected text should be inserted."></textarea>
+            <small>Tip: Use {{input}} as placeholder for selected text</small>
+          </div>
+          
+          <div class="form-group">
+            <label for="templateChatbot">Chatbot:</label>
+            <select id="templateChatbot">
+              <option value="chatgpt">ChatGPT</option>
+              <option value="claude">Claude</option>
+              <option value="gemini">Gemini</option>
+            </select>
+          </div>
+          
+          <div class="form-group">
+            <label class="checkbox-label">
+              <input type="checkbox" id="templateAutoReplace">
+              Automatically replace selected text with response
+            </label>
+          </div>
+          
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary">Save</button>
+            <button type="button" class="btn btn-secondary" id="cancelModal">Cancel</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
