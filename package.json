@@ -1,0 +1,26 @@
+{
+  "name": "prompt-catcher",
+  "version": "0.1.0",
+  "description": "Desktop application to apply prompt templates to selected text and get responses from web chatbots",
+  "main": "electron/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --dev"
+  },
+  "keywords": [
+    "electron",
+    "chatbot",
+    "prompts",
+    "automation"
+  ],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^28.0.0",
+    "electron-rebuild": "^3.2.9"
+  },
+  "dependencies": {
+    "better-sqlite3": "^9.2.2",
+    "robotjs": "^0.6.0"
+  }
+}
