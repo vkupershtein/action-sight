@@ -3,6 +3,7 @@ let templates = [];
 let selectedTemplate = null;
 let currentSelectedText = '';
 let editingTemplateId = null;
+const showDevTools = false;
 
 // DOM elements
 const templateList = document.getElementById('templateList');
@@ -188,11 +189,14 @@ function setupEventListeners() {
   });
   
   // WebView ready - enable DevTools for debugging
-  chatbotWebview.addEventListener('dom-ready', () => {
-    console.log('WebView loaded');
-    // Open DevTools on right-click for debugging
-    chatbotWebview.openDevTools();
-  });
+  if (showDevTools) {
+    chatbotWebview.addEventListener('dom-ready', () => {
+      console.log('WebView loaded');
+      // Open DevTools on right-click for debugging
+      chatbotWebview.openDevTools();
+    });
+  }
+
   
   // Log webview console messages to main console
   chatbotWebview.addEventListener('console-message', (e) => {
@@ -414,35 +418,229 @@ function getChatbotScript(chatbot, promptText) {
   `;
 }
 
-// Monitor chatbot response for auto-replace
-function monitorChatbotResponse() {
-  const script = `
-    (function() {
-      // Simple approach: wait and get the last message
-      setTimeout(() => {
-        const messages = document.querySelectorAll('[data-message-author-role="assistant"], .markdown, .prose');
-        if (messages.length > 0) {
-          const lastMessage = messages[messages.length - 1];
-          return lastMessage.textContent || lastMessage.innerText;
+// Get chatbot-specific script for monitoring response
+function getResponseMonitorScript(chatbot) {
+  if (chatbot === 'chatgpt') {
+    return `
+      (function() {
+        try {
+          console.log('[ChatGPT Monitor] Checking for response...');
+          
+          // Try multiple selectors specific to ChatGPT
+          const messages = document.querySelectorAll('[data-message-author-role="assistant"]');
+          
+          console.log('[ChatGPT Monitor] Found messages:', messages.length);
+          
+          if (messages.length > 0) {
+            const lastMessage = messages[messages.length - 1];
+            const text = lastMessage.textContent || lastMessage.innerText || '';
+            console.log('[ChatGPT Monitor] Last message length:', text.length);
+            return { success: true, text: text, length: text.length };
+          }
+          
+          return { success: false, text: '', length: 0, error: 'No messages found' };
+        } catch (error) {
+          console.error('[ChatGPT Monitor] Error:', error);
+          return { success: false, text: '', length: 0, error: error.message };
         }
-        return null;
-      }, 5000);
+      })();
+    `;
+  } else if (chatbot === 'claude') {
+    return `
+      (function() {
+        try {
+          console.log('[Claude Monitor] Checking for response...');
+          
+          // Claude-specific selectors
+          const messages = document.querySelectorAll('[data-testid*="message"]') ||
+                          document.querySelectorAll('.font-claude-message') ||
+                          document.querySelectorAll('[class*="MessageContent"]');
+          
+          console.log('[Claude Monitor] Found messages:', messages.length);
+          
+          // Find the last assistant message
+          let lastAssistantMessage = null;
+          for (let i = messages.length - 1; i >= 0; i--) {
+            const msg = messages[i];
+            // Check if this is an assistant message (not user message)
+            if (!msg.closest('[data-is-user-message="true"]')) {
+              lastAssistantMessage = msg;
+              break;
+            }
+          }
+          
+          if (lastAssistantMessage) {
+            const text = lastAssistantMessage.textContent || lastAssistantMessage.innerText || '';
+            console.log('[Claude Monitor] Last message length:', text.length);
+            return { success: true, text: text, length: text.length };
+          }
+          
+          return { success: false, text: '', length: 0, error: 'No assistant messages found' };
+        } catch (error) {
+          console.error('[Claude Monitor] Error:', error);
+          return { success: false, text: '', length: 0, error: error.message };
+        }
+      })();
+    `;
+  } else if (chatbot === 'gemini') {
+    return `
+      (function() {
+        try {
+          console.log('[Gemini Monitor] Checking for response...');
+          
+          // Gemini-specific selectors
+          const messages = document.querySelectorAll('[data-test-id*="model-response"]') ||
+                          document.querySelectorAll('.model-response-text') ||
+                          document.querySelectorAll('[class*="response-container"]');
+          
+          console.log('[Gemini Monitor] Found messages:', messages.length);
+          
+          if (messages.length > 0) {
+            const lastMessage = messages[messages.length - 1];
+            const text = lastMessage.textContent || lastMessage.innerText || '';
+            console.log('[Gemini Monitor] Last message length:', text.length);
+            return { success: true, text: text, length: text.length };
+          }
+          
+          return { success: false, text: '', length: 0, error: 'No messages found' };
+        } catch (error) {
+          console.error('[Gemini Monitor] Error:', error);
+          return { success: false, text: '', length: 0, error: error.message };
+        }
+      })();
+    `;
+  }
+  
+  return `
+    (function() {
+      return { success: false, text: '', length: 0, error: 'Unknown chatbot: ${chatbot}' };
     })();
   `;
+}
+
+// Monitor chatbot response for auto-replace with intelligent polling
+async function monitorChatbotResponse() {
+  const chatbot = selectedTemplate.chatbot;
+  console.log('='.repeat(60));
+  console.log('[Monitor] Starting response monitoring');
+  console.log('[Monitor] Chatbot:', chatbot);
+  console.log('[Monitor] Template:', selectedTemplate.name);
+  console.log('[Monitor] Auto-replace:', selectedTemplate.auto_replace);
+  console.log('='.repeat(60));
   
-  setTimeout(() => {
-    chatbotWebview.executeJavaScript(script)
-      .then(async (response) => {
-        if (response) {
-          console.log('Got response:', response.substring(0, 100));
-          // Paste back to original application
-          await window.electronAPI.pasteToApp(response, true);
-        }
-      })
-      .catch(err => {
-        console.error('Error getting response:', err);
+  // Configuration
+  const pollInterval = 1000; // Check every 1 second
+  const maxDuration = 60000; // Maximum 60 seconds
+  const requiredUnchangedPolls = 3; // Need 3 consecutive unchanged polls
+  
+  // State
+  let previousLength = 0;
+  let unchangedCount = 0;
+  let pollCount = 0;
+  const startTime = Date.now();
+  
+  // Show notification
+  showNotification('Waiting for chatbot response...', 'info');
+  
+  const pollResponse = async () => {
+    pollCount++;
+    const elapsed = Date.now() - startTime;
+    
+    console.log(`[Monitor] Poll #${pollCount} (${(elapsed / 1000).toFixed(1)}s elapsed)`);
+    
+    // Check timeout
+    if (elapsed > maxDuration) {
+      console.log('[Monitor] ❌ Timeout reached after', maxDuration / 1000, 'seconds');
+      showNotification('Response monitoring timed out. Please check the chatbot manually.', 'error');
+      return;
+    }
+    
+    try {
+      // Get response monitoring script for this chatbot
+      const script = getResponseMonitorScript(chatbot);
+      const result = await chatbotWebview.executeJavaScript(script);
+      
+      console.log('[Monitor] Poll result:', {
+        success: result.success,
+        textLength: result.length,
+        hasError: !!result.error
       });
-  }, 8000); // Wait 8 seconds for response
+      
+      if (!result.success) {
+        console.log('[Monitor] ⚠️ No response yet:', result.error);
+        // Continue polling
+        setTimeout(pollResponse, pollInterval);
+        return;
+      }
+      
+      const currentLength = result.length;
+      console.log('[Monitor] Response length: previous =', previousLength, ', current =', currentLength);
+      
+      // Check if response is empty
+      if (currentLength === 0) {
+        console.log('[Monitor] Response is empty, continuing...');
+        previousLength = currentLength;
+        unchangedCount = 0;
+        setTimeout(pollResponse, pollInterval);
+        return;
+      }
+      
+      // Check if length changed
+      if (currentLength === previousLength) {
+        unchangedCount++;
+        console.log('[Monitor] ⏸️ Length unchanged, count:', unchangedCount, '/', requiredUnchangedPolls);
+        
+        // Check if we have enough unchanged polls
+        if (unchangedCount >= requiredUnchangedPolls) {
+          console.log('[Monitor] ✅ Response completed! Final length:', currentLength);
+          console.log('[Monitor] Response preview:', result.text.substring(0, 200) + '...');
+          console.log('='.repeat(60));
+          
+          // Show success notification
+          showNotification('Response received! Pasting back to application...', 'info');
+          
+          // Paste back to original application
+          try {
+            await window.electronAPI.pasteToApp(result.text, true);
+            console.log('[Monitor] ✅ Successfully pasted response back to application');
+            showNotification('Response pasted successfully!', 'info');
+          } catch (pasteError) {
+            console.error('[Monitor] ❌ Error pasting response:', pasteError);
+            showNotification('Failed to paste response. Text is copied to clipboard.', 'error');
+          }
+          
+          return;
+        }
+        
+        // Continue polling
+        setTimeout(pollResponse, pollInterval);
+      } else {
+        // Length changed, reset counter
+        console.log('[Monitor] 📝 Response growing:', previousLength, '→', currentLength, '(+' + (currentLength - previousLength) + ')');
+        previousLength = currentLength;
+        unchangedCount = 0;
+        
+        // Continue polling
+        setTimeout(pollResponse, pollInterval);
+      }
+      
+    } catch (error) {
+      console.error('[Monitor] ❌ Error during polling:', error);
+      console.error('[Monitor] Error details:', error.message, error.stack);
+      
+      // Don't give up on first error, continue polling
+      if (elapsed < maxDuration / 2) {
+        console.log('[Monitor] Continuing despite error...');
+        setTimeout(pollResponse, pollInterval);
+      } else {
+        showNotification('Error monitoring response: ' + error.message, 'error');
+      }
+    }
+  };
+  
+  // Start polling after initial delay
+  console.log('[Monitor] Starting polling in 2 seconds...');
+  setTimeout(pollResponse, 2000);
 }
 
 // Load chatbot URL in webview

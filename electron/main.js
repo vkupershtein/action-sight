@@ -118,12 +118,6 @@ ipcMain.handle('delete-template', async (event, id) => {
 ipcMain.handle('paste-to-app', async (event, text, shouldReplace) => {
   if (shouldReplace) {
     clipboardManager.pasteTextToActiveWindow(text);
-    // Hide window after pasting
-    setTimeout(() => {
-      if (mainWindow) {
-        mainWindow.hide();
-      }
-    }, 500);
   }
   return true;
 });
