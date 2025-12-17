@@ -3,6 +3,7 @@ let templates = [];
 let selectedTemplate = null;
 let currentSelectedText = '';
 let editingTemplateId = null;
+let currentChatbot = null; // Track which chatbot is currently loaded in webview
 const showDevTools = false;
 
 // DOM elements
@@ -46,6 +47,31 @@ async function loadTemplates() {
   try {
     templates = await window.electronAPI.getTemplates();
     renderTemplates();
+    
+    // Auto-select template on launch (last selected or first in list)
+    if (templates.length > 0 && !selectedTemplate) {
+      const lastSelectedId = localStorage.getItem('lastSelectedTemplateId');
+      let templateToSelect = null;
+      
+      if (lastSelectedId) {
+        // Try to find the last selected template
+        templateToSelect = templates.find(t => t.id.toString() === lastSelectedId);
+        if (templateToSelect) {
+          console.log('[Auto-Select] Restoring last selected template:', templateToSelect.name);
+        } else {
+          console.log('[Auto-Select] Last selected template not found, selecting first template');
+        }
+      }
+      
+      // Fall back to first template if last selected not found
+      if (!templateToSelect) {
+        templateToSelect = templates[0];
+        console.log('[Auto-Select] Selecting first template:', templateToSelect.name);
+      }
+      
+      // Select the template (skip persistence since we're restoring from storage or doing initial selection)
+      selectTemplate(templateToSelect, true);
+    }
   } catch (error) {
     console.error('Error loading templates:', error);
   }
@@ -114,9 +140,14 @@ function createTemplateElement(template) {
 }
 
 // Select a template
-function selectTemplate(template) {
+function selectTemplate(template, skipPersistence = false) {
   selectedTemplate = template;
   renderTemplates();
+  
+  // Save to localStorage for persistence
+  if (!skipPersistence) {
+    localStorage.setItem('lastSelectedTemplateId', template.id.toString());
+  }
   
   // Update chatbot URL if needed
   const urls = {
@@ -128,7 +159,15 @@ function selectTemplate(template) {
   if (urls[template.chatbot]) {
     chatbotUrl.value = urls[template.chatbot];
     chatbotName.textContent = template.chatbot.charAt(0).toUpperCase() + template.chatbot.slice(1);
-    loadChatbotUrl();
+    
+    // Only reload webview if chatbot provider changed
+    if (currentChatbot !== template.chatbot) {
+      console.log(`[Template Selection] Chatbot changed from '${currentChatbot}' to '${template.chatbot}' - reloading webview`);
+      loadChatbotUrl();
+      currentChatbot = template.chatbot;
+    } else {
+      console.log(`[Template Selection] Same chatbot '${template.chatbot}' - skipping webview reload`);
+    }
   }
 }
 
