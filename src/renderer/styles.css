@@ -45,6 +45,30 @@ body {
   padding: 10px;
 }
 
+.sidebar-footer {
+  padding: 10px;
+  border-top: 1px solid #3e3e42;
+  background-color: #252526;
+}
+
+.btn-settings {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 16px;
+}
+
+.settings-icon {
+  font-size: 16px;
+}
+
+.settings-text {
+  font-size: 13px;
+  font-weight: 500;
+}
+
 .template-item {
   padding: 12px;
   margin-bottom: 8px;
@@ -450,4 +474,87 @@ webview {
 
 ::-webkit-scrollbar-thumb:hover {
   background: #505052;
+}
+
+/* Settings Modal Specific Styles */
+.settings-section {
+  margin-bottom: 20px;
+}
+
+.settings-section h4 {
+  font-size: 16px;
+  font-weight: 600;
+  margin-bottom: 10px;
+  color: #e0e0e0;
+}
+
+.settings-description {
+  font-size: 13px;
+  color: #999;
+  margin-bottom: 15px;
+}
+
+.hotkey-input-container {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.hotkey-input-container input {
+  flex: 1;
+  font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+
+.hotkey-hint {
+  display: block;
+  margin-top: 5px;
+  font-size: 11px;
+  color: #888;
+}
+
+.hotkey-status {
+  display: none;
+  padding: 10px;
+  margin-top: 15px;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.hotkey-status-info {
+  background-color: #1e3a5a;
+  border: 1px solid #2196f3;
+  color: #bbdefb;
+}
+
+.hotkey-status-success {
+  background-color: #1e5a2d;
+  border: 1px solid #4caf50;
+  color: #c8e6c9;
+}
+
+.hotkey-status-error {
+  background-color: #5a1e1e;
+  border: 1px solid #d32f2f;
+  color: #ffcdd2;
+}
+
+.btn.recording {
+  background-color: #d32f2f;
+  animation: pulse 1.5s infinite;
+}
+
+.btn.recording:hover {
+  background-color: #b71c1c;
+}
+
+@keyframes pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.7;
+  }
 }

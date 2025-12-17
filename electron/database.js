@@ -22,6 +22,34 @@ class TemplateDatabase {
     
     this.db.exec(createTableSQL);
 
+    // Create settings table if it doesn't exist
+    const createSettingsTableSQL = `
+      CREATE TABLE IF NOT EXISTS settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      )
+    `;
+    
+    this.db.exec(createSettingsTableSQL);
+
+    // Create a trigger to update settings timestamp
+    const settingsTriggerSQL = `
+      CREATE TRIGGER IF NOT EXISTS update_settings_timestamp 
+      AFTER UPDATE ON settings
+      BEGIN
+        UPDATE settings SET updated_at = CURRENT_TIMESTAMP WHERE key = NEW.key;
+      END
+    `;
+    
+    this.db.exec(settingsTriggerSQL);
+
+    // Initialize default hotkey setting if it doesn't exist
+    const hotkeySetting = this.getSetting('global_hotkey');
+    if (!hotkeySetting) {
+      this.setSetting('global_hotkey', 'CommandOrControl+Shift+D');
+    }
+
     // Create a trigger to update updated_at timestamp
     const triggerSQL = `
       CREATE TRIGGER IF NOT EXISTS update_templates_timestamp 
@@ -104,6 +132,27 @@ class TemplateDatabase {
 
   close() {
     this.db.close();
+  }
+
+  // Settings management
+  getSetting(key) {
+    const stmt = this.db.prepare('SELECT value FROM settings WHERE key = ?');
+    const result = stmt.get(key);
+    return result ? result.value : null;
+  }
+
+  setSetting(key, value) {
+    const stmt = this.db.prepare(`
+      INSERT INTO settings (key, value) VALUES (?, ?)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value
+    `);
+    stmt.run(key, value);
+    return { key, value };
+  }
+
+  getAllSettings() {
+    const stmt = this.db.prepare('SELECT * FROM settings');
+    return stmt.all();
   }
 }
 

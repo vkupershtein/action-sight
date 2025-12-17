@@ -24,9 +24,25 @@ const templateForm = document.getElementById('templateForm');
 const closeModalBtn = document.getElementById('closeModal');
 const cancelModalBtn = document.getElementById('cancelModal');
 
+// Settings modal elements
+const settingsModal = document.getElementById('settingsModal');
+const settingsBtn = document.getElementById('settingsBtn');
+const closeSettingsModalBtn = document.getElementById('closeSettingsModal');
+const hotkeyInput = document.getElementById('hotkeyInput');
+const recordHotkeyBtn = document.getElementById('recordHotkeyBtn');
+const saveHotkeyBtn = document.getElementById('saveHotkeyBtn');
+const resetHotkeyBtn = document.getElementById('resetHotkeyBtn');
+const hotkeyStatus = document.getElementById('hotkeyStatus');
+
+// Hotkey recording state
+let isRecordingHotkey = false;
+let recordedHotkey = null;
+let currentSavedHotkey = null;
+
 // Initialize the application
 async function init() {
   await loadTemplates();
+  await updateHotkeyPlaceholder();
   setupEventListeners();
   
   // Listen for selected text captured by global hotkey
@@ -38,8 +54,29 @@ async function init() {
   
   // Listen for text capture failure
   window.electronAPI.onTextCaptureFailed(() => {
-    showNotification('Could not capture selected text. Please select text and press Ctrl+C, then try Ctrl+Alt+Space again.', 'error');
+    showNotification('Could not capture selected text. Please select text and press Ctrl+C, then try the global hotkey again.', 'error');
   });
+}
+
+// Update the hotkey placeholder text
+async function updateHotkeyPlaceholder() {
+  try {
+    const hotkey = await window.electronAPI.getHotkey();
+    const formattedHotkey = formatHotkeyForDisplay(hotkey);
+    selectedTextArea.placeholder = `Select text in any app and press ${formattedHotkey}`;
+  } catch (error) {
+    console.error('Error loading hotkey for placeholder:', error);
+    // Keep default placeholder on error
+  }
+}
+
+// Format hotkey for user-friendly display
+function formatHotkeyForDisplay(hotkey) {
+  // Convert Electron accelerator format to user-friendly format
+  return hotkey
+    .replace('CommandOrControl', 'Ctrl')
+    .replace('Command', 'Cmd')
+    .replace('Control', 'Ctrl');
 }
 
 // Load templates from database
@@ -241,6 +278,23 @@ function setupEventListeners() {
   chatbotWebview.addEventListener('console-message', (e) => {
     console.log(`[WebView Console] ${e.level}: ${e.message} (line ${e.line})`);
   });
+
+  // Settings modal event listeners
+  settingsBtn.addEventListener('click', openSettingsModal);
+  closeSettingsModalBtn.addEventListener('click', closeSettingsModal);
+  
+  settingsModal.addEventListener('click', (e) => {
+    if (e.target === settingsModal) {
+      closeSettingsModal();
+    }
+  });
+  
+  recordHotkeyBtn.addEventListener('click', startRecordingHotkey);
+  saveHotkeyBtn.addEventListener('click', saveHotkey);
+  resetHotkeyBtn.addEventListener('click', resetHotkey);
+  
+  // Hotkey input keydown listener
+  hotkeyInput.addEventListener('keydown', handleHotkeyInput);
 }
 
 // Send prompt to chatbot
@@ -792,6 +846,198 @@ function hideNotification() {
     clearTimeout(notificationTimeout);
     notificationTimeout = null;
   }
+}
+
+// Settings modal functions
+async function openSettingsModal() {
+  // Load current hotkey
+  try {
+    currentSavedHotkey = await window.electronAPI.getHotkey();
+    hotkeyInput.value = currentSavedHotkey;
+    recordedHotkey = currentSavedHotkey;
+    settingsModal.classList.add('active');
+    clearHotkeyStatus();
+  } catch (error) {
+    console.error('Error loading hotkey:', error);
+    showHotkeyStatus('Error loading settings', 'error');
+  }
+}
+
+function closeSettingsModal() {
+  settingsModal.classList.remove('active');
+  isRecordingHotkey = false;
+  recordHotkeyBtn.textContent = 'Record';
+  recordHotkeyBtn.classList.remove('recording');
+  saveHotkeyBtn.disabled = true;
+  clearHotkeyStatus();
+}
+
+function startRecordingHotkey() {
+  if (isRecordingHotkey) {
+    // Stop recording
+    isRecordingHotkey = false;
+    recordHotkeyBtn.textContent = 'Record';
+    recordHotkeyBtn.classList.remove('recording');
+  } else {
+    // Start recording
+    isRecordingHotkey = true;
+    recordHotkeyBtn.textContent = 'Recording...';
+    recordHotkeyBtn.classList.add('recording');
+    hotkeyInput.value = '';
+    hotkeyInput.focus();
+    showHotkeyStatus('Press your desired key combination...', 'info');
+  }
+}
+
+function handleHotkeyInput(e) {
+  if (!isRecordingHotkey) return;
+  
+  e.preventDefault();
+  e.stopPropagation();
+  
+  // Build the accelerator string from the key event
+  const modifiers = [];
+  
+  if (e.ctrlKey || e.metaKey) {
+    modifiers.push('CommandOrControl');
+  }
+  if (e.altKey) {
+    modifiers.push('Alt');
+  }
+  if (e.shiftKey) {
+    modifiers.push('Shift');
+  }
+  
+  // Get the key (ignore modifier keys themselves)
+  const key = e.key;
+  const ignoredKeys = ['Control', 'Alt', 'Shift', 'Meta', 'OS', 'Command'];
+  
+  if (ignoredKeys.includes(key)) {
+    // Just modifiers pressed, show current combination
+    if (modifiers.length > 0) {
+      hotkeyInput.value = modifiers.join('+');
+    }
+    return;
+  }
+  
+  // Validate that we have at least one modifier
+  if (modifiers.length === 0) {
+    showHotkeyStatus('Please use at least one modifier key (Ctrl, Alt, Shift)', 'error');
+    return;
+  }
+  
+  // Convert key to Electron accelerator format
+  let acceleratorKey = key;
+  
+  // Handle special keys
+  const keyMap = {
+    ' ': 'Space',
+    'ArrowUp': 'Up',
+    'ArrowDown': 'Down',
+    'ArrowLeft': 'Left',
+    'ArrowRight': 'Right',
+    'Escape': 'Esc',
+    'Delete': 'Delete',
+    'Backspace': 'Backspace',
+    'Enter': 'Return',
+    'Tab': 'Tab'
+  };
+  
+  if (keyMap[key]) {
+    acceleratorKey = keyMap[key];
+  } else if (key.length === 1) {
+    // Single character - convert to uppercase
+    acceleratorKey = key.toUpperCase();
+  }
+  
+  // Build the final accelerator
+  const hotkey = [...modifiers, acceleratorKey].join('+');
+  hotkeyInput.value = hotkey;
+  recordedHotkey = hotkey;
+  
+  // Stop recording
+  isRecordingHotkey = false;
+  recordHotkeyBtn.textContent = 'Record';
+  recordHotkeyBtn.classList.remove('recording');
+  
+  // Enable save button if hotkey changed
+  if (hotkey !== currentSavedHotkey) {
+    saveHotkeyBtn.disabled = false;
+    showHotkeyStatus('Press "Save Hotkey" to apply this combination', 'success');
+  } else {
+    saveHotkeyBtn.disabled = true;
+    showHotkeyStatus('This is already your current hotkey', 'info');
+  }
+}
+
+async function saveHotkey() {
+  if (!recordedHotkey) {
+    showHotkeyStatus('No hotkey recorded', 'error');
+    return;
+  }
+  
+  try {
+    showHotkeyStatus('Saving hotkey...', 'info');
+    const result = await window.electronAPI.updateHotkey(recordedHotkey);
+    
+    if (result.success) {
+      currentSavedHotkey = recordedHotkey;
+      saveHotkeyBtn.disabled = true;
+      
+      const formattedHotkey = formatHotkeyForDisplay(recordedHotkey);
+      showNotification(`Global hotkey changed to: ${formattedHotkey}`, 'info');
+      
+      // Update the placeholder text
+      await updateHotkeyPlaceholder();
+      
+      // Close the settings modal
+      closeSettingsModal();
+    } else {
+      showHotkeyStatus(result.error || 'Failed to save hotkey', 'error');
+    }
+  } catch (error) {
+    console.error('Error saving hotkey:', error);
+    showHotkeyStatus('Error saving hotkey: ' + error.message, 'error');
+  }
+}
+
+async function resetHotkey() {
+  const defaultHotkey = 'CommandOrControl+Shift+D';
+  
+  try {
+    showHotkeyStatus('Resetting to default...', 'info');
+    const result = await window.electronAPI.updateHotkey(defaultHotkey);
+    
+    if (result.success) {
+      currentSavedHotkey = defaultHotkey;
+      recordedHotkey = defaultHotkey;
+      hotkeyInput.value = defaultHotkey;
+      saveHotkeyBtn.disabled = true;
+      showHotkeyStatus('Reset to default hotkey', 'success');
+      
+      const formattedHotkey = formatHotkeyForDisplay(defaultHotkey);
+      showNotification(`Global hotkey reset to: ${formattedHotkey}`, 'info');
+      
+      // Update the placeholder text
+      await updateHotkeyPlaceholder();
+    } else {
+      showHotkeyStatus(result.error || 'Failed to reset hotkey', 'error');
+    }
+  } catch (error) {
+    console.error('Error resetting hotkey:', error);
+    showHotkeyStatus('Error resetting hotkey: ' + error.message, 'error');
+  }
+}
+
+function showHotkeyStatus(message, type = 'info') {
+  hotkeyStatus.textContent = message;
+  hotkeyStatus.className = `hotkey-status hotkey-status-${type}`;
+  hotkeyStatus.style.display = 'block';
+}
+
+function clearHotkeyStatus() {
+  hotkeyStatus.textContent = '';
+  hotkeyStatus.style.display = 'none';
 }
 
 // Initialize app when DOM is ready

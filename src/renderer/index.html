@@ -18,6 +18,12 @@
       <div id="templateList" class="template-list">
         <!-- Templates will be loaded here -->
       </div>
+      <div class="sidebar-footer">
+        <button id="settingsBtn" class="btn btn-secondary btn-settings" title="Settings">
+          <span class="settings-icon">⚙</span>
+          <span class="settings-text">Settings</span>
+        </button>
+      </div>
     </aside>
 
     <!-- Main content area -->
@@ -26,7 +32,7 @@
       <div class="top-bar">
         <div class="input-section">
           <label for="selectedText">Selected Text:</label>
-          <textarea id="selectedText" placeholder="Select text in any app and press Ctrl+Alt+Space" rows="3"></textarea>
+          <textarea id="selectedText" placeholder="Select text in any app and press Ctrl+Shift+D" rows="3"></textarea>
         </div>
         <div class="controls">
           <button id="sendBtn" class="btn btn-primary btn-large">Send to Chatbot</button>
@@ -44,6 +50,38 @@
         <webview id="chatbotWebview" src="https://chatgpt.com/" partition="persist:chatbot"></webview>
       </div>
     </main>
+  </div>
+
+  <!-- Settings modal -->
+  <div id="settingsModal" class="modal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>Settings</h3>
+        <button class="close-btn" id="closeSettingsModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="settings-section">
+          <h4>Global Hotkey</h4>
+          <p class="settings-description">Press the keys you want to use as your global hotkey:</p>
+          
+          <div class="form-group">
+            <label for="hotkeyInput">Current Hotkey:</label>
+            <div class="hotkey-input-container">
+              <input type="text" id="hotkeyInput" readonly placeholder="Press keys...">
+              <button id="recordHotkeyBtn" class="btn btn-primary">Record</button>
+            </div>
+            <small id="hotkeyHint" class="hotkey-hint">Default: Ctrl+Shift+D</small>
+          </div>
+          
+          <div id="hotkeyStatus" class="hotkey-status"></div>
+          
+          <div class="form-actions">
+            <button id="saveHotkeyBtn" class="btn btn-primary" disabled>Save Hotkey</button>
+            <button id="resetHotkeyBtn" class="btn btn-secondary">Reset to Default</button>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- Template modal -->
