@@ -21,5 +21,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Listener for text capture failure
   onTextCaptureFailed: (callback) => {
     ipcRenderer.on('text-capture-failed', () => callback());
-  }
+  },
+  
+  // Settings management
+  getHotkey: () => ipcRenderer.invoke('get-hotkey'),
+  updateHotkey: (newHotkey) => ipcRenderer.invoke('update-hotkey', newHotkey)
 });

@@ -6,6 +6,7 @@ const ClipboardManager = require('./clipboard');
 let mainWindow;
 let db;
 let clipboardManager;
+let currentHotkey = null;
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -37,10 +38,17 @@ function createWindow() {
 }
 
 function registerGlobalHotkeys() {
-  // Global hotkey Ctrl+Alt+Space to activate the app
-  const ret = globalShortcut.register('CommandOrControl+Alt+Space', () => {
+  // Get hotkey from database
+  const hotkey = db.getSetting('global_hotkey') || 'CommandOrControl+Shift+D';
+  
+  // Unregister previous hotkey if exists
+  if (currentHotkey) {
+    globalShortcut.unregister(currentHotkey);
+  }
+  
+  // Register the global hotkey
+  const ret = globalShortcut.register(hotkey, () => {
     if (mainWindow) {
-
       // Capture selected text from any application (with retry mechanism)
       const result = clipboardManager.captureSelectedText();
 
@@ -59,9 +67,15 @@ function registerGlobalHotkeys() {
     }
   });
 
-  if (!ret) {
-    console.log('Failed to register global hotkey');
+  if (ret) {
+    currentHotkey = hotkey;
+    console.log('Global hotkey registered:', hotkey);
+  } else {
+    console.log('Failed to register global hotkey:', hotkey);
+    currentHotkey = null;
   }
+  
+  return ret;
 }
 
 app.whenReady().then(() => {
@@ -126,4 +140,68 @@ ipcMain.handle('paste-to-app', async (event, text, shouldReplace) => {
 ipcMain.handle('get-selected-text', async () => {
   const result = clipboardManager.captureSelectedText();
   return result; // Returns { success: boolean, text: string|null }
+});
+
+// Settings handlers
+ipcMain.handle('get-hotkey', async () => {
+  return db.getSetting('global_hotkey') || 'CommandOrControl+Shift+D';
+});
+
+ipcMain.handle('update-hotkey', async (event, newHotkey) => {
+  try {
+    // Validate the hotkey format (basic validation)
+    if (!newHotkey || typeof newHotkey !== 'string') {
+      return { success: false, error: 'Invalid hotkey format' };
+    }
+    
+    // Try to register the new hotkey
+    const oldHotkey = currentHotkey;
+    
+    // Unregister old hotkey
+    if (currentHotkey) {
+      globalShortcut.unregister(currentHotkey);
+      currentHotkey = null;
+    }
+    
+    // Try to register new hotkey
+    const ret = globalShortcut.register(newHotkey, () => {
+      if (mainWindow) {
+        const result = clipboardManager.captureSelectedText();
+
+        if (mainWindow.isMinimized()) {
+          mainWindow.restore();
+        }      
+        mainWindow.show();
+        mainWindow.focus(); 
+
+        if (result.success) {
+          mainWindow.webContents.send('selected-text-captured', result.text);
+        } else {
+          mainWindow.webContents.send('text-capture-failed');
+        }
+      }
+    });
+    
+    if (ret) {
+      // Registration successful, save to database
+      currentHotkey = newHotkey;
+      db.setSetting('global_hotkey', newHotkey);
+      console.log('Hotkey updated successfully:', newHotkey);
+      return { success: true, hotkey: newHotkey };
+    } else {
+      // Registration failed, restore old hotkey
+      console.log('Failed to register new hotkey, restoring old one');
+      if (oldHotkey) {
+        registerGlobalHotkeys();
+      }
+      return { success: false, error: 'Failed to register hotkey. It may already be in use by another application.' };
+    }
+  } catch (error) {
+    console.error('Error updating hotkey:', error);
+    // Try to restore old hotkey
+    if (currentHotkey) {
+      registerGlobalHotkeys();
+    }
+    return { success: false, error: error.message };
+  }
 });
