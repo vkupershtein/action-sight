@@ -33,3 +33,7 @@ desktop.ini
 .env
 .env.local
 .env.*.local
+
+# Others
+.*rules
+memory*
