@@ -7,11 +7,31 @@ class ClipboardManager {
   }
 
   /**
+   * Releases all modifier keys to prevent conflicts with global hotkeys
+   * This ensures that modifier keys from the global hotkey don't interfere
+   * with the simulated Ctrl+C operation
+   */
+  releaseModifiers() {
+    try {
+      // Release modifier keys in sequence
+      // Using keyToggle with 'up' to ensure keys are released
+      robot.keyToggle('control', 'up');
+      robot.keyToggle('shift', 'up');
+      robot.keyToggle('alt', 'up');
+      robot.keyToggle('command', 'up'); // For macOS
+    } catch (error) {
+      // Continue even if release fails - better to attempt capture
+      console.warn('Error releasing modifiers:', error);
+    }
+  }
+
+  /**
    * Captures selected text from any application by:
    * 1. Saving current clipboard content
-   * 2. Simulating Ctrl+C to copy selected text (with retries)
-   * 3. Reading new clipboard content
-   * 4. Restoring previous clipboard content
+   * 2. Releasing modifier keys to prevent conflicts
+   * 3. Simulating Ctrl+C to copy selected text (with retries)
+   * 4. Reading new clipboard content
+   * 5. Restoring previous clipboard content
    * 
    * @returns {Object} { success: boolean, text: string|null }
    */
@@ -32,6 +52,12 @@ class ClipboardManager {
         
         // Small delay to ensure clipboard is cleared
         this.sleep(50);
+        
+        // Release all modifier keys to prevent conflicts with global hotkey
+        this.releaseModifiers();
+        
+        // Small delay to let modifier keys settle
+        this.sleep(40);
         
         // Simulate Ctrl+C to copy selected text
         robot.keyTap('c', ['control']);

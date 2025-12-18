@@ -30,7 +30,7 @@ export async function updateHotkeyPlaceholder() {
 /**
  * Start recording a new hotkey
  */
-export function startRecordingHotkey() {
+export async function startRecordingHotkey() {
   const dom = getDomElements();
   
   if (getIsRecordingHotkey()) {
@@ -38,7 +38,13 @@ export function startRecordingHotkey() {
     setIsRecordingHotkey(false);
     dom.recordHotkeyBtn.textContent = 'Record';
     dom.recordHotkeyBtn.classList.remove('recording');
+    
+    // Re-enable global hotkey
+    await window.electronAPI.enableHotkey();
   } else {
+    // Disable global hotkey to prevent it from triggering during recording
+    await window.electronAPI.disableHotkey();
+    
     // Start recording
     setIsRecordingHotkey(true);
     dom.recordHotkeyBtn.textContent = 'Recording...';
@@ -53,7 +59,7 @@ export function startRecordingHotkey() {
  * Handle keydown events during hotkey recording
  * @param {KeyboardEvent} e - The keyboard event
  */
-export function handleHotkeyInput(e) {
+export async function handleHotkeyInput(e) {
   if (!getIsRecordingHotkey()) return;
   
   e.preventDefault();
@@ -118,6 +124,23 @@ export function handleHotkeyInput(e) {
   
   // Build the final accelerator
   const hotkey = [...modifiers, acceleratorKey].join('+');
+  
+  // Forbid Ctrl+C as it interferes with programmatic copying
+  if (hotkey === 'CommandOrControl+C') {
+    showHotkeyStatus('Ctrl+C cannot be used as it interferes with text capture', 'error');
+
+    // Stop recording
+    setIsRecordingHotkey(false);
+    dom.recordHotkeyBtn.textContent = 'Record';
+    dom.recordHotkeyBtn.classList.remove('recording');
+    dom.hotkeyInput.value = '';
+
+    // Re-enable global hotkey
+    await window.electronAPI.enableHotkey();
+
+    return;
+  }
+  
   dom.hotkeyInput.value = hotkey;
   setRecordedHotkey(hotkey);
   
@@ -125,6 +148,9 @@ export function handleHotkeyInput(e) {
   setIsRecordingHotkey(false);
   dom.recordHotkeyBtn.textContent = 'Record';
   dom.recordHotkeyBtn.classList.remove('recording');
+  
+  // Re-enable global hotkey
+  await window.electronAPI.enableHotkey();
   
   // Enable save button if hotkey changed
   if (hotkey !== getCurrentSavedHotkey()) {
@@ -180,7 +206,7 @@ export async function saveHotkey() {
  * Reset hotkey to default
  */
 export async function resetHotkey() {
-  const defaultHotkey = 'CommandOrControl+Shift+D';
+  const defaultHotkey = 'CommandOrControl+D';
   const dom = getDomElements();
   
   try {
