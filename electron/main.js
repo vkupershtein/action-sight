@@ -39,7 +39,7 @@ function createWindow() {
 
 function registerGlobalHotkeys() {
   // Get hotkey from database
-  const hotkey = db.getSetting('global_hotkey') || 'CommandOrControl+Shift+D';
+  const hotkey = db.getSetting('global_hotkey') || 'CommandOrControl+D';
   
   // Unregister previous hotkey if exists
   if (currentHotkey) {
@@ -144,7 +144,7 @@ ipcMain.handle('get-selected-text', async () => {
 
 // Settings handlers
 ipcMain.handle('get-hotkey', async () => {
-  return db.getSetting('global_hotkey') || 'CommandOrControl+Shift+D';
+  return db.getSetting('global_hotkey') || 'CommandOrControl+D';
 });
 
 ipcMain.handle('update-hotkey', async (event, newHotkey) => {
@@ -202,6 +202,32 @@ ipcMain.handle('update-hotkey', async (event, newHotkey) => {
     if (currentHotkey) {
       registerGlobalHotkeys();
     }
+    return { success: false, error: error.message };
+  }
+});
+
+// Handler to temporarily disable global hotkey (e.g., while recording new hotkey)
+ipcMain.handle('disable-hotkey', async () => {
+  try {
+    if (currentHotkey) {
+      globalShortcut.unregister(currentHotkey);
+      console.log('Hotkey temporarily disabled:', currentHotkey);
+    }
+    return { success: true };
+  } catch (error) {
+    console.error('Error disabling hotkey:', error);
+    return { success: false, error: error.message };
+  }
+});
+
+// Handler to re-enable global hotkey
+ipcMain.handle('enable-hotkey', async () => {
+  try {
+    registerGlobalHotkeys();
+    console.log('Hotkey re-enabled');
+    return { success: true };
+  } catch (error) {
+    console.error('Error enabling hotkey:', error);
     return { success: false, error: error.message };
   }
 });

@@ -61,16 +61,10 @@ function setupEventListeners() {
     await sendPromptToChatbot(dom.chatbotWebview, selectedTemplate, selectedText);
   });
   
-  // Refresh text button
-  dom.refreshTextBtn.addEventListener('click', async () => {
-    const result = await window.electronAPI.getSelectedText();
-    if (result.success) {
-      setCurrentSelectedText(result.text);
-      dom.selectedTextArea.value = result.text;
-      hideNotification();
-    } else {
-      showNotification('Could not capture selected text. Please select text and press Ctrl+C, then try again.', 'error');
-    }
+  // Clear input button
+  dom.clearInputBtn.addEventListener('click', () => {
+    setCurrentSelectedText('');
+    dom.selectedTextArea.value = '';
   });
   
   // Load URL button

@@ -25,5 +25,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   
   // Settings management
   getHotkey: () => ipcRenderer.invoke('get-hotkey'),
-  updateHotkey: (newHotkey) => ipcRenderer.invoke('update-hotkey', newHotkey)
+  updateHotkey: (newHotkey) => ipcRenderer.invoke('update-hotkey', newHotkey),
+  disableHotkey: () => ipcRenderer.invoke('disable-hotkey'),
+  enableHotkey: () => ipcRenderer.invoke('enable-hotkey')
 });
