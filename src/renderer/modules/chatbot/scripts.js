@@ -150,20 +150,52 @@ export function getChatbotScript(chatbot, promptText) {
           textarea.dispatchEvent(new Event('change', { bubbles: true }));
           console.log('Dispatched input events');
           
-          // Find and click send button
+          // Find and click send button with increased timeout for Angular to process
           setTimeout(() => {
-            const sendButton = document.querySelector('button[aria-label*="Send"]') ||
-                              document.querySelector('button[type="submit"]');
+            // Try multiple Gemini-specific selectors for Material Angular components
+            let sendButton = document.querySelector('button.send-button:not([aria-disabled="true"])') ||
+                            document.querySelector('button[mat-icon-button].send-button:not([aria-disabled="true"])') ||
+                            document.querySelector('button[aria-label*="Send"]:not([aria-disabled="true"])') ||
+                            document.querySelector('button[aria-label*="send"]:not([aria-disabled="true"])') ||
+                            document.querySelector('button[aria-label*="Senden"]:not([aria-disabled="true"])') ||
+                            document.querySelector('button[aria-label*="Nachricht"]:not([aria-disabled="true"])');
+            
+            // Also try by icon
+            if (!sendButton) {
+              const buttons = document.querySelectorAll('button[mat-icon-button]');
+              for (const btn of buttons) {
+                const icon = btn.querySelector('mat-icon[fonticon="send"]');
+                if (icon && btn.getAttribute('aria-disabled') !== 'true') {
+                  sendButton = btn;
+                  break;
+                }
+              }
+            }
             
             console.log('Found send button:', !!sendButton);
+            if (sendButton) {
+              console.log('Button state - disabled:', sendButton.getAttribute('aria-disabled'));
+            }
             
             if (sendButton) {
               sendButton.click();
               console.log('Clicked send button');
             } else {
-              console.warn('Send button not found');
+              // Fallback: simulate Enter key press
+              console.log('Send button not found, trying Enter key fallback');
+              textarea.focus();
+              const enterEvent = new KeyboardEvent('keydown', {
+                key: 'Enter',
+                code: 'Enter',
+                keyCode: 13,
+                which: 13,
+                bubbles: true,
+                cancelable: true
+              });
+              textarea.dispatchEvent(enterEvent);
+              console.log('Dispatched Enter key event');
             }
-          }, 100);
+          }, 300);
           
           return { success: true, message: 'Prompt inserted' };
         } catch (error) {
