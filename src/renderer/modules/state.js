@@ -1,0 +1,68 @@
+// Application state management
+
+// State variables
+let templates = [];
+let selectedTemplate = null;
+let currentSelectedText = '';
+let editingTemplateId = null;
+let currentChatbot = null; // Track which chatbot is currently loaded in webview
+const showDevTools = false;
+
+// Hotkey recording state
+let isRecordingHotkey = false;
+let recordedHotkey = null;
+let currentSavedHotkey = null;
+
+/**
+ * Get the current application state
+ * @returns {Object} - Current state
+ */
+export function getState() {
+  return {
+    templates,
+    selectedTemplate,
+    currentSelectedText,
+    editingTemplateId,
+    currentChatbot,
+    showDevTools,
+    isRecordingHotkey,
+    recordedHotkey,
+    currentSavedHotkey
+  };
+}
+
+/**
+ * Update state values
+ * @param {Object} updates - State updates
+ */
+export function updateState(updates) {
+  if ('templates' in updates) templates = updates.templates;
+  if ('selectedTemplate' in updates) selectedTemplate = updates.selectedTemplate;
+  if ('currentSelectedText' in updates) currentSelectedText = updates.currentSelectedText;
+  if ('editingTemplateId' in updates) editingTemplateId = updates.editingTemplateId;
+  if ('currentChatbot' in updates) currentChatbot = updates.currentChatbot;
+  if ('isRecordingHotkey' in updates) isRecordingHotkey = updates.isRecordingHotkey;
+  if ('recordedHotkey' in updates) recordedHotkey = updates.recordedHotkey;
+  if ('currentSavedHotkey' in updates) currentSavedHotkey = updates.currentSavedHotkey;
+}
+
+// Individual getters for convenience
+export function getTemplates() { return templates; }
+export function getSelectedTemplate() { return selectedTemplate; }
+export function getCurrentSelectedText() { return currentSelectedText; }
+export function getEditingTemplateId() { return editingTemplateId; }
+export function getCurrentChatbot() { return currentChatbot; }
+export function getShowDevTools() { return showDevTools; }
+export function getIsRecordingHotkey() { return isRecordingHotkey; }
+export function getRecordedHotkey() { return recordedHotkey; }
+export function getCurrentSavedHotkey() { return currentSavedHotkey; }
+
+// Individual setters for convenience
+export function setTemplates(value) { templates = value; }
+export function setSelectedTemplate(value) { selectedTemplate = value; }
+export function setCurrentSelectedText(value) { currentSelectedText = value; }
+export function setEditingTemplateId(value) { editingTemplateId = value; }
+export function setCurrentChatbot(value) { currentChatbot = value; }
+export function setIsRecordingHotkey(value) { isRecordingHotkey = value; }
+export function setRecordedHotkey(value) { recordedHotkey = value; }
+export function setCurrentSavedHotkey(value) { currentSavedHotkey = value; }
