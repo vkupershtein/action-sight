@@ -43,10 +43,20 @@ async function init() {
 function setupEventListeners() {
   const dom = getDomElements();
   
+  // Sync textarea input with state
+  dom.selectedTextArea.addEventListener('input', () => {
+    setCurrentSelectedText(dom.selectedTextArea.value);
+  });
+  
   // Send to chatbot button
   dom.sendBtn.addEventListener('click', async () => {
     const selectedTemplate = getSelectedTemplate();
-    const selectedText = getCurrentSelectedText();
+    
+    // Try to get text from state first, then fallback to textarea
+    let selectedText = getCurrentSelectedText();
+    if (!selectedText) {
+      selectedText = dom.selectedTextArea.value.trim();
+    }
     
     if (!selectedTemplate) {
       alert('Please select a template first');
@@ -54,8 +64,13 @@ function setupEventListeners() {
     }
     
     if (!selectedText) {
-      alert('No text selected. Please select text in any app and press the global hotkey');
+      alert('No text provided. Please type text in the input field or use the global hotkey');
       return;
+    }
+    
+    // Sync state with textarea if text was taken from there
+    if (getCurrentSelectedText() !== selectedText) {
+      setCurrentSelectedText(selectedText);
     }
     
     await sendPromptToChatbot(dom.chatbotWebview, selectedTemplate, selectedText);
