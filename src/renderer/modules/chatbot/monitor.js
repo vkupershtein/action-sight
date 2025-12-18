@@ -1,0 +1,133 @@
+// Response monitoring for auto-replace functionality
+
+import { getResponseMonitorScript } from './scripts.js';
+import { showNotification } from '../notifications.js';
+
+/**
+ * Monitor chatbot response for auto-replace with intelligent polling
+ * @param {HTMLElement} webview - The webview element
+ * @param {Object} template - The selected template
+ */
+export async function monitorChatbotResponse(webview, template) {
+  const chatbot = template.chatbot;
+  console.log('='.repeat(60));
+  console.log('[Monitor] Starting response monitoring');
+  console.log('[Monitor] Chatbot:', chatbot);
+  console.log('[Monitor] Template:', template.name);
+  console.log('[Monitor] Auto-replace:', template.auto_replace);
+  console.log('='.repeat(60));
+  
+  // Configuration
+  const pollInterval = 1000; // Check every 1 second
+  const maxDuration = 60000; // Maximum 60 seconds
+  const requiredUnchangedPolls = 3; // Need 3 consecutive unchanged polls
+  
+  // State
+  let previousLength = 0;
+  let unchangedCount = 0;
+  let pollCount = 0;
+  const startTime = Date.now();
+  
+  // Show notification
+  showNotification('Waiting for chatbot response...', 'info');
+  
+  const pollResponse = async () => {
+    pollCount++;
+    const elapsed = Date.now() - startTime;
+    
+    console.log(`[Monitor] Poll #${pollCount} (${(elapsed / 1000).toFixed(1)}s elapsed)`);
+    
+    // Check timeout
+    if (elapsed > maxDuration) {
+      console.log('[Monitor] ❌ Timeout reached after', maxDuration / 1000, 'seconds');
+      showNotification('Response monitoring timed out. Please check the chatbot manually.', 'error');
+      return;
+    }
+    
+    try {
+      // Get response monitoring script for this chatbot
+      const script = getResponseMonitorScript(chatbot);
+      const result = await webview.executeJavaScript(script);
+      
+      console.log('[Monitor] Poll result:', {
+        success: result.success,
+        textLength: result.length,
+        hasError: !!result.error
+      });
+      
+      if (!result.success) {
+        console.log('[Monitor] ⚠️ No response yet:', result.error);
+        // Continue polling
+        setTimeout(pollResponse, pollInterval);
+        return;
+      }
+      
+      const currentLength = result.length;
+      console.log('[Monitor] Response length: previous =', previousLength, ', current =', currentLength);
+      
+      // Check if response is empty
+      if (currentLength === 0) {
+        console.log('[Monitor] Response is empty, continuing...');
+        previousLength = currentLength;
+        unchangedCount = 0;
+        setTimeout(pollResponse, pollInterval);
+        return;
+      }
+      
+      // Check if length changed
+      if (currentLength === previousLength) {
+        unchangedCount++;
+        console.log('[Monitor] ⏸️ Length unchanged, count:', unchangedCount, '/', requiredUnchangedPolls);
+        
+        // Check if we have enough unchanged polls
+        if (unchangedCount >= requiredUnchangedPolls) {
+          console.log('[Monitor] ✅ Response completed! Final length:', currentLength);
+          console.log('[Monitor] Response preview:', result.text.substring(0, 200) + '...');
+          console.log('='.repeat(60));
+          
+          // Show success notification
+          showNotification('Response received! Pasting back to application...', 'info');
+          
+          // Paste back to original application
+          try {
+            await window.electronAPI.pasteToApp(result.text, true);
+            console.log('[Monitor] ✅ Successfully pasted response back to application');
+            showNotification('Response pasted successfully!', 'info');
+          } catch (pasteError) {
+            console.error('[Monitor] ❌ Error pasting response:', pasteError);
+            showNotification('Failed to paste response. Text is copied to clipboard.', 'error');
+          }
+          
+          return;
+        }
+        
+        // Continue polling
+        setTimeout(pollResponse, pollInterval);
+      } else {
+        // Length changed, reset counter
+        console.log('[Monitor] 📝 Response growing:', previousLength, '→', currentLength, '(+' + (currentLength - previousLength) + ')');
+        previousLength = currentLength;
+        unchangedCount = 0;
+        
+        // Continue polling
+        setTimeout(pollResponse, pollInterval);
+      }
+      
+    } catch (error) {
+      console.error('[Monitor] ❌ Error during polling:', error);
+      console.error('[Monitor] Error details:', error.message, error.stack);
+      
+      // Don't give up on first error, continue polling
+      if (elapsed < maxDuration / 2) {
+        console.log('[Monitor] Continuing despite error...');
+        setTimeout(pollResponse, pollInterval);
+      } else {
+        showNotification('Error monitoring response: ' + error.message, 'error');
+      }
+    }
+  };
+  
+  // Start polling after initial delay
+  console.log('[Monitor] Starting polling in 2 seconds...');
+  setTimeout(pollResponse, 2000);
+}
