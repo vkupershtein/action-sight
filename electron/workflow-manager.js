@@ -59,7 +59,7 @@ class WorkflowManager {
     
     // Window dimensions
     const windowWidth = 700;
-    const windowHeight = 450;
+    const windowHeight = 520;
     
     this.templateSelectorWindow = new BrowserWindow({
       width: windowWidth,
