@@ -1,0 +1,372 @@
+/**
+ * WorkflowManager - coordinates the new modal-based workflow
+ * 
+ * Flow:
+ * 1. User presses hotkey → show template selector
+ * 2. User selects template → show loading indicator → process in background
+ * 3. Response ready → show response review modal
+ * 4. User chooses action → replace text OR open main window
+ */
+
+class WorkflowManager {
+  constructor(mainWindow, db, clipboardManager) {
+    this.mainWindow = mainWindow;
+    this.db = db;
+    this.clipboardManager = clipboardManager;
+    
+    // Modal windows
+    this.templateSelectorWindow = null;
+    this.loadingWindow = null;
+    this.responseReviewWindow = null;
+    
+    // Current workflow state
+    this.currentTemplate = null;
+    this.currentCapturedText = '';
+    this.currentResponse = '';
+  }
+  
+  /**
+   * Start the workflow - show template selector
+   * @param {string} capturedText - Text captured from clipboard
+   */
+  startWorkflow(capturedText) {
+    console.log('[Workflow] Starting workflow with captured text');
+    this.currentCapturedText = capturedText;
+    
+    // Close any existing modals
+    this.closeAllModals();
+    
+    // Show template selector
+    this.showTemplateSelector(capturedText);
+  }
+  
+  /**
+   * Show template selector modal
+   * @param {string} capturedText - Captured text to pass to selector
+   */
+  showTemplateSelector(capturedText) {
+    const { BrowserWindow, screen } = require('electron');
+    const path = require('path');
+    
+    if (this.templateSelectorWindow) {
+      this.templateSelectorWindow.focus();
+      return;
+    }
+    
+    // Get primary display dimensions
+    const primaryDisplay = screen.getPrimaryDisplay();
+    const { width, height } = primaryDisplay.workAreaSize;
+    
+    // Window dimensions
+    const windowWidth = 700;
+    const windowHeight = 450;
+    
+    this.templateSelectorWindow = new BrowserWindow({
+      width: windowWidth,
+      height: windowHeight,
+      x: Math.floor((width - windowWidth) / 2),
+      y: Math.floor((height - windowHeight) / 2),
+      frame: false,
+      transparent: true,
+      resizable: false,
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      webPreferences: {
+        nodeIntegration: false,
+        contextIsolation: true,
+        preload: path.join(__dirname, 'preload.js')
+      }
+    });
+    
+    // Load the template selector HTML with captured text as parameter
+    const encodedText = encodeURIComponent(capturedText);
+    this.templateSelectorWindow.loadFile('src/renderer/template-selector.html', {
+      query: { text: encodedText }
+    });
+    
+    this.templateSelectorWindow.on('closed', () => {
+      this.templateSelectorWindow = null;
+    });
+    
+    console.log('[Workflow] Template selector shown');
+  }
+  
+  /**
+   * Handle template selection
+   * @param {Object} template - Selected template
+   * @param {string} capturedText - Captured text
+   */
+  onTemplateSelected(template, capturedText) {
+    console.log('[Workflow] Template selected:', template.name);
+    
+    this.currentTemplate = template;
+    this.currentCapturedText = capturedText;
+    
+    // Close template selector
+    if (this.templateSelectorWindow) {
+      this.templateSelectorWindow.close();
+      this.templateSelectorWindow = null;
+    }
+    
+    // Show loading indicator
+    this.showLoadingIndicator(template.name);
+    
+    // Send processing request to main window (in background)
+    this.processInBackground(template, capturedText);
+  }
+  
+  /**
+   * Handle template selection cancelled
+   */
+  onTemplateSelectionCancelled() {
+    console.log('[Workflow] Template selection cancelled');
+    
+    // Close template selector
+    if (this.templateSelectorWindow) {
+      this.templateSelectorWindow.close();
+      this.templateSelectorWindow = null;
+    }
+  }
+  
+  /**
+   * Show loading indicator
+   * @param {string} templateName - Name of template being processed
+   */
+  showLoadingIndicator(templateName) {
+    const { BrowserWindow, screen } = require('electron');
+    const path = require('path');
+    
+    if (this.loadingWindow) {
+      return;
+    }
+    
+    // Get primary display dimensions
+    const primaryDisplay = screen.getPrimaryDisplay();
+    const { width, height } = primaryDisplay.workAreaSize;
+    
+    // Window dimensions
+    const windowWidth = 300;
+    const windowHeight = 180;
+    
+    this.loadingWindow = new BrowserWindow({
+      width: windowWidth,
+      height: windowHeight,
+      x: Math.floor((width - windowWidth) / 2),
+      y: Math.floor((height - windowHeight) / 2),
+      frame: false,
+      transparent: true,
+      resizable: false,
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      webPreferences: {
+        nodeIntegration: false,
+        contextIsolation: true,
+        preload: path.join(__dirname, 'preload.js')
+      }
+    });
+    
+    const encodedTemplate = encodeURIComponent(templateName);
+    this.loadingWindow.loadFile('src/renderer/loading.html', {
+      query: { template: encodedTemplate }
+    });
+    
+    this.loadingWindow.on('closed', () => {
+      this.loadingWindow = null;
+    });
+    
+    console.log('[Workflow] Loading indicator shown');
+  }
+  
+  /**
+   * Hide loading indicator
+   */
+  hideLoadingIndicator() {
+    if (this.loadingWindow) {
+      this.loadingWindow.close();
+      this.loadingWindow = null;
+    }
+  }
+  
+  /**
+   * Process template in background (main window)
+   * @param {Object} template - Template to process
+   * @param {string} capturedText - Text to process
+   */
+  processInBackground(template, capturedText) {
+    console.log('[Workflow] Processing in background...');
+    
+    // Send message to main window to process the template
+    this.mainWindow.webContents.send('process-template-background', {
+      template,
+      capturedText
+    });
+  }
+  
+  /**
+   * Handle response ready
+   * @param {string} responseText - Response from chatbot
+   */
+  onResponseReady(responseText) {
+    console.log('[Workflow] Response ready, showing review modal');
+    
+    this.currentResponse = responseText;
+    
+    // Hide loading indicator
+    this.hideLoadingIndicator();
+    
+    // Show response review modal
+    this.showResponseReview(responseText, this.currentTemplate.name);
+  }
+  
+  /**
+   * Show response review modal
+   * @param {string} responseText - Response text to review
+   * @param {string} templateName - Template name
+   */
+  showResponseReview(responseText, templateName) {
+    const { BrowserWindow, screen } = require('electron');
+    const path = require('path');
+    
+    if (this.responseReviewWindow) {
+      this.responseReviewWindow.focus();
+      return;
+    }
+    
+    // Get primary display dimensions
+    const primaryDisplay = screen.getPrimaryDisplay();
+    const { width, height } = primaryDisplay.workAreaSize;
+    
+    // Window dimensions
+    const windowWidth = 700;
+    const windowHeight = 600;
+    
+    this.responseReviewWindow = new BrowserWindow({
+      width: windowWidth,
+      height: windowHeight,
+      x: Math.floor((width - windowWidth) / 2),
+      y: Math.floor((height - windowHeight) / 2),
+      frame: false,
+      transparent: true,
+      resizable: false,
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      webPreferences: {
+        nodeIntegration: false,
+        contextIsolation: true,
+        preload: path.join(__dirname, 'preload.js')
+      }
+    });
+    
+    const encodedTemplate = encodeURIComponent(templateName);
+    const encodedResponse = encodeURIComponent(responseText);
+    this.responseReviewWindow.loadFile('src/renderer/response-review.html', {
+      query: { 
+        template: encodedTemplate,
+        response: encodedResponse
+      }
+    });
+    
+    this.responseReviewWindow.on('closed', () => {
+      this.responseReviewWindow = null;
+    });
+    
+    console.log('[Workflow] Response review shown');
+  }
+  
+  /**
+   * Handle replace text and close action
+   * @param {string} text - Text to paste
+   */
+  onReplaceTextAndClose(text) {
+    console.log('[Workflow] Replace text and close');
+    
+    // Paste text to original application
+    this.clipboardManager.pasteTextToActiveWindow(text);
+    
+    // Close response review window
+    if (this.responseReviewWindow) {
+      this.responseReviewWindow.close();
+      this.responseReviewWindow = null;
+    }
+    
+    // Reset workflow state
+    this.resetWorkflowState();
+  }
+  
+  /**
+   * Handle open main window action
+   */
+  onOpenMainWindow() {
+    console.log('[Workflow] Open main window');
+    
+    // Close response review window
+    if (this.responseReviewWindow) {
+      this.responseReviewWindow.close();
+      this.responseReviewWindow = null;
+    }
+    
+    // Show and focus main window
+    if (this.mainWindow.isMinimized()) {
+      this.mainWindow.restore();
+    }
+    this.mainWindow.show();
+    this.mainWindow.focus();
+    
+    // Reset workflow state
+    this.resetWorkflowState();
+  }
+  
+  /**
+   * Close response review without action
+   */
+  onCloseResponseReview() {
+    console.log('[Workflow] Close response review');
+    
+    if (this.responseReviewWindow) {
+      this.responseReviewWindow.close();
+      this.responseReviewWindow = null;
+    }
+    
+    // Reset workflow state
+    this.resetWorkflowState();
+  }
+  
+  /**
+   * Close all modal windows
+   */
+  closeAllModals() {
+    if (this.templateSelectorWindow) {
+      this.templateSelectorWindow.close();
+      this.templateSelectorWindow = null;
+    }
+    
+    if (this.loadingWindow) {
+      this.loadingWindow.close();
+      this.loadingWindow = null;
+    }
+    
+    if (this.responseReviewWindow) {
+      this.responseReviewWindow.close();
+      this.responseReviewWindow = null;
+    }
+  }
+  
+  /**
+   * Reset workflow state
+   */
+  resetWorkflowState() {
+    this.currentTemplate = null;
+    this.currentCapturedText = '';
+    this.currentResponse = '';
+  }
+  
+  /**
+   * Cleanup - close all windows
+   */
+  cleanup() {
+    this.closeAllModals();
+    this.resetWorkflowState();
+  }
+}
+
+module.exports = WorkflowManager;

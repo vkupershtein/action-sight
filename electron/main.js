@@ -1,18 +1,21 @@
-const { app, BrowserWindow, globalShortcut, clipboard, ipcMain } = require('electron');
+const { app, BrowserWindow, globalShortcut, clipboard, ipcMain, Tray, Menu } = require('electron');
 const path = require('path');
 const Database = require('./database');
 const ClipboardManager = require('./clipboard');
+const WorkflowManager = require('./workflow-manager');
 
 let mainWindow;
 let db;
 let clipboardManager;
+let workflowManager;
+let tray = null;
 let currentHotkey = null;
 
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1200,
     height: 800,
-    show: false,
+    show: false, // Start hidden, show only when user requests it
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
@@ -23,9 +26,10 @@ function createWindow() {
 
   mainWindow.loadFile('src/renderer/index.html');
 
-  mainWindow.once('ready-to-show', () => {
-    mainWindow.show();
-  });
+  // Don't show automatically - will be shown via tray or "Continue in Chatbot" action
+  // mainWindow.once('ready-to-show', () => {
+  //   mainWindow.show();
+  // });
 
   // Open DevTools in development mode
   if (process.argv.includes('--dev')) {
@@ -34,6 +38,14 @@ function createWindow() {
 
   mainWindow.on('closed', () => {
     mainWindow = null;
+  });
+  
+  // Prevent window from being destroyed when closed, just hide it
+  mainWindow.on('close', (e) => {
+    if (!app.isQuitting) {
+      e.preventDefault();
+      mainWindow.hide();
+    }
   });
 }
 
@@ -48,21 +60,17 @@ function registerGlobalHotkeys() {
   
   // Register the global hotkey
   const ret = globalShortcut.register(hotkey, () => {
-    if (mainWindow) {
+    if (workflowManager) {
       // Capture selected text from any application (with retry mechanism)
       const result = clipboardManager.captureSelectedText();
 
-      if (mainWindow.isMinimized()) {
-        mainWindow.restore();
-      }      
-      mainWindow.show();
-      mainWindow.focus(); 
-
       if (result.success) {
-        mainWindow.webContents.send('selected-text-captured', result.text);
+        // Start the new modal workflow
+        workflowManager.startWorkflow(result.text);
       } else {
-        // Notify UI that capture failed
-        mainWindow.webContents.send('text-capture-failed');
+        // If capture failed, still show template selector (user can paste manually)
+        console.log('[Hotkey] Text capture failed, showing template selector anyway');
+        workflowManager.startWorkflow('');
       }
     }
   });
@@ -78,6 +86,56 @@ function registerGlobalHotkeys() {
   return ret;
 }
 
+function createTray() {
+  const { nativeImage } = require('electron');
+  
+  // Create tray icon (you'll need to add an icon file)
+  // For now using a simple approach - you can add a proper icon later
+  const iconPath = path.join(__dirname, '../assets/icon.png'); // You'll need to create this
+  
+  try {
+    tray = new Tray(iconPath);
+  } catch (error) {
+    console.log('[Tray] Icon not found, using default');
+    // Fallback: create tray without icon or skip
+    // On Windows, we can create empty tray
+    tray = new Tray(nativeImage.createEmpty());
+  }
+  
+  const contextMenu = Menu.buildFromTemplate([
+    { 
+      label: 'Show PromptCatcher', 
+      click: () => {
+        if (mainWindow) {
+          if (mainWindow.isMinimized()) mainWindow.restore();
+          mainWindow.show();
+          mainWindow.focus();
+        }
+      }
+    },
+    { type: 'separator' },
+    { 
+      label: 'Quit', 
+      click: () => {
+        app.isQuitting = true;
+        app.quit();
+      }
+    }
+  ]);
+  
+  tray.setToolTip('PromptCatcher - AI Text Assistant');
+  tray.setContextMenu(contextMenu);
+  
+  // Double-click to show main window
+  tray.on('double-click', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    }
+  });
+}
+
 app.whenReady().then(() => {
   // Initialize database
   db = new Database(path.join(app.getPath('userData'), 'prompts.db'));
@@ -86,7 +144,14 @@ app.whenReady().then(() => {
   clipboardManager = new ClipboardManager();
 
   createWindow();
+  
+  // Initialize workflow manager
+  workflowManager = new WorkflowManager(mainWindow, db, clipboardManager);
+  
   registerGlobalHotkeys();
+  
+  // Create tray icon
+  createTray();
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
@@ -102,6 +167,11 @@ app.on('window-all-closed', () => {
 });
 
 app.on('will-quit', () => {
+  // Cleanup workflow manager
+  if (workflowManager) {
+    workflowManager.cleanup();
+  }
+  
   // Unregister all global hotkeys
   globalShortcut.unregisterAll();
   
@@ -230,4 +300,54 @@ ipcMain.handle('enable-hotkey', async () => {
     console.error('Error enabling hotkey:', error);
     return { success: false, error: error.message };
   }
+});
+
+// ============= NEW WORKFLOW IPC HANDLERS =============
+
+// Template selector: template selected
+ipcMain.handle('template-selected', async (event, template, capturedText) => {
+  if (workflowManager) {
+    workflowManager.onTemplateSelected(template, capturedText);
+  }
+  return true;
+});
+
+// Template selector: selection cancelled
+ipcMain.handle('template-selection-cancelled', async () => {
+  if (workflowManager) {
+    workflowManager.onTemplateSelectionCancelled();
+  }
+  return true;
+});
+
+// Main window: response ready from background processing
+ipcMain.handle('response-ready', async (event, responseText) => {
+  if (workflowManager) {
+    workflowManager.onResponseReady(responseText);
+  }
+  return true;
+});
+
+// Response review: replace text and close
+ipcMain.handle('replace-text-and-close', async (event, text) => {
+  if (workflowManager) {
+    workflowManager.onReplaceTextAndClose(text);
+  }
+  return true;
+});
+
+// Response review: open main window
+ipcMain.handle('open-main-window', async () => {
+  if (workflowManager) {
+    workflowManager.onOpenMainWindow();
+  }
+  return true;
+});
+
+// Response review: close without action
+ipcMain.handle('close-response-review', async () => {
+  if (workflowManager) {
+    workflowManager.onCloseResponseReview();
+  }
+  return true;
 });

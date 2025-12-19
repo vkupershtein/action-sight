@@ -35,6 +35,16 @@ async function init() {
   window.electronAPI.onTextCaptureFailed(() => {
     showNotification('Could not capture selected text. Please select text and press Ctrl+C, then try the global hotkey again.', 'error');
   });
+  
+  // Listen for background template processing (new workflow)
+  window.electronAPI.onProcessTemplateBackground(async (data) => {
+    console.log('[App] Processing template in background:', data.template.name);
+    const { template, capturedText } = data;
+    const dom = getDomElements();
+    
+    // Process the template without showing UI
+    await sendPromptToChatbot(dom.chatbotWebview, template, capturedText);
+  });
 }
 
 /**

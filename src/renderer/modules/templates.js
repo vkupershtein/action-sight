@@ -93,7 +93,6 @@ function createTemplateElement(template, selectedTemplate) {
     </div>
     <div class="template-item-info">
       <span>${template.chatbot}</span>
-      <span>${template.auto_replace ? '↻ Auto-replace' : '📋 Manual'}</span>
     </div>
     <div class="template-item-preview">${escapeHtml(template.prompt.substring(0, 60))}...</div>
   `;
