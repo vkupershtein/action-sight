@@ -1,12 +1,12 @@
 # PromptCatcher
 
-A desktop application that allows you to apply pre-created prompt templates to selected text from any application and get responses from web chatbots (ChatGPT, Claude, Gemini) through an embedded WebView.
+A desktop application that allows you to apply pre-created prompt templates to selected text from any application and get responses from web chatbots (ChatGPT, Gemini) through an embedded WebView.
 
 ## Features
 
 - 🔥 **Global Hotkey**: Press `Ctrl+Alt+Space` to activate the app with selected text
 - 📝 **Template System**: Create, edit, and manage prompt templates with placeholders
-- 🤖 **Multi-Chatbot Support**: Works with ChatGPT, Claude, and Gemini (web versions)
+- 🤖 **Multi-Chatbot Support**: Works with ChatGPT and Gemini (web versions)
 - 🔄 **Auto-Replace**: Automatically replace selected text with chatbot response
 - 🎨 **Clean UI**: Minimalistic dark-themed interface
 - 💾 **Local Storage**: All templates stored locally in SQLite database
@@ -43,7 +43,7 @@ npm run dev
 1. Click the **"+ New"** button in the sidebar
 2. Enter a template name (e.g., "Improve Text")
 3. Write your prompt with `{{input}}` as placeholder for selected text
-4. Select the chatbot (ChatGPT, Claude, or Gemini)
+4. Select the chatbot (ChatGPT, Gemini)
 5. Check "Automatically replace selected text" if you want auto-replacement
 6. Click **"Save"**
 
@@ -65,7 +65,7 @@ npm run dev
 
 ## Important Notes
 
-⚠️ **Authentication Required**: You must be logged in to the chatbot websites (ChatGPT, Claude, Gemini) in the embedded browser. The app uses the web versions, not APIs.
+⚠️ **Authentication Required**: You must be logged in to the chatbot websites (ChatGPT, Gemini) in the embedded browser. The app uses the web versions, not APIs.
 
 ⚠️ **RobotJS Installation**: The `robotjs` package requires build tools:
 - On Windows, you may need to install [Windows Build Tools](https://github.com/felixrieseberg/windows-build-tools)

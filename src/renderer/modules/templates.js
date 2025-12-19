@@ -140,8 +140,7 @@ export function selectTemplate(template, skipPersistence = false) {
   
   // Update chatbot URL if needed
   const urls = {
-    'chatgpt': 'https://chatgpt.com/',
-    'claude': 'https://claude.ai/',
+    'chatgpt': 'https://chatgpt.com/',    
     'gemini': 'https://gemini.google.com/'
   };
   
