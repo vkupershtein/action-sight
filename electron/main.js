@@ -11,6 +11,11 @@ let workflowManager;
 let tray = null;
 let currentHotkey = null;
 
+// Set dev mode environment variable for preload script
+if (process.argv.includes('--dev')) {
+  process.env.IS_DEV_MODE = 'true';
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1200,

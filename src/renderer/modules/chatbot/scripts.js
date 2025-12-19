@@ -94,13 +94,22 @@ export function getChatbotScript(chatbot, promptText) {
           }
           console.log('Set text content');
           
-          // Trigger input event
+          // Trigger input event - CRITICAL for Gemini to activate send button
           textarea.dispatchEvent(new Event('input', { bubbles: true }));
           textarea.dispatchEvent(new Event('change', { bubbles: true }));
-          console.log('Dispatched input events');
+          textarea.focus();
+          console.log('Dispatched input events and focused textarea');
           
-          // Find and click send button with increased timeout for Angular to process
-          setTimeout(() => {
+          // Wait for button to become enabled - Gemini needs more time to process
+          // Use polling mechanism to wait for button activation
+          let attempts = 0;
+          const maxAttempts = 10;
+          const pollInterval = 200;
+          
+          const findAndClickButton = () => {
+            attempts++;
+            console.log('Gemini button search attempt:', attempts);
+            
             // Try multiple Gemini-specific selectors for Material Angular components
             let sendButton = document.querySelector('button.send-button:not([aria-disabled="true"])') ||
                             document.querySelector('button[mat-icon-button].send-button:not([aria-disabled="true"])') ||
@@ -128,10 +137,11 @@ export function getChatbotScript(chatbot, promptText) {
             
             if (sendButton) {
               sendButton.click();
-              console.log('Clicked send button');
-            } else {
+              console.log('✅ Clicked send button');
+              return true;
+            } else if (attempts >= maxAttempts) {
               // Fallback: simulate Enter key press
-              console.log('Send button not found, trying Enter key fallback');
+              console.log('⚠️ Max attempts reached, trying Enter key fallback');
               textarea.focus();
               const enterEvent = new KeyboardEvent('keydown', {
                 key: 'Enter',
@@ -143,10 +153,18 @@ export function getChatbotScript(chatbot, promptText) {
               });
               textarea.dispatchEvent(enterEvent);
               console.log('Dispatched Enter key event');
+              return true;
+            } else {
+              // Continue polling
+              setTimeout(findAndClickButton, pollInterval);
+              return false;
             }
-          }, 300);
+          };
           
-          return { success: true, message: 'Prompt inserted' };
+          // Start polling after initial delay
+          setTimeout(findAndClickButton, 500);
+          
+          return { success: true, message: 'Prompt inserted, waiting for button' };
         } catch (error) {
           console.error('Error in Gemini script:', error);
           return { success: false, error: error.message };
@@ -200,8 +218,7 @@ export function getResponseMonitorScript(chatbot) {
           console.log('[Gemini Monitor] Checking for response...');
           
           // Gemini-specific selectors
-          const messages = document.querySelectorAll('[data-test-id*="model-response"]') ||
-                          document.querySelectorAll('.model-response-text') ||
+          const messages = document.querySelectorAll('.model-response-text') ||
                           document.querySelectorAll('[class*="response-container"]');
           
           console.log('[Gemini Monitor] Found messages:', messages.length);

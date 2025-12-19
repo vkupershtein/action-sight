@@ -148,12 +148,17 @@ export function selectTemplate(template, skipPersistence = false) {
     dom.chatbotUrl.value = urls[template.chatbot];
     dom.chatbotName.textContent = template.chatbot.charAt(0).toUpperCase() + template.chatbot.slice(1);
     
-    // Only reload webview if chatbot provider changed
-    if (getCurrentChatbot() !== template.chatbot) {
-      console.log(`[Template Selection] Chatbot changed from '${getCurrentChatbot()}' to '${template.chatbot}' - reloading webview`);
-      // Dispatch custom event for app to handle webview loading
-      window.dispatchEvent(new CustomEvent('loadChatbotUrl'));
-      setCurrentChatbot(template.chatbot);
+    // Get current chatbot state
+    const currentChatbot = getCurrentChatbot();
+    
+    // Load webview if chatbot changed or if no chatbot is currently loaded (initial state)
+    if (currentChatbot !== template.chatbot) {
+      console.log(`[Template Selection] Chatbot changed from '${currentChatbot}' to '${template.chatbot}' - loading webview`);
+      // Dispatch custom event for app to handle webview loading with chatbot type
+      window.dispatchEvent(new CustomEvent('loadChatbotUrl', { 
+        detail: { chatbotType: template.chatbot } 
+      }));
+      // Note: State will be updated by navigateAndWaitForChatbot in loader.js
     } else {
       console.log(`[Template Selection] Same chatbot '${template.chatbot}' - skipping webview reload`);
     }

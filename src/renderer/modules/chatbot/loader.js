@@ -3,7 +3,7 @@
 import { getChatbotScript } from './scripts.js';
 import { monitorChatbotResponse } from './monitor.js';
 import { showNotification } from '../notifications.js';
-import { getShowDevTools } from '../state.js';
+import { getShowDevTools, setCurrentChatbot } from '../state.js';
 
 /**
  * Load a URL in the chatbot webview
@@ -14,6 +14,78 @@ export function loadChatbotUrl(url, webview) {
   if (url) {
     webview.src = url;
   }
+}
+
+/**
+ * Navigate to correct chatbot and wait for page to load
+ * @param {HTMLElement} webview - The webview element
+ * @param {string} chatbotType - Type of chatbot (chatgpt, gemini)
+ * @returns {Promise} - Resolves when page is fully loaded
+ */
+export function navigateAndWaitForChatbot(webview, chatbotType) {
+  return new Promise((resolve, reject) => {
+    const urls = {
+      'chatgpt': 'https://chatgpt.com/',
+      'gemini': 'https://gemini.google.com/'
+    };
+    
+    const targetUrl = urls[chatbotType];
+    if (!targetUrl) {
+      reject(new Error(`Unknown chatbot type: ${chatbotType}`));
+      return;
+    }
+    
+    console.log(`[Navigation] Target chatbot: ${chatbotType}, URL: ${targetUrl}`);
+    
+    // Check if already on correct page
+    const currentUrl = webview.getURL();
+    console.log(`[Navigation] Current URL: ${currentUrl}`);
+    
+    // Only skip navigation if we're actually on the target chatbot page (not blank or empty)
+    if (currentUrl && 
+        currentUrl !== 'about:blank' && 
+        currentUrl !== '' && 
+        currentUrl.startsWith(targetUrl)) {
+      console.log(`[Navigation] Already on correct chatbot page, no navigation needed`);
+      setCurrentChatbot(chatbotType);
+      resolve();
+      return;
+    }
+    
+    // Setup timeout
+    const timeout = setTimeout(() => {
+      webview.removeEventListener('did-finish-load', onLoadComplete);
+      webview.removeEventListener('did-fail-load', onLoadFailed);
+      reject(new Error('Page load timeout'));
+    }, 30000); // 30 second timeout
+    
+    // Setup load completion handler
+    const onLoadComplete = () => {
+      console.log(`[Navigation] Page loaded successfully`);
+      clearTimeout(timeout);
+      webview.removeEventListener('did-finish-load', onLoadComplete);
+      webview.removeEventListener('did-fail-load', onLoadFailed);
+      setCurrentChatbot(chatbotType);
+      resolve();
+    };
+    
+    // Setup load failure handler
+    const onLoadFailed = (event) => {
+      console.error(`[Navigation] Page load failed:`, event);
+      clearTimeout(timeout);
+      webview.removeEventListener('did-finish-load', onLoadComplete);
+      webview.removeEventListener('did-fail-load', onLoadFailed);
+      reject(new Error(`Failed to load ${chatbotType} page`));
+    };
+    
+    // Attach listeners
+    webview.addEventListener('did-finish-load', onLoadComplete);
+    webview.addEventListener('did-fail-load', onLoadFailed);
+    
+    // Start navigation
+    console.log(`[Navigation] Starting navigation to ${targetUrl}`);
+    webview.src = targetUrl;
+  });
 }
 
 /**

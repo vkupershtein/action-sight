@@ -2,11 +2,11 @@
 
 // Import all modules
 import { getDomElements } from './modules/dom.js';
-import { setCurrentSelectedText, getSelectedTemplate, getCurrentSelectedText } from './modules/state.js';
+import { setCurrentSelectedText, getSelectedTemplate, getCurrentSelectedText, getCurrentChatbot } from './modules/state.js';
 import { loadTemplates } from './modules/templates.js';
 import { updateHotkeyPlaceholder } from './modules/hotkey.js';
 import { showNotification, hideNotification } from './modules/notifications.js';
-import { loadChatbotUrl, sendPromptToChatbot, setupWebviewListeners } from './modules/chatbot/loader.js';
+import { loadChatbotUrl, sendPromptToChatbot, setupWebviewListeners, navigateAndWaitForChatbot } from './modules/chatbot/loader.js';
 import { setupTemplateModalListeners } from './modules/modals/template-modal.js';
 import { setupSettingsModalListeners } from './modules/modals/settings-modal.js';
 
@@ -14,14 +14,15 @@ import { setupSettingsModalListeners } from './modules/modals/settings-modal.js'
  * Initialize the application
  */
 async function init() {
-  // Load templates from database
-  await loadTemplates();
-  
   // Update hotkey placeholder
   await updateHotkeyPlaceholder();
   
-  // Setup all event listeners
+  // Setup all event listeners BEFORE loading templates
+  // (so the loadChatbotUrl listener is ready when templates auto-select)
   setupEventListeners();
+  
+  // Load templates from database
+  await loadTemplates();
   
   // Listen for selected text captured by global hotkey
   window.electronAPI.onSelectedTextCaptured((text) => {
@@ -42,8 +43,32 @@ async function init() {
     const { template, capturedText } = data;
     const dom = getDomElements();
     
-    // Process the template without showing UI
-    await sendPromptToChatbot(dom.chatbotWebview, template, capturedText);
+    try {
+      // Check if we need to navigate to the correct chatbot
+      const currentChatbot = getCurrentChatbot();
+      const targetChatbot = template.chatbot;
+      
+      console.log(`[App] Current chatbot: ${currentChatbot}, Target chatbot: ${targetChatbot}`);
+      
+      if (currentChatbot !== targetChatbot) {
+        console.log(`[App] Navigating to ${targetChatbot}...`);
+        // Navigate to correct chatbot and wait for page to load
+        await navigateAndWaitForChatbot(dom.chatbotWebview, targetChatbot);
+        console.log(`[App] Navigation to ${targetChatbot} complete`);
+        
+        // Additional wait for chatbot UI to initialize (especially for Gemini)
+        await new Promise(resolve => setTimeout(resolve, 2000));
+      } else {
+        console.log(`[App] Already on correct chatbot, no navigation needed`);
+      }
+      
+      // Now send the prompt to the correct chatbot
+      await sendPromptToChatbot(dom.chatbotWebview, template, capturedText);
+      
+    } catch (error) {
+      console.error('[App] Error in background processing:', error);
+      showNotification(`Error: ${error.message}`, 'error');
+    }
   });
 }
 
@@ -83,7 +108,29 @@ function setupEventListeners() {
       setCurrentSelectedText(selectedText);
     }
     
-    await sendPromptToChatbot(dom.chatbotWebview, selectedTemplate, selectedText);
+    try {
+      // Check if we need to navigate to the correct chatbot (same as background workflow)
+      const currentChatbot = getCurrentChatbot();
+      const targetChatbot = selectedTemplate.chatbot;
+      
+      if (currentChatbot !== targetChatbot) {
+        console.log(`[Send Button] Navigating to ${targetChatbot}...`);
+        showNotification(`Loading ${targetChatbot}...`, 'info');
+        await navigateAndWaitForChatbot(dom.chatbotWebview, targetChatbot);
+        console.log(`[Send Button] Navigation to ${targetChatbot} complete`);
+        
+        // Additional wait for chatbot UI to initialize
+        await new Promise(resolve => setTimeout(resolve, 2000));
+        hideNotification();
+      }
+      
+      // Now send the prompt
+      await sendPromptToChatbot(dom.chatbotWebview, selectedTemplate, selectedText);
+      
+    } catch (error) {
+      console.error('[Send Button] Error:', error);
+      showNotification(`Error: ${error.message}`, 'error');
+    }
   });
   
   // Clear input button
@@ -98,8 +145,20 @@ function setupEventListeners() {
   });
   
   // Listen for custom event from templates.js to load chatbot URL
-  window.addEventListener('loadChatbotUrl', () => {
-    loadChatbotUrl(dom.chatbotUrl.value.trim(), dom.chatbotWebview);
+  window.addEventListener('loadChatbotUrl', async (event) => {
+    const chatbotType = event.detail?.chatbotType;
+    if (chatbotType) {
+      // Use proper navigation with state tracking
+      try {
+        await navigateAndWaitForChatbot(dom.chatbotWebview, chatbotType);
+      } catch (error) {
+        console.error('[App] Error navigating to chatbot:', error);
+        showNotification(`Error loading ${chatbotType}: ${error.message}`, 'error');
+      }
+    } else {
+      // Fallback to simple URL load
+      loadChatbotUrl(dom.chatbotUrl.value.trim(), dom.chatbotWebview);
+    }
   });
   
   // Setup webview listeners (DevTools, console logging)

@@ -6,7 +6,8 @@ let selectedTemplate = null;
 let currentSelectedText = '';
 let editingTemplateId = null;
 let currentChatbot = null; // Track which chatbot is currently loaded in webview
-const showDevTools = false;
+// Check if running in dev mode to enable webview DevTools
+const showDevTools = window.electronAPI?.isDevMode || false;
 
 // Hotkey recording state
 let isRecordingHotkey = false;
