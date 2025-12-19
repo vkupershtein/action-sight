@@ -1,7 +1,7 @@
 // Response monitoring for auto-replace functionality
 
 import { getResponseMonitorScript } from './scripts.js';
-import { showNotification } from '../notifications.js';
+import { showNotification, hideNotification } from '../notifications.js';
 
 /**
  * Monitor chatbot response for auto-replace with intelligent polling
@@ -14,7 +14,6 @@ export async function monitorChatbotResponse(webview, template) {
   console.log('[Monitor] Starting response monitoring');
   console.log('[Monitor] Chatbot:', chatbot);
   console.log('[Monitor] Template:', template.name);
-  console.log('[Monitor] Auto-replace:', template.auto_replace);
   console.log('='.repeat(60));
   
   // Configuration
@@ -85,17 +84,14 @@ export async function monitorChatbotResponse(webview, template) {
           console.log('[Monitor] Response preview:', result.text.substring(0, 200) + '...');
           console.log('='.repeat(60));
           
-          // Show success notification
-          showNotification('Response received! Pasting back to application...', 'info');
-          
-          // Paste back to original application
+          // Send response to workflow manager via IPC
           try {
-            await window.electronAPI.pasteToApp(result.text, true);
-            console.log('[Monitor] ✅ Successfully pasted response back to application');
-            showNotification('Response pasted successfully!', 'info');
-          } catch (pasteError) {
-            console.error('[Monitor] ❌ Error pasting response:', pasteError);
-            showNotification('Failed to paste response. Text is copied to clipboard.', 'error');
+            await window.electronAPI.responseReady(result.text);
+            console.log('[Monitor] ✅ Response sent to workflow manager');
+            hideNotification();
+          } catch (error) {
+            console.error('[Monitor] ❌ Error sending response to workflow manager:', error);
+            showNotification('Error processing response', 'error');
           }
           
           return;

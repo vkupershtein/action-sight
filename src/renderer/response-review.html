@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';">
+  <title>Review Response</title>
+  <link rel="stylesheet" href="response-review.css">
+</head>
+<body>
+  <div class="review-container">
+    <div class="review-header">
+      <h2>Review Response</h2>
+      <p class="template-info">Template: <span id="templateName"></span></p>
+    </div>
+    
+    <div class="review-content">
+      <label for="responseText">Response (editable):</label>
+      <textarea id="responseText" rows="12"></textarea>
+      <small class="hint">You can edit the response before applying it</small>
+    </div>
+    
+    <div class="review-footer">
+      <button class="btn btn-primary" id="replaceBtn">
+        <span class="btn-icon">✓</span>
+        Replace Text
+      </button>
+      <button class="btn btn-secondary" id="continueBtn">
+        <span class="btn-icon">→</span>
+        Continue in Chatbot
+      </button>
+      <button class="btn btn-tertiary" id="cancelBtn">Cancel</button>
+    </div>
+  </div>
+
+  <script src="response-review.js"></script>
+</body>
+</html>

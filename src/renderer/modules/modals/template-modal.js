@@ -12,7 +12,6 @@ export function openAddModal() {
   const dom = getDomElements();
   dom.templateModalTitle.textContent = 'Add Template';
   dom.templateForm.reset();
-  dom.templateAutoReplaceCheckbox.checked = false;
   dom.templateModal.classList.add('active');
 }
 
@@ -27,7 +26,6 @@ export function openEditModal(template) {
   dom.templateNameInput.value = template.name;
   dom.templatePromptInput.value = template.prompt;
   dom.templateChatbotSelect.value = template.chatbot;
-  dom.templateAutoReplaceCheckbox.checked = template.auto_replace === 1;
   dom.templateModal.classList.add('active');
 }
 
@@ -52,8 +50,7 @@ export async function handleTemplateFormSubmit(e) {
   const templateData = {
     name: dom.templateNameInput.value,
     prompt: dom.templatePromptInput.value,
-    chatbot: dom.templateChatbotSelect.value,
-    auto_replace: dom.templateAutoReplaceCheckbox.checked ? 1 : 0
+    chatbot: dom.templateChatbotSelect.value
   };
   
   try {

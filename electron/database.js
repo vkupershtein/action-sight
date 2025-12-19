@@ -14,13 +14,36 @@ class TemplateDatabase {
         name TEXT NOT NULL,
         prompt TEXT NOT NULL,
         chatbot TEXT NOT NULL DEFAULT 'chatgpt',
-        auto_replace INTEGER NOT NULL DEFAULT 0,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
       )
     `;
     
     this.db.exec(createTableSQL);
+    
+    // Migration: Remove auto_replace column if it exists
+    const checkColumnSQL = `SELECT sql FROM sqlite_master WHERE type='table' AND name='templates'`;
+    const tableInfo = this.db.prepare(checkColumnSQL).get();
+    if (tableInfo && tableInfo.sql.includes('auto_replace')) {
+      console.log('[Database] Migrating: Removing auto_replace column...');
+      this.db.exec(`
+        BEGIN TRANSACTION;
+        CREATE TABLE templates_new (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          name TEXT NOT NULL,
+          prompt TEXT NOT NULL,
+          chatbot TEXT NOT NULL DEFAULT 'chatgpt',
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+        INSERT INTO templates_new (id, name, prompt, chatbot, created_at, updated_at)
+        SELECT id, name, prompt, chatbot, created_at, updated_at FROM templates;
+        DROP TABLE templates;
+        ALTER TABLE templates_new RENAME TO templates;
+        COMMIT;
+      `);
+      console.log('[Database] Migration completed: auto_replace column removed');
+    }
 
     // Create settings table if it doesn't exist
     const createSettingsTableSQL = `
@@ -67,15 +90,13 @@ class TemplateDatabase {
       this.addTemplate({
         name: 'Improve Text',
         prompt: 'Please improve the following text, making it more clear and professional:\n\n{{input}}',
-        chatbot: 'chatgpt',
-        auto_replace: 1
+        chatbot: 'chatgpt'
       });
       
       this.addTemplate({
         name: 'Translate to English',
         prompt: 'Translate the following text to English:\n\n{{input}}',
-        chatbot: 'chatgpt',
-        auto_replace: 1
+        chatbot: 'chatgpt'
       });
     }
   }
@@ -92,15 +113,14 @@ class TemplateDatabase {
 
   addTemplate(template) {
     const stmt = this.db.prepare(`
-      INSERT INTO templates (name, prompt, chatbot, auto_replace)
-      VALUES (?, ?, ?, ?)
+      INSERT INTO templates (name, prompt, chatbot)
+      VALUES (?, ?, ?)
     `);
     
     const info = stmt.run(
       template.name,
       template.prompt,
-      template.chatbot || 'chatgpt',
-      template.auto_replace ? 1 : 0
+      template.chatbot || 'chatgpt'
     );
     
     return { id: info.lastInsertRowid, ...template };
@@ -109,7 +129,7 @@ class TemplateDatabase {
   updateTemplate(id, template) {
     const stmt = this.db.prepare(`
       UPDATE templates 
-      SET name = ?, prompt = ?, chatbot = ?, auto_replace = ?
+      SET name = ?, prompt = ?, chatbot = ?
       WHERE id = ?
     `);
     
@@ -117,7 +137,6 @@ class TemplateDatabase {
       template.name,
       template.prompt,
       template.chatbot || 'chatgpt',
-      template.auto_replace ? 1 : 0,
       id
     );
     

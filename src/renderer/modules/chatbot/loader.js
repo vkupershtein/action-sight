@@ -62,12 +62,10 @@ export async function sendPromptToChatbot(webview, template, selectedText) {
       console.log('Prompt sent to chatbot successfully');
       showNotification('Prompt sent to chatbot!', 'info');
       
-      // If auto-replace is enabled, monitor for response
-      if (template.auto_replace) {
-        setTimeout(() => {
-          monitorChatbotResponse(webview, template);
-        }, 2000);
-      }
+      // Always monitor for response in new workflow
+      setTimeout(() => {
+        monitorChatbotResponse(webview, template);
+      }, 2000);
     } else if (result && !result.success) {
       console.error('Script execution failed:', result.error);
       showNotification(`Failed: ${result.error}`, 'error');

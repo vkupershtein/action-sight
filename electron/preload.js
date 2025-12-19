@@ -27,5 +27,22 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getHotkey: () => ipcRenderer.invoke('get-hotkey'),
   updateHotkey: (newHotkey) => ipcRenderer.invoke('update-hotkey', newHotkey),
   disableHotkey: () => ipcRenderer.invoke('disable-hotkey'),
-  enableHotkey: () => ipcRenderer.invoke('enable-hotkey')
+  enableHotkey: () => ipcRenderer.invoke('enable-hotkey'),
+  
+  // ============= NEW WORKFLOW API =============
+  
+  // Template Selector Window
+  templateSelected: (template, capturedText) => ipcRenderer.invoke('template-selected', template, capturedText),
+  templateSelectionCancelled: () => ipcRenderer.invoke('template-selection-cancelled'),
+  
+  // Main Window - Background Processing
+  onProcessTemplateBackground: (callback) => {
+    ipcRenderer.on('process-template-background', (event, data) => callback(data));
+  },
+  responseReady: (responseText) => ipcRenderer.invoke('response-ready', responseText),
+  
+  // Response Review Window
+  replaceTextAndClose: (text) => ipcRenderer.invoke('replace-text-and-close', text),
+  openMainWindow: () => ipcRenderer.invoke('open-main-window'),
+  closeResponseReview: () => ipcRenderer.invoke('close-response-review')
 });
