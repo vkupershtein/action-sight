@@ -161,6 +161,11 @@ class WorkflowManager {
     // Hide loading indicator
     this.hideLoadingIndicator(true);
     
+    // Notify renderer to stop monitoring
+    if (this.mainWindow) {
+      this.mainWindow.webContents.send('stop-monitoring');
+    }
+    
     // Reset workflow state
     this.resetWorkflowState();
   }

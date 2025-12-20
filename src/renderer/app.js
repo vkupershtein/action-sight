@@ -2,7 +2,7 @@
 
 // Import all modules
 import { getDomElements } from './modules/dom.js';
-import { setCurrentSelectedText, getSelectedTemplate, getCurrentSelectedText, getCurrentChatbot } from './modules/state.js';
+import { setCurrentSelectedText, getSelectedTemplate, getCurrentSelectedText, getCurrentChatbot, setIsMonitoringActive } from './modules/state.js';
 import { loadTemplates } from './modules/templates.js';
 import { updateHotkeyPlaceholder } from './modules/hotkey.js';
 import { showNotification, hideNotification } from './modules/notifications.js';
@@ -40,6 +40,7 @@ async function init() {
   // Listen for background template processing (new workflow)
   window.electronAPI.onProcessTemplateBackground(async (data) => {
     console.log('[App] Processing template in background:', data.template.name);
+    setIsMonitoringActive(true);
     const { template, capturedText } = data;
     const dom = getDomElements();
     
@@ -69,6 +70,12 @@ async function init() {
       console.error('[App] Error in background processing:', error);
       showNotification(`Error: ${error.message}`, 'error');
     }
+  });
+
+  // Listen for stop monitoring request
+  window.electronAPI.onStopMonitoring(() => {
+    console.log('[App] Stop monitoring requested');
+    setIsMonitoringActive(false);
   });
 }
 
