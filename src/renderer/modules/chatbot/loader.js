@@ -136,7 +136,7 @@ export async function sendPromptToChatbot(webview, template, selectedText) {
       // Always monitor for response in new workflow
       setTimeout(() => {
         monitorChatbotResponse(webview, template);
-      }, 2000);
+      }, 250);
     } else if (result && !result.success) {
       console.error('Script execution failed:', result.error);
       showNotification(`Failed: ${result.error}`, 'error');

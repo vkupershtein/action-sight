@@ -162,7 +162,7 @@ export function getChatbotScript(chatbot, promptText) {
           };
           
           // Start polling after initial delay
-          setTimeout(findAndClickButton, 500);
+          setTimeout(findAndClickButton, 100);
           
           return { success: true, message: 'Prompt inserted, waiting for button' };
         } catch (error) {
