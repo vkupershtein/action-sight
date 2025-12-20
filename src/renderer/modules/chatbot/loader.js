@@ -132,8 +132,7 @@ export async function sendPromptToChatbot(webview, template, selectedText) {
     
     if (result && result.success) {
       console.log('Prompt sent to chatbot successfully');
-      showNotification('Prompt sent to chatbot!', 'info');
-      
+      showNotification('Prompt sent to chatbot!', 'info');      
       // Always monitor for response in new workflow
       setTimeout(() => {
         monitorChatbotResponse(webview, template);

@@ -55,6 +55,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   promptSendFailed: (error) => ipcRenderer.invoke('prompt-send-failed', error),
 
   // Loading Indicator
-  loadingIndicatorCancelled: () => ipcRenderer.invoke('loading-indicator-cancelled')
+  loadingIndicatorCancelled: () => ipcRenderer.invoke('loading-indicator-cancelled'),
+
+  // Monitoring control
+  onStopMonitoring: (callback) => {
+    ipcRenderer.on('stop-monitoring', () => callback());
+  }
 
 });
