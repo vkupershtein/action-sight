@@ -13,6 +13,7 @@ const showDevTools = window.electronAPI?.isDevMode || false;
 let isRecordingHotkey = false;
 let recordedHotkey = null;
 let currentSavedHotkey = null;
+let isMonitoringActive = false;
 
 /**
  * Get the current application state
@@ -28,7 +29,8 @@ export function getState() {
     showDevTools,
     isRecordingHotkey,
     recordedHotkey,
-    currentSavedHotkey
+    currentSavedHotkey,
+    isMonitoringActive
   };
 }
 
@@ -45,6 +47,7 @@ export function updateState(updates) {
   if ('isRecordingHotkey' in updates) isRecordingHotkey = updates.isRecordingHotkey;
   if ('recordedHotkey' in updates) recordedHotkey = updates.recordedHotkey;
   if ('currentSavedHotkey' in updates) currentSavedHotkey = updates.currentSavedHotkey;
+  if ('isMonitoringActive' in updates) isMonitoringActive = updates.isMonitoringActive;
 }
 
 // Individual getters for convenience
@@ -57,6 +60,7 @@ export function getShowDevTools() { return showDevTools; }
 export function getIsRecordingHotkey() { return isRecordingHotkey; }
 export function getRecordedHotkey() { return recordedHotkey; }
 export function getCurrentSavedHotkey() { return currentSavedHotkey; }
+export function getIsMonitoringActive() { return isMonitoringActive; }
 
 // Individual setters for convenience
 export function setTemplates(value) { templates = value; }
@@ -67,3 +71,4 @@ export function setCurrentChatbot(value) { currentChatbot = value; }
 export function setIsRecordingHotkey(value) { isRecordingHotkey = value; }
 export function setRecordedHotkey(value) { recordedHotkey = value; }
 export function setCurrentSavedHotkey(value) { currentSavedHotkey = value; }
+export function setIsMonitoringActive(value) { isMonitoringActive = value; }

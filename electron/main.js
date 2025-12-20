@@ -363,3 +363,11 @@ ipcMain.handle('prompt-send-failed', async (event, error) => {
   }
   return true;
 });
+
+// Handler for loading indicator cancelled
+ipcMain.handle('loading-indicator-cancelled', async () => {
+  if (workflowManager) {
+    workflowManager.onLoadingIndicatorCancelled();
+  }
+  return true;
+});

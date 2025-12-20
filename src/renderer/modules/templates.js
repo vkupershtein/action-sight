@@ -7,8 +7,7 @@ import {
   getSelectedTemplate,
   getCurrentChatbot,
   setTemplates,
-  setSelectedTemplate,
-  setCurrentChatbot
+  setSelectedTemplate
 } from './state.js';
 
 /**

@@ -151,6 +151,19 @@ class WorkflowManager {
     // Reset workflow state
     this.resetWorkflowState();
   }
+
+  /**
+   * Handle loading indicator cancelled (close button clicked)
+   */
+  onLoadingIndicatorCancelled() {
+    console.log('[Workflow] Loading indicator cancelled by user');    
+   
+    // Hide loading indicator
+    this.hideLoadingIndicator(true);
+    
+    // Reset workflow state
+    this.resetWorkflowState();
+  }
   
   /**
    * Show loading indicator
@@ -203,11 +216,17 @@ class WorkflowManager {
   
   /**
    * Hide loading indicator
+   * @param {boolean} cancelled - Whether the loading was cancelled by user
    */
-  hideLoadingIndicator() {
+  hideLoadingIndicator(cancelled = false) {
     if (this.loadingWindow) {
       this.loadingWindow.close();
       this.loadingWindow = null;
+    }
+    
+    // If cancelled, reset workflow state
+    if (cancelled) {
+      this.resetWorkflowState();
     }
   }
   
