@@ -267,6 +267,50 @@ class WorkflowManager {
   }
   
   /**
+   * Handle response update for streaming
+   * @param {string} responseText - Partial response from chatbot
+   */
+  onResponseUpdate(responseText) {
+    console.log('[Workflow] Response update received, length:', responseText.length);
+    
+    this.currentResponse = responseText;
+    
+    // If response review window doesn't exist yet, create it in streaming mode
+    if (!this.responseReviewWindow) {
+      console.log('[Workflow] Creating response review window for streaming');
+      this.showResponseReview(responseText, this.currentTemplate.name);
+      return;
+    }
+    
+    // Send update to existing response review window
+    if (this.responseReviewWindow && this.responseReviewWindow.webContents) {
+      try {
+        this.responseReviewWindow.webContents.send('response-update', responseText);
+        console.log('[Workflow] Sent streaming update to response review');
+      } catch (error) {
+        console.warn('[Workflow] Could not send streaming update:', error.message);
+      }
+    }
+  }
+  
+  /**
+   * Handle response completion
+   */
+  onResponseComplete() {
+    console.log('[Workflow] Response completed');
+    
+    // Send completion signal to response review window
+    if (this.responseReviewWindow && this.responseReviewWindow.webContents) {
+      try {
+        this.responseReviewWindow.webContents.send('response-complete');
+        console.log('[Workflow] Sent completion signal to response review');
+      } catch (error) {
+        console.warn('[Workflow] Could not send completion signal:', error.message);
+      }
+    }
+  }
+  
+  /**
    * Show response review modal
    * @param {string} responseText - Response text to review
    * @param {string} templateName - Template name

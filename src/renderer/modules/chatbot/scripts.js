@@ -191,19 +191,137 @@ export function getResponseMonitorScript(chatbot) {
       (function() {
         try {
           console.log('[ChatGPT Monitor] Checking for response...');
-          
+
           // Try multiple selectors specific to ChatGPT
           const messages = document.querySelectorAll('[data-message-author-role="assistant"]');
-          
+
           console.log('[ChatGPT Monitor] Found messages:', messages.length);
-          
+
           if (messages.length > 0) {
             const lastMessage = messages[messages.length - 1];
-            const text = lastMessage.textContent || lastMessage.innerText || '';
-            console.log('[ChatGPT Monitor] Last message length:', text.length);
-            return { success: true, text: text, length: text.length };
+            
+            // Extract formatted text with preserved structure
+            function extractFormattedText(element) {
+              // Handle markdown containers
+              const markdownElements = element.querySelectorAll('.markdown') || element.querySelectorAll('[class*="markdown"]');
+              
+              if (markdownElements.length > 0) {
+                return Array.from(markdownElements).map(md => {
+                  // Convert HTML to formatted text
+                  return convertHtmlToFormattedText(md);
+                }).join('\\n\\n');
+              }
+              
+              // Fallback to text content with preserved line breaks
+              return preserveLineBreaks(element);
+            }
+            
+            // Convert HTML elements to formatted plain text
+            function convertHtmlToFormattedText(element) {
+              let result = '';
+              
+              function processNode(node, depth = 0) {
+                if (node.nodeType === Node.TEXT_NODE) {
+                  result += node.textContent;
+                  return;
+                }
+                
+                if (node.nodeType !== Node.ELEMENT_NODE) return;
+                
+                const tagName = node.tagName.toLowerCase();
+                
+                // Handle different HTML elements
+                switch (tagName) {
+                  case 'p':
+                    if (result.length > 0 && !result.endsWith('\\n\\n')) {
+                      result += '\\n\\n';
+                    }
+                    break;
+                  case 'br':
+                    result += '\\n';
+                    break;
+                  case 'strong':
+                  case 'b':
+                    result += '**';
+                    Array.from(node.childNodes).forEach(child => processNode(child, depth + 1));
+                    result += '**';
+                    return;
+                  case 'em':
+                  case 'i':
+                    result += '*';
+                    Array.from(node.childNodes).forEach(child => processNode(child, depth + 1));
+                    result += '*';
+                    return;
+                  case 'code':
+                    // Inline code
+                    result += node.textContent;
+                    return;
+                  case 'pre':
+                    // Block code - preserve indentation
+                    const codeText = node.textContent;
+                    const indentedCode = codeText.split('\\n').map(line => '    ' + line).join('\\n');
+                    result += '\\n\\n' + indentedCode + '\\n\\n';
+                    return;
+                  case 'ul':
+                  case 'ol':
+                    const isOrdered = tagName === 'ol';
+                    Array.from(node.children).forEach((li, index) => {
+                      const prefix = isOrdered ? (index + 1) + '. ' : '• ';
+                      result += prefix;
+                      Array.from(li.childNodes).forEach(child => processNode(child, depth + 1));
+                      result += '\\n';
+                    });
+                    result += '\\n';
+                    return;
+                  case 'h1':
+                  case 'h2':
+                  case 'h3':
+                  case 'h4':
+                  case 'h5':
+                  case 'h6':
+                    const level = parseInt(tagName.charAt(1));
+                    const headerPrefix = '#'.repeat(level) + ' ';
+                    result += '\\n\\n' + headerPrefix;
+                    Array.from(node.childNodes).forEach(child => processNode(child, depth + 1));
+                    result += '\\n\\n';
+                    return;
+                  case 'a':
+                    const href = node.getAttribute('href');
+                    if (href) {
+                      result += '[' + node.textContent + '](' + href + ')';
+                    } else {
+                      result += node.textContent;
+                    }
+                    return;
+                }
+                
+                // Process child nodes
+                Array.from(node.childNodes).forEach(child => processNode(child, depth + 1));
+              }
+              
+              Array.from(element.childNodes).forEach(child => processNode(child));
+              return result.trim();
+            }
+            
+            // Preserve line breaks from text content
+            function preserveLineBreaks(element) {
+              const text = element.textContent || element.innerText || '';
+              // Replace multiple spaces with single space, preserve line breaks
+              return text.replace(/\\s+/g, ' ').replace(/\\n\\s*\\n/g, '\\n\\n').trim();
+            }
+            
+            const formattedText = extractFormattedText(lastMessage);
+            console.log('[ChatGPT Monitor] Formatted text length:', formattedText.length);
+            console.log('[ChatGPT Monitor] Formatted text preview:', formattedText.substring(0, 100) + '...');
+            
+            return { 
+              success: true, 
+              text: formattedText, 
+              length: formattedText.length,
+              rawText: lastMessage.textContent || lastMessage.innerText || ''
+            };
           }
-          
+
           return { success: false, text: '', length: 0, error: 'No messages found' };
         } catch (error) {
           console.error('[ChatGPT Monitor] Error:', error);
@@ -216,20 +334,148 @@ export function getResponseMonitorScript(chatbot) {
       (function() {
         try {
           console.log('[Gemini Monitor] Checking for response...');
-          
-          // Gemini-specific selectors
+
+          // Gemini-specific selectors - updated for actual structure
           const messages = document.querySelectorAll('.model-response-text') ||
-                          document.querySelectorAll('[class*="response-container"]');
-          
+                          document.querySelectorAll('structured-content-container') ||
+                          document.querySelectorAll('[class*="response-container"]') ||
+                          document.querySelectorAll('.response-content');
+
           console.log('[Gemini Monitor] Found messages:', messages.length);
-          
+
           if (messages.length > 0) {
             const lastMessage = messages[messages.length - 1];
-            const text = lastMessage.textContent || lastMessage.innerText || '';
-            console.log('[Gemini Monitor] Last message length:', text.length);
-            return { success: true, text: text, length: text.length };
+            
+            // Extract formatted text with preserved structure
+            function extractGeminiFormattedText(element) {
+              // Handle Gemini's specific formatting - look for markdown class
+              const markdownElements = element.querySelectorAll('.markdown') || element.querySelectorAll('[class*="markdown"]');
+              
+              if (markdownElements.length > 0) {
+                return Array.from(markdownElements).map(md => {
+                  return convertGeminiHtmlToFormattedText(md);
+                }).join('\\n\\n');
+              }
+              
+              // Look for message content containers
+              const messageContent = element.querySelector('#message-content-id-*') || 
+                                   element.querySelector('message-content') ||
+                                   element.querySelector('.markdown');
+              
+              if (messageContent) {
+                return convertGeminiHtmlToFormattedText(messageContent);
+              }
+              
+              // Fallback to text content with preserved line breaks
+              return preserveLineBreaks(element);
+            }
+            
+            // Convert Gemini HTML to formatted plain text
+            function convertGeminiHtmlToFormattedText(element) {
+              let result = '';
+              
+              function processNode(node, depth = 0) {
+                if (node.nodeType === Node.TEXT_NODE) {
+                  result += node.textContent;
+                  return;
+                }
+                
+                if (node.nodeType !== Node.ELEMENT_NODE) return;
+                
+                const tagName = node.tagName.toLowerCase();
+                
+                // Handle different HTML elements (similar to ChatGPT)
+                switch (tagName) {
+                  case 'p':
+                    if (result.length > 0 && !result.endsWith('\\n\\n')) {
+                      result += '\\n\\n';
+                    }
+                    break;
+                  case 'br':
+                    result += '\\n';
+                    break;
+                  case 'strong':
+                  case 'b':
+                    result += '**';
+                    Array.from(node.childNodes).forEach(child => processNode(child, depth + 1));
+                    result += '**';
+                    return;
+                  case 'em':
+                  case 'i':
+                    result += '*';
+                    Array.from(node.childNodes).forEach(child => processNode(child, depth + 1));
+                    result += '*';
+                    return;
+                  case 'code':
+                    // Inline code
+                    result += node.textContent;
+                    return;
+                  case 'pre':
+                    // Block code - preserve indentation
+                    const codeText = node.textContent;
+                    const indentedCode = codeText.split('\\n').map(line => '    ' + line).join('\\n');
+                    result += '\\n\\n' + indentedCode + '\\n\\n';
+                    return;
+                  case 'ul':
+                  case 'ol':
+                    const isOrdered = tagName === 'ol';
+                    Array.from(node.children).forEach((li, index) => {
+                      const prefix = isOrdered ? (index + 1) + '. ' : '• ';
+                      result += prefix;
+                      Array.from(li.childNodes).forEach(child => processNode(child, depth + 1));
+                      result += '\\n';
+                    });
+                    result += '\\n';
+                    return;
+                  case 'h1':
+                  case 'h2':
+                  case 'h3':
+                  case 'h4':
+                  case 'h5':
+                  case 'h6':
+                    const level = parseInt(tagName.charAt(1));
+                    const headerPrefix = '#'.repeat(level) + ' ';
+                    result += '\\n\\n' + headerPrefix;
+                    Array.from(node.childNodes).forEach(child => processNode(child, depth + 1));
+                    result += '\\n\\n';
+                    return;
+                  case 'a':
+                    const href = node.getAttribute('href');
+                    if (href) {
+                      result += '[' + node.textContent + '](' + href + ')';
+                    } else {
+                      result += node.textContent;
+                    }
+                    return;
+                }
+                
+                // Process child nodes
+                Array.from(node.childNodes).forEach(child => processNode(child, depth + 1));
+              }
+              
+              Array.from(element.childNodes).forEach(child => processNode(child));
+              return result.trim();
+            }
+            
+            // Preserve line breaks from text content
+            function preserveLineBreaks(element) {
+              const text = element.textContent || element.innerText || '';
+              // Replace multiple spaces with single space, preserve line breaks
+              return text.replace(/\\s+/g, ' ').replace(/\\n\\s*\\n/g, '\\n\\n').trim();
+            }
+            
+            const formattedText = extractGeminiFormattedText(lastMessage);
+            console.log('[Gemini Monitor] Formatted text length:', formattedText.length);
+            console.log('[Gemini Monitor] Formatted text preview:', formattedText.substring(0, 100) + '...');
+            
+            return { 
+              success: true, 
+              text: formattedText, 
+              length: formattedText.length,
+              rawText: lastMessage.textContent || lastMessage.innerText || ''
+            };
           }
-          
+
           return { success: false, text: '', length: 0, error: 'No messages found' };
         } catch (error) {
           console.error('[Gemini Monitor] Error:', error);
@@ -238,7 +484,7 @@ export function getResponseMonitorScript(chatbot) {
       })();
     `;
   }
-  
+
   return `
     (function() {
       return { success: false, text: '', length: 0, error: 'Unknown chatbot: ${chatbot}' };

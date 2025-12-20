@@ -109,6 +109,17 @@ export async function monitorChatbotResponse(webview, template) {
       } else {
         // Length changed, reset counter
         console.log('[Monitor] 📝 Response growing:', previousLength, '→', currentLength, '(+' + (currentLength - previousLength) + ')');
+        
+        // Send streaming update to response review window
+        try {
+          if (window.electronAPI && window.electronAPI.responseUpdate) {
+            await window.electronAPI.responseUpdate(result.text);
+            console.log('[Monitor] 📡 Streaming update sent');
+          }
+        } catch (streamingError) {
+          console.warn('[Monitor] Warning: Could not send streaming update:', streamingError.message);
+        }
+        
         previousLength = currentLength;
         unchangedCount = 0;
         
