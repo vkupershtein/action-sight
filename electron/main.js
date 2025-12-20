@@ -333,6 +333,22 @@ ipcMain.handle('response-ready', async (event, responseText) => {
   return true;
 });
 
+// Main window: response update for streaming
+ipcMain.handle('response-update', async (event, responseText) => {
+  if (workflowManager) {
+    workflowManager.onResponseUpdate(responseText);
+  }
+  return true;
+});
+
+// Main window: response completion
+ipcMain.handle('response-complete', async (event) => {
+  if (workflowManager) {
+    workflowManager.onResponseComplete();
+  }
+  return true;
+});
+
 // Response review: replace text and close
 ipcMain.handle('replace-text-and-close', async (event, text) => {
   if (workflowManager) {

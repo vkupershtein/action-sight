@@ -60,6 +60,24 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Monitoring control
   onStopMonitoring: (callback) => {
     ipcRenderer.on('stop-monitoring', () => callback());
+  },
+
+  // ============= STREAMING RESPONSE API =============
+  
+  // Send streaming updates from monitor to main process
+  responseUpdate: (responseText) => ipcRenderer.invoke('response-update', responseText),
+  
+  // Send completion signal from main to response review
+  responseComplete: () => ipcRenderer.invoke('response-complete'),
+  
+  // Listen for streaming updates in response review
+  onResponseUpdate: (callback) => {
+    ipcRenderer.on('response-update', (event, responseText) => callback(responseText));
+  },
+  
+  // Listen for completion signal in response review
+  onResponseComplete: (callback) => {
+    ipcRenderer.on('response-complete', () => callback());
   }
 
 });
