@@ -127,6 +127,30 @@ class WorkflowManager {
       this.templateSelectorWindow = null;
     }
   }
+
+  /**
+   * Handle prompt send failure
+   * @param {string} error - Error message
+   * @param {string} templateName - Name of the template that failed
+   */
+  onPromptSendFailed(error) {
+    console.log('[Workflow] Prompt send failed:', error);
+    
+    // Hide loading indicator
+    this.hideLoadingIndicator();
+    
+    // Show main window with error
+    if (this.mainWindow) {
+      if (this.mainWindow.isMinimized()) {
+        this.mainWindow.restore();
+      }
+      this.mainWindow.show();
+      this.mainWindow.focus();
+    }
+    
+    // Reset workflow state
+    this.resetWorkflowState();
+  }
   
   /**
    * Show loading indicator

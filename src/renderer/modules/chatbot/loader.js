@@ -141,6 +141,7 @@ export async function sendPromptToChatbot(webview, template, selectedText) {
     } else if (result && !result.success) {
       console.error('Script execution failed:', result.error);
       showNotification(`Failed: ${result.error}`, 'error');
+      window.electronAPI.promptSendFailed(result.error);
     }
     
   } catch (error) {
