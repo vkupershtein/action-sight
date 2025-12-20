@@ -12,9 +12,6 @@ export function getDomElements() {
     domElements = {
       // Main UI elements
       templateList: document.getElementById('templateList'),
-      selectedTextArea: document.getElementById('selectedText'),
-      sendBtn: document.getElementById('sendBtn'),
-      clearInputBtn: document.getElementById('clearInputBtn'),
       addTemplateBtn: document.getElementById('addTemplateBtn'),
       chatbotWebview: document.getElementById('chatbotWebview'),
       chatbotUrl: document.getElementById('chatbotUrl'),
