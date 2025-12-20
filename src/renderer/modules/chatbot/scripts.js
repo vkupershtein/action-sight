@@ -337,8 +337,6 @@ export function getResponseMonitorScript(chatbot) {
 
           // Gemini-specific selectors - updated for actual structure
           const messages = document.querySelectorAll('.model-response-text') ||
-                          document.querySelectorAll('structured-content-container') ||
-                          document.querySelectorAll('[class*="response-container"]') ||
                           document.querySelectorAll('.response-content');
 
           console.log('[Gemini Monitor] Found messages:', messages.length);

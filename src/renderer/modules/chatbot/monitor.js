@@ -86,7 +86,7 @@ export async function monitorChatbotResponse(webview, template) {
         console.log('[Monitor] ⏸️ Length unchanged, count:', unchangedCount, '/', requiredUnchangedPolls);
         
         // Check if we have enough unchanged polls
-        if (unchangedCount >= requiredUnchangedPolls) {
+        if (unchangedCount >= requiredUnchangedPolls && pollCount >= 8) {
           console.log('[Monitor] ✅ Response completed! Final length:', currentLength);
           console.log('[Monitor] Response preview:', result.text.substring(0, 200) + '...');
           console.log('='.repeat(60));
