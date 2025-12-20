@@ -70,7 +70,7 @@ class TemplateDatabase {
     // Initialize default hotkey setting if it doesn't exist
     const hotkeySetting = this.getSetting('global_hotkey');
     if (!hotkeySetting) {
-      this.setSetting('global_hotkey', 'CommandOrControl+Shift+D');
+      this.setSetting('global_hotkey', 'CommandOrControl+D');
     }
 
     // Create a trigger to update updated_at timestamp
