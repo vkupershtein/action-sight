@@ -52,6 +52,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   openMainWindow: () => ipcRenderer.invoke('open-main-window'),
   closeResponseReview: () => ipcRenderer.invoke('close-response-review'),
 
-  promptSendFailed: (error) => ipcRenderer.invoke('prompt-send-failed', error)
+  promptSendFailed: (error) => ipcRenderer.invoke('prompt-send-failed', error),
+
+  // Loading Indicator
+  loadingIndicatorCancelled: () => ipcRenderer.invoke('loading-indicator-cancelled')
 
 });
