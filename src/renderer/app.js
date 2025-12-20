@@ -27,8 +27,6 @@ async function init() {
   // Listen for selected text captured by global hotkey
   window.electronAPI.onSelectedTextCaptured((text) => {
     setCurrentSelectedText(text);
-    const dom = getDomElements();
-    dom.selectedTextArea.value = text;
     hideNotification(); // Hide any previous error messages
   });
   
@@ -85,66 +83,6 @@ async function init() {
 function setupEventListeners() {
   const dom = getDomElements();
   
-  // Sync textarea input with state
-  dom.selectedTextArea.addEventListener('input', () => {
-    setCurrentSelectedText(dom.selectedTextArea.value);
-  });
-  
-  // Send to chatbot button
-  dom.sendBtn.addEventListener('click', async () => {
-    const selectedTemplate = getSelectedTemplate();
-    
-    // Try to get text from state first, then fallback to textarea
-    let selectedText = getCurrentSelectedText();
-    if (!selectedText) {
-      selectedText = dom.selectedTextArea.value.trim();
-    }
-    
-    if (!selectedTemplate) {
-      alert('Please select a template first');
-      return;
-    }
-    
-    if (!selectedText) {
-      alert('No text provided. Please type text in the input field or use the global hotkey');
-      return;
-    }
-    
-    // Sync state with textarea if text was taken from there
-    if (getCurrentSelectedText() !== selectedText) {
-      setCurrentSelectedText(selectedText);
-    }
-    
-    try {
-      // Check if we need to navigate to the correct chatbot (same as background workflow)
-      const currentChatbot = getCurrentChatbot();
-      const targetChatbot = selectedTemplate.chatbot;
-      
-      if (currentChatbot !== targetChatbot) {
-        console.log(`[Send Button] Navigating to ${targetChatbot}...`);
-        showNotification(`Loading ${targetChatbot}...`, 'info');
-        await navigateAndWaitForChatbot(dom.chatbotWebview, targetChatbot);
-        console.log(`[Send Button] Navigation to ${targetChatbot} complete`);
-        
-        // Additional wait for chatbot UI to initialize
-        await new Promise(resolve => setTimeout(resolve, 2000));
-        hideNotification();
-      }
-      
-      // Now send the prompt
-      await sendPromptToChatbot(dom.chatbotWebview, selectedTemplate, selectedText);
-      
-    } catch (error) {
-      console.error('[Send Button] Error:', error);
-      showNotification(`Error: ${error.message}`, 'error');
-    }
-  });
-  
-  // Clear input button
-  dom.clearInputBtn.addEventListener('click', () => {
-    setCurrentSelectedText('');
-    dom.selectedTextArea.value = '';
-  });
   
   // Load URL button
   dom.loadUrlBtn.addEventListener('click', () => {
