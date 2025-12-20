@@ -20,7 +20,7 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1200,
     height: 800,
-    show: false, // Start hidden, show only when user requests it
+    show: true, // Start hidden, show only when user requests it
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
