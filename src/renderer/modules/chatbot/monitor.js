@@ -18,9 +18,9 @@ export async function monitorChatbotResponse(webview, template) {
   console.log('='.repeat(60));
   
   // Configuration
-  const pollInterval = 1000; // Check every 1 second
+  const pollInterval = 500; // Check every 0.5 second
   const maxDuration = 60000; // Maximum 60 seconds
-  const requiredUnchangedPolls = 3; // Need 3 consecutive unchanged polls
+  const requiredUnchangedPolls = 2; // Need 2 consecutive unchanged polls
   
   // State
   let previousLength = 0;
@@ -131,6 +131,6 @@ export async function monitorChatbotResponse(webview, template) {
   };
   
   // Start polling after initial delay
-  console.log('[Monitor] Starting polling in 2 seconds...');
-  setTimeout(pollResponse, 2000);
+  console.log('[Monitor] Starting polling in 250 milliseconds...');
+  setTimeout(pollResponse, 250);
 }
