@@ -27,7 +27,7 @@ export function getChatbotScript(chatbot, promptText) {
           console.log('Found textarea:', textarea ? textarea.tagName : 'null');
           
           if (!textarea) {
-            return { success: false, error: 'Could not find input field. Make sure ChatGPT is loaded.' };
+            return { success: false, error: 'Could not find input field. Make sure you are logged into ChatGPT.' };
           }
           
           // Set the text based on element type
@@ -82,7 +82,7 @@ export function getChatbotScript(chatbot, promptText) {
           console.log('Found textarea:', textarea ? textarea.tagName : 'null');
           
           if (!textarea) {
-            return { success: false, error: 'Could not find input field. Make sure Gemini is loaded.' };
+            return { success: false, error: 'Could not find input field. Make sure you are logged into Gemini.' };
           }
           
           // Set the text

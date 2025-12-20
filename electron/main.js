@@ -356,3 +356,10 @@ ipcMain.handle('close-response-review', async () => {
   }
   return true;
 });
+
+ipcMain.handle('prompt-send-failed', async (event, error) => {
+  if (workflowManager) {
+    workflowManager.onPromptSendFailed(error);
+  }
+  return true;
+});
