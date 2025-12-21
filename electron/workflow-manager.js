@@ -390,15 +390,16 @@ class WorkflowManager {
     console.log('[Workflow] Replace text and close');
 
     this.mainWindow.hide();
-    
-    // Paste text to original application
-    this.clipboardManager.pasteTextToActiveWindow(text);
-    
+
     // Close response review window
     if (this.responseReviewWindow) {
       this.responseReviewWindow.close();
       this.responseReviewWindow = null;
-    }
+    }    
+    
+    // Paste text to original application
+    this.clipboardManager.pasteTextToActiveWindow(text);   
+
     
     // Reset workflow state
     this.resetWorkflowState();
