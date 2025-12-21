@@ -23,6 +23,9 @@ class WorkflowManager {
     this.currentTemplate = null;
     this.currentCapturedText = '';
     this.currentResponse = '';
+    
+    // Window state preservation
+    this.originalBounds = null;
   }
   
   /**
@@ -107,6 +110,19 @@ class WorkflowManager {
       this.templateSelectorWindow.close();
       this.templateSelectorWindow = null;
     }
+
+    // Show main window and set minimal size to allow WebView rendering
+    if (this.mainWindow) {      
+      // Save original bounds if not already saved
+      if (!this.originalBounds) {
+        this.originalBounds = this.mainWindow.getBounds();
+        console.log('[Workflow] Saved original window bounds:', this.originalBounds);
+      }
+      // Show window and set minimal size off-screen      
+      this.mainWindow.setPosition(-1000, -1000);
+      this.mainWindow.show();      
+      this.mainWindow.setAlwaysOnTop(false); // Remove focus
+    }    
     
     // Show loading indicator
     this.showLoadingIndicator(template.name);
@@ -139,7 +155,7 @@ class WorkflowManager {
     // Hide loading indicator
     this.hideLoadingIndicator();
     
-    // Show main window with error
+    // Show main window with error (restore original size)
     if (this.mainWindow) {
       if (this.mainWindow.isMinimized()) {
         this.mainWindow.restore();
@@ -164,8 +180,8 @@ class WorkflowManager {
     // Notify renderer to stop monitoring
     if (this.mainWindow) {
       this.mainWindow.webContents.send('stop-monitoring');
-    }
-    
+    }   
+   
     // Reset workflow state
     this.resetWorkflowState();
   }
@@ -263,7 +279,8 @@ class WorkflowManager {
     this.hideLoadingIndicator();
     
     // Show response review modal
-    this.showResponseReview(responseText, this.currentTemplate.name);
+    this.showResponseReview(responseText, this.currentTemplate.name); 
+    
   }
   
   /**
@@ -273,7 +290,7 @@ class WorkflowManager {
   onResponseUpdate(responseText) {
     console.log('[Workflow] Response update received, length:', responseText.length);
     
-    this.currentResponse = responseText;
+    this.currentResponse = responseText; 
     
     // If response review window doesn't exist yet, create it in streaming mode
     if (!this.responseReviewWindow) {
@@ -402,6 +419,7 @@ class WorkflowManager {
       this.mainWindow.restore();
     }
     this.mainWindow.show();
+    this.mainWindow.setPosition(this.originalBounds.x, this.originalBounds.y);
     this.mainWindow.focus();
     
     // Reset workflow state
