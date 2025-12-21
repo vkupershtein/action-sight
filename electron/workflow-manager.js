@@ -388,6 +388,8 @@ class WorkflowManager {
    */
   onReplaceTextAndClose(text) {
     console.log('[Workflow] Replace text and close');
+
+    this.mainWindow.hide();
     
     // Paste text to original application
     this.clipboardManager.pasteTextToActiveWindow(text);

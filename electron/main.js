@@ -10,6 +10,7 @@ let clipboardManager;
 let workflowManager;
 let tray = null;
 let currentHotkey = null;
+let originalBounds = null;
 
 // Set dev mode environment variable for preload script
 if (process.argv.includes('--dev')) {
@@ -20,6 +21,7 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1200,
     height: 800,
+    minimizable: false,
     show: true, // Start hidden, show only when user requests it
     webPreferences: {
       nodeIntegration: false,
@@ -40,6 +42,13 @@ function createWindow() {
   if (process.argv.includes('--dev')) {
     mainWindow.webContents.openDevTools();
   }
+
+  originalBounds = mainWindow.getBounds();
+
+  mainWindow.on('minimize', (e) => {
+    e.preventDefault();
+    mainWindow.close();    
+  });
 
   mainWindow.on('closed', () => {
     mainWindow = null;
@@ -112,8 +121,9 @@ function createTray() {
       label: 'Show PromptCatcher', 
       click: () => {
         if (mainWindow) {
-          if (mainWindow.isMinimized()) mainWindow.restore();
+          if (mainWindow.isMinimized()) mainWindow.restore();                   
           mainWindow.show();
+          mainWindow.setPosition(originalBounds.x, originalBounds.y);
           mainWindow.focus();
         }
       }
@@ -134,8 +144,9 @@ function createTray() {
   // Double-click to show main window
   tray.on('double-click', () => {
     if (mainWindow) {
-      if (mainWindow.isMinimized()) mainWindow.restore();
+      if (mainWindow.isMinimized()) mainWindow.restore();          
       mainWindow.show();
+      mainWindow.setPosition(originalBounds.x, originalBounds.y);
       mainWindow.focus();
     }
   });
