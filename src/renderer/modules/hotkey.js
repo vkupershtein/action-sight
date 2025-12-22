@@ -13,21 +13,6 @@ import {
 } from './state.js';
 
 /**
- * Update the hotkey placeholder text in the selected text area
- */
-export async function updateHotkeyPlaceholder() {
-  try {
-    const hotkey = await window.electronAPI.getHotkey();
-    const formattedHotkey = formatHotkeyForDisplay(hotkey);
-    const dom = getDomElements();
-    dom.selectedTextArea.placeholder = `Select text in any app and press ${formattedHotkey}`;
-  } catch (error) {
-    console.error('Error loading hotkey for placeholder:', error);
-    // Keep default placeholder on error
-  }
-}
-
-/**
  * Start recording a new hotkey
  */
 export async function startRecordingHotkey() {
@@ -184,10 +169,7 @@ export async function saveHotkey() {
       dom.saveHotkeyBtn.disabled = true;
       
       const formattedHotkey = formatHotkeyForDisplay(recordedHotkey);
-      showNotification(`Global hotkey changed to: ${formattedHotkey}`, 'info');
-      
-      // Update the placeholder text
-      await updateHotkeyPlaceholder();
+      showNotification(`Global hotkey changed to: ${formattedHotkey}`, 'info');     
       
       // Return success to signal modal can be closed
       return { success: true };
@@ -221,10 +203,8 @@ export async function resetHotkey() {
       showHotkeyStatus('Reset to default hotkey', 'success');
       
       const formattedHotkey = formatHotkeyForDisplay(defaultHotkey);
-      showNotification(`Global hotkey reset to: ${formattedHotkey}`, 'info');
-      
-      // Update the placeholder text
-      await updateHotkeyPlaceholder();
+      showNotification(`Global hotkey reset to: ${formattedHotkey}`, 'info');     
+
     } else {
       showHotkeyStatus(result.error || 'Failed to reset hotkey', 'error');
     }
