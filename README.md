@@ -1,12 +1,12 @@
 # PromptCatcher
 
-A desktop application that allows you to apply pre-created prompt templates to selected text from any application and get responses from web chatbots (ChatGPT, Claude, Gemini) through an embedded WebView. Features a non-intrusive modal-based workflow that keeps you focused in your current application.
+A desktop application that allows you to apply pre-created prompt templates to selected text from any application and get responses from web chatbots (ChatGPT, Gemini) through an embedded WebView. Features a non-intrusive modal-based workflow that keeps you focused in your current application.
 
 ## Features
 
 - 🔥 **Global Hotkey**: Press `Ctrl+D` (customizable) to activate template selector without leaving your app
 - 📝 **Template System**: Create, edit, and manage prompt templates with placeholders
-- 🤖 **Multi-Chatbot Support**: Works with ChatGPT, Claude, and Gemini (web versions)
+- 🤖 **Multi-Chatbot Support**: Works with ChatGPT, and Gemini (web versions)
 - 🎨 **Modal-Based Workflow**: Beautiful, non-intrusive modals for template selection, loading progress, and response review
 - ✏️ **Response Review**: Edit AI responses before deciding to replace text or continue in chatbot
 - 🔄 **Background Processing**: Main window works invisibly in the background, no context switching
@@ -162,7 +162,7 @@ Complete UX redesign with three elegant modals:
 
 ## License
 
-MIT
+Proprietary
 
 ## Contributing
 
