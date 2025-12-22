@@ -28,7 +28,7 @@ async function init() {
   
   // Listen for text capture failure
   window.electronAPI.onTextCaptureFailed(() => {
-    showNotification('Could not capture selected text. Please select text and press Ctrl+C, then try the global hotkey again.', 'error');
+    showNotification('Could not capture selected text. Please try the global hotkey again.', 'error');
   });
   
   // Listen for background template processing (new workflow)
