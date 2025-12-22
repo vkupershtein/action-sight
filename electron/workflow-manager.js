@@ -74,6 +74,7 @@ class WorkflowManager {
       resizable: false,
       alwaysOnTop: true,
       skipTaskbar: true,
+      icon: path.join(__dirname, '../assets/icon.ico'),
       webPreferences: {
         nodeIntegration: false,
         contextIsolation: true,
@@ -216,6 +217,7 @@ class WorkflowManager {
       resizable: false,
       alwaysOnTop: true,
       skipTaskbar: true,
+      icon: path.join(__dirname, '../assets/icon.ico'),
       webPreferences: {
         nodeIntegration: false,
         contextIsolation: true,
@@ -362,6 +364,7 @@ class WorkflowManager {
       resizable: false,
       alwaysOnTop: true,
       skipTaskbar: true,
+      icon: path.join(__dirname, '../assets/icon.ico'),
       webPreferences: {
         nodeIntegration: false,
         contextIsolation: true,

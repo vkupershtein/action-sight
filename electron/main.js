@@ -24,6 +24,7 @@ function createWindow() {
     width: 1200,
     height: 800,
     show: true, // Start hidden, show only when user requests it
+    icon: path.join(__dirname, '../assets/icon.ico'),
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
@@ -110,7 +111,7 @@ function createTray() {
   
   // Create tray icon (you'll need to add an icon file)
   // For now using a simple approach - you can add a proper icon later
-  const iconPath = path.join(__dirname, '../assets/icon.png'); // You'll need to create this
+  const iconPath = path.join(__dirname, '../assets/icon.ico'); // You'll need to create this
   
   try {
     tray = new Tray(iconPath);
