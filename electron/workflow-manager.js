@@ -359,7 +359,6 @@ class WorkflowManager {
       frame: false,
       transparent: true,
       movable: true,
-      focusable: false,
       resizable: false,
       alwaysOnTop: true,
       skipTaskbar: true,
@@ -438,6 +437,8 @@ class WorkflowManager {
    */
   onCloseResponseReview() {
     console.log('[Workflow] Close response review');
+
+    this.mainWindow.hide();
     
     if (this.responseReviewWindow) {
       this.responseReviewWindow.close();

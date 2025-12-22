@@ -209,7 +209,7 @@ export function getResponseMonitorScript(chatbot) {
                 return Array.from(markdownElements).map(md => {
                   // Convert HTML to formatted text
                   return convertHtmlToFormattedText(md);
-                }).join('\\n\\n');
+                }).join('\\n');
               }
               
               // Fallback to text content with preserved line breaks
@@ -233,8 +233,8 @@ export function getResponseMonitorScript(chatbot) {
                 // Handle different HTML elements
                 switch (tagName) {
                   case 'p':
-                    if (result.length > 0 && !result.endsWith('\\n\\n')) {
-                      result += '\\n\\n';
+                    if (result.length > 0 && !result.endsWith('\\n') && !result.endsWith('\\n • ')) {
+                      result += '\\n';
                     }
                     break;
                   case 'br':
@@ -242,16 +242,8 @@ export function getResponseMonitorScript(chatbot) {
                     break;
                   case 'strong':
                   case 'b':
-                    result += '**';
-                    Array.from(node.childNodes).forEach(child => processNode(child, depth + 1));
-                    result += '**';
-                    return;
                   case 'em':
                   case 'i':
-                    result += '*';
-                    Array.from(node.childNodes).forEach(child => processNode(child, depth + 1));
-                    result += '*';
-                    return;
                   case 'code':
                     // Inline code
                     result += node.textContent;
@@ -260,18 +252,16 @@ export function getResponseMonitorScript(chatbot) {
                     // Block code - preserve indentation
                     const codeText = node.textContent;
                     const indentedCode = codeText.split('\\n').map(line => '    ' + line).join('\\n');
-                    result += '\\n\\n' + indentedCode + '\\n\\n';
+                    result += '\\n' + indentedCode + '\\n';
                     return;
                   case 'ul':
                   case 'ol':
                     const isOrdered = tagName === 'ol';
                     Array.from(node.children).forEach((li, index) => {
-                      const prefix = isOrdered ? (index + 1) + '. ' : '• ';
+                      const prefix = isOrdered ? (index + 1) + '. ' : '\\n • ';
                       result += prefix;
                       Array.from(li.childNodes).forEach(child => processNode(child, depth + 1));
-                      result += '\\n';
                     });
-                    result += '\\n';
                     return;
                   case 'h1':
                   case 'h2':
@@ -281,9 +271,9 @@ export function getResponseMonitorScript(chatbot) {
                   case 'h6':
                     const level = parseInt(tagName.charAt(1));
                     const headerPrefix = '#'.repeat(level) + ' ';
-                    result += '\\n\\n' + headerPrefix;
+                    result += '\\n' + headerPrefix;
                     Array.from(node.childNodes).forEach(child => processNode(child, depth + 1));
-                    result += '\\n\\n';
+                    result += '\\n';
                     return;
                   case 'a':
                     const href = node.getAttribute('href');
@@ -307,7 +297,7 @@ export function getResponseMonitorScript(chatbot) {
             function preserveLineBreaks(element) {
               const text = element.textContent || element.innerText || '';
               // Replace multiple spaces with single space, preserve line breaks
-              return text.replace(/\\s+/g, ' ').replace(/\\n\\s*\\n/g, '\\n\\n').trim();
+              return text.replace(/\\s+/g, ' ').replace(/\\n\\s*\\n/g, '\\n').trim();
             }
             
             const formattedText = extractFormattedText(lastMessage);
@@ -352,7 +342,7 @@ export function getResponseMonitorScript(chatbot) {
               if (markdownElements.length > 0) {
                 return Array.from(markdownElements).map(md => {
                   return convertGeminiHtmlToFormattedText(md);
-                }).join('\\n\\n');
+                }).join('\\n');
               }
               
               // Look for message content containers
@@ -385,8 +375,8 @@ export function getResponseMonitorScript(chatbot) {
                 // Handle different HTML elements (similar to ChatGPT)
                 switch (tagName) {
                   case 'p':
-                    if (result.length > 0 && !result.endsWith('\\n\\n')) {
-                      result += '\\n\\n';
+                    if (result.length > 0 && !result.endsWith('\\n') && !result.endsWith('\\n • ')) {
+                      result += '\\n';
                     }
                     break;
                   case 'br':
@@ -394,16 +384,8 @@ export function getResponseMonitorScript(chatbot) {
                     break;
                   case 'strong':
                   case 'b':
-                    result += '**';
-                    Array.from(node.childNodes).forEach(child => processNode(child, depth + 1));
-                    result += '**';
-                    return;
                   case 'em':
                   case 'i':
-                    result += '*';
-                    Array.from(node.childNodes).forEach(child => processNode(child, depth + 1));
-                    result += '*';
-                    return;
                   case 'code':
                     // Inline code
                     result += node.textContent;
@@ -412,18 +394,16 @@ export function getResponseMonitorScript(chatbot) {
                     // Block code - preserve indentation
                     const codeText = node.textContent;
                     const indentedCode = codeText.split('\\n').map(line => '    ' + line).join('\\n');
-                    result += '\\n\\n' + indentedCode + '\\n\\n';
+                    result += '\\n' + indentedCode + '\\n';
                     return;
                   case 'ul':
                   case 'ol':
                     const isOrdered = tagName === 'ol';
                     Array.from(node.children).forEach((li, index) => {
-                      const prefix = isOrdered ? (index + 1) + '. ' : '• ';
+                      const prefix = isOrdered ? (index + 1) + '. ' : '\\n • ';
                       result += prefix;
                       Array.from(li.childNodes).forEach(child => processNode(child, depth + 1));
-                      result += '\\n';
                     });
-                    result += '\\n';
                     return;
                   case 'h1':
                   case 'h2':
@@ -433,9 +413,9 @@ export function getResponseMonitorScript(chatbot) {
                   case 'h6':
                     const level = parseInt(tagName.charAt(1));
                     const headerPrefix = '#'.repeat(level) + ' ';
-                    result += '\\n\\n' + headerPrefix;
+                    result += '\\n' + headerPrefix;
                     Array.from(node.childNodes).forEach(child => processNode(child, depth + 1));
-                    result += '\\n\\n';
+                    result += '\\n';
                     return;
                   case 'a':
                     const href = node.getAttribute('href');
@@ -459,7 +439,7 @@ export function getResponseMonitorScript(chatbot) {
             function preserveLineBreaks(element) {
               const text = element.textContent || element.innerText || '';
               // Replace multiple spaces with single space, preserve line breaks
-              return text.replace(/\\s+/g, ' ').replace(/\\n\\s*\\n/g, '\\n\\n').trim();
+              return text.replace(/\\s+/g, ' ').replace(/\\n\\s*\\n/g, '\\n').trim();
             }
             
             const formattedText = extractGeminiFormattedText(lastMessage);
