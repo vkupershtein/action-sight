@@ -78,6 +78,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Listen for completion signal in response review
   onResponseComplete: (callback) => {
     ipcRenderer.on('response-complete', () => callback());
-  }
+  },
+
+  // ============= EXTERNAL LINK HANDLING API =============
+  
+  // Send webview DOM ready event to main process
+  webviewDomReady: (id) => ipcRenderer.send('webview-dom-ready', id) 
 
 });
