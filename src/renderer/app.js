@@ -4,7 +4,6 @@
 import { getDomElements } from './modules/dom.js';
 import { setCurrentSelectedText, getCurrentChatbot, setIsMonitoringActive } from './modules/state.js';
 import { loadTemplates } from './modules/templates.js';
-import { updateHotkeyPlaceholder } from './modules/hotkey.js';
 import { showNotification, hideNotification } from './modules/notifications.js';
 import { loadChatbotUrl, sendPromptToChatbot, setupWebviewListeners, navigateAndWaitForChatbot } from './modules/chatbot/loader.js';
 import { setupTemplateModalListeners } from './modules/modals/template-modal.js';
@@ -13,10 +12,7 @@ import { setupSettingsModalListeners } from './modules/modals/settings-modal.js'
 /**
  * Initialize the application
  */
-async function init() {
-  // Update hotkey placeholder
-  await updateHotkeyPlaceholder();
-  
+async function init() {  
   // Setup all event listeners BEFORE loading templates
   // (so the loadChatbotUrl listener is ready when templates auto-select)
   setupEventListeners();

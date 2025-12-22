@@ -2,7 +2,6 @@
 
 import { getDomElements } from '../dom.js';
 import {
-  updateHotkeyPlaceholder,
   startRecordingHotkey,
   handleHotkeyInput,
   saveHotkey,
