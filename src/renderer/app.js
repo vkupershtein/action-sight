@@ -2,7 +2,7 @@
 
 // Import all modules
 import { getDomElements } from './modules/dom.js';
-import { setCurrentSelectedText, getSelectedTemplate, getCurrentSelectedText, getCurrentChatbot, setIsMonitoringActive } from './modules/state.js';
+import { setCurrentSelectedText, getCurrentChatbot, setIsMonitoringActive } from './modules/state.js';
 import { loadTemplates } from './modules/templates.js';
 import { updateHotkeyPlaceholder } from './modules/hotkey.js';
 import { showNotification, hideNotification } from './modules/notifications.js';
@@ -43,6 +43,11 @@ async function init() {
     const dom = getDomElements();
     
     try {
+      // Update main window's selected template to match the modal selection
+      // This ensures synchronization between main window and modal
+      const { selectTemplate } = await import('./modules/templates.js');
+      selectTemplate(template, true); // skipPersistence=true since modal already handled it
+      
       // Check if we need to navigate to the correct chatbot
       const currentChatbot = getCurrentChatbot();
       const targetChatbot = template.chatbot;
