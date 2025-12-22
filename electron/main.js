@@ -21,7 +21,6 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1200,
     height: 800,
-    minimizable: false,
     show: true, // Start hidden, show only when user requests it
     webPreferences: {
       nodeIntegration: false,
@@ -47,7 +46,8 @@ function createWindow() {
 
   mainWindow.on('minimize', (e) => {
     e.preventDefault();
-    mainWindow.close();    
+    mainWindow.restore();
+    mainWindow.close();                
   });
 
   mainWindow.on('closed', () => {
