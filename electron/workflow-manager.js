@@ -290,11 +290,13 @@ class WorkflowManager {
   onResponseUpdate(responseText) {
     console.log('[Workflow] Response update received, length:', responseText.length);
     
-    this.currentResponse = responseText; 
+    this.currentResponse = responseText;   
     
     // If response review window doesn't exist yet, create it in streaming mode
-    if (!this.responseReviewWindow) {
+    if (!this.responseReviewWindow) {      
       console.log('[Workflow] Creating response review window for streaming');
+
+      this.hideLoadingIndicator();       
       this.showResponseReview(responseText, this.currentTemplate.name);
       return;
     }
@@ -356,6 +358,8 @@ class WorkflowManager {
       y: Math.floor((height - windowHeight) / 2),
       frame: false,
       transparent: true,
+      movable: true,
+      focusable: false,
       resizable: false,
       alwaysOnTop: true,
       skipTaskbar: true,
