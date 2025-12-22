@@ -71,7 +71,7 @@ function createWindow() {
 
 function registerGlobalHotkeys() {
   // Get hotkey from database
-  const hotkey = db.getSetting('global_hotkey') || 'CommandOrControl+D';
+  const hotkey = db.getSetting('global_hotkey') || 'CommandOrControl+E';
   
   // Unregister previous hotkey if exists
   if (currentHotkey) {
@@ -238,7 +238,7 @@ ipcMain.handle('get-selected-text', async () => {
 
 // Settings handlers
 ipcMain.handle('get-hotkey', async () => {
-  return db.getSetting('global_hotkey') || 'CommandOrControl+D';
+  return db.getSetting('global_hotkey') || 'CommandOrControl+E';
 });
 
 ipcMain.handle('update-hotkey', async (event, newHotkey) => {

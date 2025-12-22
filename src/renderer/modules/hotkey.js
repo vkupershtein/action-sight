@@ -188,7 +188,7 @@ export async function saveHotkey() {
  * Reset hotkey to default
  */
 export async function resetHotkey() {
-  const defaultHotkey = 'CommandOrControl+D';
+  const defaultHotkey = 'CommandOrControl+E';
   const dom = getDomElements();
   
   try {
