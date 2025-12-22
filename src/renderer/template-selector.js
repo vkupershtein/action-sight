@@ -27,11 +27,39 @@ async function init() {
   // Load templates
   await loadTemplates();
   
+  // Set initial template selection based on last selection
+  setInitialTemplateSelection();
+  
   // Setup event listeners
   setupEventListeners();
   
   // Render initial view
   renderCarousel();
+}
+
+/**
+ * Set initial template selection based on last selected template
+ */
+function setInitialTemplateSelection() {
+  if (templates.length === 0) return;
+  
+  // Try to find the last selected template
+  const lastSelectedId = localStorage.getItem('lastSelectedTemplateId');
+  
+  if (lastSelectedId) {
+    const lastSelectedIndex = templates.findIndex(t => t.id.toString() === lastSelectedId);
+    
+    if (lastSelectedIndex !== -1) {
+      currentIndex = lastSelectedIndex;
+      console.log('[Template Selector] Restoring last selected template:', templates[currentIndex].name);
+    } else {
+      console.log('[Template Selector] Last selected template not found, using first template');
+      currentIndex = 0;
+    }
+  } else {
+    console.log('[Template Selector] No last selected template found, using first template');
+    currentIndex = 0;
+  }
 }
 
 /**
@@ -154,6 +182,9 @@ function confirmSelection() {
   
   const selectedTemplate = templates[currentIndex];
   console.log('[Template Selector] Selected template:', selectedTemplate.name);
+  
+  // Persist selection to localStorage for future modal launches
+  localStorage.setItem('lastSelectedTemplateId', selectedTemplate.id.toString());
   
   // Send selection to main process
   window.electronAPI.templateSelected(selectedTemplate, capturedText);
