@@ -4,6 +4,8 @@ const Database = require('./database');
 const ClipboardManager = require('./clipboard');
 const WorkflowManager = require('./workflow-manager');
 
+if (require('electron-squirrel-startup')) app.quit();
+
 let mainWindow;
 let db;
 let clipboardManager;
@@ -154,6 +156,8 @@ function createTray() {
     }
   });
 }
+
+app.setAppUserModelId("com.squirrel.PromptCatcher.PromptCatcher");
 
 app.whenReady().then(() => {
   // Initialize database
