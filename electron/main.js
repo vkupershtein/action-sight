@@ -1,4 +1,4 @@
-const { app, BrowserWindow, globalShortcut, clipboard, ipcMain, Tray, Menu } = require('electron');
+const { app, BrowserWindow, globalShortcut, clipboard, ipcMain, Tray, Menu, shell, webContents } = require('electron');
 const path = require('path');
 const Database = require('./database');
 const ClipboardManager = require('./clipboard');
@@ -29,6 +29,9 @@ function createWindow() {
       webviewTag: true
     }
   });
+
+  // Remove the default menu bar
+  mainWindow.setMenu(null);
 
   mainWindow.loadFile('src/renderer/index.html');
 
@@ -397,4 +400,17 @@ ipcMain.handle('loading-indicator-cancelled', async () => {
     workflowManager.onLoadingIndicatorCancelled();
   }
   return true;
+});
+
+// Handler for setting up webview window open handler
+ipcMain.on('webview-dom-ready', (_, id) => {
+  const wc = webContents.fromId(id);
+  wc.setWindowOpenHandler(({ url }) => {
+    const protocol = (new URL(url)).protocol;
+    if (['https:', 'http:'].includes(protocol)) {
+      shell.openExternal(url);
+      return { action: 'deny' };
+    }
+    return { action: 'deny' };
+  });
 });

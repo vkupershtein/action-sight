@@ -106,6 +106,18 @@ export function setupWebviewListeners(webview) {
   webview.addEventListener('console-message', (e) => {
     console.log(`[WebView Console] ${e.level}: ${e.message} (line ${e.line})`);
   });
+
+  // Setup external link handling - send webContents ID to main process when DOM is ready
+  webview.addEventListener('dom-ready', () => {
+    console.log('WebView DOM ready - setting up external link handling');
+    const webContentsId = webview.getWebContentsId();
+    if (webContentsId) {
+      console.log('Sending webContents ID to main process:', webContentsId);
+      window.electronAPI.webviewDomReady(webContentsId);
+    } else {
+      console.warn('Could not get webContents ID from webview');
+    }
+  });
 }
 
 /**
