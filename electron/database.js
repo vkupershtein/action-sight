@@ -96,7 +96,7 @@ class TemplateDatabase {
       this.addTemplate({
         name: 'Translate to English',
         prompt: 'Translate the following text to English:\n\n{{input}}',
-        chatbot: 'chatgpt'
+        chatbot: 'gemini'
       });
     }
   }
