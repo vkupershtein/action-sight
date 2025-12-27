@@ -69,31 +69,60 @@ function createWindow() {
   });
 }
 
-function registerGlobalHotkeys() {
-  // Get hotkey from database
-  const hotkey = db.getSetting('global_hotkey') || 'CommandOrControl+E';
-  
-  // Unregister previous hotkey if exists
-  if (currentHotkey) {
-    globalShortcut.unregister(currentHotkey);
-  }
-  
-  // Register the global hotkey
-  const ret = globalShortcut.register(hotkey, () => {
-    if (workflowManager) {
-      // Capture selected text from any application (with retry mechanism)
-      const result = clipboardManager.captureSelectedText();
+function createHotkeyHandler() {
+  return () => {
+    void handleHotkeyAsync();
+  };
+}
 
-      if (result.success) {
-        // Start the new modal workflow
-        workflowManager.startWorkflow(result.text);
-      } else {
-        // If capture failed, still show template selector (user can paste manually)
-        console.log('[Hotkey] Text capture failed, showing template selector anyway');
-        workflowManager.startWorkflow('');
+async function handleHotkeyAsync() {
+  try {
+    if (!workflowManager) return;
+
+    const result = await clipboardManager.captureSelectedText();
+
+    if (result.success) {
+      workflowManager.startWorkflow(result);
+    } else {
+      console.log('[Main] Text capture failed, showing main window');
+
+      if (mainWindow) {
+        if (mainWindow.isMinimized()) {
+          mainWindow.restore();
+        }
+        mainWindow.show();
+        mainWindow.setPosition(originalBounds.x, originalBounds.y);
+        mainWindow.focus();
+
+        mainWindow.webContents.send('text-capture-failed');
       }
     }
-  });
+  } catch (err) {
+    console.error('[Main] Error handling hotkey:', err);
+  }
+}
+
+
+/**
+ * Unregisters the current hotkey if one exists
+ */
+function unregisterCurrentHotkey() {
+  if (currentHotkey) {
+    globalShortcut.unregister(currentHotkey);
+    currentHotkey = null;
+  }
+}
+
+function registerGlobalHotkeys() {
+  // Get hotkey from database
+  const hotkey = db.getSetting('global_hotkey') || 'CommandOrControl+Shift+Space';
+  
+  // Unregister previous hotkey if exists
+  unregisterCurrentHotkey();
+  
+  // Register the global hotkey with unified handler
+  const handler = createHotkeyHandler();
+  const ret = globalShortcut.register(hotkey, handler);
 
   if (ret) {
     currentHotkey = hotkey;
@@ -222,23 +251,9 @@ ipcMain.handle('delete-template', async (event, id) => {
   return db.deleteTemplate(id);
 });
 
-// Handler for pasting text back to the original application
-ipcMain.handle('paste-to-app', async (event, text, shouldReplace) => {
-  if (shouldReplace) {
-    clipboardManager.pasteTextToActiveWindow(text);
-  }
-  return true;
-});
-
-// Handler for getting selected text on demand
-ipcMain.handle('get-selected-text', async () => {
-  const result = clipboardManager.captureSelectedText();
-  return result; // Returns { success: boolean, text: string|null }
-});
-
 // Settings handlers
 ipcMain.handle('get-hotkey', async () => {
-  return db.getSetting('global_hotkey') || 'CommandOrControl+E';
+  return db.getSetting('global_hotkey') || 'CommandOrControl+Shift+Space';
 });
 
 ipcMain.handle('update-hotkey', async (event, newHotkey) => {
@@ -248,33 +263,9 @@ ipcMain.handle('update-hotkey', async (event, newHotkey) => {
       return { success: false, error: 'Invalid hotkey format' };
     }
     
-    // Try to register the new hotkey
-    const oldHotkey = currentHotkey;
-    
-    // Unregister old hotkey
-    if (currentHotkey) {
-      globalShortcut.unregister(currentHotkey);
-      currentHotkey = null;
-    }
-    
-    // Try to register new hotkey
-    const ret = globalShortcut.register(newHotkey, () => {
-      if (mainWindow) {
-        const result = clipboardManager.captureSelectedText();
-
-        if (mainWindow.isMinimized()) {
-          mainWindow.restore();
-        }      
-        mainWindow.show();
-        mainWindow.focus(); 
-
-        if (result.success) {
-          mainWindow.webContents.send('selected-text-captured', result.text);
-        } else {
-          mainWindow.webContents.send('text-capture-failed');
-        }
-      }
-    });
+    // Try to register the new hotkey using the unified approach
+    const handler = createHotkeyHandler();
+    const ret = globalShortcut.register(newHotkey, handler);
     
     if (ret) {
       // Registration successful, save to database
@@ -283,19 +274,10 @@ ipcMain.handle('update-hotkey', async (event, newHotkey) => {
       console.log('Hotkey updated successfully:', newHotkey);
       return { success: true, hotkey: newHotkey };
     } else {
-      // Registration failed, restore old hotkey
-      console.log('Failed to register new hotkey, restoring old one');
-      if (oldHotkey) {
-        registerGlobalHotkeys();
-      }
       return { success: false, error: 'Failed to register hotkey. It may already be in use by another application.' };
     }
   } catch (error) {
     console.error('Error updating hotkey:', error);
-    // Try to restore old hotkey
-    if (currentHotkey) {
-      registerGlobalHotkeys();
-    }
     return { success: false, error: error.message };
   }
 });
@@ -371,7 +353,7 @@ ipcMain.handle('response-complete', async (event) => {
 // Response review: replace text and close
 ipcMain.handle('replace-text-and-close', async (event, text) => {
   if (workflowManager) {
-    workflowManager.onReplaceTextAndClose(text);
+    await workflowManager.onReplaceTextAndClose(text);
   }
   return true;
 });

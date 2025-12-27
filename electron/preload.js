@@ -14,11 +14,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   addTemplate: (template) => ipcRenderer.invoke('add-template', template),
   updateTemplate: (id, template) => ipcRenderer.invoke('update-template', id, template),
   deleteTemplate: (id) => ipcRenderer.invoke('delete-template', id),
-  
-  // Clipboard and automation
-  getSelectedText: () => ipcRenderer.invoke('get-selected-text'),
-  pasteToApp: (text, shouldReplace) => ipcRenderer.invoke('paste-to-app', text, shouldReplace),
-  
+ 
   // Listener for selected text captured by global hotkey
   onSelectedTextCaptured: (callback) => {
     ipcRenderer.on('selected-text-captured', (event, text) => callback(text));
