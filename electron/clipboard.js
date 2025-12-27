@@ -1,5 +1,5 @@
 const { clipboard } = require('electron');
-const robot = require('robotjs');
+const native = require('win-automation');
 
 class ClipboardManager {
   constructor() {
@@ -12,17 +12,8 @@ class ClipboardManager {
    * with the simulated Ctrl+C operation
    */
   releaseModifiers() {
-    try {
-      // Release modifier keys in sequence
-      // Using keyToggle with 'up' to ensure keys are released
-      robot.keyToggle('control', 'up');
-      robot.keyToggle('shift', 'up');
-      robot.keyToggle('alt', 'up');
-      robot.keyToggle('command', 'up'); // For macOS
-    } catch (error) {
-      // Continue even if release fails - better to attempt capture
-      console.warn('Error releasing modifiers:', error);
-    }
+    // Native module handles modifier keys internally
+    // No explicit release needed
   }
 
   /**
@@ -35,106 +26,74 @@ class ClipboardManager {
    * 
    * @returns {Object} { success: boolean, text: string|null }
    */
-  captureSelectedText() {
-    const maxRetries = 5;
-    const retryDelays = [100, 125, 150, 175, 200]; // Progressive delays in ms
-    
-    try {
-      // Save current clipboard content
-      this.previousClipboard = clipboard.readText();
+  captureSelectedText() {    
+    return new Promise((resolve) => {
+      // Step 1: Capture current foreground window
+      const sourceWindowHandle = native.getForegroundWindow();
+      console.log('[Clipboard] Step 1: Captured source window handle:', sourceWindowHandle);
       
-      // Try multiple times to capture text
-      for (let attempt = 0; attempt < maxRetries; attempt++) {
-        console.log(`Capture attempt ${attempt + 1}/${maxRetries}`);
+      // Step 2: Clear clipboard before capturing
+      console.log('[Clipboard] Step 2: Clearing clipboard...');
+      clipboard.clear();
+      
+      // Step 3: Send Ctrl+C to copy from the current window
+      console.log('[Clipboard] Step 3: Sending Ctrl+C...');
+      native.ctrlC();
+
+      // Step 4: Wait for clipboard to be populated, then read it
+      setTimeout(() => {
+        console.log('[Clipboard] Step 4: Reading clipboard...');
+        const clipboardText = clipboard.readText();
+        console.log('[Clipboard] Clipboard content length:', clipboardText.length);
         
-        // Clear clipboard to detect if new text was copied
-        clipboard.writeText('');
-        
-        // Small delay to ensure clipboard is cleared
-        this.sleep(50);
-        
-        // Release all modifier keys to prevent conflicts with global hotkey
-        this.releaseModifiers();
-        
-        // Small delay to let modifier keys settle
-        this.sleep(40);
-        
-        // Simulate Ctrl+C to copy selected text
-        robot.keyTap('c', ['control']);
-        
-        // Wait for clipboard to be updated with progressive delay
-        this.sleep(retryDelays[attempt]);
-        
-        // Read the newly copied text
-        const selectedText = clipboard.readText();
-        
-        // Check if we got text
-        if (selectedText && selectedText !== '') {
-          console.log(`Successfully captured text on attempt ${attempt + 1}`);
-          
-          // Restore previous clipboard content
-          if (this.previousClipboard) {
-            clipboard.writeText(this.previousClipboard);
-          }
-          
-          return { success: true, text: selectedText };
+        if (clipboardText.length === 0) {
+          console.error('[Clipboard] ERROR: Clipboard empty');
         }
         
-        console.log(`Attempt ${attempt + 1} failed, clipboard is empty`);
-      }
-      
-      // All retries failed - restore clipboard
-      console.log('All capture attempts failed');
-      if (this.previousClipboard) {
-        clipboard.writeText(this.previousClipboard);
-      }
-      
-      return { success: false, text: null };
-      
-    } catch (error) {
-      console.error('Error capturing selected text:', error);
-      
-      // Restore previous clipboard content on error
-      if (this.previousClipboard) {
-        try {
-          clipboard.writeText(this.previousClipboard);
-        } catch (e) {
-          console.error('Failed to restore clipboard:', e);
-        }
-      }
-      
-      return { success: false, text: null };
-    }
+        resolve({ 
+          success: !!clipboardText,
+          text: clipboardText,
+          sourceHwnd: sourceWindowHandle 
+        });
+      }, 200);
+    });
   }
 
   /**
-   * Pastes text to the previously active window by:
-   * 1. Copying text to clipboard
-   * 2. Simulating Alt+Tab to switch to previous window
-   * 3. Simulating Ctrl+V to paste
+   * Pastes text to source application using native window handle
+   * Mirrors test app's proven sequence with:
+   * 1. Clipboard write
+   * 2. Window hide
+   * 3. Focus restoration
+   * 4. Ctrl+V with proper timing
+   * 5. Clipboard cleanup
    */
-  pasteTextToActiveWindow(text) {
-    try {
+  pasteTextToSourceWindow(text, sourceHwnd) {
+    return new Promise((resolve) => {
       // Copy text to clipboard
       clipboard.writeText(text);
-      
-      // Small delay
-      this.sleep(100);
-      
-      // Switch to previous window using Alt+Tab
-      robot.keyTap('tab', ['alt']);
-      
-      // Wait for window to focus
-      this.sleep(300);
-      
-      // Paste using Ctrl+V
-      robot.keyTap('v', ['control']);
-      
-      return true;
-    } catch (error) {
-      console.error('Error pasting text:', error);
-      return false;
-    }
+
+      setTimeout(() => {
+        console.log('[Main] Step 3: Switching to source window...');
+        const setSuccess = native.setForegroundWindow(sourceHwnd);
+        console.log('[Main] Set foreground result:', setSuccess);        
+
+        setTimeout(() => {
+          console.log('[Main] Step 4: Sending Ctrl+V...');
+          native.ctrlV();          
+
+          setTimeout(() => {
+            console.log('[Main] Step 5: Clearing clipboard after paste...');
+            clipboard.clear();
+            console.log('[Main] Clipboard cleared');
+            
+            console.log('[Main] Paste sequence complete!');
+            console.log('[Main] ============================================');
+            resolve(true);
+          }, 100);
+        }, 150);
+      }, 100);       
+    });   
   }
 
   /**

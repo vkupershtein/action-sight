@@ -13,6 +13,7 @@ class WorkflowManager {
     this.mainWindow = mainWindow;
     this.db = db;
     this.clipboardManager = clipboardManager;
+    this.currentSourceHwnd = null; // Add source window handle tracking
     
     // Modal windows
     this.templateSelectorWindow = null;
@@ -32,15 +33,16 @@ class WorkflowManager {
    * Start the workflow - show template selector
    * @param {string} capturedText - Text captured from clipboard
    */
-  startWorkflow(capturedText) {
+  startWorkflow(capturedData) {
     console.log('[Workflow] Starting workflow with captured text');
-    this.currentCapturedText = capturedText;
+    this.currentCapturedText = capturedData.text;
+    this.currentSourceHwnd = capturedData.sourceHwnd;
     
     // Close any existing modals
     this.closeAllModals();
     
-    // Show template selector
-    this.showTemplateSelector(capturedText);
+    // Show template selector with captured text
+    this.showTemplateSelector(capturedData.text);
   }
   
   /**
@@ -388,27 +390,33 @@ class WorkflowManager {
     console.log('[Workflow] Response review shown');
   }
   
+  
   /**
    * Handle replace text and close action
    * @param {string} text - Text to paste
    */
-  onReplaceTextAndClose(text) {
-    console.log('[Workflow] Replace text and close');
+  async onReplaceTextAndClose(text) {
+    try {
+      console.log('[Workflow] Replace text and close');
 
-    this.mainWindow.hide();
+      this.mainWindow.hide();
 
-    // Close response review window
-    if (this.responseReviewWindow) {
-      this.responseReviewWindow.close();
-      this.responseReviewWindow = null;
-    }    
-    
-    // Paste text to original application
-    this.clipboardManager.pasteTextToActiveWindow(text);   
+      // Close response review window
+      if (this.responseReviewWindow) {
+        this.responseReviewWindow.close();
+        this.responseReviewWindow = null;
+      }    
+      
+      // Paste text to original application
+      await this.clipboardManager.pasteTextToSourceWindow(text, this.currentSourceHwnd);   
 
-    
-    // Reset workflow state
-    this.resetWorkflowState();
+      
+      // Reset workflow state
+      this.resetWorkflowState();
+    } catch (error) {
+      console.error('[Workflow] Error replacing text:', err);
+    }
+
   }
   
   /**
