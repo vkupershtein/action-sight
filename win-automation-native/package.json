@@ -1,0 +1,26 @@
+{
+  "name": "win-automation",
+  "version": "1.0.0",
+  "description": "Native Windows automation module for Electron",
+  "main": "build/Release/win_automation.node",
+  "gypfile": true,
+  "keywords": ["windows", "automation", "native", "electron"],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "node-addon-api": "^8.5.0"
+  },
+  "devDependencies": {
+    "node-gyp": "^12.1.0"
+  },
+  "scripts": {
+    "install": "node-gyp clean && node-gyp configure && node-gyp build"
+  },
+  "binary": {
+    "module_name": "win_automation",
+    "module_path": "./build/Release",
+    "host": "https://github.com/vkupershtein/win-automation/releases/download/v{version}",
+    "remote_path": "./{module_name}/v{version}/{platform}-{arch}-{libc}-{node_abi}/",
+    "package_name": "{module_name}.node"
+  }
+}
