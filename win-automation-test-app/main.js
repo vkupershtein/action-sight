@@ -1,6 +1,6 @@
 const { app, BrowserWindow, globalShortcut, ipcMain, clipboard } = require('electron');
 const path = require('path');
-const native = require('./win-native/build/Release/win_automation.node');
+const native = require('win-automation');
 
 let mainWindow;
 let sourceWindowHandle = null;
