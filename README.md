@@ -19,6 +19,10 @@ A desktop application that allows you to apply pre-created prompt templates to s
 - Windows 10/11
 - Node.js 16.x or higher
 - Internet connection (for chatbot web interfaces)
+- Windows Build Tools (for native module compilation)
+  - Python 3.x (required for node-gyp)
+  - Visual C++ Build Tools
+  - Can be installed via: `npm install --global windows-build-tools`
 
 ## Installation
 
@@ -74,8 +78,9 @@ Open the main window from the system tray and click the **Settings** button:
 
 ⚠️ **Authentication Required**: You must be logged in to the chatbot websites (ChatGPT, Claude, Gemini) in the embedded browser. The app uses the web versions, not APIs. Log in through the main window before using templates.
 
-⚠️ **RobotJS Installation**: The `robotjs` package requires build tools:
+⚠️ **Native Module Installation**: The `win-automation` package requires build tools:
 - On Windows, you may need to install [Windows Build Tools](https://github.com/felixrieseberg/windows-build-tools)
+- Make sure Python 3.x is installed and available in PATH
 - If installation fails, try: `npm install --global windows-build-tools`
 
 ⚠️ **Hotkey Conflicts**: Avoid setting Ctrl+C as your global hotkey (conflicts with clipboard operations). If the hotkey doesn't work, check that no other application is using the same combination.
@@ -92,10 +97,11 @@ Open the main window from the system tray and click the **Settings** button:
 - Make sure you're logged in to the chatbot
 - The chatbot UI may have changed - you might need to update the selectors in `app.js`
 
-### RobotJS won't install
+### Native Module won't compile
 - Install Windows Build Tools: `npm install --global windows-build-tools`
-- Make sure you have Python 2.7 installed
+- Make sure you have Python 3.x installed and available in PATH
 - Try using npm instead of yarn
+- Run `npx electron-rebuild` after installing dependencies
 
 ### WebView not loading
 - Check your internet connection
@@ -130,7 +136,7 @@ prompt-catcher/
 
 - **Electron** - Desktop application framework
 - **SQLite** (better-sqlite3) - Local database
-- **RobotJS** - Keyboard/mouse automation
+- **win-automation** - Custom Windows automation (native C++ module)
 - **WebView** - Embedded browser for chatbots
 
 ## Recent Enhancements
@@ -150,6 +156,13 @@ Complete UX redesign with three elegant modals:
 - **Smart WebView Reloading**: Only reloads when switching chatbot providers
 - **Template Persistence**: Remembers last selected template
 - **Enhanced Gemini Support**: Improved button detection and interaction
+
+### Native Module Replacement (December 2025)
+- **Custom Windows Automation**: Replaced robotjs with native C++ module for better reliability and performance
+- **Direct Windows API Access**: Uses Windows API functions (GetForegroundWindow, SetForegroundWindow, SendInput) for precise control
+- **Improved Timing Control**: Custom retry logic and timing management for more reliable clipboard operations
+- **Simplified Dependencies**: Eliminated external automation library dependencies
+- **Better Error Handling**: More robust error handling and recovery mechanisms
 
 ## Future Enhancements
 
