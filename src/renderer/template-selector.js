@@ -95,7 +95,7 @@ function renderCarousel() {
   if (templates.length === 1) {
     indicesToShow.push(0);
   } else if (templates.length === 2) {
-    indicesToShow.push(currentIndex, (currentIndex + 1) % templates.length);
+    indicesToShow.push((currentIndex + 1) % templates.length, currentIndex);
   } else {
     // Show 3 templates
     const prevIndex = (currentIndex - 1 + templates.length) % templates.length;
@@ -105,7 +105,8 @@ function renderCarousel() {
   
   indicesToShow.forEach((index, position) => {
     const template = templates[index];
-    const card = createTemplateCard(template, index, position === 1);
+    const isActive = templates.length > 1 ? position === 1 : true;
+    const card = createTemplateCard(template, index, isActive);
     carouselTrack.appendChild(card);
   });
   
