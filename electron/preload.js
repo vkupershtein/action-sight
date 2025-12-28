@@ -2,12 +2,22 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 // Expose protected methods that allow the renderer process to use
 // the ipcRenderer without exposing the entire object
-// Evaluate dev mode status at load time from environment variable set by main process
+// Evaluate mode flags at load time from environment variables set by main process
 const IS_DEV_MODE = process.env.IS_DEV_MODE === 'true';
+const IS_DEBUG_LOG = process.env.IS_DEBUG_LOG === 'true';
 
 contextBridge.exposeInMainWorld('electronAPI', {
   // Development mode detection (exposed as constant, not function)
   isDevMode: IS_DEV_MODE,
+  isDebugLogEnabled: IS_DEBUG_LOG,
+
+  // Logging (renderer -> main). Main will persist logs to file when debug is enabled.
+  logToMain: (level, message, meta) => ipcRenderer.send('renderer-log', {
+    level,
+    message,
+    meta,
+    ts: Date.now()
+  }),
   
   // Template management
   getTemplates: () => ipcRenderer.invoke('get-templates'),

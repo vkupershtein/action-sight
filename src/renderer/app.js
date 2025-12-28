@@ -9,10 +9,58 @@ import { loadChatbotUrl, sendPromptToChatbot, setupWebviewListeners, navigateAnd
 import { setupTemplateModalListeners } from './modules/modals/template-modal.js';
 import { setupSettingsModalListeners } from './modules/modals/settings-modal.js';
 
+function setupDebugLogging() {
+  if (!window.electronAPI?.isDebugLogEnabled) return;
+
+  const forward = (level, args) => {
+    try {
+      const message = args.map(a => {
+        if (a instanceof Error) return a.stack || a.message;
+        if (typeof a === 'string') return a;
+        try { return JSON.stringify(a); } catch { return String(a); }
+      }).join(' ');
+
+      window.electronAPI.logToMain(level, message);
+    } catch {
+      // never break the renderer because logging failed
+    }
+  };
+
+  const orig = {
+    log: console.log,
+    info: console.info,
+    warn: console.warn,
+    error: console.error,
+  };
+
+  console.log = (...args) => { orig.log(...args); forward('info', args); };
+  console.info = (...args) => { orig.info(...args); forward('info', args); };
+  console.warn = (...args) => { orig.warn(...args); forward('warn', args); };
+  console.error = (...args) => { orig.error(...args); forward('error', args); };
+
+  window.addEventListener('error', (e) => {
+    window.electronAPI.logToMain('error', `[Renderer] uncaught error: ${e.message}`, {
+      filename: e.filename,
+      lineno: e.lineno,
+      colno: e.colno,
+      stack: e.error?.stack,
+    });
+  });
+
+  window.addEventListener('unhandledrejection', (e) => {
+    const reason = e.reason instanceof Error ? (e.reason.stack || e.reason.message) : String(e.reason);
+    window.electronAPI.logToMain('error', `[Renderer] unhandledrejection: ${reason}`);
+  });
+
+  console.log('[Renderer] Debug logging enabled');
+}
+
 /**
  * Initialize the application
  */
 async function init() {  
+  setupDebugLogging();
+
   // Setup all event listeners BEFORE loading templates
   // (so the loadChatbotUrl listener is ready when templates auto-select)
   setupEventListeners();

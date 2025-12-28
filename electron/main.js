@@ -1,5 +1,6 @@
 const { app, BrowserWindow, globalShortcut, clipboard, ipcMain, Tray, Menu, shell, webContents } = require('electron');
 const path = require('path');
+const log = require('electron-log');
 const Database = require('./database');
 const ClipboardManager = require('./clipboard');
 const WorkflowManager = require('./workflow-manager');
@@ -17,6 +18,59 @@ let originalBounds = null;
 // Set dev mode environment variable for preload script
 if (process.argv.includes('--dev')) {
   process.env.IS_DEV_MODE = 'true';
+}
+
+// Debug logging flag (works for installed apps too)
+const IS_DEBUG_LOG = process.argv.includes('--debug-log') || process.argv.includes('--dev');
+process.env.IS_DEBUG_LOG = IS_DEBUG_LOG ? 'true' : 'false';
+
+// Optional devtools flag for installed apps
+const SHOULD_OPEN_DEVTOOLS = process.argv.includes('--devtools') || process.argv.includes('--dev');
+
+// ---- Logging setup (early) ----
+// electron-log writes to: app.getPath('userData')/logs by default.
+// We keep it mostly quiet unless --debug-log is passed.
+log.transports.file.level = IS_DEBUG_LOG ? 'debug' : 'info';
+log.transports.console.level = IS_DEBUG_LOG ? 'debug' : 'info';
+
+// Mirror main console.* into electron-log (so your existing console.log keeps working)
+const _console = {
+  log: console.log,
+  info: console.info,
+  warn: console.warn,
+  error: console.error,
+};
+console.log = (...args) => { _console.log(...args); log.info(...args); };
+console.info = (...args) => { _console.info(...args); log.info(...args); };
+console.warn = (...args) => { _console.warn(...args); log.warn(...args); };
+console.error = (...args) => { _console.error(...args); log.error(...args); };
+
+process.on('uncaughtException', (err) => {
+  log.error('[Main] uncaughtException', err);
+});
+process.on('unhandledRejection', (reason) => {
+  log.error('[Main] unhandledRejection', reason);
+});
+
+function attachWebContentsDebugLogging(wc, label) {
+  if (!IS_DEBUG_LOG || !wc) return;
+
+  wc.on('console-message', (_event, level, message, line, sourceId) => {
+    const lvl = level >= 3 ? 'error' : level === 2 ? 'warn' : 'info';
+    log[lvl](`[${label}] ${message} (${sourceId}:${line})`);
+  });
+
+  wc.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+    log.warn(`[${label}] did-fail-load code=${errorCode} desc=${errorDescription} url=${validatedURL} mainFrame=${isMainFrame}`);
+  });
+
+  wc.on('render-process-gone', (_event, details) => {
+    log.error(`[${label}] render-process-gone reason=${details.reason} exitCode=${details.exitCode}`);
+  });
+
+  wc.on('unresponsive', () => {
+    log.warn(`[${label}] webContents unresponsive`);
+  });
 }
 
 function createWindow() {
@@ -43,10 +97,12 @@ function createWindow() {
   //   mainWindow.show();
   // });
 
-  // Open DevTools in development mode
-  if (process.argv.includes('--dev')) {
+  // Open DevTools in development mode (or when explicitly requested)
+  if (SHOULD_OPEN_DEVTOOLS) {
     mainWindow.webContents.openDevTools();
   }
+
+  attachWebContentsDebugLogging(mainWindow.webContents, 'MainWindow');
 
   originalBounds = mainWindow.getBounds();
 
@@ -190,6 +246,11 @@ function createTray() {
 app.setAppUserModelId("com.squirrel.PromptCatcher.PromptCatcher");
 
 app.whenReady().then(() => {
+  if (IS_DEBUG_LOG) {
+    log.info('[Main] Debug logging enabled');
+    log.info(`[Main] Log file: ${log.transports.file.getFile().path}`);
+  }
+
   // Initialize database
   db = new Database(path.join(app.getPath('userData'), 'prompts.db'));
   
@@ -211,6 +272,20 @@ app.whenReady().then(() => {
       createWindow();
     }
   });
+});
+
+// Renderer -> main logging (debug only)
+ipcMain.on('renderer-log', (_event, payload) => {
+  if (!IS_DEBUG_LOG) return;
+
+  const level = payload?.level || 'info';
+  const message = payload?.message || '';
+  const meta = payload?.meta;
+
+  const prefix = '[Renderer]';
+  if (level === 'error') log.error(prefix, message, meta || '');
+  else if (level === 'warn') log.warn(prefix, message, meta || '');
+  else log.info(prefix, message, meta || '');
 });
 
 app.on('window-all-closed', () => {
@@ -392,6 +467,19 @@ ipcMain.handle('loading-indicator-cancelled', async () => {
 // Handler for setting up webview window open handler
 ipcMain.on('webview-dom-ready', (_, id) => {
   const wc = webContents.fromId(id);
+
+  // Attach debug logging only when --debug-log is enabled
+  attachWebContentsDebugLogging(wc, `WebView#${id}`);
+
+  // Optionally open devtools for webview when requested
+  if (SHOULD_OPEN_DEVTOOLS) {
+    try {
+      wc.openDevTools({ mode: 'detach' });
+    } catch (e) {
+      log.warn('[Main] Failed to open webview devtools', e);
+    }
+  }
+
   wc.setWindowOpenHandler(({ url }) => {
     const protocol = (new URL(url)).protocol;
     if (['https:', 'http:'].includes(protocol)) {
