@@ -159,6 +159,63 @@ body {
   overflow: hidden;
 }
 
+/* Status bar */
+.status-bar {
+  height: 34px;
+  border-top: 1px solid #3e3e42;
+  background-color: #252526;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px;
+  gap: 12px;
+}
+
+.status-bar-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.status-label {
+  font-size: 12px;
+  color: #999;
+}
+
+.status-value {
+  font-size: 12px;
+  font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+  color: #e0e0e0;
+}
+
+.status-sep {
+  color: #666;
+}
+
+.status-hint {
+  font-size: 12px;
+  color: #999;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.status-action {
+  background: none;
+  border: 1px solid #3e3e42;
+  color: #e0e0e0;
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.status-action:hover {
+  border-color: #007acc;
+  color: #fff;
+}
+
 .webview-header {
   display: flex;
   align-items: center;
@@ -256,6 +313,80 @@ webview {
 
 .modal.active {
   display: flex;
+}
+
+/* Onboarding overlay */
+.onboarding-overlay {
+  display: none;
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background-color: rgba(0, 0, 0, 0.72);
+  z-index: 3000;
+  align-items: center;
+  justify-content: center;
+}
+
+.onboarding-overlay.active {
+  display: flex;
+}
+
+.onboarding-card {
+  width: 92%;
+  max-width: 680px;
+  background-color: #252526;
+  border: 1px solid #3e3e42;
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+}
+
+.onboarding-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 18px;
+  border-bottom: 1px solid #3e3e42;
+}
+
+.onboarding-body {
+  padding: 18px;
+}
+
+.onboarding-subtitle {
+  font-size: 13px;
+  color: #bbb;
+  margin-bottom: 12px;
+}
+
+.onboarding-steps {
+  margin-left: 18px;
+  display: grid;
+  gap: 10px;
+}
+
+.onboarding-steps li {
+  font-size: 13px;
+  line-height: 1.4;
+  color: #e0e0e0;
+}
+
+.onboarding-note {
+  font-size: 12px;
+  color: #999;
+  margin-top: 4px;
+}
+
+.onboarding-checkbox {
+  margin-top: 14px;
+}
+
+.onboarding-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 16px;
 }
 
 .modal-content {
