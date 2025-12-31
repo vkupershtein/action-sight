@@ -10,6 +10,7 @@ const prevBtn = document.getElementById('prevBtn');
 const nextBtn = document.getElementById('nextBtn');
 const confirmBtn = document.getElementById('confirmBtn');
 const cancelBtn = document.getElementById('cancelBtn');
+const closeBtn = document.getElementById('closeBtn');
 
 /**
  * Initialize the template selector
@@ -212,6 +213,7 @@ function setupEventListeners() {
   // Action buttons
   confirmBtn.addEventListener('click', confirmSelection);
   cancelBtn.addEventListener('click', cancelSelection);
+  closeBtn.addEventListener('click', cancelSelection);
   
   // Keyboard navigation
   document.addEventListener('keydown', (e) => {
