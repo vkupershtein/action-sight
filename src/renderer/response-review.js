@@ -5,6 +5,7 @@ const responseTextArea = document.getElementById('responseText');
 const replaceBtn = document.getElementById('replaceBtn');
 const continueBtn = document.getElementById('continueBtn');
 const cancelBtn = document.getElementById('cancelBtn');
+const closeBtn = document.getElementById('closeBtn');
 const streamingIndicator = document.getElementById('streamingIndicator');
 
 let currentResponseText = '';
@@ -63,6 +64,7 @@ function startStreamingMode() {
   replaceBtn.disabled = true;
   continueBtn.disabled = true;
   cancelBtn.disabled = true;
+  closeBtn.disabled = true;
   
   console.log('[Response Review] Started streaming mode');
 }
@@ -83,6 +85,7 @@ function stopStreamingMode() {
   replaceBtn.disabled = false;
   continueBtn.disabled = false;
   cancelBtn.disabled = false;
+  closeBtn.disabled = false;
   
   console.log('[Response Review] Stopped streaming mode');
 }
@@ -147,6 +150,7 @@ function setupEventListeners() {
   
   // Cancel button
   cancelBtn.addEventListener('click', handleCancel);
+  closeBtn.addEventListener('click', handleCancel);
   
   // Keyboard shortcuts
   document.addEventListener('keydown', (e) => {
