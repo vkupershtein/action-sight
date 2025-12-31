@@ -40,6 +40,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
   updateHotkey: (newHotkey) => ipcRenderer.invoke('update-hotkey', newHotkey),
   disableHotkey: () => ipcRenderer.invoke('disable-hotkey'),
   enableHotkey: () => ipcRenderer.invoke('enable-hotkey'),
+
+  // Onboarding
+  onShowOnboarding: (callback) => {
+    ipcRenderer.on('show-onboarding', (_event, payload) => callback(payload));
+  },
+  setOnboardingSeen: (seen) => ipcRenderer.invoke('set-onboarding-seen', seen),
   
   // ============= NEW WORKFLOW API =============
   

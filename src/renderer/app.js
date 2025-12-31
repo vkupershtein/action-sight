@@ -8,6 +8,42 @@ import { showNotification, hideNotification } from './modules/notifications.js';
 import { loadChatbotUrl, sendPromptToChatbot, setupWebviewListeners, navigateAndWaitForChatbot } from './modules/chatbot/loader.js';
 import { setupTemplateModalListeners } from './modules/modals/template-modal.js';
 import { setupSettingsModalListeners } from './modules/modals/settings-modal.js';
+import { formatHotkeyForDisplay } from './modules/utils.js';
+import { openSettingsModal } from './modules/modals/settings-modal.js';
+
+function setStatusHotkey(hotkey) {
+  const el = document.getElementById('statusHotkey');
+  if (!el) return;
+  el.textContent = hotkey ? formatHotkeyForDisplay(hotkey) : '…';
+}
+
+function showOnboardingOverlay(hotkey) {
+  const overlay = document.getElementById('onboardingOverlay');
+  if (!overlay) return;
+
+  const hotkeyEl = document.getElementById('onboardingHotkey');
+  if (hotkeyEl) hotkeyEl.textContent = hotkey ? formatHotkeyForDisplay(hotkey) : 'your hotkey';
+
+  overlay.classList.add('active');
+  overlay.setAttribute('aria-hidden', 'false');
+}
+
+async function hideOnboardingOverlay() {
+  const overlay = document.getElementById('onboardingOverlay');
+  if (!overlay) return;
+
+  const dontShow = document.getElementById('dontShowOnboardingAgain');
+  if (dontShow?.checked) {
+    try {
+      await window.electronAPI.setOnboardingSeen(true);
+    } catch (err) {
+      console.warn('[Onboarding] Failed to persist onboarding flag:', err?.message || err);
+    }
+  }
+
+  overlay.classList.remove('active');
+  overlay.setAttribute('aria-hidden', 'true');
+}
 
 function setupDebugLogging() {
   if (!window.electronAPI?.isDebugLogEnabled) return;
@@ -67,6 +103,31 @@ async function init() {
   
   // Load templates from database
   await loadTemplates();
+
+  // Initialize status bar hotkey
+  try {
+    const hotkey = await window.electronAPI.getHotkey();
+    setStatusHotkey(hotkey);
+  } catch (err) {
+    console.warn('[StatusBar] Failed to load hotkey:', err?.message || err);
+  }
+
+  // Listen for hotkey changes (from settings modal)
+  window.addEventListener('hotkey-updated', (e) => {
+    const hotkey = e.detail?.hotkey;
+    setStatusHotkey(hotkey);
+
+    // If onboarding is open, keep its hotkey text in sync
+    const onboardingHotkey = document.getElementById('onboardingHotkey');
+    if (onboardingHotkey && hotkey) onboardingHotkey.textContent = formatHotkeyForDisplay(hotkey);
+  });
+
+  // Show onboarding overlay (main process decides when)
+  window.electronAPI.onShowOnboarding(async (payload) => {
+    // Prefer payload hotkey, but fall back to current setting
+    const hk = payload?.hotkey || await window.electronAPI.getHotkey().catch(() => null);
+    showOnboardingOverlay(hk);
+  });
   
   // Listen for selected text captured by global hotkey
   window.electronAPI.onSelectedTextCaptured((text) => {
@@ -131,6 +192,30 @@ async function init() {
  */
 function setupEventListeners() {
   const dom = getDomElements();
+
+  // Status bar
+  const changeHotkeyBtn = document.getElementById('statusChangeHotkeyBtn');
+  if (changeHotkeyBtn) {
+    changeHotkeyBtn.addEventListener('click', openSettingsModal);
+  }
+
+  // Onboarding overlay
+  const gotItBtn = document.getElementById('onboardingGotItBtn');
+  const closeBtn = document.getElementById('closeOnboardingBtn');
+  const openSettingsBtn = document.getElementById('onboardingOpenSettingsBtn');
+  const overlay = document.getElementById('onboardingOverlay');
+
+  if (gotItBtn) gotItBtn.addEventListener('click', hideOnboardingOverlay);
+  if (closeBtn) closeBtn.addEventListener('click', hideOnboardingOverlay);
+  if (openSettingsBtn) openSettingsBtn.addEventListener('click', () => {
+    openSettingsModal();
+  });
+  if (overlay) {
+    // Close when clicking outside the card
+    overlay.addEventListener('click', (e) => {
+      if (e.target === overlay) hideOnboardingOverlay();
+    });
+  }
   
   
   // Load URL button

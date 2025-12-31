@@ -15,6 +15,11 @@ let tray = null;
 let currentHotkey = null;
 let originalBounds = null;
 
+const SETTINGS_KEYS = {
+  ONBOARDING_SEEN: 'onboarding_seen',
+  TRAY_TIP_SHOWN: 'tray_tip_shown'
+};
+
 // Set dev mode environment variable for preload script
 if (process.argv.includes('--dev')) {
   process.env.IS_DEV_MODE = 'true';
@@ -121,6 +126,21 @@ function createWindow() {
     if (!app.isQuitting) {
       e.preventDefault();
       mainWindow.hide();
+
+      // One-time tray tip for new users
+      try {
+        const shown = db?.getSetting(SETTINGS_KEYS.TRAY_TIP_SHOWN);
+        if (!shown && tray && typeof tray.displayBalloon === 'function') {
+          const hotkeyForTip = db?.getSetting('global_hotkey') || currentHotkey || 'CommandOrControl+Shift+Space';
+          tray.displayBalloon({
+            title: 'PromptCatcher is running in the tray',
+            content: `Use ${hotkeyForTip.replace('CommandOrControl', 'Ctrl')} to open the template selector. Right-click the tray icon to quit.`,
+          });
+          db?.setSetting(SETTINGS_KEYS.TRAY_TIP_SHOWN, 'true');
+        }
+      } catch (err) {
+        console.warn('[Tray] Failed to show tray balloon:', err?.message || err);
+      }
     }
   });
 }
@@ -267,6 +287,21 @@ app.whenReady().then(() => {
   // Create tray icon
   createTray();
 
+  // Show onboarding overlay on first run (renderer handles UI)
+  try {
+    const onboardingSeen = db.getSetting(SETTINGS_KEYS.ONBOARDING_SEEN);
+    if (!onboardingSeen && mainWindow) {
+      const hotkey = db.getSetting('global_hotkey') || currentHotkey || 'CommandOrControl+Shift+Space';
+      mainWindow.webContents.once('did-finish-load', () => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('show-onboarding', { hotkey });
+        }
+      });
+    }
+  } catch (err) {
+    console.warn('[Main] Failed to schedule onboarding overlay:', err?.message || err);
+  }
+
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
       createWindow();
@@ -379,6 +414,17 @@ ipcMain.handle('enable-hotkey', async () => {
     return { success: true };
   } catch (error) {
     console.error('Error enabling hotkey:', error);
+    return { success: false, error: error.message };
+  }
+});
+
+// Onboarding handlers
+ipcMain.handle('set-onboarding-seen', async (_event, seen) => {
+  try {
+    db.setSetting(SETTINGS_KEYS.ONBOARDING_SEEN, seen ? 'true' : 'false');
+    return { success: true };
+  } catch (error) {
+    console.error('Error saving onboarding flag:', error);
     return { success: false, error: error.message };
   }
 });

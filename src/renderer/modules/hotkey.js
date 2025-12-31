@@ -167,6 +167,9 @@ export async function saveHotkey() {
     if (result.success) {
       setCurrentSavedHotkey(recordedHotkey);
       dom.saveHotkeyBtn.disabled = true;
+
+      // Notify app shell (status bar, onboarding, etc.)
+      window.dispatchEvent(new CustomEvent('hotkey-updated', { detail: { hotkey: recordedHotkey } }));
       
       const formattedHotkey = formatHotkeyForDisplay(recordedHotkey);
       showNotification(`Global hotkey changed to: ${formattedHotkey}`, 'info');     
@@ -201,6 +204,9 @@ export async function resetHotkey() {
       dom.hotkeyInput.value = defaultHotkey;
       dom.saveHotkeyBtn.disabled = true;
       showHotkeyStatus('Reset to default hotkey', 'success');
+
+      // Notify app shell (status bar, onboarding, etc.)
+      window.dispatchEvent(new CustomEvent('hotkey-updated', { detail: { hotkey: defaultHotkey } }));
       
       const formattedHotkey = formatHotkeyForDisplay(defaultHotkey);
       showNotification(`Global hotkey reset to: ${formattedHotkey}`, 'info');     
