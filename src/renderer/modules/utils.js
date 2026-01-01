@@ -22,3 +22,38 @@ export function formatHotkeyForDisplay(hotkey) {
     .replace('Command', 'Cmd')
     .replace('Control', 'Ctrl');
 }
+
+/**
+ * Input placeholder matching.
+ *
+ * Supports variants like:
+ * - {{input}}
+ * - {{ input }}
+ * - {{  INPUT  }}
+ */
+export const INPUT_PLACEHOLDER_REGEX = /\{\{\s*input\s*\}\}/gi;
+
+/**
+ * Check whether a prompt contains the {{input}} placeholder (with optional spaces).
+ * @param {string} prompt
+ * @returns {boolean}
+ */
+export function containsInputPlaceholder(prompt) {
+  if (typeof prompt !== 'string') return false;
+  // Reset lastIndex because the regex is global and may be used multiple times.
+  INPUT_PLACEHOLDER_REGEX.lastIndex = 0;
+  return INPUT_PLACEHOLDER_REGEX.test(prompt);
+}
+
+/**
+ * Replace all occurrences of the {{input}} placeholder (with optional spaces) with the provided text.
+ * @param {string} prompt
+ * @param {string} selectedText
+ * @returns {string}
+ */
+export function replaceInputPlaceholder(prompt, selectedText) {
+  if (typeof prompt !== 'string') return '';
+  // Reset lastIndex because the regex is global and may be used multiple times.
+  INPUT_PLACEHOLDER_REGEX.lastIndex = 0;
+  return prompt.replace(INPUT_PLACEHOLDER_REGEX, selectedText ?? '');
+}
