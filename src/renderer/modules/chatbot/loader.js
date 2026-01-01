@@ -4,6 +4,7 @@ import { getChatbotScript } from './scripts.js';
 import { monitorChatbotResponse } from './monitor.js';
 import { showNotification } from '../notifications.js';
 import { getShowDevTools, setCurrentChatbot } from '../state.js';
+import { replaceInputPlaceholder } from '../utils.js';
 
 /**
  * Load a URL in the chatbot webview
@@ -196,8 +197,8 @@ export function setupWebviewListeners(webview) {
  */
 export async function sendPromptToChatbot(webview, template, selectedText) {
   try {
-    // Replace {{input}} placeholder with selected text
-    const promptText = template.prompt.replace(/\{\{input\}\}/g, selectedText);
+    // Replace {{input}} placeholder with selected text (robust to spaces/casing)
+    const promptText = replaceInputPlaceholder(template.prompt, selectedText);
 
     console.log('Selected template:', template);
     console.log('Prompt text:', promptText);

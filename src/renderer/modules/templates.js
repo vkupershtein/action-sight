@@ -2,6 +2,8 @@
 
 import { getDomElements } from './dom.js';
 import { escapeHtml } from './utils.js';
+import { containsInputPlaceholder } from './utils.js';
+import { showNotification } from './notifications.js';
 import {
   getTemplates,
   getSelectedTemplate,
@@ -169,8 +171,13 @@ export function selectTemplate(template, skipPersistence = false) {
  * @param {Object} templateData - Template data
  * @param {number|null} editingTemplateId - ID of template being edited (null for new)
  */
-export async function saveTemplate(templateData, editingTemplateId) {
+export async function saveTemplate(templateData, editingTemplateId) {  
   try {
+    if (!containsInputPlaceholder(templateData?.prompt)) {      
+      showNotification('Template prompt must include {{input}} placeholder', 'error');
+      return;
+    }
+
     if (editingTemplateId) {
       await window.electronAPI.updateTemplate(editingTemplateId, templateData);
     } else {

@@ -2,6 +2,8 @@
 
 import { getDomElements } from '../dom.js';
 import { saveTemplate } from '../templates.js';
+import { showNotification } from '../notifications.js';
+import { containsInputPlaceholder } from '../utils.js';
 import { getEditingTemplateId, setEditingTemplateId } from '../state.js';
 
 /**
@@ -51,7 +53,12 @@ export async function handleTemplateFormSubmit(e) {
     name: dom.templateNameInput.value,
     prompt: dom.templatePromptInput.value,
     chatbot: dom.templateChatbotSelect.value
-  };
+  };  
+
+  if (!containsInputPlaceholder(templateData.prompt)) {    
+    showNotification('Template prompt must include {{input}} placeholder', 'error');
+    return;
+  }
   
   try {
     await saveTemplate(templateData, getEditingTemplateId());
