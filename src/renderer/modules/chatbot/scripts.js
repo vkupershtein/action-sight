@@ -202,18 +202,11 @@ export function getResponseMonitorScript(chatbot) {
             
             // Extract formatted text with preserved structure
             function extractFormattedText(element) {
-              // Handle markdown containers
-              const markdownElements = element.querySelectorAll('.markdown') || element.querySelectorAll('[class*="markdown"]');
-              
-              if (markdownElements.length > 0) {
-                return Array.from(markdownElements).map(md => {
-                  // Convert HTML to formatted text
-                  return convertHtmlToFormattedText(md);
-                }).join('\\n');
-              }
-              
-              // Fallback to text content with preserved line breaks
-              return preserveLineBreaks(element);
+              // Convert the message element once.
+              // This avoids duplicates that happen when nested ".markdown" containers
+              // are converted separately, while still preserving <br>, <p>, lists, etc.
+              const converted = convertHtmlToFormattedText(element);
+              return converted || preserveLineBreaks(element);
             }
             
             // Convert HTML elements to formatted plain text
@@ -336,26 +329,9 @@ export function getResponseMonitorScript(chatbot) {
             
             // Extract formatted text with preserved structure
             function extractGeminiFormattedText(element) {
-              // Handle Gemini's specific formatting - look for markdown class
-              const markdownElements = element.querySelectorAll('.markdown') || element.querySelectorAll('[class*="markdown"]');
-              
-              if (markdownElements.length > 0) {
-                return Array.from(markdownElements).map(md => {
-                  return convertGeminiHtmlToFormattedText(md);
-                }).join('\\n');
-              }
-              
-              // Look for message content containers
-              const messageContent = element.querySelector('#message-content-id-*') || 
-                                   element.querySelector('message-content') ||
-                                   element.querySelector('.markdown');
-              
-              if (messageContent) {
-                return convertGeminiHtmlToFormattedText(messageContent);
-              }
-              
-              // Fallback to text content with preserved line breaks
-              return preserveLineBreaks(element);
+              // Convert the message element once to avoid duplicates from nested markdown wrappers.
+              const converted = convertGeminiHtmlToFormattedText(element);
+              return converted || preserveLineBreaks(element);
             }
             
             // Convert Gemini HTML to formatted plain text
