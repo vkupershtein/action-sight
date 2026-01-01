@@ -16,6 +16,10 @@ export function loadChatbotUrl(url, webview) {
   }
 }
 
+// Navigation sequencing to avoid overlapping navigations that cause
+// net::ERR_ABORTED (-3) in Electron webviews.
+let navigationSeq = 0;
+
 /**
  * Navigate to correct chatbot and wait for page to load
  * @param {HTMLElement} webview - The webview element
@@ -23,6 +27,8 @@ export function loadChatbotUrl(url, webview) {
  * @returns {Promise} - Resolves when page is fully loaded
  */
 export function navigateAndWaitForChatbot(webview, chatbotType) {
+  const mySeq = ++navigationSeq;
+
   return new Promise((resolve, reject) => {
     const urls = {
       'chatgpt': 'https://chatgpt.com/',
@@ -53,29 +59,65 @@ export function navigateAndWaitForChatbot(webview, chatbotType) {
     }
     
     // Setup timeout
-    const timeout = setTimeout(() => {
+    let abortedRetryCount = 0;
+    const maxAbortedRetries = 1;
+
+    const cleanup = () => {
+      clearTimeout(timeout);
       webview.removeEventListener('did-finish-load', onLoadComplete);
       webview.removeEventListener('did-fail-load', onLoadFailed);
+    };
+
+    const timeout = setTimeout(() => {
+      // If a newer navigation started, ignore this one.
+      if (mySeq !== navigationSeq) return;
+      cleanup();
       reject(new Error('Page load timeout'));
     }, 30000); // 30 second timeout
     
     // Setup load completion handler
     const onLoadComplete = () => {
+      if (mySeq !== navigationSeq) return; // superseded by a newer navigation
       console.log(`[Navigation] Page loaded successfully`);
-      clearTimeout(timeout);
-      webview.removeEventListener('did-finish-load', onLoadComplete);
-      webview.removeEventListener('did-fail-load', onLoadFailed);
+      cleanup();
       setCurrentChatbot(chatbotType);
       resolve();
     };
     
     // Setup load failure handler
     const onLoadFailed = (event) => {
-      console.error(`[Navigation] Page load failed:`, event);
-      clearTimeout(timeout);
-      webview.removeEventListener('did-finish-load', onLoadComplete);
-      webview.removeEventListener('did-fail-load', onLoadFailed);
-      reject(new Error(`Failed to load ${chatbotType} page`));
+      if (mySeq !== navigationSeq) return; // superseded by a newer navigation
+
+      // Electron/Chromium: -3 = net::ERR_ABORTED (navigation canceled)
+      // This often happens when another navigation starts, or when the page redirects
+      // and the guest cancels the original request.
+      if (event?.isMainFrame && event?.errorCode === -3 && abortedRetryCount < maxAbortedRetries) {
+        abortedRetryCount++;
+        console.warn(`[Navigation] Load aborted (-3). Retrying ${abortedRetryCount}/${maxAbortedRetries}...`, {
+          validatedURL: event?.validatedURL,
+          errorDescription: event?.errorDescription,
+        });
+
+        // Small delay to avoid immediate re-abort on redirects / race conditions
+        setTimeout(() => {
+          if (mySeq === navigationSeq) {
+            console.log(`[Navigation] Retrying navigation to ${targetUrl}`);
+            webview.src = targetUrl;
+          }
+        }, 300);
+        return;
+      }
+
+      console.error(`[Navigation] Page load failed:`, {
+        errorCode: event?.errorCode,
+        errorDescription: event?.errorDescription,
+        validatedURL: event?.validatedURL,
+        isMainFrame: event?.isMainFrame,
+      });
+      cleanup();
+      const err = new Error(`Failed to load ${chatbotType} page (code=${event?.errorCode} ${event?.errorDescription || ''})`);
+      err.details = event;
+      reject(err);
     };
     
     // Attach listeners
@@ -105,6 +147,32 @@ export function setupWebviewListeners(webview) {
   // Log webview console messages to main console
   webview.addEventListener('console-message', (e) => {
     console.log(`[WebView Console] ${e.level}: ${e.message} (line ${e.line})`);
+  });
+
+  // Helpful navigation diagnostics (especially for intermittent -3 ERR_ABORTED)
+  webview.addEventListener('did-start-loading', () => {
+    try {
+      console.log('[WebView] did-start-loading', webview.getURL());
+    } catch {
+      console.log('[WebView] did-start-loading');
+    }
+  });
+
+  webview.addEventListener('did-navigate', (e) => {
+    console.log('[WebView] did-navigate', e?.url);
+  });
+
+  webview.addEventListener('did-navigate-in-page', (e) => {
+    console.log('[WebView] did-navigate-in-page', e?.url, 'isMainFrame=', e?.isMainFrame);
+  });
+
+  webview.addEventListener('did-fail-load', (e) => {
+    console.warn('[WebView] did-fail-load', {
+      errorCode: e?.errorCode,
+      errorDescription: e?.errorDescription,
+      validatedURL: e?.validatedURL,
+      isMainFrame: e?.isMainFrame,
+    });
   });
 
   // Setup external link handling - send webContents ID to main process when DOM is ready
