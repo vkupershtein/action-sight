@@ -298,8 +298,7 @@ app.whenReady().then(() => {
     if (!onboardingSeen && mainWindow) {
       const hotkey = db.getSetting('global_hotkey') || currentHotkey || 'CommandOrControl+Shift+Space';
       mainWindow.webContents.once('did-finish-load', () => {
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.show();
+        if (mainWindow && !mainWindow.isDestroyed()) {          
           mainWindow.webContents.send('show-onboarding', { hotkey });
         }
       });
