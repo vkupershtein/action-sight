@@ -82,9 +82,9 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1200,
     height: 800,
-    show: false, // Start hidden, show only when user requests it
+    show: true, // Start hidden, show only when user requests it
     icon: path.join(__dirname, '../assets/icon.ico'),
-    minimizable: false,
+    minimizable: true,
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
@@ -169,6 +169,7 @@ async function handleHotkeyAsync() {
           mainWindow.restore();
         }
         mainWindow.show();
+        mainWindow.setOpacity(1);
         mainWindow.setPosition(originalBounds.x, originalBounds.y);
         mainWindow.focus();
 
@@ -236,6 +237,7 @@ function createTray() {
         if (mainWindow) {
           if (mainWindow.isMinimized()) mainWindow.restore();                   
           mainWindow.show();
+          mainWindow.setOpacity(1);
           mainWindow.setPosition(originalBounds.x, originalBounds.y);
           mainWindow.focus();
         }
@@ -259,6 +261,7 @@ function createTray() {
     if (mainWindow) {
       if (mainWindow.isMinimized()) mainWindow.restore();               
       mainWindow.show();
+      mainWindow.setOpacity(1);
       mainWindow.setPosition(originalBounds.x, originalBounds.y);
       mainWindow.focus();
     }
