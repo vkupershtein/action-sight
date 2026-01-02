@@ -82,8 +82,9 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1200,
     height: 800,
-    show: true, // Start hidden, show only when user requests it
+    show: false, // Start hidden, show only when user requests it
     icon: path.join(__dirname, '../assets/icon.ico'),
+    minimizable: false,
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
@@ -112,9 +113,10 @@ function createWindow() {
   originalBounds = mainWindow.getBounds();
 
   mainWindow.on('minimize', (e) => {
-    e.preventDefault();
-    mainWindow.restore();
-    mainWindow.close();                
+    // On Windows, forcing restore->close->hide can lead to a blank (non-painted)
+    // window surface when later showing from tray.
+    // We still prevent minimize, but hide directly.
+    mainWindow.hide();
   });
 
   mainWindow.on('closed', () => {
@@ -255,7 +257,7 @@ function createTray() {
   // Double-click to show main window
   tray.on('double-click', () => {
     if (mainWindow) {
-      if (mainWindow.isMinimized()) mainWindow.restore();          
+      if (mainWindow.isMinimized()) mainWindow.restore();               
       mainWindow.show();
       mainWindow.setPosition(originalBounds.x, originalBounds.y);
       mainWindow.focus();
@@ -294,6 +296,7 @@ app.whenReady().then(() => {
       const hotkey = db.getSetting('global_hotkey') || currentHotkey || 'CommandOrControl+Shift+Space';
       mainWindow.webContents.once('did-finish-load', () => {
         if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.show();
           mainWindow.webContents.send('show-onboarding', { hotkey });
         }
       });
