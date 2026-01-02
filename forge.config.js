@@ -1,10 +1,27 @@
 const { FusesPlugin } = require('@electron-forge/plugin-fuses');
 const { FuseV1Options, FuseVersion } = require('@electron/fuses');
+const path = require('path');
 
 module.exports = {
   packagerConfig: {
     asar: true,
-    icon: '/assets/icon.ico'
+    icon: path.join(process.cwd(), 'assets', 'icon.ico'),
+    extraResource: [
+      path.join(process.cwd(), 'assets', 'icon.ico'),
+    ],
+
+    // When using `file:` dependencies (like our local native module), npm installs
+    // them as symlinks on Windows. During packaging, electron-packager would try
+    // to recreate those symlinks inside its temp staging directory and fail with
+    // EPERM unless symlinks are permitted. Dereferencing avoids symlink creation
+    // by copying the actual files instead.
+    derefSymlinks: true,
+
+    // Do not ship the native module's standalone test app.
+    // electron-packager's ignore patterns are matched against paths starting with '/'.
+    ignore: [
+      /^\/win-automation-test-app($|\/)/,
+    ],
   },
   rebuildConfig: {},
   makers: [
@@ -13,7 +30,8 @@ module.exports = {
       config: {
         authors: 'Vladimir Kupershtein',
         description: 'A desktop application that allows you to apply pre-created prompt templates to selected text from any application and get responses from web chatbots',
-        name: 'PromptCatcher'
+        name: 'PromptCatcher',
+        setupIcon: path.join(process.cwd(), 'assets', 'icon.ico')
       }
     },
     {
