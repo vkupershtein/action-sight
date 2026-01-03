@@ -116,7 +116,11 @@ function createWindow() {
     // On Windows, forcing restore->close->hide can lead to a blank (non-painted)
     // window surface when later showing from tray.
     // We still prevent minimize, but hide directly.
-    mainWindow.hide();
+    e.preventDefault();
+    if (mainWindow.isMinimized()) {      
+      mainWindow.setPosition(-1000, -1000);
+      mainWindow.setSkipTaskbar(true);
+    }    
   });
 
   mainWindow.on('closed', () => {
@@ -160,6 +164,9 @@ async function handleHotkeyAsync() {
     const result = await clipboardManager.captureSelectedText();
 
     if (result.success) {
+      if (mainWindow) {
+        mainWindow.hide();
+      }
       workflowManager.startWorkflow(result);
     } else {
       console.log('[Main] Text capture failed, showing main window');
