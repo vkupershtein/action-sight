@@ -438,6 +438,7 @@ class WorkflowManager {
     }
     this.mainWindow.show();
     this.mainWindow.setOpacity(1);
+    this.mainWindow.setSkipTaskbar(false);
     this.mainWindow.setPosition(this.originalBounds.x, this.originalBounds.y);
     this.mainWindow.focus();
     
@@ -451,6 +452,7 @@ class WorkflowManager {
   onCloseResponseReview() {
     console.log('[Workflow] Close response review');
     this.mainWindow.setOpacity(1);
+    this.mainWindow.setSkipTaskbar(false);
     this.mainWindow.hide();
     
     if (this.responseReviewWindow) {

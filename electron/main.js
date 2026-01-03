@@ -177,6 +177,7 @@ async function handleHotkeyAsync() {
         }
         mainWindow.show();
         mainWindow.setOpacity(1);
+        mainWindow.setSkipTaskbar(false);
         mainWindow.setPosition(originalBounds.x, originalBounds.y);
         mainWindow.focus();
 
@@ -245,6 +246,7 @@ function createTray() {
           if (mainWindow.isMinimized()) mainWindow.restore();                   
           mainWindow.show();
           mainWindow.setOpacity(1);
+          mainWindow.setSkipTaskbar(false);
           mainWindow.setPosition(originalBounds.x, originalBounds.y);
           mainWindow.focus();
         }
@@ -269,6 +271,7 @@ function createTray() {
       if (mainWindow.isMinimized()) mainWindow.restore();               
       mainWindow.show();
       mainWindow.setOpacity(1);
+      mainWindow.setSkipTaskbar(false);
       mainWindow.setPosition(originalBounds.x, originalBounds.y);
       mainWindow.focus();
     }
