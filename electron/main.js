@@ -112,17 +112,6 @@ function createWindow() {
 
   originalBounds = mainWindow.getBounds();
 
-  mainWindow.on('minimize', (e) => {
-    // On Windows, forcing restore->close->hide can lead to a blank (non-painted)
-    // window surface when later showing from tray.
-    // We still prevent minimize, but hide directly.
-    e.preventDefault();
-    if (mainWindow.isMinimized()) {      
-      mainWindow.setPosition(-1000, -1000);
-      mainWindow.setSkipTaskbar(true);
-    }    
-  });
-
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
@@ -176,7 +165,6 @@ async function handleHotkeyAsync() {
           mainWindow.restore();
         }
         mainWindow.show();
-        mainWindow.setOpacity(1);
         mainWindow.setSkipTaskbar(false);
         mainWindow.setPosition(originalBounds.x, originalBounds.y);
         mainWindow.focus();
@@ -245,7 +233,6 @@ function createTray() {
         if (mainWindow) {
           if (mainWindow.isMinimized()) mainWindow.restore();                   
           mainWindow.show();
-          mainWindow.setOpacity(1);
           mainWindow.setSkipTaskbar(false);
           mainWindow.setPosition(originalBounds.x, originalBounds.y);
           mainWindow.focus();
@@ -270,7 +257,6 @@ function createTray() {
     if (mainWindow) {
       if (mainWindow.isMinimized()) mainWindow.restore();               
       mainWindow.show();
-      mainWindow.setOpacity(1);
       mainWindow.setSkipTaskbar(false);
       mainWindow.setPosition(originalBounds.x, originalBounds.y);
       mainWindow.focus();

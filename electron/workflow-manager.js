@@ -121,9 +121,7 @@ class WorkflowManager {
         this.originalBounds = this.mainWindow.getBounds();
         console.log('[Workflow] Saved original window bounds:', this.originalBounds);
       }
-      // Show window and set minimal size off-screen
-      this.mainWindow.setOpacity(0);      
-      this.mainWindow.setPosition(-1000, -1000);
+      // Show window and set minimal size off-screen     
       this.mainWindow.show();      
       this.mainWindow.setAlwaysOnTop(false); // Remove focus
     }    
@@ -437,7 +435,6 @@ class WorkflowManager {
       this.mainWindow.restore();
     }
     this.mainWindow.show();
-    this.mainWindow.setOpacity(1);
     this.mainWindow.setSkipTaskbar(false);
     this.mainWindow.setPosition(this.originalBounds.x, this.originalBounds.y);
     this.mainWindow.focus();
@@ -451,7 +448,6 @@ class WorkflowManager {
    */
   onCloseResponseReview() {
     console.log('[Workflow] Close response review');
-    this.mainWindow.setOpacity(1);
     this.mainWindow.setSkipTaskbar(false);
     this.mainWindow.hide();
     
