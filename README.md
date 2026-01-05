@@ -51,7 +51,7 @@ npm run dev
 2. Click the **"+ New"** button in the sidebar
 3. Enter a template name (e.g., "Improve Text")
 4. Write your prompt with `{{input}}` as placeholder for selected text
-5. Select the chatbot (ChatGPT, Claude, or Gemini)
+5. Select the chatbot (ChatGPT or Gemini)
 6. Click **"Save"**
 
 ### Using a Template (Modal Workflow)
@@ -76,7 +76,7 @@ Open the main window from the system tray and click the **Settings** button:
 
 ## Important Notes
 
-⚠️ **Authentication Required**: You must be logged in to the chatbot websites (ChatGPT, Claude, Gemini) in the embedded browser. The app uses the web versions, not APIs. Log in through the main window before using templates.
+⚠️ **Authentication Required**: You must be logged in to the chatbot websites (ChatGPT, Gemini) in the embedded browser. The app uses the web versions, not APIs. Log in through the main window before using templates.
 
 ⚠️ **Native Module Installation**: The `win-automation` package requires build tools:
 - On Windows, you may need to install [Windows Build Tools](https://github.com/felixrieseberg/windows-build-tools)
