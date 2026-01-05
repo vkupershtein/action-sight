@@ -5,7 +5,7 @@ import { getDomElements } from './modules/dom.js';
 import { setCurrentSelectedText, getCurrentChatbot, setIsMonitoringActive } from './modules/state.js';
 import { loadTemplates } from './modules/templates.js';
 import { showNotification, hideNotification } from './modules/notifications.js';
-import { loadChatbotUrl, sendPromptToChatbot, setupWebviewListeners, navigateAndWaitForChatbot } from './modules/chatbot/loader.js';
+import { sendPromptToChatbot, setupWebviewListeners, navigateAndWaitForChatbot } from './modules/chatbot/loader.js';
 import { setupTemplateModalListeners } from './modules/modals/template-modal.js';
 import { setupSettingsModalListeners } from './modules/modals/settings-modal.js';
 import { formatHotkeyForDisplay } from './modules/utils.js';
@@ -218,11 +218,6 @@ function setupEventListeners() {
   }
   
   
-  // Load URL button
-  dom.loadUrlBtn.addEventListener('click', () => {
-    loadChatbotUrl(dom.chatbotUrl.value.trim(), dom.chatbotWebview);
-  });
-  
   // Listen for custom event from templates.js to load chatbot URL
   window.addEventListener('loadChatbotUrl', async (event) => {
     const chatbotType = event.detail?.chatbotType;
@@ -234,9 +229,6 @@ function setupEventListeners() {
         console.error('[App] Error navigating to chatbot:', error);
         showNotification(`Error loading ${chatbotType}: ${error.message}`, 'error');
       }
-    } else {
-      // Fallback to simple URL load
-      loadChatbotUrl(dom.chatbotUrl.value.trim(), dom.chatbotWebview);
     }
   });
   

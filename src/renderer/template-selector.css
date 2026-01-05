@@ -8,22 +8,24 @@ body {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
   background: transparent;
   overflow: hidden;
-  -webkit-app-region: drag;
+  -webkit-app-region: drag;   
 }
 
 .selector-container {
   background: linear-gradient(135deg, #1e1e1e 0%, #2d2d2d 100%);
   border-radius: 12px;
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
-  padding: 30px;
-  width: 700px;
+  padding: 12px;
+  width: 100%;
+  max-width: 700px;
   margin: 0 auto;
   -webkit-app-region: no-drag;
+  position: relative;
 }
 
 .selector-header {
   text-align: center;
-  margin-bottom: 30px;
+  margin-bottom: 18px;
 }
 
 .selector-header h2 {
@@ -44,7 +46,7 @@ body {
   align-items: center;
   justify-content: center;
   gap: 15px;
-  margin-bottom: 30px;
+  margin-bottom: 18px;
   min-height: 280px;
 }
 
@@ -62,6 +64,9 @@ body {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+
+  /* Keep hover-scale from getting clipped by container/window edges */
+  transform-origin: center;
 }
 
 .carousel-btn:hover {
@@ -84,6 +89,7 @@ body {
   flex: 1;
   justify-content: center;
   align-items: center;
+  min-width: 0;
 }
 
 .template-card {
@@ -92,13 +98,39 @@ body {
   border-radius: 8px;
   padding: 20px;
   width: 180px;
-  height: 240px;
+  height: 250px;
   cursor: pointer;
   transition: all 0.3s ease;
   display: flex;
   flex-direction: column;
   position: relative;
   flex-shrink: 0;
+}
+
+.template-card-footer {
+  margin-top: 10px;
+  display: flex;
+  justify-content: flex-start;
+}
+
+.default-btn {
+  padding: 6px 10px;
+  font-size: 12px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.template-card.selected .default-btn {
+  border-color: rgba(74, 144, 226, 0.8);
+  background: rgba(74, 144, 226, 0.22);
+}
+
+.default-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
 }
 
 .template-card:hover {
@@ -162,8 +194,10 @@ body {
   gap: 15px;
 }
 
+
+
 .btn {
-  padding: 12px 30px;
+  padding: 10px 22px;
   border: none;
   border-radius: 6px;
   font-size: 14px;
@@ -213,8 +247,9 @@ body {
 
 .close-btn {
   position: absolute;
-  top: 10px;
-  right: 10px;
+  /* Anchor to the container padding so it never falls outside */
+  top: 14px;
+  right: 14px;
   background: transparent;
   border: none;
   color: #ffffff;

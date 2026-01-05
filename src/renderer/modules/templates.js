@@ -19,10 +19,31 @@ export async function loadTemplates() {
   try {
     const templates = await window.electronAPI.getTemplates();
     setTemplates(templates);
+ 
+    // Restore pinned default template if exists (mirror into localStorage for fast renderer usage)
+    let defaultTemplateId = null;
+    try {
+      const raw = await window.electronAPI.getDefaultTemplateId();
+      defaultTemplateId = raw ? Number(raw) : null;
+      localStorage.setItem('defaultTemplateId', raw || '');
+    } catch (err) {
+      console.warn('[Templates] Failed to load default template id:', err?.message || err);
+    }
+
     renderTemplates();
     
     // Auto-select template on launch (last selected or first in list)
     if (templates.length > 0 && !getSelectedTemplate()) {
+      // Prefer pinned default template
+      if (defaultTemplateId) {
+        const pinned = templates.find(t => t.id === defaultTemplateId);
+        if (pinned) {
+          console.log('[Auto-Select] Selecting pinned default template:', pinned.name);
+          selectTemplate(pinned, true);
+          return;
+        }
+      }
+
       const lastSelectedId = localStorage.getItem('lastSelectedTemplateId');
       let templateToSelect = null;
       
@@ -65,7 +86,20 @@ export function renderTemplates() {
     return;
   }
   
-  templates.forEach(template => {
+  // Render pinned default template first (if any)
+  const defaultTemplateIdRaw = localStorage.getItem('defaultTemplateId');
+  const defaultTemplateId = defaultTemplateIdRaw ? Number(defaultTemplateIdRaw) : null;
+
+  const sortedTemplates = [...templates];
+  if (defaultTemplateId) {
+    sortedTemplates.sort((a, b) => {
+      if (a.id === defaultTemplateId) return -1;
+      if (b.id === defaultTemplateId) return 1;
+      return 0;
+    });
+  }
+
+  sortedTemplates.forEach(template => {
     const templateElement = createTemplateElement(template, selectedTemplate);
     dom.templateList.appendChild(templateElement);
   });
@@ -84,27 +118,56 @@ function createTemplateElement(template, selectedTemplate) {
     div.classList.add('selected');
   }
   
+  const defaultTemplateIdRaw = localStorage.getItem('defaultTemplateId');
+  const defaultTemplateId = defaultTemplateIdRaw ? Number(defaultTemplateIdRaw) : null;
+  const isPinned = defaultTemplateId && template.id === defaultTemplateId;
+
   div.innerHTML = `
     <div class="template-item-header">
       <div class="template-item-name">${escapeHtml(template.name)}</div>
       <div class="template-item-actions">
+        <button class="pin-btn" data-id="${template.id}" title="${isPinned ? 'Unpin default' : 'Pin as default'}">${isPinned ? '📌' : '📍'}</button>
         <button class="edit-btn" data-id="${template.id}" title="Edit">✎</button>
         <button class="delete-btn" data-id="${template.id}" title="Delete">🗑</button>
       </div>
     </div>
     <div class="template-item-info">
       <span>${template.chatbot}</span>
+      ${isPinned ? '<span class="template-item-badge">Default</span>' : ''}
     </div>
     <div class="template-item-preview">${escapeHtml(template.prompt.substring(0, 60))}...</div>
   `;
   
   // Click to select template
   div.addEventListener('click', (e) => {
-    if (!e.target.classList.contains('edit-btn') && !e.target.classList.contains('delete-btn')) {
+    if (!e.target.classList.contains('edit-btn') && !e.target.classList.contains('delete-btn') && !e.target.classList.contains('pin-btn')) {
       selectTemplate(template);
     }
   });
   
+  // Pin/unpin button
+  div.querySelector('.pin-btn').addEventListener('click', async (e) => {
+    e.stopPropagation();
+    try {
+      const currentRaw = await window.electronAPI.getDefaultTemplateId();
+      const currentId = currentRaw ? Number(currentRaw) : null;
+      const nextId = currentId === template.id ? '' : String(template.id);
+
+      const res = await window.electronAPI.setDefaultTemplateId(nextId);
+      if (!res?.success) {
+        showNotification(res?.error || 'Failed to update default template', 'error');
+        return;
+      }
+
+      // Mirror into localStorage for fast renderer-side rendering order
+      localStorage.setItem('defaultTemplateId', res.id || '');
+      renderTemplates();
+    } catch (err) {
+      console.error('[Templates] Failed to pin/unpin template:', err);
+      showNotification('Failed to update default template', 'error');
+    }
+  });
+
   // Edit button
   div.querySelector('.edit-btn').addEventListener('click', (e) => {
     e.stopPropagation();
@@ -139,14 +202,13 @@ export function selectTemplate(template, skipPersistence = false) {
   
   const dom = getDomElements();
   
-  // Update chatbot URL if needed
+  // Update chatbot label
   const urls = {
     'chatgpt': 'https://chatgpt.com/',    
     'gemini': 'https://gemini.google.com/'
   };
   
   if (urls[template.chatbot]) {
-    dom.chatbotUrl.value = urls[template.chatbot];
     dom.chatbotName.textContent = template.chatbot.charAt(0).toUpperCase() + template.chatbot.slice(1);
     
     // Get current chatbot state
@@ -197,6 +259,18 @@ export async function saveTemplate(templateData, editingTemplateId) {
  */
 export async function deleteTemplate(id) {
   try {
+    // If deleting pinned default template, clear it first
+    try {
+      const defaultIdRaw = await window.electronAPI.getDefaultTemplateId();
+      const defaultId = defaultIdRaw ? Number(defaultIdRaw) : null;
+      if (defaultId && defaultId === id) {
+        await window.electronAPI.setDefaultTemplateId('');
+        localStorage.setItem('defaultTemplateId', '');
+      }
+    } catch (err) {
+      console.warn('[Templates] Failed to clear default template before delete:', err?.message || err);
+    }
+
     await window.electronAPI.deleteTemplate(id);
     
     const selectedTemplate = getSelectedTemplate();

@@ -46,6 +46,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('show-onboarding', (_event, payload) => callback(payload));
   },
   setOnboardingSeen: (seen) => ipcRenderer.invoke('set-onboarding-seen', seen),
+
+  // Default template pinning
+  getDefaultTemplateId: () => ipcRenderer.invoke('get-default-template-id'),
+  setDefaultTemplateId: (id) => ipcRenderer.invoke('set-default-template-id', id),
   
   // ============= NEW WORKFLOW API =============
   
@@ -65,9 +69,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
   closeResponseReview: () => ipcRenderer.invoke('close-response-review'),
 
   promptSendFailed: (error) => ipcRenderer.invoke('prompt-send-failed', error),
-
-  // Loading Indicator
-  loadingIndicatorCancelled: () => ipcRenderer.invoke('loading-indicator-cancelled'),
 
   // Monitoring control
   onStopMonitoring: (callback) => {
