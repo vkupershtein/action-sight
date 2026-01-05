@@ -3,7 +3,7 @@
  * 
  * Flow:
  * 1. User presses hotkey → show template selector
- * 2. User selects template → show loading indicator → process in background
+ * 2. User selects template → process in background
  * 3. Response ready → show response review modal
  * 4. User chooses action → replace text OR open main window
  */
@@ -17,6 +17,8 @@ class WorkflowManager {
     
     // Modal windows
     this.templateSelectorWindow = null;
+    // Loading modal removed (streaming response review covers progress)
+    // NOTE: kept as null for legacy references; no window is created.
     this.loadingWindow = null;
     this.responseReviewWindow = null;
     
@@ -126,9 +128,6 @@ class WorkflowManager {
       this.mainWindow.setAlwaysOnTop(false); // Remove focus
     }    
     
-    // Show loading indicator
-    this.showLoadingIndicator(template.name);
-    
     // Send processing request to main window (in background)
     this.processInBackground(template, capturedText);
   }
@@ -154,9 +153,6 @@ class WorkflowManager {
   onPromptSendFailed(error) {
     console.log('[Workflow] Prompt send failed:', error);
     
-    // Hide loading indicator
-    this.hideLoadingIndicator();
-    
     // Show main window with error (restore original size)
     if (this.mainWindow) {
       if (this.mainWindow.isMinimized()) {
@@ -175,83 +171,11 @@ class WorkflowManager {
    */
   onLoadingIndicatorCancelled() {
     console.log('[Workflow] Loading indicator cancelled by user');    
-   
-    // Hide loading indicator
-    this.hideLoadingIndicator(true);
-    
-    // Notify renderer to stop monitoring
+    // Loading modal removed; keep method for backward compatibility, but just stop monitoring + reset.
     if (this.mainWindow) {
       this.mainWindow.webContents.send('stop-monitoring');
-    }   
-   
-    // Reset workflow state
+    }
     this.resetWorkflowState();
-  }
-  
-  /**
-   * Show loading indicator
-   * @param {string} templateName - Name of template being processed
-   */
-  showLoadingIndicator(templateName) {
-    const { BrowserWindow, screen } = require('electron');
-    const path = require('path');
-    
-    if (this.loadingWindow) {
-      return;
-    }
-    
-    // Get primary display dimensions
-    const primaryDisplay = screen.getPrimaryDisplay();
-    const { width, height } = primaryDisplay.workAreaSize;
-    
-    // Window dimensions
-    const windowWidth = 300;
-    const windowHeight = 180;
-    
-    this.loadingWindow = new BrowserWindow({
-      width: windowWidth,
-      height: windowHeight,
-      x: Math.floor((width - windowWidth) / 2),
-      y: Math.floor((height - windowHeight) / 2),
-      frame: false,
-      transparent: true,
-      resizable: false,
-      alwaysOnTop: true,
-      skipTaskbar: true,
-      icon: path.join(__dirname, '../assets/icon.ico'),
-      webPreferences: {
-        nodeIntegration: false,
-        contextIsolation: true,
-        preload: path.join(__dirname, 'preload.js')
-      }
-    });
-    
-    const encodedTemplate = encodeURIComponent(templateName);
-    this.loadingWindow.loadFile('src/renderer/loading.html', {
-      query: { template: encodedTemplate }
-    });
-    
-    this.loadingWindow.on('closed', () => {
-      this.loadingWindow = null;
-    });
-    
-    console.log('[Workflow] Loading indicator shown');
-  }
-  
-  /**
-   * Hide loading indicator
-   * @param {boolean} cancelled - Whether the loading was cancelled by user
-   */
-  hideLoadingIndicator(cancelled = false) {
-    if (this.loadingWindow) {
-      this.loadingWindow.close();
-      this.loadingWindow = null;
-    }
-    
-    // If cancelled, reset workflow state
-    if (cancelled) {
-      this.resetWorkflowState();
-    }
   }
   
   /**
@@ -278,9 +202,6 @@ class WorkflowManager {
     
     this.currentResponse = responseText;
     
-    // Hide loading indicator
-    this.hideLoadingIndicator();
-    
     // Show response review modal
     this.showResponseReview(responseText, this.currentTemplate.name); 
     
@@ -298,8 +219,6 @@ class WorkflowManager {
     // If response review window doesn't exist yet, create it in streaming mode
     if (!this.responseReviewWindow) {      
       console.log('[Workflow] Creating response review window for streaming');
-
-      this.hideLoadingIndicator();       
       this.showResponseReview(responseText, this.currentTemplate.name);
       return;
     }
@@ -467,11 +386,6 @@ class WorkflowManager {
     if (this.templateSelectorWindow) {
       this.templateSelectorWindow.close();
       this.templateSelectorWindow = null;
-    }
-    
-    if (this.loadingWindow) {
-      this.loadingWindow.close();
-      this.loadingWindow = null;
     }
     
     if (this.responseReviewWindow) {

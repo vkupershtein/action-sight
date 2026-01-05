@@ -17,7 +17,8 @@ let originalBounds = null;
 
 const SETTINGS_KEYS = {
   ONBOARDING_SEEN: 'onboarding_seen',
-  TRAY_TIP_SHOWN: 'tray_tip_shown'
+  TRAY_TIP_SHOWN: 'tray_tip_shown',
+  DEFAULT_TEMPLATE_ID: 'default_template_id'
 };
 
 // Set dev mode environment variable for preload script
@@ -156,6 +157,24 @@ async function handleHotkeyAsync() {
       if (mainWindow) {
         mainWindow.hide();
       }
+
+      // If user pinned a default template, skip selector and run immediately
+      const defaultTemplateIdRaw = db?.getSetting(SETTINGS_KEYS.DEFAULT_TEMPLATE_ID);
+      const defaultTemplateId = defaultTemplateIdRaw ? Number(defaultTemplateIdRaw) : null;
+
+      if (defaultTemplateId) {
+        const template = db.getTemplate(defaultTemplateId);
+        if (template) {
+          console.log('[Main] Default template pinned - skipping selector:', template.name);
+          workflowManager.onTemplateSelected(template, result.text);
+          return;
+        }
+
+        // If setting points to missing template, clear it and fall back to selector
+        console.warn('[Main] Default template id not found, clearing setting:', defaultTemplateId);
+        db?.setSetting(SETTINGS_KEYS.DEFAULT_TEMPLATE_ID, '');
+      }
+
       workflowManager.startWorkflow(result);
     } else {
       console.log('[Main] Text capture failed, showing main window');
@@ -430,6 +449,38 @@ ipcMain.handle('set-onboarding-seen', async (_event, seen) => {
   }
 });
 
+// Default template pinning (settings)
+ipcMain.handle('get-default-template-id', async () => {
+  return db.getSetting(SETTINGS_KEYS.DEFAULT_TEMPLATE_ID) || '';
+});
+
+ipcMain.handle('set-default-template-id', async (_event, id) => {
+  try {
+    // allow null/empty to clear
+    if (!id) {
+      db.setSetting(SETTINGS_KEYS.DEFAULT_TEMPLATE_ID, '');
+      return { success: true, id: '' };
+    }
+
+    const numericId = Number(id);
+    if (!Number.isFinite(numericId) || numericId <= 0) {
+      return { success: false, error: 'Invalid template id' };
+    }
+
+    // Validate template exists
+    const template = db.getTemplate(numericId);
+    if (!template) {
+      return { success: false, error: 'Template not found' };
+    }
+
+    db.setSetting(SETTINGS_KEYS.DEFAULT_TEMPLATE_ID, String(numericId));
+    return { success: true, id: String(numericId) };
+  } catch (error) {
+    console.error('Error saving default template id:', error);
+    return { success: false, error: error.message };
+  }
+});
+
 // ============= NEW WORKFLOW IPC HANDLERS =============
 
 // Template selector: template selected
@@ -499,14 +550,6 @@ ipcMain.handle('close-response-review', async () => {
 ipcMain.handle('prompt-send-failed', async (event, error) => {
   if (workflowManager) {
     workflowManager.onPromptSendFailed(error);
-  }
-  return true;
-});
-
-// Handler for loading indicator cancelled
-ipcMain.handle('loading-indicator-cancelled', async () => {
-  if (workflowManager) {
-    workflowManager.onLoadingIndicatorCancelled();
   }
   return true;
 });

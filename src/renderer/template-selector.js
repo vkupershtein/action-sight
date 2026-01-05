@@ -11,6 +11,7 @@ const nextBtn = document.getElementById('nextBtn');
 const confirmBtn = document.getElementById('confirmBtn');
 const cancelBtn = document.getElementById('cancelBtn');
 const closeBtn = document.getElementById('closeBtn');
+let defaultTemplateId = null;
 
 /**
  * Initialize the template selector
@@ -27,6 +28,9 @@ async function init() {
   
   // Load templates
   await loadTemplates();
+
+  // Load default pinned template id
+  await loadDefaultTemplateId();
   
   // Set initial template selection based on last selection
   setInitialTemplateSelection();
@@ -36,6 +40,20 @@ async function init() {
   
   // Render initial view
   renderCarousel();
+}
+
+async function loadDefaultTemplateId() {
+  try {
+    const raw = await window.electronAPI.getDefaultTemplateId();
+    defaultTemplateId = raw ? Number(raw) : null;
+  } catch (err) {
+    console.warn('[Template Selector] Failed to load default template id:', err?.message || err);
+    defaultTemplateId = null;
+  }
+}
+
+function isDefaultTemplate(template) {
+  return !!(template && defaultTemplateId && template.id === defaultTemplateId);
 }
 
 /**
@@ -113,6 +131,7 @@ function renderCarousel() {
   
   // Update navigation buttons
   updateNavigationButtons();
+
 }
 
 /**
@@ -128,12 +147,17 @@ function createTemplateCard(template, index, isCenter) {
     card.classList.add('side');
   }
   
+  const isDefault = isDefaultTemplate(template);
+
   card.innerHTML = `
     <div class="template-card-header">
       <div class="template-card-name" title="${escapeHtml(template.name)}">${escapeHtml(template.name)}</div>
       <span class="template-card-chatbot">${template.chatbot}</span>
     </div>
     <div class="template-card-preview">${escapeHtml(template.prompt)}</div>
+    <div class="template-card-footer">
+      <button class="default-btn" type="button" data-template-id="${template.id}" title="${isDefault ? 'Unpin default template' : 'Pin as default template'}">${isDefault ? 'Default ✓' : 'Set default'}</button>
+    </div>
   `;
   
   // Click to select
@@ -141,6 +165,17 @@ function createTemplateCard(template, index, isCenter) {
     currentIndex = index;
     renderCarousel();
   });
+
+  const btn = card.querySelector('.default-btn');
+  if (btn) {
+    btn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      // If user clicks on side cards, select that card first so toggle applies intuitively
+      currentIndex = index;
+      await toggleDefault();
+      renderCarousel();
+    });
+  }
   
   return card;
 }
@@ -194,6 +229,26 @@ function confirmSelection() {
   // Close window will be handled by main process
 }
 
+async function toggleDefault() {
+  if (templates.length === 0) return;
+  const selectedTemplate = templates[currentIndex];
+
+  try {
+    const nextId = (defaultTemplateId && defaultTemplateId === selectedTemplate.id) ? '' : String(selectedTemplate.id);
+    const res = await window.electronAPI.setDefaultTemplateId(nextId);
+    if (!res?.success) {
+      console.warn('[Template Selector] Failed to set default template:', res?.error);
+      return;
+    }
+
+    defaultTemplateId = res.id ? Number(res.id) : null;
+    // Mirror for sidebar ordering
+    localStorage.setItem('defaultTemplateId', res.id || '');
+  } catch (err) {
+    console.error('[Template Selector] Error toggling default template:', err);
+  }
+}
+
 /**
  * Cancel selection and close window
  */
@@ -233,6 +288,14 @@ function setupEventListeners() {
       case 'Escape':
         e.preventDefault();
         cancelSelection();
+        break;
+      case 'd':
+      case 'D':
+        // Quick pin/unpin default
+        if (e.ctrlKey || e.metaKey) {
+          e.preventDefault();
+          toggleDefault().then(() => renderCarousel());
+        }
         break;
     }
   });

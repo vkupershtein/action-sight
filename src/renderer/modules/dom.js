@@ -14,8 +14,6 @@ export function getDomElements() {
       templateList: document.getElementById('templateList'),
       addTemplateBtn: document.getElementById('addTemplateBtn'),
       chatbotWebview: document.getElementById('chatbotWebview'),
-      chatbotUrl: document.getElementById('chatbotUrl'),
-      loadUrlBtn: document.getElementById('loadUrlBtn'),
       chatbotName: document.getElementById('chatbotName'),
       
       // Template modal elements
@@ -27,6 +25,7 @@ export function getDomElements() {
       templateNameInput: document.getElementById('templateName'),
       templatePromptInput: document.getElementById('templatePrompt'),
       templateChatbotSelect: document.getElementById('templateChatbot'),
+      // legacy (auto_replace removed from schema)
       templateAutoReplaceCheckbox: document.getElementById('templateAutoReplace'),
       
       // Settings modal elements
