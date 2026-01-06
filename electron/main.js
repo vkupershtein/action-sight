@@ -81,7 +81,7 @@ function attachWebContentsDebugLogging(wc, label) {
 
 function createWindow() {
   mainWindow = new BrowserWindow({
-    width: 1200,
+    width: 1000,
     height: 800,
     show: true, // Start hidden, show only when user requests it
     icon: path.join(__dirname, '../assets/icon.ico'),
@@ -252,7 +252,7 @@ function createTray() {
       label: 'Show PromptCatcher', 
       click: () => {
         if (mainWindow) {
-          if (mainWindow.isMinimized()) mainWindow.restore();                   
+          if (mainWindow.isMinimized()) mainWindow.restore();                 
           mainWindow.show();
           mainWindow.setSkipTaskbar(false);
           mainWindow.setPosition(originalBounds.x, originalBounds.y);
