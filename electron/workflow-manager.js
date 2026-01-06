@@ -131,7 +131,8 @@ class WorkflowManager {
         console.log('[Workflow] Saved original window bounds:', this.originalBounds);
       }
       // Show window and set minimal size off-screen
-      this.mainWindow.setSize(800, 800)     
+      this.mainWindow.setSize(1000, 800);
+      this.mainWindow.center();     
       this.mainWindow.show();      
       this.mainWindow.setAlwaysOnTop(false); // Remove focus
     }    
@@ -363,7 +364,6 @@ class WorkflowManager {
     }
     this.mainWindow.show();
     this.mainWindow.setSkipTaskbar(false);
-    this.mainWindow.setPosition(this.originalBounds.x, this.originalBounds.y);
     this.mainWindow.focus();
     
     // Reset workflow state
