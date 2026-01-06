@@ -130,7 +130,8 @@ class WorkflowManager {
         this.originalBounds = this.mainWindow.getBounds();
         console.log('[Workflow] Saved original window bounds:', this.originalBounds);
       }
-      // Show window and set minimal size off-screen     
+      // Show window and set minimal size off-screen
+      this.mainWindow.setSize(800, 800)     
       this.mainWindow.show();      
       this.mainWindow.setAlwaysOnTop(false); // Remove focus
     }    
