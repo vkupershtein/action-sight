@@ -162,6 +162,8 @@ async function handleHotkeyAsync() {
       const defaultTemplateIdRaw = db?.getSetting(SETTINGS_KEYS.DEFAULT_TEMPLATE_ID);
       const defaultTemplateId = defaultTemplateIdRaw ? Number(defaultTemplateIdRaw) : null;
 
+      workflowManager.setSourceWindowHandler(result.sourceHwnd);
+
       if (defaultTemplateId) {
         const template = db.getTemplate(defaultTemplateId);
         if (template) {
@@ -175,7 +177,7 @@ async function handleHotkeyAsync() {
         db?.setSetting(SETTINGS_KEYS.DEFAULT_TEMPLATE_ID, '');
       }
 
-      workflowManager.startWorkflow(result);
+      workflowManager.startWorkflow(result.text);
     } else {
       console.log('[Main] Text capture failed, showing main window');
 
