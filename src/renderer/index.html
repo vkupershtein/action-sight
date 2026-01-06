@@ -139,7 +139,13 @@
           </div>
           
           <div class="form-group">
-            <label for="templatePrompt">Prompt Template:</label>
+            <div class="template-prompt-header">
+              <label for="templatePrompt">Prompt Template:</label>
+              <button type="button" id="insertInputPlaceholderBtn" class="btn btn-secondary btn-insert-placeholder" title="Insert {{input}}">
+                <span class="btn-insert-placeholder-icon">+</span>
+                <span class="btn-insert-placeholder-text">Insert placeholder</span>
+              </button>
+            </div>
             <textarea id="templatePrompt" rows="6" required placeholder="Enter your prompt. Use {{input}} where selected text should be inserted."></textarea>
             <small>Tip: Use {{input}} as placeholder for selected text</small>
           </div>

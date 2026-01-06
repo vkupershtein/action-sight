@@ -471,6 +471,37 @@ webview {
   color: #888;
 }
 
+.btn-insert-placeholder {
+  padding: 6px 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.btn-insert-placeholder-icon {
+  font-weight: 900;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.btn-insert-placeholder-text {
+  font-size: 12px;
+}
+
+.template-prompt-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.template-prompt-header label {
+  margin-bottom: 0;
+}
+
 .checkbox-label {
   display: flex;
   align-items: center;
