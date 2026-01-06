@@ -30,21 +30,28 @@ class WorkflowManager {
     // Window state preservation
     this.originalBounds = null;
   }
+
+  /**
+   * Set source window handler
+   * @param {number} capturedSourceHnwd - Captured source window handler
+   */  
+  setSourceWindowHandler(capturedSourceHnwd) {
+    this.currentSourceHwnd = capturedSourceHnwd;
+  }
   
   /**
    * Start the workflow - show template selector
    * @param {string} capturedText - Text captured from clipboard
    */
-  startWorkflow(capturedData) {
+  startWorkflow(capturedText) {
     console.log('[Workflow] Starting workflow with captured text');
-    this.currentCapturedText = capturedData.text;
-    this.currentSourceHwnd = capturedData.sourceHwnd;
+    this.currentCapturedText = capturedText;    
     
     // Close any existing modals
     this.closeAllModals();
     
     // Show template selector with captured text
-    this.showTemplateSelector(capturedData.text);
+    this.showTemplateSelector(capturedText);
   }
   
   /**
