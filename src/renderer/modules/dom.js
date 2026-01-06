@@ -24,6 +24,7 @@ export function getDomElements() {
       cancelTemplateModalBtn: document.getElementById('cancelModal'),
       templateNameInput: document.getElementById('templateName'),
       templatePromptInput: document.getElementById('templatePrompt'),
+      insertInputPlaceholderBtn: document.getElementById('insertInputPlaceholderBtn'),
       templateChatbotSelect: document.getElementById('templateChatbot'),
       // legacy (auto_replace removed from schema)
       templateAutoReplaceCheckbox: document.getElementById('templateAutoReplace'),

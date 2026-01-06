@@ -98,4 +98,29 @@ export function setupTemplateModalListeners() {
   
   // Template form submit
   dom.templateForm.addEventListener('submit', handleTemplateFormSubmit);
+
+  // Insert {{input}} placeholder at cursor position in prompt textarea
+  dom.insertInputPlaceholderBtn?.addEventListener('click', () => {
+    const placeholder = '{{input}}';
+    const textarea = dom.templatePromptInput;
+    if (!textarea) return;
+
+    // Ensure textarea is focused so selectionStart/End are meaningful
+    textarea.focus();
+
+    const value = textarea.value ?? '';
+    const caretStart = typeof textarea.selectionStart === 'number' ? textarea.selectionStart : value.length;
+    const caretEnd = typeof textarea.selectionEnd === 'number' ? textarea.selectionEnd : caretStart;
+
+    // Per UX: insert at caret (do not replace selection)
+    const insertAt = caretEnd;
+    const nextValue = value.slice(0, insertAt) + placeholder + value.slice(insertAt);
+    textarea.value = nextValue;
+
+    const nextCaret = insertAt + placeholder.length;
+    textarea.setSelectionRange(nextCaret, nextCaret);
+
+    // Notify any listeners that value changed
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+  });
 }
