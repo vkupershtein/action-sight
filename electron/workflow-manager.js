@@ -117,11 +117,8 @@ class WorkflowManager {
     this.currentTemplate = template;
     this.currentCapturedText = capturedText;
     
-    // Close template selector
-    if (this.templateSelectorWindow) {
-      this.templateSelectorWindow.close();
-      this.templateSelectorWindow = null;
-    }
+    // Close template selector and other modals
+    this.closeAllModals();
 
     // Show main window and set minimal size to allow WebView rendering
     if (this.mainWindow) {      
@@ -303,10 +300,13 @@ class WorkflowManager {
     
     const encodedTemplate = encodeURIComponent(templateName);
     const encodedResponse = encodeURIComponent(responseText);
+    const encodedCapturedText = encodeURIComponent(this.currentCapturedText || '');
+
     this.responseReviewWindow.loadFile('src/renderer/response-review.html', {
       query: { 
         template: encodedTemplate,
-        response: encodedResponse
+        response: encodedResponse,
+        text: encodedCapturedText
       }
     });
     

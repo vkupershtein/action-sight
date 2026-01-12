@@ -123,4 +123,30 @@ export function setupTemplateModalListeners() {
     // Notify any listeners that value changed
     textarea.dispatchEvent(new Event('input', { bubbles: true }));
   });
+
+  // Insert {{Parameter: Options...}} placeholder at cursor position in prompt textarea
+  dom.insertParameterPlaceholderBtn?.addEventListener('click', () => {
+    const placeholder = '{{Parameter: Option1, Option2}}';
+    const textarea = dom.templatePromptInput;
+    if (!textarea) return;
+
+    // Ensure textarea is focused
+    textarea.focus();
+
+    const value = textarea.value ?? '';
+    const caretStart = typeof textarea.selectionStart === 'number' ? textarea.selectionStart : value.length;
+    const caretEnd = typeof textarea.selectionEnd === 'number' ? textarea.selectionEnd : caretStart;
+
+    const insertAt = caretEnd;
+    const nextValue = value.slice(0, insertAt) + placeholder + value.slice(insertAt);
+    textarea.value = nextValue;
+
+    // Select the "Parameter" part so user can easily rename it
+    const selectionStart = insertAt + 2; // after {{
+    const selectionEnd = selectionStart + 9; // length of "Parameter" (9 chars)
+    textarea.setSelectionRange(selectionStart, selectionEnd);
+
+    // Notify any listeners that value changed
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+  });
 }

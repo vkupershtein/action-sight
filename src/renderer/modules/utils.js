@@ -57,3 +57,59 @@ export function replaceInputPlaceholder(prompt, selectedText) {
   INPUT_PLACEHOLDER_REGEX.lastIndex = 0;
   return prompt.replace(INPUT_PLACEHOLDER_REGEX, selectedText ?? '');
 }
+
+// Parameter handling
+
+/**
+ * Extract parameters from prompt.
+ * Matches {{ParamName: Option1, Option2, Option3}}
+ * @param {string} prompt
+ * @returns {Array<{name: string, options: string[], originalMatch: string}>}
+ */
+export function extractParameters(prompt) {
+  if (typeof prompt !== 'string') return [];
+  
+  const regex = /\{\{(?!\s*input\s*\})(.+?):\s*(.+?)\}\}/g;
+  const params = [];
+  let match;
+  
+  while ((match = regex.exec(prompt)) !== null) {
+    const list = match[2].split(',').map(s => s.trim()).filter(s => s.length > 0);
+    if (list.length > 0) {
+      params.push({
+        name: match[1].trim(),
+        options: list,
+        originalMatch: match[0]
+      });
+    }
+  }
+  
+  return params;
+}
+
+/**
+ * Replace parameters in prompt with selected values.
+ * @param {string} prompt 
+ * @param {Object} paramValues - Map of param name to selected value
+ * @returns {string}
+ */
+export function replaceParameters(prompt, paramValues) {
+  if (typeof prompt !== 'string') return '';
+  if (!paramValues) return prompt;
+  
+  let newPrompt = prompt;
+  const params = extractParameters(prompt);
+  
+  params.forEach(param => {
+    // If value exists and is valid option, use it. Otherwise use first option (default).
+    const selectedValue = paramValues[param.name] && param.options.includes(paramValues[param.name])
+      ? paramValues[param.name]
+      : param.options[0];
+      
+    // Global replace for this specific parameter match
+    // We use split/join to avoid regex special char issues with the match string
+    newPrompt = newPrompt.split(param.originalMatch).join(selectedValue);
+  });
+  
+  return newPrompt;
+}

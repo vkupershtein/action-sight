@@ -198,7 +198,17 @@ export function setupWebviewListeners(webview) {
 export async function sendPromptToChatbot(webview, template, selectedText) {
   try {
     // Replace {{input}} placeholder with selected text (robust to spaces/casing)
-    const promptText = replaceInputPlaceholder(template.prompt, selectedText);
+    let promptText = replaceInputPlaceholder(template.prompt, selectedText);
+
+    // Replace parameters
+    // Note: We need to get parameters for this specific template.
+    // Ideally we pass them in or get them from state.
+    // Since we are in loader, we can import from state.
+    const { getTemplateParams } = await import('../state.js');
+    const { replaceParameters } = await import('../utils.js');
+    
+    const params = getTemplateParams(template.id);
+    promptText = replaceParameters(promptText, params);
 
     console.log('Selected template:', template);
     console.log('Prompt text:', promptText);

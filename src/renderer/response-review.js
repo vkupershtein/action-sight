@@ -1,3 +1,7 @@
+
+import { extractParameters } from './modules/utils.js';
+import { getTemplateParams, setTemplateParams } from './modules/state.js';
+
 // Response Review Window Logic
 
 const templateNameElement = document.getElementById('templateName');
@@ -7,26 +11,32 @@ const continueBtn = document.getElementById('continueBtn');
 const cancelBtn = document.getElementById('cancelBtn');
 const closeBtn = document.getElementById('closeBtn');
 const streamingIndicator = document.getElementById('streamingIndicator');
+const parameterContainer = document.getElementById('parameterContainer');
 
 let currentResponseText = '';
 let isStreaming = false;
+let capturedText = '';
+
+let templates = [];
+let currentTemplate = null;
 
 /**
  * Initialize the response review window
  */
-function init() {
+async function init() {
   // Get data from URL parameters
   const urlParams = new URLSearchParams(window.location.search);
   const encodedTemplateName = urlParams.get('template') || 'Unknown Template';
   const responseText = urlParams.get('response') || '';
+  const encodedCapturedText = urlParams.get('text') || '';
   
-  // Decode the template name (it's URL encoded)
+  // Decode parameters
   const templateName = encodedTemplateName !== 'Unknown Template' 
     ? decodeURIComponent(encodedTemplateName) 
     : encodedTemplateName;
   
-  // Decode the response text (it's URL encoded)
   currentResponseText = decodeURIComponent(responseText);
+  capturedText = decodeURIComponent(encodedCapturedText);
   
   // Set the template name
   templateNameElement.textContent = templateName;
@@ -46,6 +56,72 @@ function init() {
   setupEventListeners();
   
   console.log('[Response Review] Initialized with template:', templateName);
+
+  // Load templates and render parameters
+  try {
+    templates = await window.electronAPI.getTemplates();
+    currentTemplate = templates.find(t => t.name === templateName);
+    if (currentTemplate) {
+      renderParameters(currentTemplate);
+    } else {
+      console.warn('[Response Review] Template object not found for:', templateName);
+    }
+  } catch (err) {
+    console.error('[Response Review] Failed to load templates:', err);
+  }
+}
+
+function renderParameters(template) {
+  if (!parameterContainer) return;
+  
+  parameterContainer.innerHTML = '';
+  const params = extractParameters(template.prompt);
+  if (params.length === 0) return;
+
+  const currentParams = getTemplateParams(template.id);
+  
+  params.forEach(param => {
+    const select = document.createElement('select');
+    select.className = 'parameter-select';
+    select.title = param.name;
+    
+    param.options.forEach(opt => {
+      const optEl = document.createElement('option');
+      optEl.value = opt;
+      optEl.textContent = `${param.name}: ${opt}`;
+      select.appendChild(optEl);
+    });
+
+    const savedValue = currentParams[param.name];
+    if (savedValue && param.options.includes(savedValue)) {
+      select.value = savedValue;
+    } else {
+      select.value = param.options[0];
+    }
+
+    // Handle change - RESTART WORKFLOW
+    select.addEventListener('change', (e) => {
+      const newValue = e.target.value;
+      
+      console.log(`[Response Review] Parameter ${param.name} changed to ${newValue} - Restarting workflow`);
+      
+      // Update state persistence
+      const updatedParams = getTemplateParams(template.id);
+      updatedParams[param.name] = newValue;
+      setTemplateParams(template.id, updatedParams);
+      
+      // Trigger restart
+      // We use templateSelected to restart the flow with the new parameters
+      // Note: templateSelected in main process calls onTemplateSelected, 
+      // which closes ALL modals (including this one due to our change in workflow-manager.js)
+      // and starts processing in background.
+      if (currentTemplate) {
+         window.electronAPI.templateSelected(currentTemplate, capturedText);
+      }
+    });
+
+    parameterContainer.appendChild(select);
+  });
 }
 
 /**
