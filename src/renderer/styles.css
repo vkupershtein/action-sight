@@ -244,6 +244,28 @@ body {
   color: #007acc;
 }
 
+.parameter-container {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-left: auto;
+}
+
+.parameter-select {
+  padding: 4px 8px;
+  background-color: #2d2d30;
+  border: 1px solid #3e3e42;
+  border-radius: 4px;
+  color: #e0e0e0;
+  font-size: 12px;
+  outline: none;
+  cursor: pointer;
+}
+
+.parameter-select:focus {
+  border-color: #007acc;
+}
+
 
 webview {
   flex: 1;

@@ -188,6 +188,29 @@ body {
   flex: 1;
 }
 
+.card-parameters {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.card-parameter-select {
+  width: 100%;
+  padding: 4px;
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 4px;
+  color: #fff;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.card-parameter-select:focus {
+  border-color: #4a90e2;
+  outline: none;
+}
+
 .selector-footer {
   display: flex;
   justify-content: center;

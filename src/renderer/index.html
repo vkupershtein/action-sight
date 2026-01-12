@@ -37,6 +37,7 @@
       <div class="webview-container">
         <div class="webview-header">
           <span id="chatbotName">Select a template</span>
+          <div id="parameterContainer" class="parameter-container"></div>
         </div>
         <webview id="chatbotWebview" src="about:blank" partition="persist:chatbot" allowpopups></webview>
       </div>
@@ -144,6 +145,10 @@
               <button type="button" id="insertInputPlaceholderBtn" class="btn btn-secondary btn-insert-placeholder" title="Insert {{input}}">
                 <span class="btn-insert-placeholder-icon">+</span>
                 <span class="btn-insert-placeholder-text">Insert placeholder</span>
+              </button>
+              <button type="button" id="insertParameterPlaceholderBtn" class="btn btn-secondary btn-insert-placeholder" title="Insert {{Param: Option1, Option2}}">
+                <span class="btn-insert-placeholder-icon">≡</span>
+                <span class="btn-insert-placeholder-text">Insert parameter</span>
               </button>
             </div>
             <textarea id="templatePrompt" rows="6" required placeholder="Enter your prompt. Use {{input}} where selected text should be inserted."></textarea>

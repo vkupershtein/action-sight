@@ -1,3 +1,7 @@
+
+import { extractParameters } from './modules/utils.js';
+import { getTemplateParams, setTemplateParams } from './modules/state.js';
+
 // Template Selector Window Logic
 
 let templates = [];
@@ -12,6 +16,9 @@ const confirmBtn = document.getElementById('confirmBtn');
 const cancelBtn = document.getElementById('cancelBtn');
 const closeBtn = document.getElementById('closeBtn');
 let defaultTemplateId = null;
+
+// Remove the comments I added in previous step which are now top 20 lines basically
+// I will just replace the whole top section or match specific block
 
 /**
  * Initialize the template selector
@@ -154,11 +161,56 @@ function createTemplateCard(template, index, isCenter) {
       <div class="template-card-name" title="${escapeHtml(template.name)}">${escapeHtml(template.name)}</div>
       <span class="template-card-chatbot">${template.chatbot}</span>
     </div>
-    <div class="template-card-preview">${escapeHtml(template.prompt)}</div>
+    <div class="template-card-preview">${escapeHtml(template.prompt)}
+      <div class="card-parameters"></div>
+    </div>
     <div class="template-card-footer">
       <button class="default-btn" type="button" data-template-id="${template.id}" title="${isDefault ? 'Unpin default template' : 'Pin as default template'}">${isDefault ? 'Default ✓' : 'Set default'}</button>
     </div>
   `;
+
+  // Render parameters
+  const params = extractParameters(template.prompt);
+  if (params.length > 0) {
+    const paramContainer = card.querySelector('.card-parameters');
+    const currentParams = getTemplateParams(template.id);
+    
+    params.forEach(param => {
+       const select = document.createElement('select');
+       select.className = 'card-parameter-select';
+       select.title = param.name;
+
+       param.options.forEach(opt => {
+         const optEl = document.createElement('option');
+         optEl.value = opt;
+         optEl.textContent = `${param.name}: ${opt}`;
+         select.appendChild(optEl);
+       });
+
+       const savedValue = currentParams[param.name];
+       if (savedValue && param.options.includes(savedValue)) {
+         select.value = savedValue;
+       } else {
+         select.value = param.options[0];
+         currentParams[param.name] = param.options[0];
+         setTemplateParams(template.id, currentParams);
+       }
+
+       // Stop propagation so clicking select doesn't select card (though card is already selected if focused)
+       // Actually if side card parameter is clicked, we probably want to select that card?
+       // Let's just update state.
+       select.addEventListener('click', (e) => e.stopPropagation());
+       select.addEventListener('change', (e) => {
+         e.stopPropagation();
+         const newValue = e.target.value;
+         const updatedParams = getTemplateParams(template.id);
+         updatedParams[param.name] = newValue;
+         setTemplateParams(template.id, updatedParams);
+       });
+       
+       paramContainer.appendChild(select);
+    });
+  }
   
   // Click to select
   card.addEventListener('click', () => {

@@ -72,3 +72,35 @@ export function setIsRecordingHotkey(value) { isRecordingHotkey = value; }
 export function setRecordedHotkey(value) { recordedHotkey = value; }
 export function setCurrentSavedHotkey(value) { currentSavedHotkey = value; }
 export function setIsMonitoringActive(value) { isMonitoringActive = value; }
+
+/**
+ * Get parameters for a specific template
+ * @param {number|string} templateId 
+ * @returns {Object} Key-value map of selected parameters
+ */
+export function getTemplateParams(templateId) {
+  if (!templateId) return {};
+  try {
+    const key = `templateParams_${templateId}`;
+    const stored = localStorage.getItem(key);
+    return stored ? JSON.parse(stored) : {};
+  } catch (e) {
+    console.warn(`[State] Failed to load params for template ${templateId}`, e);
+    return {};
+  }
+}
+
+/**
+ * Set parameters for a specific template
+ * @param {number|string} templateId 
+ * @param {Object} params 
+ */
+export function setTemplateParams(templateId, params) {
+  if (!templateId) return;
+  try {
+    const key = `templateParams_${templateId}`;
+    localStorage.setItem(key, JSON.stringify(params));
+  } catch (e) {
+    console.warn(`[State] Failed to save params for template ${templateId}`, e);
+  }
+}

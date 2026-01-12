@@ -11,6 +11,8 @@ body {
   align-items: center;
   justify-content: center;
   height: 100vh;
+  /* Ensure inputs are clickable by disabling drag on body, only enable on specific drag regions */
+  -webkit-app-region: no-drag;
 }
 
 .review-container {
@@ -25,7 +27,16 @@ body {
   position: relative;
   -webkit-user-select: none;
   user-select: none;
+  /* Allow dragging the whole window via container, but we must exclude inputs explicitly */
   -webkit-app-region: drag;
+}
+
+/* Explicitly disable drag on interactive elements to ensure they receive mouse events */
+.review-container select,
+.review-container input,
+.review-container textarea,
+.review-container button {
+  -webkit-app-region: no-drag;
 }
 
 .review-header {

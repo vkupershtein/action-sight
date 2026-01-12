@@ -2,15 +2,17 @@
 
 import { getDomElements } from './dom.js';
 import { escapeHtml } from './utils.js';
-import { containsInputPlaceholder } from './utils.js';
 import { showNotification } from './notifications.js';
 import {
   getTemplates,
   getSelectedTemplate,
   getCurrentChatbot,
   setTemplates,
-  setSelectedTemplate
+  setSelectedTemplate,
+  getTemplateParams,
+  setTemplateParams
 } from './state.js';
+import { extractParameters, containsInputPlaceholder } from './utils.js';
 
 /**
  * Load templates from database
@@ -217,7 +219,7 @@ export function selectTemplate(template, skipPersistence = false) {
     // Load webview if chatbot changed or if no chatbot is currently loaded (initial state)
     if (currentChatbot !== template.chatbot) {
       console.log(`[Template Selection] Chatbot changed from '${currentChatbot}' to '${template.chatbot}' - loading webview`);
-      // Dispatch custom event for app to handle webview loading with chatbot type
+    // Dispatch custom event for app to handle webview loading with chatbot type
       window.dispatchEvent(new CustomEvent('loadChatbotUrl', { 
         detail: { chatbotType: template.chatbot } 
       }));
@@ -226,6 +228,62 @@ export function selectTemplate(template, skipPersistence = false) {
       console.log(`[Template Selection] Same chatbot '${template.chatbot}' - skipping webview reload`);
     }
   }
+
+  // Render parameters
+  renderParameters(template);
+}
+
+/**
+ * Render parameter dropdowns for the selected template
+ * @param {Object} template 
+ */
+function renderParameters(template) {
+  const dom = getDomElements();
+  if (!dom.parameterContainer) return;
+  
+  dom.parameterContainer.innerHTML = '';
+  
+  const params = extractParameters(template.prompt);
+  if (params.length === 0) return;
+
+  const currentParams = getTemplateParams(template.id);
+
+  params.forEach(param => {
+    // Create select wrapper/element
+    const select = document.createElement('select');
+    select.className = 'parameter-select';
+    select.title = param.name;
+    
+    // Create options
+    param.options.forEach(option => {
+      const optEl = document.createElement('option');
+      optEl.value = option;
+      optEl.textContent = `${param.name}: ${option}`;
+      select.appendChild(optEl);
+    });
+
+    // Set selected value
+    const savedValue = currentParams[param.name];
+    if (savedValue && param.options.includes(savedValue)) {
+      select.value = savedValue;
+    } else {
+      select.value = param.options[0]; // Default to first
+      // Update state to match default if not set
+      currentParams[param.name] = param.options[0];
+      setTemplateParams(template.id, currentParams);
+    }
+
+    // Handle change
+    select.addEventListener('change', (e) => {
+      const newValue = e.target.value;
+      const updatedParams = getTemplateParams(template.id);
+      updatedParams[param.name] = newValue;
+      setTemplateParams(template.id, updatedParams);
+      console.log(`[Parameters] Updated ${param.name} to ${newValue} for template ${template.id}`);
+    });
+
+    dom.parameterContainer.appendChild(select);
+  });
 }
 
 /**
@@ -247,6 +305,16 @@ export async function saveTemplate(templateData, editingTemplateId) {
     }
     
     await loadTemplates();
+    
+    // If we just edited the currently selected template, re-render parameters
+    const selectedTemplate = getSelectedTemplate();
+    if (editingTemplateId && selectedTemplate && selectedTemplate.id === editingTemplateId) {
+      // We need to get the updated template object from the loaded list
+      const updatedTemplate = getTemplates().find(t => t.id === editingTemplateId);
+      if (updatedTemplate) {
+        selectTemplate(updatedTemplate, true);
+      }
+    }
   } catch (error) {
     console.error('Error saving template:', error);
     throw error; // Re-throw for modal to handle
