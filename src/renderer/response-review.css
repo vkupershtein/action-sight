@@ -15,6 +15,33 @@ body {
   -webkit-app-region: no-drag;
 }
 
+.parameter-container {
+  margin-top: 10px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  -webkit-app-region: no-drag;
+}
+
+.parameter-select {
+  padding: 6px 10px;
+  background-color: rgba(0, 0, 0, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 6px;
+  color: #ffffff;
+  font-size: 13px;
+  line-height: 20px;
+  min-height: 30px;
+  outline: none;
+  cursor: pointer;
+}
+
+.parameter-select:focus {
+  border-color: #4a90e2;
+  box-shadow: 0 0 0 2px rgba(74, 144, 226, 0.1);
+}
+
 .review-container {
   background: linear-gradient(135deg, #1e1e1e 0%, #2d2d2d 100%);
   border-radius: 12px;

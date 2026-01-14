@@ -164,9 +164,8 @@ function createTemplateCard(template, index, isCenter) {
       <div class="template-card-name" title="${escapeHtml(template.name)}">${escapeHtml(template.name)}</div>
       <span class="template-card-chatbot">${template.chatbot}</span>
     </div>
-    <div class="template-card-preview">${escapeHtml(template.prompt)}
-      <div class="card-parameters"></div>
-    </div>
+    <div class="template-card-preview">${escapeHtml(template.prompt)}</div>
+    <div class="card-parameters"></div>
     <div class="template-card-footer">
       <button class="default-btn" type="button" data-template-id="${template.id}" title="${isDefault ? 'Unpin default template' : 'Pin as default template'}">${isDefault ? 'Default ✓' : 'Set default'}</button>
     </div>
