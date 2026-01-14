@@ -252,12 +252,14 @@ body {
 }
 
 .parameter-select {
-  padding: 4px 8px;
+  padding: 6px 10px;
   background-color: #2d2d30;
   border: 1px solid #3e3e42;
   border-radius: 4px;
   color: #e0e0e0;
-  font-size: 12px;
+  font-size: 13px;
+  line-height: 20px;
+  min-height: 30px;
   outline: none;
   cursor: pointer;
 }
