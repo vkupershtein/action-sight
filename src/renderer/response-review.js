@@ -1,6 +1,7 @@
 
 import { extractParameters } from './modules/utils.js';
 import { getTemplateParams, setTemplateParams } from './modules/state.js';
+import { setupDebugLogging } from './modules/debug-logging.js';
 
 // Response Review Window Logic
 
@@ -24,6 +25,8 @@ let currentTemplate = null;
  * Initialize the response review window
  */
 async function init() {
+  setupDebugLogging({ label: 'ResponseReview' });
+
   // Get data from URL parameters
   const urlParams = new URLSearchParams(window.location.search);
   const encodedTemplateName = urlParams.get('template') || 'Unknown Template';
@@ -55,7 +58,7 @@ async function init() {
   // Setup event listeners
   setupEventListeners();
   
-  console.log('[Response Review] Initialized with template:', templateName);
+  console.log('Initialized with template:', templateName);
 
   // Load templates and render parameters
   try {
@@ -64,10 +67,10 @@ async function init() {
     if (currentTemplate) {
       renderParameters(currentTemplate);
     } else {
-      console.warn('[Response Review] Template object not found for:', templateName);
+      console.warn('Template object not found for:', templateName);
     }
   } catch (err) {
-    console.error('[Response Review] Failed to load templates:', err);
+    console.error('Failed to load templates:', err);
   }
 }
 
@@ -103,7 +106,7 @@ function renderParameters(template) {
     select.addEventListener('change', (e) => {
       const newValue = e.target.value;
       
-      console.log(`[Response Review] Parameter ${param.name} changed to ${newValue} - Restarting workflow`);
+      console.log(`Parameter ${param.name} changed to ${newValue} - Restarting workflow`);
       
       // Update state persistence
       const updatedParams = getTemplateParams(template.id);
@@ -142,7 +145,7 @@ function startStreamingMode() {
   cancelBtn.disabled = true;
   closeBtn.disabled = true;
   
-  console.log('[Response Review] Started streaming mode');
+  console.log('Started streaming mode');
 }
 
 /**
@@ -163,7 +166,7 @@ function stopStreamingMode() {
   cancelBtn.disabled = false;
   closeBtn.disabled = false;
   
-  console.log('[Response Review] Stopped streaming mode');
+  console.log('Stopped streaming mode');
 }
 
 /**
@@ -211,7 +214,7 @@ function updateResponseText(newText) {
     responseTextArea.scrollTop = responseTextArea.scrollHeight;
   }
   
-  console.log('[Response Review] Updated response text, length:', newText.length);
+  console.log('Updated response text, length:', newText.length);
 }
 
 /**
@@ -259,7 +262,7 @@ function setupEventListeners() {
  */
 function handleReplaceText() {
   const editedText = responseTextArea.value;
-  console.log('[Response Review] Replace text action');
+  console.log('Replace text action');
   
   // Send to main process
   window.electronAPI.replaceTextAndClose(editedText);
@@ -269,7 +272,7 @@ function handleReplaceText() {
  * Handle continue in chatbot action
  */
 function handleContinueInChatbot() {
-  console.log('[Response Review] Continue in chatbot action');
+  console.log('Continue in chatbot action');
   
   // Send to main process
   window.electronAPI.openMainWindow();
@@ -279,7 +282,7 @@ function handleContinueInChatbot() {
  * Handle cancel action
  */
 function handleCancel() {
-  console.log('[Response Review] Cancel action');
+  console.log('Cancel action');
   
   // Send to main process
   window.electronAPI.closeResponseReview();

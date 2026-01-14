@@ -1,6 +1,7 @@
 
 import { extractParameters } from './modules/utils.js';
 import { getTemplateParams, setTemplateParams } from './modules/state.js';
+import { setupDebugLogging } from './modules/debug-logging.js';
 
 // Template Selector Window Logic
 
@@ -24,6 +25,8 @@ let defaultTemplateId = null;
  * Initialize the template selector
  */
 async function init() {
+  setupDebugLogging({ label: 'Template Selector' });
+
   // Get captured text from window parameters (passed from main process)
   const urlParams = new URLSearchParams(window.location.search);
   const encodedText = urlParams.get('text') || '';
@@ -31,7 +34,7 @@ async function init() {
   // Explicitly decode the text (URLSearchParams.get() should decode automatically, but we do it explicitly for safety)
   capturedText = encodedText ? decodeURIComponent(encodedText) : '';
   
-  console.log('[Template Selector] Captured text length:', capturedText.length);
+  console.log('Captured text length:', capturedText.length);
   
   // Load templates
   await loadTemplates();
@@ -54,7 +57,7 @@ async function loadDefaultTemplateId() {
     const raw = await window.electronAPI.getDefaultTemplateId();
     defaultTemplateId = raw ? Number(raw) : null;
   } catch (err) {
-    console.warn('[Template Selector] Failed to load default template id:', err?.message || err);
+    console.warn('Failed to load default template id:', err?.message || err);
     defaultTemplateId = null;
   }
 }
@@ -77,13 +80,13 @@ function setInitialTemplateSelection() {
     
     if (lastSelectedIndex !== -1) {
       currentIndex = lastSelectedIndex;
-      console.log('[Template Selector] Restoring last selected template:', templates[currentIndex].name);
+      console.log('Restoring last selected template:', templates[currentIndex].name);
     } else {
-      console.log('[Template Selector] Last selected template not found, using first template');
+      console.log('Last selected template not found, using first template');
       currentIndex = 0;
     }
   } else {
-    console.log('[Template Selector] No last selected template found, using first template');
+    console.log('No last selected template found, using first template');
     currentIndex = 0;
   }
 }
@@ -94,14 +97,14 @@ function setInitialTemplateSelection() {
 async function loadTemplates() {
   try {
     templates = await window.electronAPI.getTemplates();
-    console.log('[Template Selector] Loaded templates:', templates.length);
+    console.log('Loaded templates:', templates.length);
     
     if (templates.length === 0) {
       carouselTrack.innerHTML = '<div class="no-templates">No templates available.<br>Please create templates first.</div>';
       confirmBtn.disabled = true;
     }
   } catch (error) {
-    console.error('[Template Selector] Error loading templates:', error);
+    console.error('Error loading templates:', error);
     carouselTrack.innerHTML = '<div class="no-templates">Error loading templates.</div>';
     confirmBtn.disabled = true;
   }
@@ -270,7 +273,7 @@ function confirmSelection() {
   if (templates.length === 0) return;
   
   const selectedTemplate = templates[currentIndex];
-  console.log('[Template Selector] Selected template:', selectedTemplate.name);
+  console.log('Selected template:', selectedTemplate.name);
   
   // Persist selection to localStorage for future modal launches
   localStorage.setItem('lastSelectedTemplateId', selectedTemplate.id.toString());
@@ -289,7 +292,7 @@ async function toggleDefault() {
     const nextId = (defaultTemplateId && defaultTemplateId === selectedTemplate.id) ? '' : String(selectedTemplate.id);
     const res = await window.electronAPI.setDefaultTemplateId(nextId);
     if (!res?.success) {
-      console.warn('[Template Selector] Failed to set default template:', res?.error);
+      console.warn('Failed to set default template:', res?.error);
       return;
     }
 
@@ -297,7 +300,7 @@ async function toggleDefault() {
     // Mirror for sidebar ordering
     localStorage.setItem('defaultTemplateId', res.id || '');
   } catch (err) {
-    console.error('[Template Selector] Error toggling default template:', err);
+    console.error('Error toggling default template:', err);
   }
 }
 
@@ -305,7 +308,7 @@ async function toggleDefault() {
  * Cancel selection and close window
  */
 function cancelSelection() {
-  console.log('[Template Selector] Selection cancelled');
+  console.log('Selection cancelled');
   window.electronAPI.templateSelectionCancelled();
 }
 
