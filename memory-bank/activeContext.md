@@ -4,7 +4,31 @@
 
 **Status**: Implemented pinned default template workflow and simplified main window UI.
 
-**Last Updated**: January 5, 2026
+**Last Updated**: January 15, 2026
+
+## Latest Changes (Last 5 Commits)
+
+### Template prompt UX: placeholder/parameter buttons grouped
+- Grouped the two insert buttons next to the template prompt label into a button group.
+- Renamed button labels to shorter, clearer text: **Placeholder** and **Parameter**.
+
+### Parameter dropdown styling improvements
+- Improved parameter dropdown styling in both the template selector cards and response review window (padding/height/font, focus state).
+- Added `color-scheme: dark;` hint to improve native select popup theming where supported.
+- Minor template selector card layout adjustment so parameters sit below the prompt preview.
+
+### Renderer debug logging for modal windows
+- Extracted the debug logging/console forwarding into a shared module: `src/renderer/modules/debug-logging.js`.
+- Enabled consistent debug logging labels per window (MainWindow, Template Selector, ResponseReview) when `--debug-log` is enabled.
+- Cleaned up modal console messages to avoid redundant prefixes (the logger now adds the label).
+
+### Memory bank added
+- Added the `memory-bank/` documentation structure and committed the initial project documentation.
+
+### Prompt parameters introduced
+- Added support for parameter placeholders in prompts (e.g. `{{Parameter: Option1, Option2}}`) with dropdown rendering and persistence.
+- Added “insert parameter placeholder” action to the template editor.
+- Response Review supports changing parameters and restarting the workflow with the same captured text.
 
 ## Latest Changes (January 2026)
 
