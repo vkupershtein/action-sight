@@ -6,6 +6,7 @@ A desktop application that allows you to apply pre-created prompt templates to s
 
 - 🔥 **Global Hotkey**: Press `Ctrl+D` (customizable) to activate template selector without leaving your app
 - 📝 **Template System**: Create, edit, and manage prompt templates with placeholders
+- 🧩 **Prompt Parameters**: Use parameter placeholders like `{{Tone: Formal, Casual}}` to inject selectable options at run time
 - 🤖 **Multi-Chatbot Support**: Works with ChatGPT, and Gemini (web versions)
 - 🎨 **Modal-Based Workflow**: Beautiful, non-intrusive modals for template selection, loading progress, and response review
 - ✏️ **Response Review**: Edit AI responses before deciding to replace text or continue in chatbot
@@ -51,6 +52,7 @@ npm run dev
 2. Click the **"+ New"** button in the sidebar
 3. Enter a template name (e.g., "Improve Text")
 4. Write your prompt with `{{input}}` as placeholder for selected text
+   - Optional: add parameters like `{{Tone: Formal, Casual}}` (the app will show dropdowns when running the template)
 5. Select the chatbot (ChatGPT or Gemini)
 6. Click **"Save"**
 

@@ -7,6 +7,13 @@
 
 ## January 2026 Updates
 
+### Last 5 commits summary (Jan 12–14, 2026)
+- **Prompt parameters introduced**: prompts now support parameter placeholders (e.g. `{{Tone: Formal, Casual}}`) rendered as dropdowns in the template selector and response review, with per-template persistence.
+- **Memory bank added**: introduced the `memory-bank/` documentation system for consistent project context tracking.
+- **Debug logging for modals**: shared renderer debug logging module added to forward modal console logs to main process when enabled.
+- **Parameter dropdown styling polish**: improved select styling (spacing, sizing, dark theme hint) across modals.
+- **Template editor UX polish**: grouped placeholder/parameter insert buttons in the template editor header for clearer interaction.
+
 ### Default Template Pinning (Single Default)
 - Added ability to pin exactly one template as **default** (persisted as `settings.default_template_id`).
 - When default is pinned, **hotkey skips template selector** and runs immediately.
