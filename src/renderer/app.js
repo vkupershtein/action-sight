@@ -6,6 +6,7 @@ import { setCurrentSelectedText, getCurrentChatbot, setIsMonitoringActive } from
 import { loadTemplates } from './modules/templates.js';
 import { showNotification, hideNotification } from './modules/notifications.js';
 import { sendPromptToChatbot, setupWebviewListeners, navigateAndWaitForChatbot } from './modules/chatbot/loader.js';
+import { initChatbotConfig } from './modules/chatbot/config.js';
 import { setupTemplateModalListeners } from './modules/modals/template-modal.js';
 import { setupSettingsModalListeners } from './modules/modals/settings-modal.js';
 import { formatHotkeyForDisplay } from './modules/utils.js';
@@ -55,6 +56,9 @@ async function init() {
   // Setup all event listeners BEFORE loading templates
   // (so the loadChatbotUrl listener is ready when templates auto-select)
   setupEventListeners();
+
+  // Initialize chatbot config (selectors)
+  await initChatbotConfig();
   
   // Load templates from database
   await loadTemplates();

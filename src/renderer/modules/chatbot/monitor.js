@@ -3,6 +3,7 @@
 import { getResponseMonitorScript } from './scripts.js';
 import { showNotification, hideNotification } from '../notifications.js';
 import { getIsMonitoringActive } from '../state.js';
+import { getChatbotConfigInfo } from './config.js';
 
 /**
  * Monitor chatbot response for auto-replace with intelligent polling
@@ -15,6 +16,10 @@ export async function monitorChatbotResponse(webview, template) {
   console.log('[Monitor] Starting response monitoring');
   console.log('[Monitor] Chatbot:', chatbot);
   console.log('[Monitor] Template:', template.name);
+  const configInfo = getChatbotConfigInfo();
+  if (configInfo) {
+    console.log('[Monitor] Config source:', configInfo.source || 'unknown');
+  }
   console.log('='.repeat(60));
   
   // Configuration
@@ -30,6 +35,7 @@ export async function monitorChatbotResponse(webview, template) {
   
   // Show notification
   showNotification('Waiting for chatbot response...', 'info');
+  const script = getResponseMonitorScript(chatbot); 
   
   const pollResponse = async () => {
     const isMonitoringActive = getIsMonitoringActive();
@@ -52,7 +58,6 @@ export async function monitorChatbotResponse(webview, template) {
     
     try {
       // Get response monitoring script for this chatbot
-      const script = getResponseMonitorScript(chatbot);
       const result = await webview.executeJavaScript(script);
       
       console.log('[Monitor] Poll result:', {

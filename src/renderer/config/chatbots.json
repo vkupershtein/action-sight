@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "updatedAt": "2026-01-15T00:00:00.000Z",
+  "chatbots": {
+    "chatgpt": {
+      "label": "ChatGPT",
+      "url": "https://chatgpt.com/",
+      "inputSelectors": [
+        "#prompt-textarea",
+        "textarea[placeholder*=\"Message\"]",
+        "textarea[id*=\"prompt\"]",
+        "div[contenteditable=\"true\"]"
+      ],
+      "inputMode": "auto",
+      "focusAfterInput": false,
+      "sendButtonSelectors": [
+        "button[data-testid=\"send-button\"]",
+        "button[aria-label*=\"Send\"]"
+      ],
+      "sendButtonSvgFallback": true,
+      "sendButtonDelayMs": 100,
+      "sendButtonPolling": {
+        "enabled": false
+      },
+      "responseSelectors": [
+        "[data-message-author-role=\"assistant\"]"
+      ]
+    },
+    "gemini": {
+      "label": "Gemini",
+      "url": "https://gemini.google.com/",
+      "inputSelectors": [
+        "div[contenteditable=\"true\"]",
+        "textarea"
+      ],
+      "inputMode": "auto",
+      "focusAfterInput": true,
+      "sendButtonSelectors": [
+        "button.send-button:not([aria-disabled=\"true\"])",
+        "button[mat-icon-button].send-button:not([aria-disabled=\"true\"])",
+        "button[aria-label*=\"Send\"]:not([aria-disabled=\"true\"])",
+        "button[aria-label*=\"send\"]:not([aria-disabled=\"true\"])",
+        "button[aria-label*=\"Senden\"]:not([aria-disabled=\"true\"])",
+        "button[aria-label*=\"Nachricht\"]:not([aria-disabled=\"true\"])",
+        "button[aria-label*=\"Message\"]:not([aria-disabled=\"true\"])"
+      ],
+      "sendButtonIconFallback": {
+        "type": "mat-icon",
+        "buttonSelector": "button[mat-icon-button]",
+        "iconSelector": "mat-icon[fonticon=\"send\"]",
+        "disabledAttribute": "aria-disabled",
+        "disabledValue": "true"
+      },
+      "sendButtonPolling": {
+        "enabled": true,
+        "maxAttempts": 10,
+        "intervalMs": 200,
+        "initialDelayMs": 100,
+        "fallbackEnter": true
+      },
+      "responseSelectors": [
+        ".model-response-text",
+        ".response-content"
+      ]
+    }
+  }
+}

@@ -4,6 +4,7 @@ const log = require('electron-log');
 const Database = require('./database');
 const ClipboardManager = require('./clipboard');
 const WorkflowManager = require('./workflow-manager');
+const { initChatbotConfigManager, getChatbotConfig } = require('./chatbot-config');
 
 if (require('electron-squirrel-startup')) app.quit();
 
@@ -303,9 +304,17 @@ app.whenReady().then(() => {
   
   // Initialize workflow manager
   workflowManager = new WorkflowManager(mainWindow, db, clipboardManager);
-  
+
+  initChatbotConfigManager({
+    onConfigUpdated: (config, info) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('chatbot-config-updated', { config, info });
+      }
+    }
+  });
+
   registerGlobalHotkeys();
-  
+
   // Create tray icon
   createTray();
 
@@ -369,6 +378,11 @@ app.on('will-quit', () => {
 // IPC handlers for template management
 ipcMain.handle('get-templates', async () => {
   return db.getAllTemplates();
+});
+
+// Chatbot config (selector mappings)
+ipcMain.handle('get-chatbot-config', async () => {
+  return getChatbotConfig();
 });
 
 ipcMain.handle('add-template', async (event, template) => {

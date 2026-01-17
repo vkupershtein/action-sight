@@ -13,6 +13,7 @@ import {
   setTemplateParams
 } from './state.js';
 import { extractParameters, containsInputPlaceholder } from './utils.js';
+import { getChatbotConfig } from './chatbot/config.js';
 
 /**
  * Load templates from database
@@ -205,13 +206,11 @@ export function selectTemplate(template, skipPersistence = false) {
   const dom = getDomElements();
   
   // Update chatbot label
-  const urls = {
-    'chatgpt': 'https://chatgpt.com/',    
-    'gemini': 'https://gemini.google.com/'
-  };
+  const config = getChatbotConfig();
+  const chatbotInfo = config?.chatbots?.[template.chatbot];
   
-  if (urls[template.chatbot]) {
-    dom.chatbotName.textContent = template.chatbot.charAt(0).toUpperCase() + template.chatbot.slice(1);
+  if (chatbotInfo?.url) {
+    dom.chatbotName.textContent = chatbotInfo.label || template.chatbot.charAt(0).toUpperCase() + template.chatbot.slice(1);
     
     // Get current chatbot state
     const currentChatbot = getCurrentChatbot();

@@ -5,6 +5,7 @@ import { monitorChatbotResponse } from './monitor.js';
 import { showNotification } from '../notifications.js';
 import { getShowDevTools, setCurrentChatbot } from '../state.js';
 import { replaceInputPlaceholder } from '../utils.js';
+import { getChatbotConfig } from './config.js';
 
 /**
  * Load a URL in the chatbot webview
@@ -31,12 +32,8 @@ export function navigateAndWaitForChatbot(webview, chatbotType) {
   const mySeq = ++navigationSeq;
 
   return new Promise((resolve, reject) => {
-    const urls = {
-      'chatgpt': 'https://chatgpt.com/',
-      'gemini': 'https://gemini.google.com/'
-    };
-    
-    const targetUrl = urls[chatbotType];
+    const config = getChatbotConfig();
+    const targetUrl = config?.chatbots?.[chatbotType]?.url;
     if (!targetUrl) {
       reject(new Error(`Unknown chatbot type: ${chatbotType}`));
       return;
