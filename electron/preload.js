@@ -96,6 +96,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // ============= EXTERNAL LINK HANDLING API =============
   
   // Send webview DOM ready event to main process
-  webviewDomReady: (id) => ipcRenderer.send('webview-dom-ready', id) 
+  webviewDomReady: (id) => ipcRenderer.send('webview-dom-ready', id),
+
+  // Chatbot config
+  getChatbotConfig: () => ipcRenderer.invoke('get-chatbot-config'),
+  onChatbotConfigUpdated: (callback) => {
+    ipcRenderer.on('chatbot-config-updated', (_event, payload) => callback(payload));
+  }
 
 });
