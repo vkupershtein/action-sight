@@ -5,6 +5,7 @@ const Database = require('./database');
 const ClipboardManager = require('./clipboard');
 const WorkflowManager = require('./workflow-manager');
 const { initChatbotConfigManager, getChatbotConfig } = require('./chatbot-config');
+const { initPromptTemplateCatalogManager, getPromptTemplateCatalog } = require('./prompt-template-config');
 
 if (require('electron-squirrel-startup')) app.quit();
 
@@ -313,6 +314,14 @@ app.whenReady().then(() => {
     }
   });
 
+  initPromptTemplateCatalogManager({
+    onConfigUpdated: (catalog, info) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('prompt-template-catalog-updated', { catalog, info });
+      }
+    }
+  });
+
   registerGlobalHotkeys();
 
   // Create tray icon
@@ -383,6 +392,10 @@ ipcMain.handle('get-templates', async () => {
 // Chatbot config (selector mappings)
 ipcMain.handle('get-chatbot-config', async () => {
   return getChatbotConfig();
+});
+
+ipcMain.handle('get-prompt-template-catalog', async () => {
+  return getPromptTemplateCatalog();
 });
 
 ipcMain.handle('add-template', async (event, template) => {
