@@ -13,9 +13,17 @@ export function getDomElements() {
       // Main UI elements
       templateList: document.getElementById('templateList'),
       addTemplateBtn: document.getElementById('addTemplateBtn'),
+      catalogTemplateBtn: document.getElementById('catalogTemplateBtn'),
       chatbotWebview: document.getElementById('chatbotWebview'),
       chatbotName: document.getElementById('chatbotName'),
       parameterContainer: document.getElementById('parameterContainer'),
+      
+      // Catalog modal elements
+      catalogModal: document.getElementById('catalogModal'),
+      closeCatalogModalBtn: document.getElementById('closeCatalogModal'),
+      catalogSearchInput: document.getElementById('catalogSearchInput'),
+      catalogCategorySelect: document.getElementById('catalogCategorySelect'),
+      catalogList: document.getElementById('catalogList'),
       
       // Template modal elements
       templateModal: document.getElementById('templateModal'),

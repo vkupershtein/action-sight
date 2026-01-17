@@ -102,6 +102,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getChatbotConfig: () => ipcRenderer.invoke('get-chatbot-config'),
   onChatbotConfigUpdated: (callback) => {
     ipcRenderer.on('chatbot-config-updated', (_event, payload) => callback(payload));
+  },
+
+  // Prompt template catalog
+  getPromptTemplateCatalog: () => ipcRenderer.invoke('get-prompt-template-catalog'),
+  onPromptTemplateCatalogUpdated: (callback) => {
+    ipcRenderer.on('prompt-template-catalog-updated', (_event, payload) => callback(payload));
   }
 
 });

@@ -9,6 +9,7 @@ import { sendPromptToChatbot, setupWebviewListeners, navigateAndWaitForChatbot }
 import { initChatbotConfig } from './modules/chatbot/config.js';
 import { setupTemplateModalListeners } from './modules/modals/template-modal.js';
 import { setupSettingsModalListeners } from './modules/modals/settings-modal.js';
+import { initCatalogModal } from './modules/modals/catalog-modal.js';
 import { formatHotkeyForDisplay } from './modules/utils.js';
 import { openSettingsModal } from './modules/modals/settings-modal.js';
 import { setupDebugLogging } from './modules/debug-logging.js';
@@ -197,6 +198,7 @@ function setupEventListeners() {
   // Setup modal event listeners
   setupTemplateModalListeners();
   setupSettingsModalListeners();
+  initCatalogModal();
 }
 
 // Initialize app when DOM is ready

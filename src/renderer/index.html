@@ -13,7 +13,10 @@
     <aside class="sidebar">
       <div class="sidebar-header">
         <h2>Templates</h2>
-        <button id="addTemplateBtn" class="btn btn-primary" title="Add new template">+ New</button>
+        <div class="sidebar-header-actions">
+          <button id="addTemplateBtn" class="btn btn-primary" title="Add new template">+ New</button>
+          <button id="catalogTemplateBtn" class="btn btn-secondary" title="Add from catalog">Catalog</button>
+        </div>
       </div>
       <div id="templateList" class="template-list">
         <!-- Templates will be loaded here -->
@@ -170,6 +173,23 @@
             <button type="button" class="btn btn-secondary" id="cancelModal">Cancel</button>
           </div>
         </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Template catalog modal -->
+  <div id="catalogModal" class="modal">
+    <div class="modal-content catalog-modal-content">
+      <div class="modal-header">
+        <h3>Template Catalog</h3>
+        <button class="close-btn" id="closeCatalogModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="catalog-toolbar">
+          <input type="text" id="catalogSearchInput" placeholder="Search templates...">
+          <select id="catalogCategorySelect"></select>
+        </div>
+        <div id="catalogList" class="catalog-list"></div>
       </div>
     </div>
   </div>
