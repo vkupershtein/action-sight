@@ -9,7 +9,7 @@ function buildHeaders(apiKey) {
   };
 }
 
-function buildPayload({ model, promptText, temperature, maxTokens, allowedModels }) {
+function buildPayload({ model, promptText, temperature, maxTokens }) {
   const payload = {
     model,
     stream: true,
@@ -24,19 +24,10 @@ function buildPayload({ model, promptText, temperature, maxTokens, allowedModels
     payload.max_tokens = maxTokens;
   }
 
-  if (model === 'openrouter/auto' && Array.isArray(allowedModels) && allowedModels.length > 0) {
-    payload.plugins = [
-      {
-        id: 'auto-router',
-        allowed_models: allowedModels
-      }
-    ];
-  }
-
   return payload;
 }
 
-async function streamChatCompletion({ apiKey, model, promptText, temperature, maxTokens, allowedModels, signal, onDelta }) {
+async function streamChatCompletion({ apiKey, model, promptText, temperature, maxTokens, signal, onDelta }) {
   if (!apiKey) {
     throw new Error('Missing OpenRouter API key');
   }
@@ -48,7 +39,7 @@ async function streamChatCompletion({ apiKey, model, promptText, temperature, ma
   const response = await fetch(OPENROUTER_API_URL, {
     method: 'POST',
     headers: buildHeaders(apiKey),
-    body: JSON.stringify(buildPayload({ model, promptText, temperature, maxTokens, allowedModels })),
+    body: JSON.stringify(buildPayload({ model, promptText, temperature, maxTokens })),
     signal
   });
 

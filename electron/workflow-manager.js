@@ -417,7 +417,7 @@ class WorkflowManager {
     this.resetWorkflowState();
   }
 
-  async startLlmRequest({ templateId, templateName, promptText, inputText, model, modelCandidates, temperature, maxTokens, allowedModels, apiKey, onError }) {
+  async startLlmRequest({ templateId, templateName, promptText, inputText, model, modelCandidates, temperature, maxTokens, apiKey, onError }) {
     if (this.currentAbortController && !this.currentAbortController.signal.aborted) {
       this.abortCurrentRequest('replaced');
     }
@@ -500,7 +500,6 @@ class WorkflowManager {
           promptText,
           temperature,
           maxTokens,
-          allowedModels,
           signal: this.currentAbortController.signal,
           onDelta: ({ fullText, model: resolvedModel }) => {
             this.currentResponse = fullText;

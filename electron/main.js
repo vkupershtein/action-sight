@@ -13,7 +13,12 @@ const {
   getLlmSettings,
   setLlmParams
 } = require('./openrouter-settings');
-const { resolveBestFreeModel, resolveBestFreeModels } = require('./openrouter-models');
+const {
+  resolveBestFreeModel,
+  resolveBestFreeModels,
+  resolveBestProviderModel,
+  prewarmModelResolutions
+} = require('./openrouter-models');
 
 if (require('electron-squirrel-startup')) app.quit();
 
@@ -30,6 +35,16 @@ const SETTINGS_KEYS = {
   TRAY_TIP_SHOWN: 'tray_tip_shown',
   DEFAULT_TEMPLATE_ID: 'default_template_id'
 };
+
+const PROVIDER_AUTO_OPTIONS = [
+  'openai',
+  'anthropic',
+  'google',
+  'mistralai',
+  'meta-llama',
+  'qwen',
+  'deepseek'
+];
 
 // Set dev mode environment variable for preload script
 if (process.argv.includes('--dev')) {
@@ -326,6 +341,37 @@ app.whenReady().then(() => {
   // Create tray icon
   createTray();
 
+  // Prewarm best-model resolution so requests do not pay the network latency cost.
+  void (async () => {
+    try {
+      const apiKey = getOpenRouterApiKey(db);
+      if (!apiKey) {
+        console.log('[Main] OpenRouter model prewarm skipped: missing API key.');
+        return;
+      }
+
+      const prewarm = await prewarmModelResolutions({
+        db,
+        apiKey,
+        providers: PROVIDER_AUTO_OPTIONS,
+        freeLimit: 10
+      });
+
+      if (prewarm?.freeModels?.length) {
+        console.log('[Main] Prewarmed free model candidates:', prewarm.freeModels.join(', '));
+      } else {
+        console.log('[Main] Prewarmed free model candidates: none');
+      }
+
+      for (const provider of PROVIDER_AUTO_OPTIONS) {
+        const resolved = prewarm?.providerModels?.[provider];
+        console.log(`[Main] Prewarmed provider model (${provider}):`, resolved || 'none');
+      }
+    } catch (error) {
+      console.warn('[Main] OpenRouter model prewarm failed:', error?.message || error);
+    }
+  })();
+
   // Show onboarding overlay on first run (renderer handles UI)
   try {
     const onboardingSeen = db.getSetting(SETTINGS_KEYS.ONBOARDING_SEEN);
@@ -602,7 +648,6 @@ ipcMain.handle('set-llm-params', async (_event, params) => {
 ipcMain.handle('llm-request', async (_event, payload) => {
   const apiKey = getOpenRouterApiKey(db);
   let resolvedModel = payload?.model;
-  let allowedModels = null;
   let modelCandidates = null;
 
   if (resolvedModel === 'openrouter/auto') {
@@ -629,9 +674,27 @@ ipcMain.handle('llm-request', async (_event, payload) => {
   if (typeof resolvedModel === 'string' && resolvedModel.startsWith('provider:')) {
     const provider = resolvedModel.split(':')[1];
     if (provider) {
-      resolvedModel = 'openrouter/auto';
-      allowedModels = [`${provider}/*`];
-      console.log('[Main] Provider auto-route selected:', provider);
+      try {
+        const resolved = await resolveBestProviderModel({ db, apiKey, provider });
+        if (resolved?.id) {
+          resolvedModel = resolved.id;
+          console.log(`[Main] Selected model for provider ${provider}:`, resolvedModel, `(source=${resolved.source})`);
+        } else {
+          const message = `No model could be resolved for provider "${provider}" (${resolved?.source || 'unknown'}).`;
+          console.warn('[Main] Provider model resolution failed:', message);
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('llm-request-error', { message });
+          }
+          return true;
+        }
+      } catch (error) {
+        const message = `Provider model resolution error for "${provider}": ${error?.message || error}`;
+        console.warn('[Main] Provider model resolution error:', message);
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('llm-request-error', { message });
+        }
+        return true;
+      }
     }
   }
 
@@ -640,7 +703,6 @@ ipcMain.handle('llm-request', async (_event, payload) => {
       ...payload,
       model: resolvedModel,
       modelCandidates,
-      allowedModels,
       apiKey,
       onError: (message) => {
         if (mainWindow && !mainWindow.isDestroyed()) {
