@@ -4,7 +4,7 @@ A desktop application that allows you to apply pre-created prompt templates to s
 
 ## Features
 
-- 🔥 **Global Hotkey**: Press `Ctrl+D` (customizable) to activate template selector without leaving your app
+- 🔥 **Global Hotkey**: Press `Ctrl+Space` (customizable) to activate template selector without leaving your app
 - 📝 **Template System**: Create, edit, and manage prompt templates with placeholders
 - 🧩 **Prompt Parameters**: Use parameter placeholders like `{{Tone: Formal, Casual}}` to inject selectable options at run time
 - 🤖 **Multi-Chatbot Support**: Works with ChatGPT, and Gemini (web versions)
@@ -59,7 +59,7 @@ npm run dev
 ### Using a Template (Modal Workflow)
 
 1. **Select text** in any application (browser, Word, notepad, etc.)
-2. **Press your hotkey** (default: `Ctrl+D`) - a template selector modal appears
+2. **Press your hotkey** (default: `Ctrl+Space`) - a template selector modal appears
 3. **Choose a template** using arrow keys (←/→) or mouse, press Enter
 4. **View progress** - a loading indicator shows while processing
 5. **Review response** - edit the AI response if needed
@@ -90,7 +90,7 @@ Open the main window from the system tray and click the **Settings** button:
 ## Troubleshooting
 
 ### "Failed to register global hotkey"
-- Make sure no other application is using your configured hotkey (default: `Ctrl+D`)
+- Make sure no other application is using your configured hotkey (default: `Ctrl+Space`)
 - Try changing the hotkey in Settings to a different combination
 - Avoid using Ctrl+C as a hotkey
 - Try restarting the application

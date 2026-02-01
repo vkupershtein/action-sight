@@ -75,7 +75,7 @@ The project continues in active development with significantly improved user exp
 
 ### Core Features (100% Complete)
 - ✅ **Global Hotkey System**
-  - Customizable hotkey registration (default: Ctrl+D)
+  - Customizable hotkey registration (default: Ctrl+Space)
   - Hotkey settings UI with recording functionality
   - Hotkey capture from any application
   - Window activation and focus management

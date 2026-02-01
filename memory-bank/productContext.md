@@ -61,7 +61,7 @@ Previous versions had both a manual input workflow and the modal workflow, causi
 
 #### Usage Phase (repeated) - Modal Workflow
 1. **Select text** in any application (no need to switch away)
-2. **Press hotkey** (default: `Ctrl+D`) - either:
+2. **Press hotkey** (default: `Ctrl+Space`) - either:
    - If a **default template is pinned**: the app immediately runs it (no template selector), or
    - Otherwise: template selector modal appears
 3. **(If needed) Choose template** using arrow keys or mouse, press Enter
@@ -147,7 +147,7 @@ The product succeeds when:
 - **Modal-Based Workflow**: Complete UX redesign eliminates window switching, keeps users in flow
 - **Response Review Modal**: Users can edit responses before applying (addresses "lack of control" pain point)
 - **Smart Chatbot Switching**: Proper navigation when switching between ChatGPT/Gemini
-- **Customizable Hotkeys**: Users can set their preferred hotkey combination (default: Ctrl+D)
+- **Customizable Hotkeys**: Users can set their preferred hotkey combination (default: Ctrl+Space)
 - **Hotkey Conflict Prevention**: Fixed modifier key conflicts, blocked problematic combinations
 - **System Tray Integration**: Main window accessible anytime without cluttering taskbar
 - **Code Modularization**: 90% reduction in main app.js size improves maintainability
