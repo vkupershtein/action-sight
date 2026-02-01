@@ -1,7 +1,8 @@
 
-import { extractParameters } from './modules/utils.js';
+import { extractParameters, replaceInputPlaceholder, replaceParameters } from './modules/utils.js';
 import { getTemplateParams, setTemplateParams } from './modules/state.js';
 import { setupDebugLogging } from './modules/debug-logging.js';
+import { MODEL_OPTIONS } from './config/model-options.js';
 
 // Response Review Window Logic
 
@@ -13,6 +14,7 @@ const cancelBtn = document.getElementById('cancelBtn');
 const closeBtn = document.getElementById('closeBtn');
 const streamingIndicator = document.getElementById('streamingIndicator');
 const parameterContainer = document.getElementById('parameterContainer');
+const modelContainer = document.getElementById('modelContainer');
 
 let currentResponseText = '';
 let isStreaming = false;
@@ -22,6 +24,7 @@ let waitingDots = 0;
 
 let templates = [];
 let currentTemplate = null;
+let currentModel = null;
 
 /**
  * Initialize the response review window
@@ -64,6 +67,7 @@ async function init() {
 
   // Load templates and render parameters
   try {
+    await renderModelSelector();
     templates = await window.electronAPI.getTemplates();
     currentTemplate = templates.find(t => t.name === templateName);
     if (currentTemplate) {
@@ -74,6 +78,102 @@ async function init() {
   } catch (err) {
     console.error('Failed to load templates:', err);
   }
+}
+
+function populateModelOptions(selectEl, options, selectedModel) {
+  selectEl.innerHTML = '';
+
+  const knownIds = new Set(options.map((opt) => opt.id));
+  const finalOptions = [...options];
+  if (selectedModel && !knownIds.has(selectedModel)) {
+    finalOptions.unshift({ id: selectedModel, label: `Custom: ${selectedModel}` });
+  }
+
+  finalOptions.forEach((option) => {
+    const optEl = document.createElement('option');
+    optEl.value = option.id;
+    optEl.textContent = `Model: ${option.label}`;
+    selectEl.appendChild(optEl);
+  });
+}
+
+async function renderModelSelector() {
+  if (!modelContainer) return;
+
+  modelContainer.innerHTML = '';
+
+  const select = document.createElement('select');
+  select.className = 'parameter-select';
+  select.title = 'Model';
+
+  try {
+    const settings = await window.electronAPI.getLlmSettings();
+    currentModel = settings?.selectedModel || MODEL_OPTIONS[0]?.id || null;
+  } catch (err) {
+    console.warn('[ResponseReview] Failed to load selected model:', err?.message || err);
+    currentModel = MODEL_OPTIONS[0]?.id || null;
+  }
+
+  populateModelOptions(select, MODEL_OPTIONS, currentModel);
+  if (currentModel) {
+    select.value = currentModel;
+  }
+
+  select.addEventListener('change', async (event) => {
+    const newModel = event.target.value;
+    if (!newModel || newModel === currentModel) return;
+
+    currentModel = newModel;
+
+    try {
+      await window.electronAPI.setSelectedModel(newModel);
+      await rerunPromptWithCurrentTemplate(newModel);
+    } catch (err) {
+      console.error('[ResponseReview] Failed to change model:', err);
+    }
+  });
+
+  modelContainer.appendChild(select);
+}
+
+function buildPromptText(template, inputText) {
+  const withInput = replaceInputPlaceholder(template?.prompt || '', inputText || '');
+  const templateParams = getTemplateParams(template?.id);
+  return replaceParameters(withInput, templateParams);
+}
+
+async function rerunPromptWithCurrentTemplate(modelId) {
+  if (!currentTemplate) {
+    console.warn('[ResponseReview] Cannot rerun prompt: template not loaded.');
+    return;
+  }
+
+  const promptText = buildPromptText(currentTemplate, capturedText);
+  if (!promptText || promptText.trim().length === 0) {
+    console.warn('[ResponseReview] Cannot rerun prompt: prompt is empty.');
+    return;
+  }
+
+  currentResponseText = '';
+  responseTextArea.value = '';
+  startStreamingMode();
+
+  const settings = await window.electronAPI.getLlmSettings();
+  const effectiveModel = modelId || currentModel || settings?.selectedModel;
+  if (!effectiveModel) {
+    console.warn('[ResponseReview] Cannot rerun prompt: model is not selected.');
+    return;
+  }
+
+  await window.electronAPI.requestLlmResponse({
+    templateId: currentTemplate.id,
+    templateName: currentTemplate.name,
+    promptText,
+    inputText: capturedText,
+    model: effectiveModel,
+    temperature: settings?.temperature,
+    maxTokens: settings?.maxTokens
+  });
 }
 
 function renderParameters(template) {
@@ -104,24 +204,21 @@ function renderParameters(template) {
       select.value = param.options[0];
     }
 
-    // Handle change - RESTART WORKFLOW
-    select.addEventListener('change', (e) => {
+    // Handle change - rerun request in-place in this review window
+    select.addEventListener('change', async (e) => {
       const newValue = e.target.value;
       
-      console.log(`Parameter ${param.name} changed to ${newValue} - Restarting workflow`);
+      console.log(`Parameter ${param.name} changed to ${newValue} - Rerunning request`);
       
       // Update state persistence
       const updatedParams = getTemplateParams(template.id);
       updatedParams[param.name] = newValue;
       setTemplateParams(template.id, updatedParams);
       
-      // Trigger restart
-      // We use templateSelected to restart the flow with the new parameters
-      // Note: templateSelected in main process calls onTemplateSelected, 
-      // which closes ALL modals (including this one due to our change in workflow-manager.js)
-      // and starts processing in background.
-      if (currentTemplate) {
-         window.electronAPI.templateSelected(currentTemplate, capturedText);
+      try {
+        await rerunPromptWithCurrentTemplate(currentModel);
+      } catch (err) {
+        console.error('[ResponseReview] Failed to rerun after parameter change:', err);
       }
     });
 
@@ -243,7 +340,7 @@ function stopWaitingPlaceholder() {
  * @param {string} newText - New text content
  */
 function updateResponseText(newText) {
-  if (!newText || newText === currentResponseText) {
+  if (typeof newText !== 'string' || newText === currentResponseText) {
     return;
   }
   
