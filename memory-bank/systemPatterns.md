@@ -28,7 +28,7 @@ PromptCatcher follows a classic Electron architecture with three distinct layers
 **Responsibilities:**
 - Application lifecycle management
 - BrowserWindow creation and management (main window + 3 modal windows)
-- Global hotkey registration (default: `Ctrl+D`)
+- Global hotkey registration (default: `Ctrl+Space`)
 - IPC handler registration
 - Database, clipboard manager, and WorkflowManager initialization
 - System tray icon management
@@ -366,7 +366,7 @@ src/renderer/
 
 ### New Modal-Based Workflow (v0.2.0)
 ```
-User selects text + presses Ctrl+D
+User selects text + presses Ctrl+Space
     ↓
 Main process: globalShortcut callback
     ↓

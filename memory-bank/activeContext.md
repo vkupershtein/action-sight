@@ -193,7 +193,7 @@
   - Eliminates timing conflicts between global hotkey modifiers and programmatic copy operation
   - Adds minimal overhead (~40ms) with graceful error handling
 - **Blocked Ctrl+C as Hotkey**: Added validation in hotkey recording to prevent users from setting Ctrl+C as their global hotkey (interferes with programmatic text capture)
-- **Changed Default Hotkey**: Updated from Ctrl+Shift+D to Ctrl+D for easier single-hand operation
+- **Changed Default Hotkey**: Updated from Ctrl+Shift+Space to Ctrl+Space for easier single-hand operation
 - **Improved Hotkey Recording**: Global hotkey now temporarily disabled during recording to prevent triggering capture flow
   - Added IPC handlers: `disable-hotkey` and `enable-hotkey`
   - Hotkey automatically re-enabled after recording completes or is cancelled
