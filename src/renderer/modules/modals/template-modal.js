@@ -27,7 +27,6 @@ export function openEditModal(template) {
   dom.templateModalTitle.textContent = 'Edit Template';
   dom.templateNameInput.value = template.name;
   dom.templatePromptInput.value = template.prompt;
-  dom.templateChatbotSelect.value = template.chatbot;
   dom.templateModal.classList.add('active');
 }
 
@@ -52,7 +51,6 @@ export async function handleTemplateFormSubmit(e) {
   const templateData = {
     name: dom.templateNameInput.value,
     prompt: dom.templatePromptInput.value,
-    chatbot: dom.templateChatbotSelect.value
   };  
 
   if (!containsInputPlaceholder(templateData.prompt)) {    

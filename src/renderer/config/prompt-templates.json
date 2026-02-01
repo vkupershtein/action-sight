@@ -17,7 +17,6 @@
       "name": "Improve Clarity",
       "category": "Writing & Editing",
       "description": "Rewrite to improve clarity and flow while keeping the original meaning.",
-      "chatbot": "gemini",
       "prompt": "Rewrite the following text for clarity and conciseness. Keep the original meaning.\n\n{{input}}"
     },
     {
@@ -25,7 +24,6 @@
       "name": "Fix Grammar",
       "category": "Writing & Editing",
       "description": "Correct grammar, punctuation, and spelling errors.",
-      "chatbot": "gemini",
       "prompt": "Fix grammar, punctuation, and spelling errors in the text below.\n\n{{input}}"
     },
     {
@@ -33,7 +31,6 @@
       "name": "Shorten to 100 words",
       "category": "Writing & Editing",
       "description": "Summarize the text into ~100 words.",
-      "chatbot": "chatgpt",
       "prompt": "Summarize the following text in about 100 words. Preserve key points.\n\n{{input}}"
     },
     {
@@ -41,7 +38,6 @@
       "name": "Expand with Details",
       "category": "Writing & Editing",
       "description": "Elaborate on the idea with more detail and examples.",
-      "chatbot": "gemini",
       "prompt": "Expand the text with more details, context, and one practical example.\n\n{{input}}"
     },
     {
@@ -49,7 +45,6 @@
       "name": "Translate",
       "category": "Translation & Localization",
       "description": "Translate the text into the selected language.",
-      "chatbot": "gemini",
       "prompt": "Translate the text to {{Language: German, Russian, English, Spanish}}. Keep tone and meaning.\n\n{{input}}"
     },
     {
@@ -57,7 +52,6 @@
       "name": "Translate (Formal Tone)",
       "category": "Translation & Localization",
       "description": "Translate and match the requested tone.",
-      "chatbot": "chatgpt",
       "prompt": "Translate the text to {{Language: German, Russian, English, Spanish}} and use a {{Tone: formal, neutral, casual}} tone.\n\n{{input}}"
     },
     {
@@ -65,7 +59,6 @@
       "name": "Product Description",
       "category": "Marketing & Sales",
       "description": "Create a persuasive product description.",
-      "chatbot": "chatgpt",
       "prompt": "Write a compelling product description for the following product or feature. Highlight benefits, not just features.\n\n{{input}}"
     },
     {
@@ -73,7 +66,6 @@
       "name": "Ad Copy Variants",
       "category": "Marketing & Sales",
       "description": "Generate 3 ad copy variants.",
-      "chatbot": "chatgpt",
       "prompt": "Create 3 short ad copy variants (max 2 sentences each) for the following.\n\n{{input}}"
     },
     {
@@ -81,7 +73,6 @@
       "name": "Social Post",
       "category": "Marketing & Sales",
       "description": "Draft a social media post for a chosen platform.",
-      "chatbot": "gemini",
       "prompt": "Write a {{Platform: LinkedIn, X, Instagram}} post about the following. Include a clear call-to-action.\n\n{{input}}"
     },
     {
@@ -89,7 +80,6 @@
       "name": "Polite Support Reply",
       "category": "Customer Support",
       "description": "Generate a courteous response to a customer issue.",
-      "chatbot": "gemini",
       "prompt": "Write a {{Tone: friendly, professional}} support reply. Include empathy and next steps.\n\n{{input}}"
     },
     {
@@ -97,7 +87,6 @@
       "name": "Refund Response",
       "category": "Customer Support",
       "description": "Respond to refund requests with clear policy framing.",
-      "chatbot": "chatgpt",
       "prompt": "Draft a refund response. Be clear about policy and provide options.\n\nCustomer message:\n{{input}}"
     },
     {
@@ -105,7 +94,6 @@
       "name": "Summarize Customer Issue",
       "category": "Customer Support",
       "description": "Summarize the issue and propose action items.",
-      "chatbot": "gemini",
       "prompt": "Summarize the customer issue into bullet points and suggest 3 action items.\n\n{{input}}"
     },
     {
@@ -113,7 +101,6 @@
       "name": "Meeting Summary",
       "category": "Business & Operations",
       "description": "Create a structured meeting recap.",
-      "chatbot": "gemini",
       "prompt": "Summarize the meeting notes into: Decisions, Action Items, Risks.\n\n{{input}}"
     },
     {
@@ -121,7 +108,6 @@
       "name": "Professional Email",
       "category": "Business & Operations",
       "description": "Write a professional email draft.",
-      "chatbot": "chatgpt",
       "prompt": "Draft a professional email with a {{Tone: formal, neutral, friendly}} tone based on the message below.\n\n{{input}}"
     },
     {
@@ -129,7 +115,6 @@
       "name": "Project Status Update",
       "category": "Business & Operations",
       "description": "Create a concise status update.",
-      "chatbot": "gemini",
       "prompt": "Create a project status update with sections: Progress, Blockers, Next Steps.\n\n{{input}}"
     },
     {
@@ -137,7 +122,6 @@
       "name": "UX Microcopy",
       "category": "Product & UX",
       "description": "Rewrite for concise UX-friendly copy.",
-      "chatbot": "gemini",
       "prompt": "Rewrite the text as UX microcopy (short, clear, action-focused). Provide 3 options.\n\n{{input}}"
     },
     {
@@ -145,7 +129,6 @@
       "name": "User Story Generator",
       "category": "Product & UX",
       "description": "Convert requirements into user story format.",
-      "chatbot": "chatgpt",
       "prompt": "Convert the following requirement into a user story with acceptance criteria.\n\n{{input}}"
     },
     {
@@ -153,7 +136,6 @@
       "name": "Explain Code",
       "category": "Technical & Dev",
       "description": "Explain code in plain language.",
-      "chatbot": "gemini",
       "prompt": "Explain the following code in plain English. Mention purpose and key steps.\n\n{{input}}"
     },
     {
@@ -161,7 +143,6 @@
       "name": "Refactor Suggestions",
       "category": "Technical & Dev",
       "description": "Suggest improvements to structure and readability.",
-      "chatbot": "chatgpt",
       "prompt": "Review the code and suggest refactoring improvements for readability and maintainability.\n\n{{input}}"
     },
     {
@@ -169,7 +150,6 @@
       "name": "Recipe Ideas",
       "category": "Food & Lifestyle",
       "description": "Generate meal ideas with constraints.",
-      "chatbot": "gemini",
       "prompt": "Suggest 3 {{Dish: Pasta, Pizza, Soup}} ideas using the ingredients below. Keep prep under 30 minutes.\n\n{{input}}"
     }
   ]

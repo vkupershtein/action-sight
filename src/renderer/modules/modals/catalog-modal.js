@@ -87,7 +87,6 @@ function renderCatalogList() {
       card.innerHTML = `
         <div class="catalog-item-header">
           <div class="catalog-item-name">${escapeHtml(item.name)}</div>
-          <span class="catalog-tag">${escapeHtml(item.chatbot || 'chatgpt')}</span>
         </div>
         <div class="catalog-item-description">${escapeHtml(item.description || '')}</div>
         <div class="catalog-item-prompt">${escapeHtml(item.prompt || '')}</div>
@@ -117,7 +116,6 @@ async function addCatalogTemplate(item) {
     const templateData = {
       name: item.name,
       prompt: item.prompt,
-      chatbot: item.chatbot || 'chatgpt'
     };
 
     await window.electronAPI.addTemplate(templateData);

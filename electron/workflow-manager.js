@@ -26,6 +26,11 @@ class WorkflowManager {
     this.currentTemplate = null;
     this.currentCapturedText = '';
     this.currentResponse = '';
+
+    this.currentAbortController = null;
+    this.currentInteractionId = null;
+    this.lastInteractionFlush = 0;
+    this.lastInteractionLength = 0;
     
     // Window state preservation
     this.originalBounds = null;
@@ -119,20 +124,6 @@ class WorkflowManager {
     
     // Close template selector and other modals
     this.closeAllModals();
-
-    // Show main window and set minimal size to allow WebView rendering
-    if (this.mainWindow) {      
-      // Save original bounds if not already saved
-      if (!this.originalBounds) {
-        this.originalBounds = this.mainWindow.getBounds();
-        console.log('[Workflow] Saved original window bounds:', this.originalBounds);
-      }
-      // Show window and set minimal size off-screen
-      this.mainWindow.setSize(1000, 800);
-      this.mainWindow.center();     
-      this.mainWindow.show();      
-      this.mainWindow.setAlwaysOnTop(false); // Remove focus
-    }    
     
     // Send processing request to main window (in background)
     this.processInBackground(template, capturedText);
@@ -177,10 +168,7 @@ class WorkflowManager {
    */
   onLoadingIndicatorCancelled() {
     console.log('[Workflow] Loading indicator cancelled by user');    
-    // Loading modal removed; keep method for backward compatibility, but just stop monitoring + reset.
-    if (this.mainWindow) {
-      this.mainWindow.webContents.send('stop-monitoring');
-    }
+    this.abortCurrentRequest('cancelled');
     this.resetWorkflowState();
   }
   
@@ -207,9 +195,10 @@ class WorkflowManager {
     console.log('[Workflow] Response ready, showing review modal');
     
     this.currentResponse = responseText;
+    this.flushInteraction(true);
     
     // Show response review modal
-    this.showResponseReview(responseText, this.currentTemplate.name); 
+    this.showResponseReview(responseText, this.currentTemplate?.name || 'Unknown Template'); 
     
   }
   
@@ -221,11 +210,12 @@ class WorkflowManager {
     console.log('[Workflow] Response update received, length:', responseText.length);
     
     this.currentResponse = responseText;   
+    this.flushInteraction(false);
     
     // If response review window doesn't exist yet, create it in streaming mode
     if (!this.responseReviewWindow) {      
       console.log('[Workflow] Creating response review window for streaming');
-      this.showResponseReview(responseText, this.currentTemplate.name);
+      this.showResponseReview(responseText, this.currentTemplate?.name || 'Unknown Template');
       return;
     }
     
@@ -245,6 +235,7 @@ class WorkflowManager {
    */
   onResponseComplete() {
     console.log('[Workflow] Response completed');
+    this.flushInteraction(true);
     
     // Send completion signal to response review window
     if (this.responseReviewWindow && this.responseReviewWindow.webContents) {
@@ -327,6 +318,7 @@ class WorkflowManager {
       console.log('[Workflow] Replace text and close');
 
       this.mainWindow.hide();
+      this.abortCurrentRequest('completed');
 
       // Close response review window
       if (this.responseReviewWindow) {
@@ -352,6 +344,8 @@ class WorkflowManager {
   onOpenMainWindow() {
     console.log('[Workflow] Open main window');
     
+    this.abortCurrentRequest('completed');
+
     // Close response review window
     if (this.responseReviewWindow) {
       this.responseReviewWindow.close();
@@ -375,6 +369,7 @@ class WorkflowManager {
    */
   onCloseResponseReview() {
     console.log('[Workflow] Close response review');
+    this.abortCurrentRequest('cancelled');
     this.mainWindow.setSkipTaskbar(false);
     this.mainWindow.hide();
     
@@ -409,6 +404,9 @@ class WorkflowManager {
     this.currentTemplate = null;
     this.currentCapturedText = '';
     this.currentResponse = '';
+    this.currentInteractionId = null;
+    this.lastInteractionFlush = 0;
+    this.lastInteractionLength = 0;
   }
   
   /**
@@ -417,6 +415,177 @@ class WorkflowManager {
   cleanup() {
     this.closeAllModals();
     this.resetWorkflowState();
+  }
+
+  async startLlmRequest({ templateId, templateName, promptText, inputText, model, modelCandidates, temperature, maxTokens, allowedModels, apiKey, onError }) {
+    if (this.currentAbortController && !this.currentAbortController.signal.aborted) {
+      this.abortCurrentRequest('replaced');
+    }
+
+    if (!promptText) {
+      console.warn('[Workflow] LLM request blocked: empty prompt.');
+      if (onError) onError('Prompt is empty.');
+      return;
+    }
+
+    if (!apiKey) {
+      console.warn('[Workflow] LLM request blocked: missing OpenRouter API key.');
+      if (onError) onError('OpenRouter API key is missing.');
+      return;
+    }
+
+    if (!model) {
+      console.warn('[Workflow] LLM request blocked: missing model selection.');
+      if (onError) onError('Model is not selected.');
+      return;
+    }
+
+    const { streamChatCompletion } = require('./openrouter-client');
+
+    this.currentResponse = '';
+    this.currentAbortController = new AbortController();
+    this.lastInteractionFlush = 0;
+    this.lastInteractionLength = 0;
+
+    const candidates = Array.isArray(modelCandidates) && modelCandidates.length > 0
+      ? modelCandidates
+      : [model];
+
+    const interaction = this.db.addInteraction({
+      template_id: templateId ?? null,
+      template_name: templateName ?? null,
+      model: candidates[0],
+      prompt_text: promptText,
+      input_text: inputText ?? null,
+      response_text: '',
+      status: 'streaming'
+    });
+
+    this.currentInteractionId = interaction?.id || null;
+    this.broadcastInteraction('interaction-created', interaction);
+    if (!this.responseReviewWindow) {
+      this.showResponseReview('', templateName || this.currentTemplate?.name || 'Unknown Template');
+    }
+
+    let lastError = null;
+    let succeeded = false;
+
+    for (let i = 0; i < candidates.length; i++) {
+      const candidate = candidates[i];
+      if (!candidate) continue;
+
+      if (this.currentAbortController?.signal?.aborted) {
+        this.updateInteraction({ status: 'cancelled' });
+        return;
+      }
+
+      if (i > 0) {
+        this.currentResponse = '';
+        if (this.responseReviewWindow?.webContents) {
+          try {
+            this.responseReviewWindow.webContents.send('response-update', '');
+          } catch (error) {
+            console.warn('[Workflow] Could not reset response view:', error?.message || error);
+          }
+        }
+      }
+
+      this.updateInteraction({ model: candidate, status: 'streaming', error: null });
+      console.log('[Workflow] LLM attempt with model:', candidate);
+
+      try {
+        const result = await streamChatCompletion({
+          apiKey,
+          model: candidate,
+          promptText,
+          temperature,
+          maxTokens,
+          allowedModels,
+          signal: this.currentAbortController.signal,
+          onDelta: ({ fullText, model: resolvedModel }) => {
+            this.currentResponse = fullText;
+            if (resolvedModel) {
+              this.updateInteraction({ model: resolvedModel });
+            }
+            this.onResponseUpdate(fullText);
+          }
+        });
+
+        if (result?.model) {
+          this.updateInteraction({ model: result.model });
+        }
+        succeeded = true;
+        break;
+      } catch (error) {
+        if (this.currentAbortController?.signal?.aborted) {
+          this.updateInteraction({ status: 'cancelled' });
+          return;
+        }
+
+        lastError = error;
+        console.warn('[Workflow] LLM attempt failed:', candidate, error?.message || error);
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      }
+    }
+
+    if (succeeded) {
+      this.onResponseReady(this.currentResponse);
+      this.onResponseComplete();
+      this.updateInteraction({ status: 'completed', response_text: this.currentResponse });
+    } else {
+      const message = lastError?.message || 'OpenRouter request failed';
+      this.updateInteraction({ status: 'error', error: message });
+      if (onError) onError(message);
+    }
+
+    this.currentAbortController = null;
+  }
+
+  abortCurrentRequest(reason = 'cancelled') {
+    if (this.currentAbortController) {
+      try {
+        this.currentAbortController.abort();
+      } catch (error) {
+        // Ignore abort errors
+      }
+    }
+
+    if (this.currentInteractionId && reason && reason !== 'completed') {
+      this.updateInteraction({ status: reason });
+    }
+  }
+
+  updateInteraction(updates) {
+    if (!this.currentInteractionId) return null;
+    const updated = this.db.updateInteraction(this.currentInteractionId, updates);
+    this.broadcastInteraction('interaction-updated', updated);
+    return updated;
+  }
+
+  flushInteraction(force) {
+    if (!this.currentInteractionId) return;
+    const now = Date.now();
+    const length = this.currentResponse.length;
+
+    if (!force) {
+      const lengthDelta = length - this.lastInteractionLength;
+      if (now - this.lastInteractionFlush < 800 && lengthDelta < 200) {
+        return;
+      }
+    }
+
+    this.lastInteractionFlush = now;
+    this.lastInteractionLength = length;
+    this.updateInteraction({ response_text: this.currentResponse, status: 'streaming' });
+  }
+
+  broadcastInteraction(eventName, payload) {
+    if (!this.mainWindow || this.mainWindow.isDestroyed() || !payload) return;
+    try {
+      this.mainWindow.webContents.send(eventName, payload);
+    } catch (error) {
+      console.warn('[Workflow] Failed to broadcast interaction update:', error?.message || error);
+    }
   }
 }
 

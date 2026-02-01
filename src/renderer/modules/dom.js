@@ -14,9 +14,10 @@ export function getDomElements() {
       templateList: document.getElementById('templateList'),
       addTemplateBtn: document.getElementById('addTemplateBtn'),
       catalogTemplateBtn: document.getElementById('catalogTemplateBtn'),
-      chatbotWebview: document.getElementById('chatbotWebview'),
-      chatbotName: document.getElementById('chatbotName'),
+      modelSelect: document.getElementById('modelSelect'),
       parameterContainer: document.getElementById('parameterContainer'),
+      historyList: document.getElementById('historyList'),
+      historyDetail: document.getElementById('historyDetail'),
       
       // Catalog modal elements
       catalogModal: document.getElementById('catalogModal'),
@@ -35,7 +36,6 @@ export function getDomElements() {
       templatePromptInput: document.getElementById('templatePrompt'),
       insertInputPlaceholderBtn: document.getElementById('insertInputPlaceholderBtn'),
       insertParameterPlaceholderBtn: document.getElementById('insertParameterPlaceholderBtn'),
-      templateChatbotSelect: document.getElementById('templateChatbot'),
       // legacy (auto_replace removed from schema)
       templateAutoReplaceCheckbox: document.getElementById('templateAutoReplace'),
       
@@ -47,7 +47,14 @@ export function getDomElements() {
       recordHotkeyBtn: document.getElementById('recordHotkeyBtn'),
       saveHotkeyBtn: document.getElementById('saveHotkeyBtn'),
       resetHotkeyBtn: document.getElementById('resetHotkeyBtn'),
-      hotkeyStatus: document.getElementById('hotkeyStatus')
+      hotkeyStatus: document.getElementById('hotkeyStatus'),
+      openrouterApiKeyInput: document.getElementById('openrouterApiKeyInput'),
+      openrouterKeyStatus: document.getElementById('openrouterKeyStatus'),
+      saveOpenrouterKeyBtn: document.getElementById('saveOpenrouterKeyBtn'),
+      clearOpenrouterKeyBtn: document.getElementById('clearOpenrouterKeyBtn'),
+      temperatureInput: document.getElementById('temperatureInput'),
+      maxTokensInput: document.getElementById('maxTokensInput'),
+      saveLlmParamsBtn: document.getElementById('saveLlmParamsBtn')
     };
   }
   

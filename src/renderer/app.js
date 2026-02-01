@@ -2,17 +2,17 @@
 
 // Import all modules
 import { getDomElements } from './modules/dom.js';
-import { setCurrentSelectedText, getCurrentChatbot, setIsMonitoringActive } from './modules/state.js';
+import { setCurrentSelectedText, getSelectedModel, setSelectedModel, setTemperature, setMaxTokens, getTemplateParams } from './modules/state.js';
 import { loadTemplates } from './modules/templates.js';
 import { showNotification, hideNotification } from './modules/notifications.js';
-import { sendPromptToChatbot, setupWebviewListeners, navigateAndWaitForChatbot } from './modules/chatbot/loader.js';
-import { initChatbotConfig } from './modules/chatbot/config.js';
 import { setupTemplateModalListeners } from './modules/modals/template-modal.js';
 import { setupSettingsModalListeners } from './modules/modals/settings-modal.js';
 import { initCatalogModal } from './modules/modals/catalog-modal.js';
-import { formatHotkeyForDisplay } from './modules/utils.js';
+import { formatHotkeyForDisplay, replaceInputPlaceholder, replaceParameters } from './modules/utils.js';
 import { openSettingsModal } from './modules/modals/settings-modal.js';
 import { setupDebugLogging } from './modules/debug-logging.js';
+import { initModelSelector } from './modules/models.js';
+import { initHistory } from './modules/history.js';
 
 function setStatusHotkey(hotkey) {
   const el = document.getElementById('statusHotkey');
@@ -55,14 +55,24 @@ async function init() {
   setupDebugLogging({ label: 'MainWindow' });
 
   // Setup all event listeners BEFORE loading templates
-  // (so the loadChatbotUrl listener is ready when templates auto-select)
   setupEventListeners();
-
-  // Initialize chatbot config (selectors)
-  await initChatbotConfig();
   
   // Load templates from database
   await loadTemplates();
+
+  // Load LLM settings
+  try {
+    const settings = await window.electronAPI.getLlmSettings();
+    if (settings?.selectedModel) setSelectedModel(settings.selectedModel);
+    if (typeof settings?.temperature === 'number') setTemperature(settings.temperature);
+    if (typeof settings?.maxTokens === 'number') setMaxTokens(settings.maxTokens);
+  } catch (err) {
+    console.warn('[Settings] Failed to load LLM settings:', err?.message || err);
+  }
+
+  // Initialize model selector and history UI
+  initModelSelector();
+  initHistory();
 
   // Initialize status bar hotkey
   try {
@@ -103,9 +113,7 @@ async function init() {
   // Listen for background template processing (new workflow)
   window.electronAPI.onProcessTemplateBackground(async (data) => {
     console.log('[App] Processing template in background:', data.template.name);
-    setIsMonitoringActive(true);
     const { template, capturedText } = data;
-    const dom = getDomElements();
     
     try {
       // Update main window's selected template to match the modal selection
@@ -113,26 +121,42 @@ async function init() {
       const { selectTemplate } = await import('./modules/templates.js');
       selectTemplate(template, true); // skipPersistence=true since modal already handled it
       
-      // Check if we need to navigate to the correct chatbot
-      const currentChatbot = getCurrentChatbot();
-      const targetChatbot = template.chatbot;
-      
-      console.log(`[App] Current chatbot: ${currentChatbot}, Target chatbot: ${targetChatbot}`);
-      
-      if (currentChatbot !== targetChatbot) {
-        console.log(`[App] Navigating to ${targetChatbot}...`);
-        // Navigate to correct chatbot and wait for page to load
-        await navigateAndWaitForChatbot(dom.chatbotWebview, targetChatbot);
-        console.log(`[App] Navigation to ${targetChatbot} complete`);
-        
-        // Additional wait for chatbot UI to initialize (especially for Gemini)
-        await new Promise(resolve => setTimeout(resolve, 2000));
-      } else {
-        console.log(`[App] Already on correct chatbot, no navigation needed`);
+      const promptText = buildPromptText(template, capturedText);
+      const model = getSelectedModel();
+
+      if (!model) {
+        console.warn('[App] LLM request blocked: no model selected.');
+        try {
+          await window.electronAPI.openMainWindow();
+        } catch (err) {
+          console.warn('[App] Failed to show main window for missing model:', err?.message || err);
+        }
+        showNotification('Please select a model before sending a request.', 'error');
+        return;
       }
-      
-      // Now send the prompt to the correct chatbot
-      await sendPromptToChatbot(dom.chatbotWebview, template, capturedText);
+
+      const keyStatus = await window.electronAPI.getOpenRouterKeyStatus();
+      if (!keyStatus?.hasKey) {
+        console.warn('[App] LLM request blocked: missing OpenRouter API key.');
+        try {
+          await window.electronAPI.openMainWindow();
+        } catch (err) {
+          console.warn('[App] Failed to show main window for missing API key:', err?.message || err);
+        }
+        showNotification('Please add your OpenRouter API key in Settings.', 'error');
+        return;
+      }
+
+      const settings = await window.electronAPI.getLlmSettings();
+      await window.electronAPI.requestLlmResponse({
+        templateId: template.id,
+        templateName: template.name,
+        promptText,
+        inputText: capturedText,
+        model,
+        temperature: settings?.temperature,
+        maxTokens: settings?.maxTokens
+      });
       
     } catch (error) {
       console.error('[App] Error in background processing:', error);
@@ -140,11 +164,22 @@ async function init() {
     }
   });
 
-  // Listen for stop monitoring request
-  window.electronAPI.onStopMonitoring(() => {
-    console.log('[App] Stop monitoring requested');
-    setIsMonitoringActive(false);
+  window.electronAPI.onLlmError((payload) => {
+    const message = payload?.message || 'OpenRouter request failed.';
+    try {
+      window.electronAPI.openMainWindow();
+    } catch (err) {
+      console.warn('[App] Failed to show main window for LLM error:', err?.message || err);
+    }
+    showNotification(message, 'error');
   });
+}
+
+function buildPromptText(template, capturedText) {
+  let promptText = replaceInputPlaceholder(template.prompt, capturedText);
+  const params = getTemplateParams(template.id);
+  promptText = replaceParameters(promptText, params);
+  return promptText;
 }
 
 /**
@@ -177,23 +212,6 @@ function setupEventListeners() {
     });
   }
   
-  
-  // Listen for custom event from templates.js to load chatbot URL
-  window.addEventListener('loadChatbotUrl', async (event) => {
-    const chatbotType = event.detail?.chatbotType;
-    if (chatbotType) {
-      // Use proper navigation with state tracking
-      try {
-        await navigateAndWaitForChatbot(dom.chatbotWebview, chatbotType);
-      } catch (error) {
-        console.error('[App] Error navigating to chatbot:', error);
-        showNotification(`Error loading ${chatbotType}: ${error.message}`, 'error');
-      }
-    }
-  });
-  
-  // Setup webview listeners (DevTools, console logging)
-  setupWebviewListeners(dom.chatbotWebview);
   
   // Setup modal event listeners
   setupTemplateModalListeners();

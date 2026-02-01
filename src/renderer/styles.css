@@ -174,13 +174,218 @@ body {
   border-bottom: 1px solid #3e3e42;
 }
 
-/* WebView */
-.webview-container {
-  flex: 1;
+/* Model bar */
+.model-bar {
   display: flex;
-  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.model-label {
+  font-size: 12px;
+  color: #9aa0a6;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+}
+
+.model-select {
+  min-width: 260px;
+  padding: 6px 10px;
+  background-color: #2d2d30;
+  border: 1px solid #3e3e42;
+  border-radius: 4px;
+  color: #e0e0e0;
+  font-size: 13px;
+}
+
+.model-select:focus {
+  outline: none;
+  border-color: #007acc;
+}
+
+/* History */
+.history-container {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 360px 1fr;
+  gap: 12px;
   padding: 15px;
   overflow: hidden;
+}
+
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  padding-right: 6px;
+}
+
+.history-detail {
+  border: 1px solid #3e3e42;
+  border-radius: 6px;
+  background-color: #242424;
+  padding: 16px;
+  overflow-y: auto;
+}
+
+.history-empty {
+  color: #888;
+  text-align: center;
+  padding: 20px;
+}
+
+.history-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  background-color: #2d2d30;
+  border: 1px solid #3e3e42;
+  border-radius: 6px;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+}
+
+.history-item:hover {
+  border-color: #007acc;
+}
+
+.history-item.selected {
+  background-color: #094771;
+  border-color: #007acc;
+}
+
+.history-item-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.history-item-title {
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.history-item-status {
+  text-transform: uppercase;
+  font-size: 10px;
+  letter-spacing: 0.4px;
+}
+
+.history-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.history-delete {
+  border: none;
+  background: none;
+  color: #aaa;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 4px;
+}
+
+.history-delete:hover {
+  color: #ff8f8f;
+}
+
+.history-item-meta {
+  font-size: 11px;
+  color: #9aa0a6;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.history-item-snippet {
+  font-size: 12px;
+  color: #b5b5b5;
+}
+
+.history-detail-header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+
+.history-detail-title {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.history-detail-meta {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 12px;
+  color: #9aa0a6;
+}
+
+.history-dot {
+  color: #666;
+}
+
+.history-detail-section {
+  margin-top: 14px;
+}
+
+.history-detail-section h4 {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: #9aa0a6;
+  margin-bottom: 6px;
+}
+
+.history-detail-section pre {
+  white-space: pre-wrap;
+  font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+  background-color: #1e1e1e;
+  border-radius: 6px;
+  border: 1px solid #3e3e42;
+  padding: 10px;
+  color: #e0e0e0;
+  font-size: 12px;
+}
+
+@media (max-width: 960px) {
+  .history-container {
+    grid-template-columns: 1fr;
+  }
+}
+
+.history-error {
+  color: #ffb4b4;
+}
+
+.history-status {
+  text-transform: uppercase;
+  font-size: 10px;
+  letter-spacing: 0.4px;
+}
+
+.status-streaming {
+  color: #9bd1ff;
+}
+
+.status-completed {
+  color: #8ee0a1;
+}
+
+.status-error {
+  color: #ff8f8f;
+}
+
+.status-cancelled,
+.status-replaced {
+  color: #f7c780;
 }
 
 /* Status bar */
@@ -240,21 +445,6 @@ body {
   color: #fff;
 }
 
-.webview-header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 10px;
-  padding: 8px;
-  background-color: #252526;
-  border-radius: 4px;
-}
-
-.webview-header span {
-  font-weight: 600;
-  color: #007acc;
-}
-
 .parameter-container {
   display: flex;
   gap: 10px;
@@ -279,13 +469,6 @@ body {
   border-color: #007acc;
 }
 
-
-webview {
-  flex: 1;
-  border: 1px solid #3e3e42;
-  border-radius: 4px;
-  background-color: #fff;
-}
 
 /* Buttons */
 .btn {
@@ -822,6 +1005,32 @@ webview {
 }
 
 .hotkey-status-error {
+  background-color: #5a1e1e;
+  border: 1px solid #d32f2f;
+  color: #ffcdd2;
+}
+
+/* LLM settings status */
+.settings-status {
+  padding: 10px;
+  border-radius: 4px;
+  font-size: 12px;
+  margin-bottom: 12px;
+}
+
+.settings-status-info {
+  background-color: #1e3a5a;
+  border: 1px solid #2196f3;
+  color: #bbdefb;
+}
+
+.settings-status-success {
+  background-color: #1e5a2d;
+  border: 1px solid #4caf50;
+  color: #c8e6c9;
+}
+
+.settings-status-error {
   background-color: #5a1e1e;
   border: 1px solid #d32f2f;
   color: #ffcdd2;

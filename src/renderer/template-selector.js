@@ -162,7 +162,7 @@ function createTemplateCard(template, index, isCenter) {
   card.innerHTML = `
     <div class="template-card-header">
       <div class="template-card-name" title="${escapeHtml(template.name)}">${escapeHtml(template.name)}</div>
-      <span class="template-card-chatbot">${template.chatbot}</span>
+      <span class="template-card-chatbot">${extractParameters(template.prompt).length} params</span>
     </div>
     <div class="template-card-preview">${escapeHtml(template.prompt)}</div>
     <div class="card-parameters"></div>

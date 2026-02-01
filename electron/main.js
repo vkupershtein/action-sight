@@ -1,11 +1,19 @@
-const { app, BrowserWindow, globalShortcut, clipboard, ipcMain, Tray, Menu, shell, webContents } = require('electron');
+const { app, BrowserWindow, globalShortcut, clipboard, ipcMain, Tray, Menu } = require('electron');
 const path = require('path');
 const log = require('electron-log');
 const Database = require('./database');
 const ClipboardManager = require('./clipboard');
 const WorkflowManager = require('./workflow-manager');
-const { initChatbotConfigManager, getChatbotConfig } = require('./chatbot-config');
 const { initPromptTemplateCatalogManager, getPromptTemplateCatalog } = require('./prompt-template-config');
+const {
+  getOpenRouterApiKey,
+  setOpenRouterApiKey,
+  getOpenRouterKeyStatus,
+  setSelectedModel,
+  getLlmSettings,
+  setLlmParams
+} = require('./openrouter-settings');
+const { resolveBestFreeModel, resolveBestFreeModels } = require('./openrouter-models');
 
 if (require('electron-squirrel-startup')) app.quit();
 
@@ -91,8 +99,7 @@ function createWindow() {
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
-      preload: path.join(__dirname, 'preload.js'),
-      webviewTag: true
+      preload: path.join(__dirname, 'preload.js')
     }
   });
 
@@ -306,14 +313,6 @@ app.whenReady().then(() => {
   // Initialize workflow manager
   workflowManager = new WorkflowManager(mainWindow, db, clipboardManager);
 
-  initChatbotConfigManager({
-    onConfigUpdated: (config, info) => {
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send('chatbot-config-updated', { config, info });
-      }
-    }
-  });
-
   initPromptTemplateCatalogManager({
     onConfigUpdated: (catalog, info) => {
       if (mainWindow && !mainWindow.isDestroyed()) {
@@ -387,11 +386,6 @@ app.on('will-quit', () => {
 // IPC handlers for template management
 ipcMain.handle('get-templates', async () => {
   return db.getAllTemplates();
-});
-
-// Chatbot config (selector mappings)
-ipcMain.handle('get-chatbot-config', async () => {
-  return getChatbotConfig();
 });
 
 ipcMain.handle('get-prompt-template-catalog', async () => {
@@ -583,28 +577,88 @@ ipcMain.handle('prompt-send-failed', async (event, error) => {
   return true;
 });
 
-// Handler for setting up webview window open handler
-ipcMain.on('webview-dom-ready', (_, id) => {
-  const wc = webContents.fromId(id);
+// OpenRouter settings
+ipcMain.handle('get-openrouter-key-status', async () => {
+  return getOpenRouterKeyStatus(db);
+});
 
-  // Attach debug logging only when --debug-log is enabled
-  attachWebContentsDebugLogging(wc, `WebView#${id}`);
+ipcMain.handle('set-openrouter-api-key', async (_event, apiKey) => {
+  return setOpenRouterApiKey(db, apiKey);
+});
 
-  // Optionally open devtools for webview when requested
-  if (SHOULD_OPEN_DEVTOOLS) {
+ipcMain.handle('get-llm-settings', async () => {
+  return getLlmSettings(db);
+});
+
+ipcMain.handle('set-selected-model', async (_event, modelId) => {
+  return setSelectedModel(db, modelId);
+});
+
+ipcMain.handle('set-llm-params', async (_event, params) => {
+  return setLlmParams(db, params || {});
+});
+
+// LLM request (renderer -> main)
+ipcMain.handle('llm-request', async (_event, payload) => {
+  const apiKey = getOpenRouterApiKey(db);
+  let resolvedModel = payload?.model;
+  let allowedModels = null;
+  let modelCandidates = null;
+
+  if (resolvedModel === 'openrouter/auto') {
     try {
-      wc.openDevTools({ mode: 'detach' });
-    } catch (e) {
-      log.warn('[Main] Failed to open webview devtools', e);
+      const resolvedList = await resolveBestFreeModels({ db, apiKey, limit: 10 });
+      if (resolvedList?.list?.length) {
+        modelCandidates = resolvedList.list;
+        console.log('[Main] Best free model candidates:', modelCandidates.join(', '), `(source=${resolvedList.source})`);
+        resolvedModel = modelCandidates[0];
+      } else {
+        const resolved = await resolveBestFreeModel({ db, apiKey });
+        if (resolved?.id) {
+          resolvedModel = resolved.id;
+          console.log('[Main] Best free model resolved:', resolvedModel, `(source=${resolved.source})`);
+        } else {
+          console.warn('[Main] Best free model resolution failed:', resolved?.source || 'unknown');
+        }
+      }
+    } catch (error) {
+      console.warn('[Main] Best free model resolution error:', error?.message || error);
     }
   }
 
-  wc.setWindowOpenHandler(({ url }) => {
-    const protocol = (new URL(url)).protocol;
-    if (['https:', 'http:'].includes(protocol)) {
-      shell.openExternal(url);
-      return { action: 'deny' };
+  if (typeof resolvedModel === 'string' && resolvedModel.startsWith('provider:')) {
+    const provider = resolvedModel.split(':')[1];
+    if (provider) {
+      resolvedModel = 'openrouter/auto';
+      allowedModels = [`${provider}/*`];
+      console.log('[Main] Provider auto-route selected:', provider);
     }
-    return { action: 'deny' };
-  });
+  }
+
+  if (workflowManager) {
+    await workflowManager.startLlmRequest({
+      ...payload,
+      model: resolvedModel,
+      modelCandidates,
+      allowedModels,
+      apiKey,
+      onError: (message) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('llm-request-error', { message });
+        }
+      }
+    });
+  }
+  return true;
+});
+
+// Interaction history
+ipcMain.handle('get-interactions', async (_event, limit) => {
+  return db.getInteractions(limit || 50);
+});
+
+ipcMain.handle('delete-interaction', async (_event, id) => {
+  if (!id) return { success: false, error: 'Missing interaction id' };
+  const ok = db.deleteInteraction(Number(id));
+  return ok ? { success: true } : { success: false, error: 'Interaction not found' };
 });

@@ -14,10 +14,22 @@ Users frequently need to enhance, transform, or translate text while working in 
 
 This workflow is slow, repetitive, and breaks the user's focus. Even worse, it forces context switching that disrupts concentration and productivity. PromptCatcher eliminates these friction points entirely with a modal-based workflow that keeps users in their current application.
 
+## Current Approach (February 2026)
+- Responses are generated via OpenRouter API (no webview automation).
+- Users can store their own OpenRouter key locally (encrypted with Windows DPAPI).
+- A hosted backend routing tier (free/paid model selection) is planned next.
+
+
 ## Problems Being Solved
 
 ### 1. Context Switching Overhead
 Users lose productivity switching between applications and browser tabs. PromptCatcher eliminates these friction points entirely with a modal-based workflow that keeps users in their current application.
+
+## Current Approach (February 2026)
+- Responses are generated via OpenRouter API (no webview automation).
+- Users can store their own OpenRouter key locally (encrypted with Windows DPAPI).
+- A hosted backend routing tier (free/paid model selection) is planned next.
+
 
 ### 2. Repetitive Prompt Writing
 Users often apply the same prompts repeatedly (e.g., "improve this text", "translate to English"). The template system eliminates this repetition.
@@ -29,7 +41,7 @@ The traditional multi-step process is tedious. PromptCatcher automates the entir
 Traditional AI tools require switching to a separate window, breaking focus and disrupting the user's mental context. PromptCatcher's modal-based workflow keeps the user's attention where it belongs.
 
 ### 5. API Cost Barrier
-Many AI automation tools require API access and incur costs. PromptCatcher uses free web interfaces, making AI assistance accessible without ongoing expenses.
+Many AI automation tools require API access and incur costs. PromptCatcher now uses OpenRouter with a best-free model option or a user-supplied key stored locally; backend routing for free/paid tiers is planned.
 
 ### 6. Lack of Control Over Final Output
 Traditional auto-replace systems apply responses blindly. PromptCatcher's response review modal gives users the ability to edit and verify before replacing text.
