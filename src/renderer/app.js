@@ -14,6 +14,8 @@ import { setupDebugLogging } from './modules/debug-logging.js';
 import { initModelSelector } from './modules/models.js';
 import { initHistory } from './modules/history.js';
 
+const OPENROUTER_KEYS_URL = 'https://openrouter.ai/keys';
+
 function setStatusHotkey(hotkey) {
   const el = document.getElementById('statusHotkey');
   if (!el) return;
@@ -46,6 +48,14 @@ async function hideOnboardingOverlay() {
 
   overlay.classList.remove('active');
   overlay.setAttribute('aria-hidden', 'true');
+}
+
+async function handleOnboardingGetKeyClick(event) {
+  event.preventDefault();
+  const result = await window.electronAPI.openExternalUrl(OPENROUTER_KEYS_URL);
+  if (!result?.success) {
+    showNotification(result?.error || 'Failed to open OpenRouter website.', 'error');
+  }
 }
 
 /**
@@ -198,6 +208,7 @@ function setupEventListeners() {
   const gotItBtn = document.getElementById('onboardingGotItBtn');
   const closeBtn = document.getElementById('closeOnboardingBtn');
   const openSettingsBtn = document.getElementById('onboardingOpenSettingsBtn');
+  const onboardingGetKeyLink = document.getElementById('onboardingGetKeyLink');
   const overlay = document.getElementById('onboardingOverlay');
 
   if (gotItBtn) gotItBtn.addEventListener('click', hideOnboardingOverlay);
@@ -205,6 +216,7 @@ function setupEventListeners() {
   if (openSettingsBtn) openSettingsBtn.addEventListener('click', () => {
     openSettingsModal();
   });
+  if (onboardingGetKeyLink) onboardingGetKeyLink.addEventListener('click', handleOnboardingGetKeyClick);
   if (overlay) {
     // Close when clicking outside the card
     overlay.addEventListener('click', (e) => {

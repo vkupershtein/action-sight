@@ -1,4 +1,4 @@
-const { app, BrowserWindow, globalShortcut, clipboard, ipcMain, Tray, Menu } = require('electron');
+const { app, BrowserWindow, globalShortcut, clipboard, ipcMain, Tray, Menu, shell } = require('electron');
 const path = require('path');
 const log = require('electron-log');
 const Database = require('./database');
@@ -642,6 +642,20 @@ ipcMain.handle('set-selected-model', async (_event, modelId) => {
 
 ipcMain.handle('set-llm-params', async (_event, params) => {
   return setLlmParams(db, params || {});
+});
+
+ipcMain.handle('open-external-url', async (_event, rawUrl) => {
+  try {
+    const url = new URL(String(rawUrl || '').trim());
+    if (!['http:', 'https:'].includes(url.protocol)) {
+      return { success: false, error: 'Invalid URL protocol.' };
+    }
+
+    await shell.openExternal(url.toString());
+    return { success: true };
+  } catch (error) {
+    return { success: false, error: error?.message || 'Failed to open URL.' };
+  }
 });
 
 // LLM request (renderer -> main)
