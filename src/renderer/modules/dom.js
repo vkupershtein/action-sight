@@ -49,6 +49,7 @@ export function getDomElements() {
       resetHotkeyBtn: document.getElementById('resetHotkeyBtn'),
       hotkeyStatus: document.getElementById('hotkeyStatus'),
       openrouterApiKeyInput: document.getElementById('openrouterApiKeyInput'),
+      openrouterGetKeyLink: document.getElementById('openrouterGetKeyLink'),
       openrouterKeyStatus: document.getElementById('openrouterKeyStatus'),
       saveOpenrouterKeyBtn: document.getElementById('saveOpenrouterKeyBtn'),
       clearOpenrouterKeyBtn: document.getElementById('clearOpenrouterKeyBtn'),

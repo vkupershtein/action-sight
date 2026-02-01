@@ -99,6 +99,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getLlmSettings: () => ipcRenderer.invoke('get-llm-settings'),
   setSelectedModel: (modelId) => ipcRenderer.invoke('set-selected-model', modelId),
   setLlmParams: (params) => ipcRenderer.invoke('set-llm-params', params),
+  openExternalUrl: (url) => ipcRenderer.invoke('open-external-url', url),
 
   requestLlmResponse: (payload) => ipcRenderer.invoke('llm-request', payload),
   onLlmError: (callback) => {

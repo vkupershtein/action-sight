@@ -11,6 +11,8 @@ import {
 import { showNotification } from '../notifications.js';
 import { setCurrentSavedHotkey, setRecordedHotkey, setTemperature, setMaxTokens } from '../state.js';
 
+const OPENROUTER_KEYS_URL = 'https://openrouter.ai/keys';
+
 /**
  * Open settings modal
  */
@@ -163,6 +165,14 @@ async function handleSaveLlmParams() {
   }
 }
 
+async function handleOpenRouterGetKeyClick(event) {
+  event.preventDefault();
+  const result = await window.electronAPI.openExternalUrl(OPENROUTER_KEYS_URL);
+  if (!result?.success) {
+    showNotification(result?.error || 'Failed to open OpenRouter website.', 'error');
+  }
+}
+
 /**
  * Setup settings modal event listeners
  */
@@ -197,6 +207,7 @@ export function setupSettingsModalListeners() {
   // OpenRouter key management
   dom.saveOpenrouterKeyBtn?.addEventListener('click', handleSaveOpenrouterKey);
   dom.clearOpenrouterKeyBtn?.addEventListener('click', handleClearOpenrouterKey);
+  dom.openrouterGetKeyLink?.addEventListener('click', handleOpenRouterGetKeyClick);
 
   // LLM params
   dom.saveLlmParamsBtn?.addEventListener('click', handleSaveLlmParams);
