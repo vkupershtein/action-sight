@@ -127,7 +127,7 @@ function createTemplateElement(template, selectedTemplate) {
     <div class="template-item-header">
       <div class="template-item-name">${escapeHtml(template.name)}</div>
       <div class="template-item-actions">
-        <button class="pin-btn" data-id="${template.id}" title="${isPinned ? 'Unpin default' : 'Pin as default'}">${isPinned ? '📌' : '📍'}</button>
+        <button class="pin-btn" data-id="${template.id}" title="${isPinned ? 'Unpin default' : 'Pin as default'}">${isPinned ? '❤️' : '🤍'}</button>
         <button class="edit-btn" data-id="${template.id}" title="Edit">✎</button>
         <button class="delete-btn" data-id="${template.id}" title="Delete">🗑</button>
       </div>
