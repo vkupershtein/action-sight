@@ -1,0 +1,157 @@
+const { safeStorage } = require('electron');
+
+const SETTINGS_KEYS = {
+  OPENROUTER_API_KEY: 'openrouter_api_key',
+  SELECTED_MODEL: 'selected_model',
+  TEMPERATURE: 'openrouter_temperature',
+  MAX_TOKENS: 'openrouter_max_tokens',
+  BEST_FREE_MODEL_ID: 'best_free_model_id',
+  BEST_FREE_MODEL_AT: 'best_free_model_updated_at',
+  BEST_FREE_MODEL_LIST: 'best_free_model_list'
+};
+
+const DEFAULTS = {
+  SELECTED_MODEL: 'openrouter/auto',
+  TEMPERATURE: 0.7,
+  MAX_TOKENS: 1024
+};
+
+function isEncryptionAvailable() {
+  return safeStorage.isEncryptionAvailable();
+}
+
+function setOpenRouterApiKey(db, apiKey) {
+  if (!isEncryptionAvailable()) {
+    return { success: false, error: 'Encryption is not available on this system.' };
+  }
+
+  if (!apiKey) {
+    db.setSetting(SETTINGS_KEYS.OPENROUTER_API_KEY, '');
+    return { success: true, hasKey: false };
+  }
+
+  const encrypted = safeStorage.encryptString(apiKey);
+  db.setSetting(SETTINGS_KEYS.OPENROUTER_API_KEY, encrypted.toString('base64'));
+  return { success: true, hasKey: true };
+}
+
+function getOpenRouterApiKey(db) {
+  const encrypted = db.getSetting(SETTINGS_KEYS.OPENROUTER_API_KEY);
+  if (!encrypted) return null;
+
+  if (!isEncryptionAvailable()) {
+    return null;
+  }
+
+  try {
+    const buffer = Buffer.from(encrypted, 'base64');
+    return safeStorage.decryptString(buffer);
+  } catch (error) {
+    return null;
+  }
+}
+
+function getOpenRouterKeyStatus(db) {
+  const encrypted = db.getSetting(SETTINGS_KEYS.OPENROUTER_API_KEY);
+  return {
+    hasKey: Boolean(encrypted),
+    encryptionAvailable: isEncryptionAvailable()
+  };
+}
+
+function getSelectedModel(db) {
+  return db.getSetting(SETTINGS_KEYS.SELECTED_MODEL) || DEFAULTS.SELECTED_MODEL;
+}
+
+function setSelectedModel(db, modelId) {
+  if (!modelId || typeof modelId !== 'string') {
+    return { success: false, error: 'Invalid model id' };
+  }
+
+  db.setSetting(SETTINGS_KEYS.SELECTED_MODEL, modelId);
+  return { success: true, model: modelId };
+}
+
+function parseNumberSetting(rawValue, fallback) {
+  if (rawValue === null || rawValue === undefined || rawValue === '') return fallback;
+  const parsed = Number(rawValue);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+function getLlmSettings(db) {
+  const selectedModel = getSelectedModel(db);
+  const temperature = parseNumberSetting(db.getSetting(SETTINGS_KEYS.TEMPERATURE), DEFAULTS.TEMPERATURE);
+  const maxTokens = parseNumberSetting(db.getSetting(SETTINGS_KEYS.MAX_TOKENS), DEFAULTS.MAX_TOKENS);
+
+  return {
+    selectedModel,
+    temperature,
+    maxTokens,
+    ...getOpenRouterKeyStatus(db)
+  };
+}
+
+function setLlmParams(db, { temperature, maxTokens }) {
+  if (typeof temperature === 'number' && Number.isFinite(temperature)) {
+    db.setSetting(SETTINGS_KEYS.TEMPERATURE, String(temperature));
+  }
+
+  if (typeof maxTokens === 'number' && Number.isFinite(maxTokens)) {
+    db.setSetting(SETTINGS_KEYS.MAX_TOKENS, String(maxTokens));
+  }
+
+  return {
+    success: true,
+    temperature: parseNumberSetting(db.getSetting(SETTINGS_KEYS.TEMPERATURE), DEFAULTS.TEMPERATURE),
+    maxTokens: parseNumberSetting(db.getSetting(SETTINGS_KEYS.MAX_TOKENS), DEFAULTS.MAX_TOKENS)
+  };
+}
+
+function getBestFreeModelCache(db) {
+  const id = db.getSetting(SETTINGS_KEYS.BEST_FREE_MODEL_ID) || null;
+  const raw = db.getSetting(SETTINGS_KEYS.BEST_FREE_MODEL_AT);
+  const updatedAt = raw ? Number(raw) : null;
+  return { id, updatedAt: Number.isFinite(updatedAt) ? updatedAt : null };
+}
+
+function setBestFreeModelCache(db, modelId) {
+  if (!modelId) return;
+  db.setSetting(SETTINGS_KEYS.BEST_FREE_MODEL_ID, modelId);
+  db.setSetting(SETTINGS_KEYS.BEST_FREE_MODEL_AT, String(Date.now()));
+}
+
+function getBestFreeModelListCache(db) {
+  const rawList = db.getSetting(SETTINGS_KEYS.BEST_FREE_MODEL_LIST);
+  const rawAt = db.getSetting(SETTINGS_KEYS.BEST_FREE_MODEL_AT);
+  const updatedAt = rawAt ? Number(rawAt) : null;
+  if (!rawList) return { list: [], updatedAt: Number.isFinite(updatedAt) ? updatedAt : null };
+
+  try {
+    const list = JSON.parse(rawList);
+    return { list: Array.isArray(list) ? list : [], updatedAt: Number.isFinite(updatedAt) ? updatedAt : null };
+  } catch {
+    return { list: [], updatedAt: Number.isFinite(updatedAt) ? updatedAt : null };
+  }
+}
+
+function setBestFreeModelListCache(db, list) {
+  if (!Array.isArray(list)) return;
+  db.setSetting(SETTINGS_KEYS.BEST_FREE_MODEL_LIST, JSON.stringify(list));
+  db.setSetting(SETTINGS_KEYS.BEST_FREE_MODEL_AT, String(Date.now()));
+}
+
+module.exports = {
+  SETTINGS_KEYS,
+  DEFAULTS,
+  getOpenRouterApiKey,
+  setOpenRouterApiKey,
+  getOpenRouterKeyStatus,
+  getSelectedModel,
+  setSelectedModel,
+  getLlmSettings,
+  setLlmParams,
+  getBestFreeModelCache,
+  setBestFreeModelCache,
+  getBestFreeModelListCache,
+  setBestFreeModelListCache
+};

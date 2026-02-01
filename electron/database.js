@@ -13,7 +13,6 @@ class TemplateDatabase {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
         prompt TEXT NOT NULL,
-        chatbot TEXT NOT NULL DEFAULT 'chatgpt',
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
       )
@@ -21,28 +20,28 @@ class TemplateDatabase {
     
     this.db.exec(createTableSQL);
     
-    // Migration: Remove auto_replace column if it exists
+    // Migration: Remove deprecated columns (auto_replace, chatbot) if they exist
     const checkColumnSQL = `SELECT sql FROM sqlite_master WHERE type='table' AND name='templates'`;
     const tableInfo = this.db.prepare(checkColumnSQL).get();
-    if (tableInfo && tableInfo.sql.includes('auto_replace')) {
-      console.log('[Database] Migrating: Removing auto_replace column...');
+    const needsMigration = tableInfo && (tableInfo.sql.includes('auto_replace') || tableInfo.sql.includes('chatbot'));
+    if (needsMigration) {
+      console.log('[Database] Migrating: Removing deprecated columns from templates...');
       this.db.exec(`
         BEGIN TRANSACTION;
         CREATE TABLE templates_new (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           name TEXT NOT NULL,
           prompt TEXT NOT NULL,
-          chatbot TEXT NOT NULL DEFAULT 'chatgpt',
           created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
           updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
         );
-        INSERT INTO templates_new (id, name, prompt, chatbot, created_at, updated_at)
-        SELECT id, name, prompt, chatbot, created_at, updated_at FROM templates;
+        INSERT INTO templates_new (id, name, prompt, created_at, updated_at)
+        SELECT id, name, prompt, created_at, updated_at FROM templates;
         DROP TABLE templates;
         ALTER TABLE templates_new RENAME TO templates;
         COMMIT;
       `);
-      console.log('[Database] Migration completed: auto_replace column removed');
+      console.log('[Database] Migration completed: templates table updated');
     }
 
     // Create settings table if it doesn't exist
@@ -89,16 +88,43 @@ class TemplateDatabase {
     if (count.count === 0) {
       this.addTemplate({
         name: 'Improve Text',
-        prompt: 'Please improve the following text, making it more clear and professional:\n\n{{input}}',
-        chatbot: 'chatgpt'
+        prompt: 'Please improve the following text, making it more clear and professional:\n\n{{input}}'
       });
       
       this.addTemplate({
         name: 'Translate to English',
-        prompt: 'Translate the following text to English:\n\n{{input}}',
-        chatbot: 'gemini'
+        prompt: 'Translate the following text to English:\n\n{{input}}'
       });
     }
+
+    // Create interactions table if it doesn't exist
+    const createInteractionsSQL = `
+      CREATE TABLE IF NOT EXISTS interactions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        template_id INTEGER,
+        template_name TEXT,
+        model TEXT NOT NULL,
+        prompt_text TEXT NOT NULL,
+        input_text TEXT,
+        response_text TEXT,
+        status TEXT NOT NULL DEFAULT 'pending',
+        error TEXT,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      )
+    `;
+
+    this.db.exec(createInteractionsSQL);
+
+    const interactionsTriggerSQL = `
+      CREATE TRIGGER IF NOT EXISTS update_interactions_timestamp
+      AFTER UPDATE ON interactions
+      BEGIN
+        UPDATE interactions SET updated_at = CURRENT_TIMESTAMP WHERE id = NEW.id;
+      END
+    `;
+
+    this.db.exec(interactionsTriggerSQL);
   }
 
   getAllTemplates() {
@@ -113,14 +139,13 @@ class TemplateDatabase {
 
   addTemplate(template) {
     const stmt = this.db.prepare(`
-      INSERT INTO templates (name, prompt, chatbot)
-      VALUES (?, ?, ?)
+      INSERT INTO templates (name, prompt)
+      VALUES (?, ?)
     `);
     
     const info = stmt.run(
       template.name,
-      template.prompt,
-      template.chatbot || 'chatgpt'
+      template.prompt
     );
     
     return { id: info.lastInsertRowid, ...template };
@@ -129,14 +154,13 @@ class TemplateDatabase {
   updateTemplate(id, template) {
     const stmt = this.db.prepare(`
       UPDATE templates 
-      SET name = ?, prompt = ?, chatbot = ?
+      SET name = ?, prompt = ?
       WHERE id = ?
     `);
     
     stmt.run(
       template.name,
       template.prompt,
-      template.chatbot || 'chatgpt',
       id
     );
     
@@ -172,6 +196,81 @@ class TemplateDatabase {
   getAllSettings() {
     const stmt = this.db.prepare('SELECT * FROM settings');
     return stmt.all();
+  }
+
+  // Interaction history
+  addInteraction(interaction) {
+    const stmt = this.db.prepare(`
+      INSERT INTO interactions (
+        template_id,
+        template_name,
+        model,
+        prompt_text,
+        input_text,
+        response_text,
+        status,
+        error
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+
+    const info = stmt.run(
+      interaction.template_id ?? null,
+      interaction.template_name ?? null,
+      interaction.model,
+      interaction.prompt_text,
+      interaction.input_text ?? null,
+      interaction.response_text ?? null,
+      interaction.status || 'pending',
+      interaction.error ?? null
+    );
+
+    return this.getInteraction(info.lastInsertRowid);
+  }
+
+  updateInteraction(id, updates) {
+    const fields = [];
+    const values = [];
+
+    const allowed = {
+      template_id: 'template_id',
+      template_name: 'template_name',
+      model: 'model',
+      prompt_text: 'prompt_text',
+      input_text: 'input_text',
+      response_text: 'response_text',
+      status: 'status',
+      error: 'error'
+    };
+
+    Object.keys(allowed).forEach((key) => {
+      if (key in updates) {
+        fields.push(`${allowed[key]} = ?`);
+        values.push(updates[key]);
+      }
+    });
+
+    if (fields.length === 0) return this.getInteraction(id);
+
+    const stmt = this.db.prepare(`UPDATE interactions SET ${fields.join(', ')} WHERE id = ?`);
+    stmt.run(...values, id);
+    return this.getInteraction(id);
+  }
+
+  getInteraction(id) {
+    const stmt = this.db.prepare('SELECT * FROM interactions WHERE id = ?');
+    return stmt.get(id);
+  }
+
+  getInteractions(limit = 50) {
+    const stmt = this.db.prepare('SELECT * FROM interactions ORDER BY created_at DESC LIMIT ?');
+    return stmt.all(limit);
+  }
+
+  deleteInteraction(id) {
+    const stmt = this.db.prepare('DELETE FROM interactions WHERE id = ?');
+    const info = stmt.run(id);
+    return info.changes > 0;
   }
 }
 

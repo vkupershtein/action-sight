@@ -2,9 +2,29 @@
 
 ## Current Work Focus
 
-**Status**: Implemented pinned default template workflow and simplified main window UI.
+**Status**: Migrating from webview chatbot automation to direct OpenRouter streaming in main process.
 
-**Last Updated**: January 15, 2026
+**Last Updated**: February 1, 2026
+
+## Latest Changes (February 2026)
+
+### OpenRouter direct flow (no webview)
+- Added main-process OpenRouter streaming client and workflow orchestration (SSE streaming, abort support).
+- Replaced webview polling flow with LLM request IPC from renderer.
+- Response review modal continues to stream updates; "Continue in Chatbot" now opens history/main window.
+
+### Global model selection + history UI
+- Added model selector in main window (applies to all requests until changed).
+- Added interaction history list + detail panel in main window.
+- Added SQLite `interactions` table with status tracking and streaming updates.
+
+### Settings updates
+- Added OpenRouter API key storage via Electron safeStorage (encrypted at rest).
+- Added temperature/max tokens settings in Settings modal.
+
+### Template schema changes
+- Removed `chatbot` field from templates (DB migration + UI cleanup).
+- Removed chatbot tags from template catalog and prompt template JSON.
 
 ## Latest Changes (Last 5 Commits)
 

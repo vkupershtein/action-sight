@@ -33,16 +33,17 @@
     <main class="main-content">
       <!-- Top bar -->
       <div class="top-bar">
-        <!-- Old workflow removed - using new background processing workflow -->
-      </div>
-
-      <!-- WebView container for chatbot -->
-      <div class="webview-container">
-        <div class="webview-header">
-          <span id="chatbotName">Select a template</span>
+        <div class="model-bar">
+          <div class="model-label">Model</div>
+          <select id="modelSelect" class="model-select"></select>
           <div id="parameterContainer" class="parameter-container"></div>
         </div>
-        <webview id="chatbotWebview" src="about:blank" partition="persist:chatbot" allowpopups></webview>
+      </div>
+
+      <!-- History -->
+      <div class="history-container">
+        <div id="historyList" class="history-list"></div>
+        <div id="historyDetail" class="history-detail"></div>
       </div>
 
       <!-- Status bar -->
@@ -69,8 +70,8 @@
         <p class="onboarding-subtitle">Quick start:</p>
         <ol class="onboarding-steps">
           <li>
-            <strong>Log in</strong> to ChatGPT / Gemini in the embedded browser once.
-            <div class="onboarding-note">Tip: pick a template to load the correct chatbot, then sign in.</div>
+            <strong>Add your OpenRouter API key</strong> in Settings (stored locally & encrypted).
+            <div class="onboarding-note">Tip: pick a model in the main window once, and it will stay selected.</div>
           </li>
           <li>
             <strong>Create or adjust templates</strong> (you already have a couple of defaults).
@@ -124,6 +125,35 @@
             <button id="resetHotkeyBtn" class="btn btn-secondary">Reset to Default</button>
           </div>
         </div>
+        <div class="settings-section">
+          <h4>OpenRouter API Key</h4>
+          <p class="settings-description">Your key stays on this device and is encrypted using Windows DPAPI.</p>
+          <div class="form-group">
+            <label for="openrouterApiKeyInput">API Key</label>
+            <input type="password" id="openrouterApiKeyInput" placeholder="sk-or-..." autocomplete="off">
+            <small>Paste a new key to update. Leave blank to keep current key.</small>
+          </div>
+          <div id="openrouterKeyStatus" class="settings-status settings-status-info">Checking key status...</div>
+          <div class="form-actions">
+            <button id="saveOpenrouterKeyBtn" class="btn btn-primary">Save API Key</button>
+            <button id="clearOpenrouterKeyBtn" class="btn btn-secondary">Clear API Key</button>
+          </div>
+        </div>
+        <div class="settings-section">
+          <h4>LLM Parameters</h4>
+          <p class="settings-description">These apply to every request until you change them.</p>
+          <div class="form-group">
+            <label for="temperatureInput">Temperature</label>
+            <input type="text" id="temperatureInput" placeholder="0.7">
+          </div>
+          <div class="form-group">
+            <label for="maxTokensInput">Max Tokens</label>
+            <input type="text" id="maxTokensInput" placeholder="1024">
+          </div>
+          <div class="form-actions">
+            <button id="saveLlmParamsBtn" class="btn btn-primary">Save LLM Settings</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -158,14 +188,6 @@
             </div>
             <textarea id="templatePrompt" rows="6" required placeholder="Enter your prompt. Use {{input}} where selected text should be inserted."></textarea>
             <small>Tip: Use {{input}} as placeholder for selected text</small>
-          </div>
-          
-          <div class="form-group">
-            <label for="templateChatbot">Chatbot:</label>
-            <select id="templateChatbot">
-              <option value="chatgpt">ChatGPT</option>
-              <option value="gemini">Gemini</option>
-            </select>
           </div>
           
           <div class="form-actions">

@@ -6,14 +6,12 @@ import { showNotification } from './notifications.js';
 import {
   getTemplates,
   getSelectedTemplate,
-  getCurrentChatbot,
   setTemplates,
   setSelectedTemplate,
   getTemplateParams,
   setTemplateParams
 } from './state.js';
 import { extractParameters, containsInputPlaceholder } from './utils.js';
-import { getChatbotConfig } from './chatbot/config.js';
 
 /**
  * Load templates from database
@@ -135,7 +133,7 @@ function createTemplateElement(template, selectedTemplate) {
       </div>
     </div>
     <div class="template-item-info">
-      <span>${template.chatbot}</span>
+      <span>${extractParameters(template.prompt).length} params</span>
       ${isPinned ? '<span class="template-item-badge">Default</span>' : ''}
     </div>
     <div class="template-item-preview">${escapeHtml(template.prompt.substring(0, 60))}...</div>
@@ -203,31 +201,6 @@ export function selectTemplate(template, skipPersistence = false) {
     localStorage.setItem('lastSelectedTemplateId', template.id.toString());
   }
   
-  const dom = getDomElements();
-  
-  // Update chatbot label
-  const config = getChatbotConfig();
-  const chatbotInfo = config?.chatbots?.[template.chatbot];
-  
-  if (chatbotInfo?.url) {
-    dom.chatbotName.textContent = chatbotInfo.label || template.chatbot.charAt(0).toUpperCase() + template.chatbot.slice(1);
-    
-    // Get current chatbot state
-    const currentChatbot = getCurrentChatbot();
-    
-    // Load webview if chatbot changed or if no chatbot is currently loaded (initial state)
-    if (currentChatbot !== template.chatbot) {
-      console.log(`[Template Selection] Chatbot changed from '${currentChatbot}' to '${template.chatbot}' - loading webview`);
-    // Dispatch custom event for app to handle webview loading with chatbot type
-      window.dispatchEvent(new CustomEvent('loadChatbotUrl', { 
-        detail: { chatbotType: template.chatbot } 
-      }));
-      // Note: State will be updated by navigateAndWaitForChatbot in loader.js
-    } else {
-      console.log(`[Template Selection] Same chatbot '${template.chatbot}' - skipping webview reload`);
-    }
-  }
-
   // Render parameters
   renderParameters(template);
 }

@@ -5,15 +5,15 @@ let templates = [];
 let selectedTemplate = null;
 let currentSelectedText = '';
 let editingTemplateId = null;
-let currentChatbot = null; // Track which chatbot is currently loaded in webview
-// Check if running in dev mode to enable webview DevTools
-const showDevTools = window.electronAPI?.isDevMode || false;
 
 // Hotkey recording state
 let isRecordingHotkey = false;
 let recordedHotkey = null;
 let currentSavedHotkey = null;
 let isMonitoringActive = false;
+let selectedModel = null;
+let temperature = null;
+let maxTokens = null;
 
 /**
  * Get the current application state
@@ -25,12 +25,13 @@ export function getState() {
     selectedTemplate,
     currentSelectedText,
     editingTemplateId,
-    currentChatbot,
-    showDevTools,
     isRecordingHotkey,
     recordedHotkey,
     currentSavedHotkey,
-    isMonitoringActive
+    isMonitoringActive,
+    selectedModel,
+    temperature,
+    maxTokens
   };
 }
 
@@ -43,11 +44,13 @@ export function updateState(updates) {
   if ('selectedTemplate' in updates) selectedTemplate = updates.selectedTemplate;
   if ('currentSelectedText' in updates) currentSelectedText = updates.currentSelectedText;
   if ('editingTemplateId' in updates) editingTemplateId = updates.editingTemplateId;
-  if ('currentChatbot' in updates) currentChatbot = updates.currentChatbot;
   if ('isRecordingHotkey' in updates) isRecordingHotkey = updates.isRecordingHotkey;
   if ('recordedHotkey' in updates) recordedHotkey = updates.recordedHotkey;
   if ('currentSavedHotkey' in updates) currentSavedHotkey = updates.currentSavedHotkey;
   if ('isMonitoringActive' in updates) isMonitoringActive = updates.isMonitoringActive;
+  if ('selectedModel' in updates) selectedModel = updates.selectedModel;
+  if ('temperature' in updates) temperature = updates.temperature;
+  if ('maxTokens' in updates) maxTokens = updates.maxTokens;
 }
 
 // Individual getters for convenience
@@ -55,23 +58,26 @@ export function getTemplates() { return templates; }
 export function getSelectedTemplate() { return selectedTemplate; }
 export function getCurrentSelectedText() { return currentSelectedText; }
 export function getEditingTemplateId() { return editingTemplateId; }
-export function getCurrentChatbot() { return currentChatbot; }
-export function getShowDevTools() { return showDevTools; }
 export function getIsRecordingHotkey() { return isRecordingHotkey; }
 export function getRecordedHotkey() { return recordedHotkey; }
 export function getCurrentSavedHotkey() { return currentSavedHotkey; }
 export function getIsMonitoringActive() { return isMonitoringActive; }
+export function getSelectedModel() { return selectedModel; }
+export function getTemperature() { return temperature; }
+export function getMaxTokens() { return maxTokens; }
 
 // Individual setters for convenience
 export function setTemplates(value) { templates = value; }
 export function setSelectedTemplate(value) { selectedTemplate = value; }
 export function setCurrentSelectedText(value) { currentSelectedText = value; }
 export function setEditingTemplateId(value) { editingTemplateId = value; }
-export function setCurrentChatbot(value) { currentChatbot = value; }
 export function setIsRecordingHotkey(value) { isRecordingHotkey = value; }
 export function setRecordedHotkey(value) { recordedHotkey = value; }
 export function setCurrentSavedHotkey(value) { currentSavedHotkey = value; }
 export function setIsMonitoringActive(value) { isMonitoringActive = value; }
+export function setSelectedModel(value) { selectedModel = value; }
+export function setTemperature(value) { temperature = value; }
+export function setMaxTokens(value) { maxTokens = value; }
 
 /**
  * Get parameters for a specific template

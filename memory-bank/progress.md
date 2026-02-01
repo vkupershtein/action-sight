@@ -1,9 +1,27 @@
 # Progress: PromptCatcher
 
-## Current Status: ✅ FUNCTIONAL & STABLE
+## Current Status: FUNCTIONAL (OpenRouter direct)
 
-**Version**: 0.2.0  
-**Last Updated**: January 5, 2026
+**Version**: 0.3.0  
+**Last Updated**: February 1, 2026
+
+## February 2026 Updates
+
+### OpenRouter migration (no webview)
+- Added main-process OpenRouter streaming client with abort + SSE parsing.
+- Renderer now builds prompt text and requests LLM responses via IPC.
+- Response review streaming preserved; Continue in Chatbot now opens history/main window.
+
+### Global model selection + history
+- Added global model dropdown (applies to all requests).
+- Added interaction history UI and SQLite `interactions` table with status tracking.
+
+### Settings upgrades
+- Added OpenRouter API key storage via Electron safeStorage (encrypted at rest).
+- Added temperature/max token settings.
+
+### Template schema cleanup
+- Removed `chatbot` column from templates (DB migration + UI cleanup).
 
 ## January 2026 Updates
 
@@ -127,6 +145,11 @@ The project continues in active development with significantly improved user exp
 ### Planned Enhancements (Future Work)
 
 #### High Priority
+- [ ] **Backend routing + free/paid tiers**
+  - Route requests through hosted API
+  - Best-free model selection + credit-based paid access
+  - Optional user API key with one-time unlock
+
 - [ ] **Template Import/Export**
   - JSON format for sharing
   - Import from file
@@ -151,11 +174,9 @@ The project continues in active development with significantly improved user exp
   - Poe
   - Custom chatbot URLs with user-defined selectors
 
-- [ ] **Interaction History**
-  - Log of all template uses
-  - Original text and response pairs
-  - Search and filter history
-  - Export history to file
+- [x] **Interaction History**
+  - Local SQLite history with list + detail UI
+  - Streaming updates per interaction
 
 - [ ] **Template Organization**
   - Folders/categories for templates

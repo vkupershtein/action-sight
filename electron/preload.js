@@ -92,16 +92,27 @@ contextBridge.exposeInMainWorld('electronAPI', {
   onResponseComplete: (callback) => {
     ipcRenderer.on('response-complete', () => callback());
   },
+  // ============= OPENROUTER SETTINGS API =============
 
-  // ============= EXTERNAL LINK HANDLING API =============
-  
-  // Send webview DOM ready event to main process
-  webviewDomReady: (id) => ipcRenderer.send('webview-dom-ready', id),
+  getOpenRouterKeyStatus: () => ipcRenderer.invoke('get-openrouter-key-status'),
+  setOpenRouterApiKey: (apiKey) => ipcRenderer.invoke('set-openrouter-api-key', apiKey),
+  getLlmSettings: () => ipcRenderer.invoke('get-llm-settings'),
+  setSelectedModel: (modelId) => ipcRenderer.invoke('set-selected-model', modelId),
+  setLlmParams: (params) => ipcRenderer.invoke('set-llm-params', params),
 
-  // Chatbot config
-  getChatbotConfig: () => ipcRenderer.invoke('get-chatbot-config'),
-  onChatbotConfigUpdated: (callback) => {
-    ipcRenderer.on('chatbot-config-updated', (_event, payload) => callback(payload));
+  requestLlmResponse: (payload) => ipcRenderer.invoke('llm-request', payload),
+  onLlmError: (callback) => {
+    ipcRenderer.on('llm-request-error', (_event, payload) => callback(payload));
+  },
+
+  // Interaction history
+  getInteractions: (limit) => ipcRenderer.invoke('get-interactions', limit),
+  deleteInteraction: (id) => ipcRenderer.invoke('delete-interaction', id),
+  onInteractionCreated: (callback) => {
+    ipcRenderer.on('interaction-created', (_event, interaction) => callback(interaction));
+  },
+  onInteractionUpdated: (callback) => {
+    ipcRenderer.on('interaction-updated', (_event, interaction) => callback(interaction));
   },
 
   // Prompt template catalog

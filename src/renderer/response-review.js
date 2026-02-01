@@ -17,6 +17,8 @@ const parameterContainer = document.getElementById('parameterContainer');
 let currentResponseText = '';
 let isStreaming = false;
 let capturedText = '';
+let waitingInterval = null;
+let waitingDots = 0;
 
 let templates = [];
 let currentTemplate = null;
@@ -144,6 +146,8 @@ function startStreamingMode() {
   continueBtn.disabled = true;
   cancelBtn.disabled = true;
   closeBtn.disabled = true;
+
+  startWaitingPlaceholder();
   
   console.log('Started streaming mode');
 }
@@ -165,6 +169,8 @@ function stopStreamingMode() {
   continueBtn.disabled = false;
   cancelBtn.disabled = false;
   closeBtn.disabled = false;
+
+  stopWaitingPlaceholder();
   
   console.log('Stopped streaming mode');
 }
@@ -196,6 +202,42 @@ function stopStreamingAnimation() {
   }
 }
 
+function startWaitingPlaceholder() {
+  if (!responseTextArea) return;
+  if (waitingInterval) return;
+  if (currentResponseText && currentResponseText.trim().length > 0) return;
+
+  const baseText = 'Waiting for model';
+  responseTextArea.value = baseText;
+
+  waitingInterval = setInterval(() => {
+    if (!isStreaming) {
+      stopWaitingPlaceholder();
+      return;
+    }
+
+    if (currentResponseText && currentResponseText.trim().length > 0) {
+      stopWaitingPlaceholder();
+      return;
+    }
+
+    waitingDots = (waitingDots + 1) % 4;
+    responseTextArea.value = baseText + '.'.repeat(waitingDots);
+  }, 400);
+}
+
+function stopWaitingPlaceholder() {
+  if (waitingInterval) {
+    clearInterval(waitingInterval);
+    waitingInterval = null;
+  }
+
+  waitingDots = 0;
+  if (responseTextArea && (!currentResponseText || currentResponseText.trim().length === 0)) {
+    responseTextArea.value = currentResponseText;
+  }
+}
+
 /**
  * Update response text with streaming content
  * @param {string} newText - New text content
@@ -204,6 +246,12 @@ function updateResponseText(newText) {
   if (!newText || newText === currentResponseText) {
     return;
   }
+  
+  if (!isStreaming) {
+    startStreamingMode();
+  }
+
+  stopWaitingPlaceholder();
   
   currentResponseText = newText;
   responseTextArea.value = currentResponseText;
@@ -224,7 +272,7 @@ function setupEventListeners() {
   // Replace text button
   replaceBtn.addEventListener('click', handleReplaceText);
   
-  // Continue in chatbot button
+  // Open history button
   continueBtn.addEventListener('click', handleContinueInChatbot);
   
   // Cancel button
@@ -269,10 +317,10 @@ function handleReplaceText() {
 }
 
 /**
- * Handle continue in chatbot action
+ * Handle open history action
  */
 function handleContinueInChatbot() {
-  console.log('Continue in chatbot action');
+  console.log('Open history action');
   
   // Send to main process
   window.electronAPI.openMainWindow();
