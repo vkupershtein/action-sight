@@ -7,7 +7,8 @@ const SETTINGS_KEYS = {
   MAX_TOKENS: 'openrouter_max_tokens',
   BEST_FREE_MODEL_ID: 'best_free_model_id',
   BEST_FREE_MODEL_AT: 'best_free_model_updated_at',
-  BEST_FREE_MODEL_LIST: 'best_free_model_list'
+  BEST_FREE_MODEL_LIST: 'best_free_model_list',
+  BEST_PROVIDER_MODEL_MAP: 'best_provider_model_map'
 };
 
 const DEFAULTS = {
@@ -140,6 +141,44 @@ function setBestFreeModelListCache(db, list) {
   db.setSetting(SETTINGS_KEYS.BEST_FREE_MODEL_AT, String(Date.now()));
 }
 
+function getProviderModelMap(db) {
+  const raw = db.getSetting(SETTINGS_KEYS.BEST_PROVIDER_MODEL_MAP);
+  if (!raw) return {};
+
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function getBestProviderModelCache(db, provider) {
+  if (!provider) return { id: null, updatedAt: null };
+  const map = getProviderModelMap(db);
+  const entry = map[provider];
+  if (!entry || typeof entry !== 'object') {
+    return { id: null, updatedAt: null };
+  }
+
+  const id = typeof entry.id === 'string' ? entry.id : null;
+  const updatedAt = Number(entry.updatedAt);
+  return {
+    id,
+    updatedAt: Number.isFinite(updatedAt) ? updatedAt : null
+  };
+}
+
+function setBestProviderModelCache(db, provider, modelId) {
+  if (!provider || !modelId) return;
+  const map = getProviderModelMap(db);
+  map[provider] = {
+    id: modelId,
+    updatedAt: Date.now()
+  };
+  db.setSetting(SETTINGS_KEYS.BEST_PROVIDER_MODEL_MAP, JSON.stringify(map));
+}
+
 module.exports = {
   SETTINGS_KEYS,
   DEFAULTS,
@@ -153,5 +192,7 @@ module.exports = {
   getBestFreeModelCache,
   setBestFreeModelCache,
   getBestFreeModelListCache,
-  setBestFreeModelListCache
+  setBestFreeModelListCache,
+  getBestProviderModelCache,
+  setBestProviderModelCache
 };
