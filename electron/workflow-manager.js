@@ -28,6 +28,7 @@ class WorkflowManager {
     this.currentResponse = '';
 
     this.currentAbortController = null;
+    this.currentResponseCompleted = false;
     this.currentInteractionId = null;
     this.lastInteractionFlush = 0;
     this.lastInteractionLength = 0;
@@ -209,7 +210,8 @@ class WorkflowManager {
   onResponseUpdate(responseText) {
     console.log('[Workflow] Response update received, length:', responseText.length);
     
-    this.currentResponse = responseText;   
+    this.currentResponse = responseText;
+    this.currentResponseCompleted = false;
     this.flushInteraction(false);
     
     // If response review window doesn't exist yet, create it in streaming mode
@@ -235,6 +237,7 @@ class WorkflowManager {
    */
   onResponseComplete() {
     console.log('[Workflow] Response completed');
+    this.currentResponseCompleted = true;
     this.flushInteraction(true);
     
     // Send completion signal to response review window
@@ -259,6 +262,16 @@ class WorkflowManager {
     
     if (this.responseReviewWindow) {
       this.responseReviewWindow.focus();
+      if (this.responseReviewWindow.webContents && !this.responseReviewWindow.webContents.isDestroyed()) {
+        try {
+          this.responseReviewWindow.webContents.send('response-update', responseText ?? this.currentResponse ?? '');
+          if (this.currentResponseCompleted) {
+            this.responseReviewWindow.webContents.send('response-complete');
+          }
+        } catch (error) {
+          console.warn('[Workflow] Could not send response to existing review window:', error?.message || error);
+        }
+      }
       return;
     }
     
@@ -298,6 +311,18 @@ class WorkflowManager {
         template: encodedTemplate,
         response: encodedResponse,
         text: encodedCapturedText
+      }
+    });
+
+    this.responseReviewWindow.webContents.once('did-finish-load', () => {
+      if (!this.responseReviewWindow || this.responseReviewWindow.isDestroyed()) return;
+      try {
+        this.responseReviewWindow.webContents.send('response-update', this.currentResponse || '');
+        if (this.currentResponseCompleted) {
+          this.responseReviewWindow.webContents.send('response-complete');
+        }
+      } catch (error) {
+        console.warn('[Workflow] Could not hydrate response review after load:', error?.message || error);
       }
     });
     
@@ -404,6 +429,7 @@ class WorkflowManager {
     this.currentTemplate = null;
     this.currentCapturedText = '';
     this.currentResponse = '';
+    this.currentResponseCompleted = false;
     this.currentInteractionId = null;
     this.lastInteractionFlush = 0;
     this.lastInteractionLength = 0;
@@ -444,6 +470,7 @@ class WorkflowManager {
 
     this.currentResponse = '';
     this.currentAbortController = new AbortController();
+    this.currentResponseCompleted = false;
     this.lastInteractionFlush = 0;
     this.lastInteractionLength = 0;
 
