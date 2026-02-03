@@ -67,6 +67,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   replaceTextAndClose: (text) => ipcRenderer.invoke('replace-text-and-close', text),
   openMainWindow: () => ipcRenderer.invoke('open-main-window'),
   closeResponseReview: () => ipcRenderer.invoke('close-response-review'),
+  cancelResponseStreaming: () => ipcRenderer.invoke('cancel-response-streaming'),
 
   promptSendFailed: (error) => ipcRenderer.invoke('prompt-send-failed', error),
 

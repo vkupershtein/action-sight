@@ -238,11 +238,12 @@ function startStreamingMode() {
     startStreamingAnimation();
   }
   
-  // Disable buttons during streaming
+  // Keep cancel/close available so long-running requests can always be aborted by user.
   replaceBtn.disabled = true;
   continueBtn.disabled = true;
-  cancelBtn.disabled = true;
-  closeBtn.disabled = true;
+  cancelBtn.disabled = false;
+  closeBtn.disabled = false;
+  cancelBtn.textContent = 'Stop Streaming';
 
   startWaitingPlaceholder();
   
@@ -266,6 +267,7 @@ function stopStreamingMode() {
   continueBtn.disabled = false;
   cancelBtn.disabled = false;
   closeBtn.disabled = false;
+  cancelBtn.textContent = 'Cancel';
 
   stopWaitingPlaceholder();
   
@@ -372,15 +374,16 @@ function setupEventListeners() {
   // Open history button
   continueBtn.addEventListener('click', handleContinueInChatbot);
   
-  // Cancel button
-  cancelBtn.addEventListener('click', handleCancel);
-  closeBtn.addEventListener('click', handleCancel);
+  // Cancel button cancels active streaming but keeps the review window open.
+  cancelBtn.addEventListener('click', handleCancelStreaming);
+  // Close button always closes review window.
+  closeBtn.addEventListener('click', handleCloseReview);
   
   // Keyboard shortcuts
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       e.preventDefault();
-      handleCancel();
+      handleCancelStreaming();
     } else if (e.ctrlKey && e.key === 'Enter') {
       e.preventDefault();
       handleReplaceText();
@@ -424,12 +427,30 @@ function handleContinueInChatbot() {
 }
 
 /**
- * Handle cancel action
+ * Handle cancel streaming action (without closing the window)
  */
-function handleCancel() {
-  console.log('Cancel action');
-  
-  // Send to main process
+async function handleCancelStreaming() {
+  if (!isStreaming) {
+    handleCloseReview();
+    return;
+  }
+
+  console.log('Cancel streaming action');
+
+  try {
+    await window.electronAPI.cancelResponseStreaming();
+  } catch (error) {
+    console.warn('[ResponseReview] Failed to cancel streaming:', error?.message || error);
+  }
+
+  stopStreamingMode();
+}
+
+/**
+ * Handle close review action
+ */
+function handleCloseReview() {
+  console.log('Close review action');
   window.electronAPI.closeResponseReview();
 }
 
