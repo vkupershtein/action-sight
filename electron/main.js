@@ -637,7 +637,17 @@ ipcMain.handle('get-llm-settings', async () => {
 });
 
 ipcMain.handle('set-selected-model', async (_event, modelId) => {
-  return setSelectedModel(db, modelId);
+  const result = setSelectedModel(db, modelId);
+
+  if (result?.success) {
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (!window.isDestroyed()) {
+        window.webContents.send('selected-model-changed', modelId);
+      }
+    }
+  }
+
+  return result;
 });
 
 ipcMain.handle('set-llm-params', async (_event, params) => {

@@ -50,4 +50,14 @@ export async function initModelSelector() {
       console.warn('[Models] Failed to persist selected model:', err?.message || err);
     }
   });
+
+  if (window.electronAPI?.onSelectedModelChanged) {
+    window.electronAPI.onSelectedModelChanged((modelId) => {
+      if (!modelId || modelId === getSelectedModel()) return;
+
+      setSelectedModel(modelId);
+      populateOptions(dom.modelSelect, MODEL_OPTIONS, modelId);
+      dom.modelSelect.value = modelId;
+    });
+  }
 }
