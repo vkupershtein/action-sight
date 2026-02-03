@@ -9,11 +9,26 @@ function buildHeaders(apiKey) {
   };
 }
 
-function buildPayload({ model, promptText, temperature, maxTokens }) {
+function normalizeMessages(messages) {
+  if (!Array.isArray(messages)) return [];
+
+  return messages
+    .filter((message) => message && typeof message === 'object')
+    .map((message) => ({
+      role: typeof message.role === 'string' ? message.role : '',
+      content: typeof message.content === 'string' ? message.content : ''
+    }))
+    .filter((message) => ['system', 'user', 'assistant'].includes(message.role) && message.content.trim().length > 0);
+}
+
+function buildPayload({ model, promptText, messages, temperature, maxTokens }) {
+  const normalizedMessages = normalizeMessages(messages);
   const payload = {
     model,
     stream: true,
-    messages: [{ role: 'user', content: promptText }]
+    messages: normalizedMessages.length > 0
+      ? normalizedMessages
+      : [{ role: 'user', content: promptText }]
   };
 
   if (typeof temperature === 'number' && Number.isFinite(temperature)) {
@@ -27,7 +42,7 @@ function buildPayload({ model, promptText, temperature, maxTokens }) {
   return payload;
 }
 
-async function streamChatCompletion({ apiKey, model, promptText, temperature, maxTokens, signal, onDelta }) {
+async function streamChatCompletion({ apiKey, model, promptText, messages, temperature, maxTokens, signal, onDelta }) {
   if (!apiKey) {
     throw new Error('Missing OpenRouter API key');
   }
@@ -39,7 +54,7 @@ async function streamChatCompletion({ apiKey, model, promptText, temperature, ma
   const response = await fetch(OPENROUTER_API_URL, {
     method: 'POST',
     headers: buildHeaders(apiKey),
-    body: JSON.stringify(buildPayload({ model, promptText, temperature, maxTokens })),
+    body: JSON.stringify(buildPayload({ model, promptText, messages, temperature, maxTokens })),
     signal
   });
 

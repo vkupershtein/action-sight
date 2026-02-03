@@ -13,8 +13,10 @@
     <div class="review-header">
       <h2>Review Response</h2>
       <p class="template-info">Template: <span id="templateName"></span></p>
-      <div id="modelContainer" class="parameter-container"></div>
-      <div id="parameterContainer" class="parameter-container"></div>
+      <div class="controls-grid">
+        <div id="modelContainer" class="parameter-container"></div>
+        <div id="parameterContainer" class="parameter-container"></div>
+      </div>
       <div id="streamingIndicator" class="streaming-indicator" style="display: none;"></div>      
     </div>
     
@@ -22,6 +24,14 @@
       <label for="responseText">Response (editable):</label>
       <textarea id="responseText" rows="12"></textarea>
       <small class="hint">You can edit the response before applying it</small>
+
+      <div class="followup-container">
+        <label for="followupText">Ask the model to revise this response:</label>
+        <div class="followup-row">
+          <textarea id="followupText" rows="2" placeholder="e.g. Make it shorter and more direct."></textarea>
+          <button class="btn btn-secondary" id="sendFollowupBtn">Send</button>
+        </div>
+      </div>
     </div>
     
     <div class="review-footer">

@@ -17,14 +17,21 @@ body {
 
 .parameter-container {
   margin-top: 10px;
-  display: flex;
+  display: contents;
+  -webkit-app-region: no-drag;
+}
+
+.controls-grid {
+  margin-top: 10px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
   align-items: center;
-  flex-wrap: wrap;
   -webkit-app-region: no-drag;
 }
 
 .parameter-select {
+  width: 100%;
   padding: 6px 10px;
   background-color: rgba(0, 0, 0, 0.3);
   border: 1px solid rgba(255, 255, 255, 0.18);
@@ -124,7 +131,20 @@ body {
   display: flex;
   flex-direction: column;
   margin-bottom: 25px;
-  overflow: hidden;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+@media (max-width: 760px) {
+  .controls-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .controls-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .review-content label {
@@ -136,7 +156,7 @@ body {
 }
 
 .review-content textarea {
-  flex: 1;
+  flex: 0 0 auto;
   background: rgba(0, 0, 0, 0.3);
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 6px;
@@ -150,9 +170,31 @@ body {
   transition: border-color 0.2s ease;
 }
 
+#responseText {
+  flex: 1 1 auto;
+  min-height: 160px;
+}
+
 .review-content textarea:focus {
   border-color: #4a90e2;
   box-shadow: 0 0 0 2px rgba(74, 144, 226, 0.1);
+}
+
+.followup-container {
+  flex: 0 0 auto;
+  margin-top: 14px;
+}
+
+.followup-row {
+  display: flex;
+  gap: 10px;
+  align-items: stretch;
+}
+
+#followupText {
+  flex: 1 1 auto;
+  min-height: 56px;
+  max-height: 120px;
 }
 
 .hint {
@@ -163,6 +205,7 @@ body {
 }
 
 .review-footer {
+  flex: 0 0 auto;
   display: flex;
   gap: 12px;
   justify-content: center;
@@ -223,6 +266,11 @@ body {
   cursor: not-allowed;
   transform: none;
   box-shadow: none;
+}
+
+#sendFollowupBtn {
+  flex: 0 0 120px;
+  justify-content: center;
 }
 
 .btn-tertiary {
