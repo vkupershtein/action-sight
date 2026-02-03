@@ -281,7 +281,7 @@ class WorkflowManager {
     
     // Window dimensions
     const windowWidth = 700;
-    const windowHeight = 600;
+    const windowHeight = 680;
     
     this.responseReviewWindow = new BrowserWindow({
       width: windowWidth,
@@ -358,7 +358,7 @@ class WorkflowManager {
       // Reset workflow state
       this.resetWorkflowState();
     } catch (error) {
-      console.error('[Workflow] Error replacing text:', err);
+      console.error('[Workflow] Error replacing text:', error);
     }
 
   }
@@ -459,12 +459,42 @@ class WorkflowManager {
     }
   }
 
-  async startLlmRequest({ templateId, templateName, promptText, inputText, model, modelCandidates, temperature, maxTokens, apiKey, onError }) {
+  normalizeMessages(messages) {
+    if (!Array.isArray(messages)) return [];
+
+    return messages
+      .filter((message) => message && typeof message === 'object')
+      .map((message) => ({
+        role: typeof message.role === 'string' ? message.role : '',
+        content: typeof message.content === 'string' ? message.content.trim() : ''
+      }))
+      .filter((message) => ['system', 'user', 'assistant'].includes(message.role) && message.content.length > 0);
+  }
+
+  getLastUserMessage(messages) {
+    if (!Array.isArray(messages)) return '';
+
+    for (let i = messages.length - 1; i >= 0; i -= 1) {
+      if (messages[i]?.role === 'user' && typeof messages[i].content === 'string') {
+        return messages[i].content;
+      }
+    }
+
+    return '';
+  }
+
+  async startLlmRequest({ templateId, templateName, promptText, messages, inputText, model, modelCandidates, temperature, maxTokens, apiKey, onError }) {
     if (this.currentAbortController && !this.currentAbortController.signal.aborted) {
       this.abortCurrentRequest('replaced');
     }
 
-    if (!promptText) {
+    const normalizedMessages = this.normalizeMessages(messages);
+    const promptFromMessages = this.getLastUserMessage(normalizedMessages);
+    const effectivePromptText = typeof promptText === 'string' && promptText.trim().length > 0
+      ? promptText.trim()
+      : promptFromMessages;
+
+    if (!effectivePromptText) {
       console.warn('[Workflow] LLM request blocked: empty prompt.');
       if (onError) onError('Prompt is empty.');
       return;
@@ -498,7 +528,7 @@ class WorkflowManager {
       template_id: templateId ?? null,
       template_name: templateName ?? null,
       model: candidates[0],
-      prompt_text: promptText,
+      prompt_text: effectivePromptText,
       input_text: inputText ?? null,
       response_text: '',
       status: 'streaming'
@@ -541,7 +571,8 @@ class WorkflowManager {
         const result = await streamChatCompletion({
           apiKey,
           model: candidate,
-          promptText,
+          promptText: effectivePromptText,
+          messages: normalizedMessages,
           temperature,
           maxTokens,
           signal: this.currentAbortController.signal,

@@ -15,6 +15,8 @@ const closeBtn = document.getElementById('closeBtn');
 const streamingIndicator = document.getElementById('streamingIndicator');
 const parameterContainer = document.getElementById('parameterContainer');
 const modelContainer = document.getElementById('modelContainer');
+const followupTextArea = document.getElementById('followupText');
+const sendFollowupBtn = document.getElementById('sendFollowupBtn');
 
 let currentResponseText = '';
 let isStreaming = false;
@@ -25,6 +27,9 @@ let waitingDots = 0;
 let templates = [];
 let currentTemplate = null;
 let currentModel = null;
+let initialPromptText = '';
+let chatHistoryMessages = [];
+let activeRequestMessages = [];
 
 /**
  * Initialize the response review window
@@ -72,12 +77,15 @@ async function init() {
     currentTemplate = templates.find(t => t.name === templateName);
     if (currentTemplate) {
       renderParameters(currentTemplate);
+      initializeChatContext();
     } else {
       console.warn('Template object not found for:', templateName);
     }
   } catch (err) {
     console.error('Failed to load templates:', err);
   }
+
+  updateFollowupAvailability();
 }
 
 function populateModelOptions(selectEl, options, selectedModel) {
@@ -142,6 +150,64 @@ function buildPromptText(template, inputText) {
   return replaceParameters(withInput, templateParams);
 }
 
+function normalizeMessageContent(value) {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function cloneMessages(messages) {
+  if (!Array.isArray(messages)) return [];
+  return messages.map((message) => ({
+    role: message.role,
+    content: message.content
+  }));
+}
+
+function initializeChatContext() {
+  if (!currentTemplate) return;
+
+  initialPromptText = buildPromptText(currentTemplate, capturedText);
+  if (!initialPromptText || initialPromptText.trim().length === 0) return;
+
+  if (isStreaming) {
+    activeRequestMessages = [{ role: 'user', content: initialPromptText }];
+    chatHistoryMessages = [];
+    return;
+  }
+
+  const responseText = normalizeMessageContent(responseTextArea.value);
+  chatHistoryMessages = [{ role: 'user', content: initialPromptText }];
+  if (responseText) {
+    chatHistoryMessages.push({ role: 'assistant', content: responseText });
+  }
+  activeRequestMessages = [];
+}
+
+function syncLatestAssistantInHistory(messages) {
+  const next = cloneMessages(messages);
+  const latestAssistantText = normalizeMessageContent(responseTextArea.value);
+  if (!latestAssistantText) return next;
+
+  if (next.length > 0 && next[next.length - 1].role === 'assistant') {
+    next[next.length - 1].content = latestAssistantText;
+  } else {
+    next.push({ role: 'assistant', content: latestAssistantText });
+  }
+
+  return next;
+}
+
+function finalizeActiveConversation() {
+  if (!Array.isArray(activeRequestMessages) || activeRequestMessages.length === 0) return;
+  chatHistoryMessages = syncLatestAssistantInHistory(activeRequestMessages);
+  activeRequestMessages = [];
+}
+
+function updateFollowupAvailability() {
+  if (!sendFollowupBtn) return;
+  const hasText = normalizeMessageContent(followupTextArea?.value).length > 0;
+  sendFollowupBtn.disabled = isStreaming || !hasText;
+}
+
 async function rerunPromptWithCurrentTemplate(modelId) {
   if (!currentTemplate) {
     console.warn('[ResponseReview] Cannot rerun prompt: template not loaded.');
@@ -154,9 +220,9 @@ async function rerunPromptWithCurrentTemplate(modelId) {
     return;
   }
 
-  currentResponseText = '';
-  responseTextArea.value = '';
-  startStreamingMode();
+  initialPromptText = promptText;
+  chatHistoryMessages = [];
+  activeRequestMessages = [{ role: 'user', content: promptText }];
 
   const settings = await window.electronAPI.getLlmSettings();
   const effectiveModel = modelId || currentModel || settings?.selectedModel;
@@ -165,10 +231,15 @@ async function rerunPromptWithCurrentTemplate(modelId) {
     return;
   }
 
+  currentResponseText = '';
+  responseTextArea.value = '';
+  startStreamingMode();
+
   await window.electronAPI.requestLlmResponse({
     templateId: currentTemplate.id,
     templateName: currentTemplate.name,
     promptText,
+    messages: cloneMessages(activeRequestMessages),
     inputText: capturedText,
     model: effectiveModel,
     temperature: settings?.temperature,
@@ -246,6 +317,7 @@ function startStreamingMode() {
   cancelBtn.textContent = 'Stop Streaming';
 
   startWaitingPlaceholder();
+  updateFollowupAvailability();
   
   console.log('Started streaming mode');
 }
@@ -270,6 +342,7 @@ function stopStreamingMode() {
   cancelBtn.textContent = 'Cancel';
 
   stopWaitingPlaceholder();
+  updateFollowupAvailability();
   
   console.log('Stopped streaming mode');
 }
@@ -370,6 +443,26 @@ function updateResponseText(newText) {
 function setupEventListeners() {
   // Replace text button
   replaceBtn.addEventListener('click', handleReplaceText);
+
+  if (sendFollowupBtn) {
+    sendFollowupBtn.addEventListener('click', handleSendFollowup);
+  }
+
+  if (followupTextArea) {
+    followupTextArea.addEventListener('input', updateFollowupAvailability);
+    followupTextArea.addEventListener('keydown', (e) => {
+      if (e.isComposing) return;
+      if (e.key !== 'Enter') return;
+
+      if (e.shiftKey) {
+        // Shift+Enter keeps the default textarea newline behavior.
+        return;
+      }
+
+      e.preventDefault();
+      handleSendFollowup();
+    });
+  }
   
   // Open history button
   continueBtn.addEventListener('click', handleContinueInChatbot);
@@ -401,7 +494,65 @@ function setupEventListeners() {
   if (window.electronAPI && window.electronAPI.onResponseComplete) {
     window.electronAPI.onResponseComplete(() => {
       stopStreamingMode();
+      finalizeActiveConversation();
     });
+  }
+}
+
+/**
+ * Ask model to revise the current response while keeping hidden history.
+ */
+async function handleSendFollowup() {
+  if (isStreaming) return;
+
+  const followupText = normalizeMessageContent(followupTextArea?.value);
+  if (!followupText) {
+    updateFollowupAvailability();
+    return;
+  }
+
+  const settings = await window.electronAPI.getLlmSettings();
+  const effectiveModel = currentModel || settings?.selectedModel;
+  if (!effectiveModel) {
+    console.warn('[ResponseReview] Cannot send follow-up: model is not selected.');
+    return;
+  }
+
+  if (!chatHistoryMessages.length && initialPromptText) {
+    chatHistoryMessages = [{ role: 'user', content: initialPromptText }];
+  }
+
+  const historyWithLatestAssistant = syncLatestAssistantInHistory(chatHistoryMessages);
+  const nextMessages = [
+    ...historyWithLatestAssistant,
+    { role: 'user', content: followupText }
+  ];
+
+  activeRequestMessages = nextMessages;
+  chatHistoryMessages = historyWithLatestAssistant;
+
+  currentResponseText = '';
+  responseTextArea.value = '';
+  if (followupTextArea) {
+    followupTextArea.value = '';
+  }
+  startStreamingMode();
+  updateFollowupAvailability();
+
+  try {
+    await window.electronAPI.requestLlmResponse({
+      templateId: currentTemplate?.id,
+      templateName: currentTemplate?.name || templateNameElement?.textContent || 'Follow-up',
+      promptText: followupText,
+      messages: cloneMessages(nextMessages),
+      inputText: capturedText,
+      model: effectiveModel,
+      temperature: settings?.temperature,
+      maxTokens: settings?.maxTokens
+    });
+  } catch (err) {
+    console.error('[ResponseReview] Follow-up request failed:', err);
+    stopStreamingMode();
   }
 }
 
