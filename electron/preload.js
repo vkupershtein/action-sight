@@ -98,6 +98,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   setOpenRouterApiKey: (apiKey) => ipcRenderer.invoke('set-openrouter-api-key', apiKey),
   getLlmSettings: () => ipcRenderer.invoke('get-llm-settings'),
   setSelectedModel: (modelId) => ipcRenderer.invoke('set-selected-model', modelId),
+  onSelectedModelChanged: (callback) => {
+    ipcRenderer.on('selected-model-changed', (_event, modelId) => callback(modelId));
+  },
   setLlmParams: (params) => ipcRenderer.invoke('set-llm-params', params),
   openExternalUrl: (url) => ipcRenderer.invoke('open-external-url', url),
 
