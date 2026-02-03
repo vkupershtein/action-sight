@@ -14,7 +14,7 @@ const SETTINGS_KEYS = {
 const DEFAULTS = {
   SELECTED_MODEL: 'openrouter/auto',
   TEMPERATURE: 0.7,
-  MAX_TOKENS: 1024
+  MAX_TOKENS: 5120
 };
 
 function isEncryptionAvailable() {
