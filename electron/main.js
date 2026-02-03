@@ -616,6 +616,14 @@ ipcMain.handle('close-response-review', async () => {
   return true;
 });
 
+// Response review: cancel active streaming but keep review window open
+ipcMain.handle('cancel-response-streaming', async () => {
+  if (workflowManager) {
+    workflowManager.onCancelResponseStreaming();
+  }
+  return true;
+});
+
 ipcMain.handle('prompt-send-failed', async (event, error) => {
   if (workflowManager) {
     workflowManager.onPromptSendFailed(error);

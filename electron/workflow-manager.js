@@ -443,6 +443,22 @@ class WorkflowManager {
     this.resetWorkflowState();
   }
 
+  /**
+   * Cancel active streaming but keep response review window open.
+   */
+  onCancelResponseStreaming() {
+    console.log('[Workflow] Cancel response streaming (keep review open)');
+    this.abortCurrentRequest('cancelled');
+
+    if (this.responseReviewWindow && this.responseReviewWindow.webContents) {
+      try {
+        this.responseReviewWindow.webContents.send('response-complete');
+      } catch (error) {
+        console.warn('[Workflow] Could not send completion signal after cancellation:', error?.message || error);
+      }
+    }
+  }
+
   async startLlmRequest({ templateId, templateName, promptText, inputText, model, modelCandidates, temperature, maxTokens, apiKey, onError }) {
     if (this.currentAbortController && !this.currentAbortController.signal.aborted) {
       this.abortCurrentRequest('replaced');
@@ -503,6 +519,7 @@ class WorkflowManager {
 
       if (this.currentAbortController?.signal?.aborted) {
         this.updateInteraction({ status: 'cancelled' });
+        this.currentAbortController = null;
         return;
       }
 
@@ -545,6 +562,7 @@ class WorkflowManager {
       } catch (error) {
         if (this.currentAbortController?.signal?.aborted) {
           this.updateInteraction({ status: 'cancelled' });
+          this.currentAbortController = null;
           return;
         }
 
