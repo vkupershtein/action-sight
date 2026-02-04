@@ -189,7 +189,24 @@
               </div>
             </div>
             <textarea id="templatePrompt" rows="6" required placeholder="Enter your prompt. Use {{input}} where selected text should be inserted."></textarea>
-            <small>Tip: Use {{input}} as placeholder for selected text</small>
+            <small>Tip: Use {{input}} for selected text. If image/PDF input is enabled, {{input}} is optional.</small>
+          </div>
+
+          <div class="form-group">
+            <label>OpenRouter Features:</label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="templateAllowImageInput">
+              Allow image upload input
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="templateAllowPdfInput">
+              Allow PDF upload input
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="templateEnableWebSearch">
+              Enable web search mode
+            </label>
+            <small>Image/PDF templates open the review window first so you can attach files before sending.</small>
           </div>
           
           <div class="form-actions">

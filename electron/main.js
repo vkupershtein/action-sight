@@ -203,19 +203,9 @@ async function handleHotkeyAsync() {
 
       workflowManager.startWorkflow(result.text);
     } else {
-      console.log('[Main] Text capture failed, showing main window');
-
-      if (mainWindow) {
-        if (mainWindow.isMinimized()) {
-          mainWindow.restore();
-        }
-        mainWindow.show();
-        mainWindow.setSkipTaskbar(false);
-        mainWindow.setPosition(originalBounds.x, originalBounds.y);
-        mainWindow.focus();
-
-        mainWindow.webContents.send('text-capture-failed');
-      }
+      console.log('[Main] Text capture empty; starting workflow with empty input');
+      workflowManager.setSourceWindowHandler(result.sourceHwnd);
+      workflowManager.startWorkflow('');
     }
   } catch (err) {
     console.error('[Main] Error handling hotkey:', err);

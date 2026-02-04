@@ -265,8 +265,9 @@ function renderParameters(template) {
  */
 export async function saveTemplate(templateData, editingTemplateId) {  
   try {
-    if (!containsInputPlaceholder(templateData?.prompt)) {      
-      showNotification('Template prompt must include {{input}} placeholder', 'error');
+    const requiresInputPlaceholder = !templateData?.allowImageInput && !templateData?.allowPdfInput;
+    if (requiresInputPlaceholder && !containsInputPlaceholder(templateData?.prompt)) {
+      showNotification('Template prompt must include {{input}} unless image/PDF input is enabled', 'error');
       return;
     }
 

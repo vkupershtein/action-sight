@@ -116,6 +116,9 @@ async function addCatalogTemplate(item) {
     const templateData = {
       name: item.name,
       prompt: item.prompt,
+      allowImageInput: !!(item.allowImageInput ?? item.allow_image_input),
+      allowPdfInput: !!(item.allowPdfInput ?? item.allow_pdf_input),
+      enableWebSearch: !!(item.enableWebSearch ?? item.enable_web_search)
     };
 
     await window.electronAPI.addTemplate(templateData);

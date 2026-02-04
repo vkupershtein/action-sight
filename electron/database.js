@@ -13,6 +13,9 @@ class TemplateDatabase {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
         prompt TEXT NOT NULL,
+        allow_image_input INTEGER NOT NULL DEFAULT 0,
+        allow_pdf_input INTEGER NOT NULL DEFAULT 0,
+        enable_web_search INTEGER NOT NULL DEFAULT 0,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
       )
@@ -32,6 +35,9 @@ class TemplateDatabase {
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           name TEXT NOT NULL,
           prompt TEXT NOT NULL,
+          allow_image_input INTEGER NOT NULL DEFAULT 0,
+          allow_pdf_input INTEGER NOT NULL DEFAULT 0,
+          enable_web_search INTEGER NOT NULL DEFAULT 0,
           created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
           updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
         );
@@ -43,6 +49,8 @@ class TemplateDatabase {
       `);
       console.log('[Database] Migration completed: templates table updated');
     }
+
+    this.ensureTemplateFeatureColumns();
 
     // Create settings table if it doesn't exist
     const createSettingsTableSQL = `
@@ -88,12 +96,18 @@ class TemplateDatabase {
     if (count.count === 0) {
       this.addTemplate({
         name: 'Improve Text',
-        prompt: 'Please improve the following text, making it more clear and professional:\n\n{{input}}'
+        prompt: 'Please improve the following text, making it more clear and professional:\n\n{{input}}',
+        allowImageInput: false,
+        allowPdfInput: false,
+        enableWebSearch: false
       });
       
       this.addTemplate({
         name: 'Translate to English',
-        prompt: 'Translate the following text to English:\n\n{{input}}'
+        prompt: 'Translate the following text to English:\n\n{{input}}',
+        allowImageInput: false,
+        allowPdfInput: false,
+        enableWebSearch: false
       });
     }
 
@@ -129,38 +143,46 @@ class TemplateDatabase {
 
   getAllTemplates() {
     const stmt = this.db.prepare('SELECT * FROM templates ORDER BY created_at DESC');
-    return stmt.all();
+    return stmt.all().map((row) => this.normalizeTemplateRow(row));
   }
 
   getTemplate(id) {
     const stmt = this.db.prepare('SELECT * FROM templates WHERE id = ?');
-    return stmt.get(id);
+    return this.normalizeTemplateRow(stmt.get(id));
   }
 
   addTemplate(template) {
     const stmt = this.db.prepare(`
-      INSERT INTO templates (name, prompt)
-      VALUES (?, ?)
+      INSERT INTO templates (name, prompt, allow_image_input, allow_pdf_input, enable_web_search)
+      VALUES (?, ?, ?, ?, ?)
     `);
     
+    const normalized = this.normalizeTemplateInput(template);
     const info = stmt.run(
       template.name,
-      template.prompt
+      template.prompt,
+      normalized.allow_image_input,
+      normalized.allow_pdf_input,
+      normalized.enable_web_search
     );
     
-    return { id: info.lastInsertRowid, ...template };
+    return this.getTemplate(info.lastInsertRowid);
   }
 
   updateTemplate(id, template) {
     const stmt = this.db.prepare(`
       UPDATE templates 
-      SET name = ?, prompt = ?
+      SET name = ?, prompt = ?, allow_image_input = ?, allow_pdf_input = ?, enable_web_search = ?
       WHERE id = ?
     `);
     
+    const normalized = this.normalizeTemplateInput(template);
     stmt.run(
       template.name,
       template.prompt,
+      normalized.allow_image_input,
+      normalized.allow_pdf_input,
+      normalized.enable_web_search,
       id
     );
     
@@ -271,6 +293,51 @@ class TemplateDatabase {
     const stmt = this.db.prepare('DELETE FROM interactions WHERE id = ?');
     const info = stmt.run(id);
     return info.changes > 0;
+  }
+
+  ensureTemplateFeatureColumns() {
+    const columns = this.db.prepare('PRAGMA table_info(templates)').all();
+    const existing = new Set(columns.map((column) => column.name));
+    const additions = [
+      'allow_image_input',
+      'allow_pdf_input',
+      'enable_web_search'
+    ];
+
+    additions.forEach((columnName) => {
+      if (existing.has(columnName)) return;
+      this.db.exec(`ALTER TABLE templates ADD COLUMN ${columnName} INTEGER NOT NULL DEFAULT 0`);
+      console.log(`[Database] Migration completed: added templates.${columnName}`);
+    });
+  }
+
+  normalizeTemplateInput(template) {
+    return {
+      allow_image_input: this.toDbBool(template?.allowImageInput ?? template?.allow_image_input),
+      allow_pdf_input: this.toDbBool(template?.allowPdfInput ?? template?.allow_pdf_input),
+      enable_web_search: this.toDbBool(template?.enableWebSearch ?? template?.enable_web_search)
+    };
+  }
+
+  normalizeTemplateRow(template) {
+    if (!template) return template;
+    return {
+      ...template,
+      allow_image_input: this.fromDbBool(template.allow_image_input),
+      allow_pdf_input: this.fromDbBool(template.allow_pdf_input),
+      enable_web_search: this.fromDbBool(template.enable_web_search),
+      allowImageInput: this.fromDbBool(template.allow_image_input),
+      allowPdfInput: this.fromDbBool(template.allow_pdf_input),
+      enableWebSearch: this.fromDbBool(template.enable_web_search)
+    };
+  }
+
+  toDbBool(value) {
+    return value ? 1 : 0;
+  }
+
+  fromDbBool(value) {
+    return value === 1 || value === true || value === '1';
   }
 }
 

@@ -164,6 +164,7 @@ async function init() {
         promptText,
         inputText: capturedText,
         model,
+        enableWebSearch: templateHasWebSearch(template),
         temperature: settings?.temperature,
         maxTokens: settings?.maxTokens
       });
@@ -190,6 +191,10 @@ function buildPromptText(template, capturedText) {
   const params = getTemplateParams(template.id);
   promptText = replaceParameters(promptText, params);
   return promptText;
+}
+
+function templateHasWebSearch(template) {
+  return !!(template?.enableWebSearch ?? template?.enable_web_search);
 }
 
 /**
