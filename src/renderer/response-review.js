@@ -17,12 +17,20 @@ const parameterContainer = document.getElementById('parameterContainer');
 const modelContainer = document.getElementById('modelContainer');
 const followupTextArea = document.getElementById('followupText');
 const sendFollowupBtn = document.getElementById('sendFollowupBtn');
+const addAttachmentBtn = document.getElementById('addAttachmentBtn');
+const attachmentInput = document.getElementById('attachmentInput');
+const attachmentList = document.getElementById('attachmentList');
 
 let currentResponseText = '';
 let isStreaming = false;
 let capturedText = '';
 let waitingInterval = null;
 let waitingDots = 0;
+let deferInitialLlmStart = false;
+let hasStartedInitialRequest = false;
+let supportsImageInput = false;
+let supportsPdfInput = false;
+let selectedAttachments = [];
 
 let templates = [];
 let currentTemplate = null;
@@ -39,9 +47,11 @@ async function init() {
 
   // Get data from URL parameters
   const urlParams = new URLSearchParams(window.location.search);
+  const templateId = Number(urlParams.get('templateId')) || null;
   const encodedTemplateName = urlParams.get('template') || 'Unknown Template';
   const responseText = urlParams.get('response') || '';
   const encodedCapturedText = urlParams.get('text') || '';
+  deferInitialLlmStart = urlParams.get('deferInitialLlmStart') === '1';
   
   // Decode parameters
   const templateName = encodedTemplateName !== 'Unknown Template' 
@@ -50,6 +60,7 @@ async function init() {
   
   currentResponseText = decodeURIComponent(responseText);
   capturedText = decodeURIComponent(encodedCapturedText);
+  hasStartedInitialRequest = !deferInitialLlmStart;
   
   // Set the template name
   templateNameElement.textContent = templateName;
@@ -58,7 +69,7 @@ async function init() {
   responseTextArea.value = currentResponseText;
   
   // Check if we're in streaming mode (empty initial response)
-  if (!currentResponseText || currentResponseText.trim() === '') {
+  if (!deferInitialLlmStart && (!currentResponseText || currentResponseText.trim() === '')) {
     startStreamingMode();
   }
   
@@ -74,8 +85,11 @@ async function init() {
   try {
     await renderModelSelector();
     templates = await window.electronAPI.getTemplates();
-    currentTemplate = templates.find(t => t.name === templateName);
+    currentTemplate = templates.find(t => Number(t.id) === templateId) || templates.find(t => t.name === templateName);
     if (currentTemplate) {
+      supportsImageInput = templateAllowsImageInput(currentTemplate);
+      supportsPdfInput = templateAllowsPdfInput(currentTemplate);
+      setupAttachmentUi();
       renderParameters(currentTemplate);
       initializeChatContext();
     } else {
@@ -135,6 +149,9 @@ async function renderModelSelector() {
 
     try {
       await window.electronAPI.setSelectedModel(newModel);
+      if (deferInitialLlmStart && !hasStartedInitialRequest) {
+        return;
+      }
       await rerunPromptWithCurrentTemplate(newModel);
     } catch (err) {
       console.error('[ResponseReview] Failed to change model:', err);
@@ -144,10 +161,136 @@ async function renderModelSelector() {
   modelContainer.appendChild(select);
 }
 
+function setupAttachmentUi() {
+  if (!attachmentInput) return;
+
+  const attachmentsEnabled = supportsImageInput || supportsPdfInput;
+  if (addAttachmentBtn) {
+    addAttachmentBtn.style.display = attachmentsEnabled ? 'inline-flex' : 'none';
+  }
+  if (!attachmentsEnabled) return;
+
+  attachmentInput.accept = getAttachmentAcceptValue();
+  attachmentInput.addEventListener('change', handleAttachmentSelection);
+
+  if (deferInitialLlmStart) {
+    replaceBtn.disabled = true;
+    continueBtn.disabled = true;
+    if (sendFollowupBtn) sendFollowupBtn.disabled = true;
+    responseTextArea.value = 'Attach file(s), then press "Send".';
+  }
+}
+
 function buildPromptText(template, inputText) {
   const withInput = replaceInputPlaceholder(template?.prompt || '', inputText || '');
   const templateParams = getTemplateParams(template?.id);
   return replaceParameters(withInput, templateParams);
+}
+
+function templateAllowsImageInput(template) {
+  return !!(template?.allowImageInput ?? template?.allow_image_input);
+}
+
+function templateAllowsPdfInput(template) {
+  return !!(template?.allowPdfInput ?? template?.allow_pdf_input);
+}
+
+function templateHasWebSearch(template) {
+  return !!(template?.enableWebSearch ?? template?.enable_web_search);
+}
+
+function getAttachmentAcceptValue() {
+  const accepts = [];
+  if (supportsImageInput) accepts.push('image/*');
+  if (supportsPdfInput) accepts.push('application/pdf,.pdf');
+  return accepts.join(',');
+}
+
+function getAttachmentType(file) {
+  const mime = file?.type || '';
+  if (supportsImageInput && mime.startsWith('image/')) return 'image';
+  if (supportsPdfInput && (mime === 'application/pdf' || file?.name?.toLowerCase()?.endsWith('.pdf'))) return 'pdf';
+  return null;
+}
+
+function fileToDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+    reader.onerror = () => reject(reader.error || new Error('Failed to read file'));
+    reader.readAsDataURL(file);
+  });
+}
+
+function buildAttachmentParts() {
+  return selectedAttachments.map((attachment) => {
+    if (attachment.type === 'image') {
+      return {
+        type: 'image_url',
+        image_url: {
+          url: attachment.dataUrl
+        }
+      };
+    }
+
+    return {
+      type: 'file',
+      file: {
+        filename: attachment.name,
+        file_data: attachment.dataUrl
+      }
+    };
+  });
+}
+
+function renderAttachmentList() {
+  if (!attachmentList) return;
+  attachmentList.innerHTML = '';
+
+  selectedAttachments.forEach((attachment, index) => {
+    const chip = document.createElement('div');
+    chip.className = 'attachment-chip';
+    chip.innerHTML = `<span>${attachment.type.toUpperCase()}: ${attachment.name}</span><button type="button" aria-label="Remove attachment">&times;</button>`;
+
+    const removeBtn = chip.querySelector('button');
+    removeBtn?.addEventListener('click', () => {
+      selectedAttachments = selectedAttachments.filter((_, itemIndex) => itemIndex !== index);
+      renderAttachmentList();
+      updateFollowupAvailability();
+    });
+
+    attachmentList.appendChild(chip);
+  });
+}
+
+async function handleAttachmentSelection(event) {
+  const files = Array.from(event?.target?.files || []);
+  if (!files.length) return;
+
+  const next = [];
+  for (const file of files) {
+    const type = getAttachmentType(file);
+    if (!type) continue;
+
+    try {
+      const dataUrl = await fileToDataUrl(file);
+      next.push({ name: file.name, type, dataUrl });
+    } catch (err) {
+      console.warn('[ResponseReview] Failed to read attachment:', file.name, err?.message || err);
+    }
+  }
+
+  if (!next.length) {
+    console.warn('[ResponseReview] No supported attachments were selected.');
+  } else {
+    selectedAttachments = [...selectedAttachments, ...next];
+    renderAttachmentList();
+  }
+
+  if (attachmentInput) {
+    attachmentInput.value = '';
+  }
+  updateFollowupAvailability();
 }
 
 function normalizeMessageContent(value) {
@@ -164,6 +307,13 @@ function cloneMessages(messages) {
 
 function initializeChatContext() {
   if (!currentTemplate) return;
+
+  if (deferInitialLlmStart && !hasStartedInitialRequest) {
+    initialPromptText = '';
+    chatHistoryMessages = [];
+    activeRequestMessages = [];
+    return;
+  }
 
   initialPromptText = buildPromptText(currentTemplate, capturedText);
   if (!initialPromptText || initialPromptText.trim().length === 0) return;
@@ -204,6 +354,13 @@ function finalizeActiveConversation() {
 
 function updateFollowupAvailability() {
   if (!sendFollowupBtn) return;
+  const isBeforeInitialRequest = deferInitialLlmStart && !hasStartedInitialRequest;
+  if (isBeforeInitialRequest) {
+    const requiresAttachments = supportsImageInput || supportsPdfInput;
+    sendFollowupBtn.disabled = isStreaming || (requiresAttachments && selectedAttachments.length === 0);
+    return;
+  }
+
   const hasText = normalizeMessageContent(followupTextArea?.value).length > 0;
   sendFollowupBtn.disabled = isStreaming || !hasText;
 }
@@ -211,6 +368,11 @@ function updateFollowupAvailability() {
 async function rerunPromptWithCurrentTemplate(modelId) {
   if (!currentTemplate) {
     console.warn('[ResponseReview] Cannot rerun prompt: template not loaded.');
+    return;
+  }
+
+  if (deferInitialLlmStart && !hasStartedInitialRequest) {
+    console.log('[ResponseReview] Rerun deferred until initial prompt is started.');
     return;
   }
 
@@ -235,6 +397,8 @@ async function rerunPromptWithCurrentTemplate(modelId) {
   responseTextArea.value = '';
   startStreamingMode();
 
+  const attachments = buildAttachmentParts();
+
   await window.electronAPI.requestLlmResponse({
     templateId: currentTemplate.id,
     templateName: currentTemplate.name,
@@ -242,6 +406,8 @@ async function rerunPromptWithCurrentTemplate(modelId) {
     messages: cloneMessages(activeRequestMessages),
     inputText: capturedText,
     model: effectiveModel,
+    attachments,
+    enableWebSearch: templateHasWebSearch(currentTemplate),
     temperature: settings?.temperature,
     maxTokens: settings?.maxTokens
   });
@@ -285,6 +451,10 @@ function renderParameters(template) {
       const updatedParams = getTemplateParams(template.id);
       updatedParams[param.name] = newValue;
       setTemplateParams(template.id, updatedParams);
+
+      if (deferInitialLlmStart && !hasStartedInitialRequest) {
+        return;
+      }
       
       try {
         await rerunPromptWithCurrentTemplate(currentModel);
@@ -448,6 +618,12 @@ function setupEventListeners() {
     sendFollowupBtn.addEventListener('click', handleSendFollowup);
   }
 
+  if (addAttachmentBtn && attachmentInput) {
+    addAttachmentBtn.addEventListener('click', () => {
+      attachmentInput.click();
+    });
+  }
+
   if (followupTextArea) {
     followupTextArea.addEventListener('input', updateFollowupAvailability);
     followupTextArea.addEventListener('keydown', (e) => {
@@ -502,8 +678,58 @@ function setupEventListeners() {
 /**
  * Ask model to revise the current response while keeping hidden history.
  */
+async function handleRunPrompt() {
+  if (isStreaming || !currentTemplate) return;
+
+  const requiresAttachments = supportsImageInput || supportsPdfInput;
+  if (requiresAttachments && selectedAttachments.length === 0) {
+    console.warn('[ResponseReview] Cannot run prompt: missing required attachment.');
+    return;
+  }
+
+  const settings = await window.electronAPI.getLlmSettings();
+  const effectiveModel = currentModel || settings?.selectedModel;
+  if (!effectiveModel) {
+    console.warn('[ResponseReview] Cannot run prompt: model is not selected.');
+    return;
+  }
+
+  const promptText = buildPromptText(currentTemplate, capturedText);
+  if (!promptText || promptText.trim().length === 0) {
+    console.warn('[ResponseReview] Cannot run prompt: prompt is empty.');
+    return;
+  }
+
+  hasStartedInitialRequest = true;
+  initialPromptText = promptText;
+  activeRequestMessages = [{ role: 'user', content: promptText }];
+  chatHistoryMessages = [];
+
+  currentResponseText = '';
+  responseTextArea.value = '';
+  startStreamingMode();
+  updateFollowupAvailability();
+
+  await window.electronAPI.requestLlmResponse({
+    templateId: currentTemplate.id,
+    templateName: currentTemplate.name,
+    promptText,
+    messages: cloneMessages(activeRequestMessages),
+    inputText: capturedText,
+    model: effectiveModel,
+    attachments: buildAttachmentParts(),
+    enableWebSearch: templateHasWebSearch(currentTemplate),
+    temperature: settings?.temperature,
+    maxTokens: settings?.maxTokens
+  });
+}
+
 async function handleSendFollowup() {
   if (isStreaming) return;
+  if (deferInitialLlmStart && !hasStartedInitialRequest) {
+    await handleRunPrompt();
+    return;
+  }
 
   const followupText = normalizeMessageContent(followupTextArea?.value);
   if (!followupText) {
@@ -547,6 +773,7 @@ async function handleSendFollowup() {
       messages: cloneMessages(nextMessages),
       inputText: capturedText,
       model: effectiveModel,
+      enableWebSearch: templateHasWebSearch(currentTemplate),
       temperature: settings?.temperature,
       maxTokens: settings?.maxTokens
     });

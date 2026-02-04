@@ -16,20 +16,125 @@ function normalizeMessages(messages) {
     .filter((message) => message && typeof message === 'object')
     .map((message) => ({
       role: typeof message.role === 'string' ? message.role : '',
-      content: typeof message.content === 'string' ? message.content : ''
+      content: normalizeMessageContent(message.content)
     }))
-    .filter((message) => ['system', 'user', 'assistant'].includes(message.role) && message.content.trim().length > 0);
+    .filter((message) => ['system', 'user', 'assistant'].includes(message.role) && hasMessageContent(message.content));
 }
 
-function buildPayload({ model, promptText, messages, temperature, maxTokens }) {
+function normalizeMessageContent(content) {
+  if (typeof content === 'string') {
+    return content;
+  }
+
+  if (!Array.isArray(content)) {
+    return '';
+  }
+
+  const normalized = content
+    .map((part) => normalizeContentPart(part))
+    .filter(Boolean);
+
+  return normalized;
+}
+
+function normalizeContentPart(part) {
+  if (!part || typeof part !== 'object') return null;
+
+  if (part.type === 'text' && typeof part.text === 'string' && part.text.trim().length > 0) {
+    return { type: 'text', text: part.text };
+  }
+
+  if (part.type === 'image_url' && part.image_url?.url) {
+    return {
+      type: 'image_url',
+      image_url: { url: String(part.image_url.url) }
+    };
+  }
+
+  if (part.type === 'file' && part.file?.file_data) {
+    return {
+      type: 'file',
+      file: {
+        file_data: String(part.file.file_data),
+        ...(part.file.filename ? { filename: String(part.file.filename) } : {})
+      }
+    };
+  }
+
+  return null;
+}
+
+function hasMessageContent(content) {
+  if (typeof content === 'string') return content.trim().length > 0;
+  return Array.isArray(content) && content.length > 0;
+}
+
+function normalizeAttachments(attachments) {
+  if (!Array.isArray(attachments)) return [];
+
+  return attachments
+    .map((part) => normalizeContentPart(part))
+    .filter(Boolean)
+    .filter((part) => part.type === 'image_url' || part.type === 'file');
+}
+
+function appendAttachmentsToMessages(messages, promptText, attachments) {
+  const normalizedAttachments = normalizeAttachments(attachments);
+  if (!normalizedAttachments.length) return messages;
+
+  if (messages.length === 0) {
+    const parts = [];
+    if (typeof promptText === 'string' && promptText.trim().length > 0) {
+      parts.push({ type: 'text', text: promptText });
+    }
+
+    return [{ role: 'user', content: [...parts, ...normalizedAttachments] }];
+  }
+
+  const nextMessages = messages.map((message) => ({ ...message }));
+  for (let i = nextMessages.length - 1; i >= 0; i -= 1) {
+    const message = nextMessages[i];
+    if (message.role !== 'user') continue;
+
+    if (typeof message.content === 'string') {
+      const parts = [];
+      if (message.content.trim().length > 0) {
+        parts.push({ type: 'text', text: message.content });
+      }
+      message.content = [...parts, ...normalizedAttachments];
+    } else if (Array.isArray(message.content)) {
+      message.content = [...message.content, ...normalizedAttachments];
+    }
+    return nextMessages;
+  }
+
+  const fallbackParts = [];
+  if (typeof promptText === 'string' && promptText.trim().length > 0) {
+    fallbackParts.push({ type: 'text', text: promptText });
+  }
+  nextMessages.push({ role: 'user', content: [...fallbackParts, ...normalizedAttachments] });
+  return nextMessages;
+}
+
+function buildPayload({ model, promptText, messages, attachments, enableWebSearch, temperature, maxTokens }) {
   const normalizedMessages = normalizeMessages(messages);
+  const messagesWithAttachments = appendAttachmentsToMessages(
+    normalizedMessages.length > 0
+      ? normalizedMessages
+      : [{ role: 'user', content: promptText }],
+    promptText,
+    attachments
+  );
+
   const payload = {
     model,
     stream: true,
-    messages: normalizedMessages.length > 0
-      ? normalizedMessages
-      : [{ role: 'user', content: promptText }]
+    messages: messagesWithAttachments
   };
+
+  if (enableWebSearch) {
+    payload.plugins = [{ id: 'web' }];
+  }
 
   if (typeof temperature === 'number' && Number.isFinite(temperature)) {
     payload.temperature = temperature;
@@ -42,7 +147,7 @@ function buildPayload({ model, promptText, messages, temperature, maxTokens }) {
   return payload;
 }
 
-async function streamChatCompletion({ apiKey, model, promptText, messages, temperature, maxTokens, signal, onDelta }) {
+async function streamChatCompletion({ apiKey, model, promptText, messages, attachments, enableWebSearch, temperature, maxTokens, signal, onDelta }) {
   if (!apiKey) {
     throw new Error('Missing OpenRouter API key');
   }
@@ -54,7 +159,7 @@ async function streamChatCompletion({ apiKey, model, promptText, messages, tempe
   const response = await fetch(OPENROUTER_API_URL, {
     method: 'POST',
     headers: buildHeaders(apiKey),
-    body: JSON.stringify(buildPayload({ model, promptText, messages, temperature, maxTokens })),
+    body: JSON.stringify(buildPayload({ model, promptText, messages, attachments, enableWebSearch, temperature, maxTokens })),
     signal
   });
 

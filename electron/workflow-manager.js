@@ -32,6 +32,7 @@ class WorkflowManager {
     this.currentInteractionId = null;
     this.lastInteractionFlush = 0;
     this.lastInteractionLength = 0;
+    this.deferInitialLlmStart = false;
     
     // Window state preservation
     this.originalBounds = null;
@@ -122,10 +123,17 @@ class WorkflowManager {
     
     this.currentTemplate = template;
     this.currentCapturedText = capturedText;
+    this.deferInitialLlmStart = this.templateRequiresFileInput(template);
     
     // Close template selector and other modals
     this.closeAllModals();
-    
+
+    if (this.deferInitialLlmStart) {
+      console.log('[Workflow] Template requires file input, opening review before request.');
+      this.showResponseReview('', template.name, { deferInitialLlmStart: true });
+      return;
+    }
+
     // Send processing request to main window (in background)
     this.processInBackground(template, capturedText);
   }
@@ -256,9 +264,10 @@ class WorkflowManager {
    * @param {string} responseText - Response text to review
    * @param {string} templateName - Template name
    */
-  showResponseReview(responseText, templateName) {
+  showResponseReview(responseText, templateName, options = {}) {
     const { BrowserWindow, screen } = require('electron');
     const path = require('path');
+    const deferInitialLlmStart = !!(options.deferInitialLlmStart ?? this.deferInitialLlmStart);
     
     if (this.responseReviewWindow) {
       this.responseReviewWindow.focus();
@@ -305,12 +314,15 @@ class WorkflowManager {
     const encodedTemplate = encodeURIComponent(templateName);
     const encodedResponse = encodeURIComponent(responseText);
     const encodedCapturedText = encodeURIComponent(this.currentCapturedText || '');
+    const templateId = this.currentTemplate?.id != null ? String(this.currentTemplate.id) : '';
 
     this.responseReviewWindow.loadFile('src/renderer/response-review.html', {
       query: { 
+        templateId,
         template: encodedTemplate,
         response: encodedResponse,
-        text: encodedCapturedText
+        text: encodedCapturedText,
+        deferInitialLlmStart: deferInitialLlmStart ? '1' : '0'
       }
     });
 
@@ -433,6 +445,7 @@ class WorkflowManager {
     this.currentInteractionId = null;
     this.lastInteractionFlush = 0;
     this.lastInteractionLength = 0;
+    this.deferInitialLlmStart = false;
   }
   
   /**
@@ -483,7 +496,7 @@ class WorkflowManager {
     return '';
   }
 
-  async startLlmRequest({ templateId, templateName, promptText, messages, inputText, model, modelCandidates, temperature, maxTokens, apiKey, onError }) {
+  async startLlmRequest({ templateId, templateName, promptText, messages, inputText, attachments, enableWebSearch, model, modelCandidates, temperature, maxTokens, apiKey, onError }) {
     if (this.currentAbortController && !this.currentAbortController.signal.aborted) {
       this.abortCurrentRequest('replaced');
     }
@@ -573,6 +586,8 @@ class WorkflowManager {
           model: candidate,
           promptText: effectivePromptText,
           messages: normalizedMessages,
+          attachments,
+          enableWebSearch,
           temperature,
           maxTokens,
           signal: this.currentAbortController.signal,
@@ -661,6 +676,15 @@ class WorkflowManager {
     } catch (error) {
       console.warn('[Workflow] Failed to broadcast interaction update:', error?.message || error);
     }
+  }
+
+  templateRequiresFileInput(template) {
+    return !!(
+      template?.allowImageInput ||
+      template?.allowPdfInput ||
+      template?.allow_image_input ||
+      template?.allow_pdf_input
+    );
   }
 }
 

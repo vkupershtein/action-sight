@@ -29,8 +29,11 @@
         <label for="followupText">Ask the model to revise this response:</label>
         <div class="followup-row">
           <textarea id="followupText" rows="2" placeholder="e.g. Make it shorter and more direct."></textarea>
+          <button class="btn btn-tertiary" id="addAttachmentBtn" title="Add files" style="display: none;">+</button>
           <button class="btn btn-secondary" id="sendFollowupBtn">Send</button>
         </div>
+        <input id="attachmentInput" type="file" multiple style="display: none;" />
+        <div id="attachmentList" class="attachment-list"></div>
       </div>
     </div>
     

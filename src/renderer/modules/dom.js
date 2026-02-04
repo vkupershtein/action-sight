@@ -36,6 +36,9 @@ export function getDomElements() {
       templatePromptInput: document.getElementById('templatePrompt'),
       insertInputPlaceholderBtn: document.getElementById('insertInputPlaceholderBtn'),
       insertParameterPlaceholderBtn: document.getElementById('insertParameterPlaceholderBtn'),
+      templateAllowImageInputCheckbox: document.getElementById('templateAllowImageInput'),
+      templateAllowPdfInputCheckbox: document.getElementById('templateAllowPdfInput'),
+      templateEnableWebSearchCheckbox: document.getElementById('templateEnableWebSearch'),
       // legacy (auto_replace removed from schema)
       templateAutoReplaceCheckbox: document.getElementById('templateAutoReplace'),
       
