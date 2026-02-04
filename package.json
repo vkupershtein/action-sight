@@ -1,6 +1,6 @@
 {
   "name": "prompt-catcher",
-  "version": "2.2.8",
+  "version": "2.3.0",
   "productName": "PromptCatcher",
   "description": "Desktop application to apply prompt templates to selected text and get responses from web chatbots",
   "main": "electron/main.js",
