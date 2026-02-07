@@ -1,474 +1,131 @@
-# System Patterns: PromptCatcher
+﻿# System Patterns: PromptCatcher
 
 ## Architecture Overview
 
-PromptCatcher follows a classic Electron architecture with three distinct layers:
+PromptCatcher uses a standard Electron split between main and renderer processes.
 
 ```
-┌─────────────────────────────────────────────────┐
-│           Main Process (Node.js)                │
-│  - Window management                            │
-│  - Global hotkey registration                   │
-│  - Database operations                          │
-│  - Clipboard/automation                         │
-└────────────────┬────────────────────────────────┘
-                 │ IPC Communication
-                 │ (preload.js bridge)
-┌────────────────┴────────────────────────────────┐
-│         Renderer Process (Browser)              │
-│  - UI rendering                                 │
-│  - Template management interface                │
-│  - WebView for chatbot interaction              │
-└─────────────────────────────────────────────────┘
++-----------------------------+
+| Main Process (Node.js)      |
+| - Window and tray control   |
+| - Global hotkey             |
+| - Clipboard automation      |
+| - OpenRouter streaming      |
+| - Model resolution/cache    |
+| - Database (SQLite)         |
+| - Workflow orchestration    |
++--------------+--------------+
+               |
+               | IPC via preload.js
+               v
++-----------------------------+
+| Renderer Process (UI)       |
+| - Templates + catalog UI    |
+| - History and details        |
+| - Settings and onboarding    |
+| - Template selector modal    |
+| - Response review modal      |
++-----------------------------+
 ```
 
-## Key Components and Relationships
+## Key Components
 
 ### 1. Main Process (`electron/main.js`)
-**Responsibilities:**
-- Application lifecycle management
-- BrowserWindow creation and management (main window + 3 modal windows)
-- Global hotkey registration (default: `Ctrl+Space`)
-- IPC handler registration
-- Database, clipboard manager, and WorkflowManager initialization
-- System tray icon management
 
-**Critical Patterns:**
-- Uses singleton pattern for window, database, clipboard manager, and WorkflowManager instances
-- Global hotkey triggers either:
-  - **Direct run** via pinned default template (skip selector), or
-  - WorkflowManager.startWorkflow() → shows template selector modal
-- Main window now starts hidden, shown only via tray or "Continue in Chatbot" action
-- Ensures proper cleanup on app quit (unregister hotkeys, close database, close all modals)
-- Tray icon provides access to hidden main window
+Responsibilities:
 
-### 2. Database Layer (`electron/database.js`)
-**Responsibilities:**
-- SQLite database abstraction
-- Template CRUD operations
-- Schema management and migrations
+- Create and manage windows (main, template selector, response review).
+- Register and handle the global hotkey.
+- Coordinate workflow state and modal lifecycle.
+- Own the OpenRouter streaming client and model resolution.
+- Store templates, settings, and interactions in SQLite.
 
-**Design Patterns:**
-- Repository pattern: Encapsulates all data access
-- Schema initialization on construction
-- Auto-timestamps via SQLite triggers
-- Seeding with default templates on first run
+### 2. Workflow Manager (`electron/workflow-manager.js`)
 
-**Database Schema:**
-```sql
-templates {
-  id: INTEGER PRIMARY KEY AUTOINCREMENT
-  name: TEXT NOT NULL
-  prompt: TEXT NOT NULL
-  chatbot: TEXT NOT NULL DEFAULT 'chatgpt'
-  created_at: DATETIME
-  updated_at: DATETIME (auto-updated via trigger)
-}
+- Orchestrates the modal workflow.
+- Starts background LLM requests and streams updates to the response review modal.
+- Handles cancellation, replace text action, and opening the main window.
+- Creates interaction history entries and updates them during streaming.
 
-settings {
-  key: TEXT PRIMARY KEY
-  value: TEXT NOT NULL
-  updated_at: DATETIME
-}
+### 3. Database (`electron/database.js`)
+
+Tables:
+
 ```
+templates:
+  id, name, prompt,
+  allow_image_input, allow_pdf_input, enable_web_search,
+  created_at, updated_at
 
-### 3. WorkflowManager (`electron/workflow-manager.js`)
-**Responsibilities:**
-- Orchestrates complete modal-based workflow
-- Manages lifecycle of modal windows (template selector, response review)
-- Coordinates state transitions between workflow stages
-- Handles IPC communication from modal windows
+settings:
+  key, value, updated_at
 
-**Modal Windows:**
-1. **Template Selector (700x450px)**:
-   - Carousel-style display (3 templates visible)
-   - Keyboard navigation (←/→, Enter, Escape)
-   - Receives captured text via URL parameter
-   - User selects template or cancels
-
-2. **Response Review (700x600px)**:
-   - Shows chatbot response in editable textarea
-   - Two action buttons: "Replace Text" or "Continue in Chatbot"
-   - User can edit response before applying
-   - More flexible than auto-replace
-   - **Streaming updates** provide progress feedback (no separate loading window)
-
-**Workflow Coordination:**
+interactions:
+  id, template_id, template_name, model,
+  prompt_text, input_text, response_text,
+  status, error, created_at, updated_at
 ```
-startWorkflow(capturedText)
-    ↓
-showTemplateSelector()
-    ↓
-onTemplateSelected(template, text)
-    ↓
-[Main window processes in background]
-    ↓
-onResponseReady(responseText)
-    ↓
-showResponseReview()
-    ↓
-onReplaceTextAndClose(text) OR onOpenMainWindow()
-```
-
-### Default Template Pinning (January 2026)
-- Persisted in SQLite settings as `default_template_id`.
-- Renderer exposes controls to set/unset default in:
-  - Main template sidebar list
-  - Template selector carousel card
-- When set, the hotkey flow skips the template selector.
-
-**Design Patterns:**
-- Coordinator pattern: Central orchestration of complex multi-window workflow
-- State machine: Manages transitions between workflow stages
-- Frameless windows: All modals use `frame: false, transparent: true, alwaysOnTop: true`
-- URL parameters: Data passed to modal windows via encoded query strings
-- IPC callbacks: Modals communicate back via preload API methods
 
 ### 4. Clipboard Manager (`electron/clipboard.js`)
-**Responsibilities:**
-- Capture selected text from any application
-- Paste text back to original application
-- System automation via custom native Windows module
 
-**Critical Implementation:**
-- **Capture Flow:**
-  1. Capture current foreground window handle
-  2. Clear clipboard before capturing
-  3. Send Ctrl+C to copy from current window (using native module)
-  4. Wait for clipboard to be populated, then read it
-  5. Return captured text with source window handle
+- Captures selected text via native Windows automation.
+- Restores clipboard contents after capture.
+- Pastes edited responses back into the source application.
 
-- **Paste Flow:**
-  1. Copy text to clipboard
-  2. Switch to source window using native module
-  3. Send Ctrl+V with proper timing
-  4. Clear clipboard after paste
+### 5. OpenRouter Client (`electron/openrouter-client.js`)
 
-**Native Module Integration:**
-- **getForegroundWindow()**: Captures current window handle for precise pasting
-- **ctrlC()**: Simulates Ctrl+C with proper modifier key handling and timing
-- **ctrlV()**: Simulates Ctrl+V with proper timing and window focus
-- **setForegroundWindow()**: Restores focus to original application window
+- Sends streaming chat completions to OpenRouter.
+- Supports attachments, web search plugins, temperature, and max tokens.
+- Parses SSE responses and yields deltas to the workflow manager.
 
-**Advantages over RobotJS:**
-- Direct Windows API access for better reliability
-- Custom retry logic and timing control
-- Better modifier key conflict resolution
-- No external dependencies beyond Windows API
+### 6. Model Resolution (`electron/openrouter-models.js`)
 
-**Retry Mechanism:**
-- Multiple attempts with delays to handle timing issues
-- Graceful degradation with error reporting
+- Resolves the best free model from the OpenRouter user model list.
+- Resolves provider-specific selections (OpenAI, Anthropic, etc).
+- Caches results in settings with TTL.
 
-### 4. IPC Bridge (`electron/preload.js`)
-**Responsibilities:**
-- Secure communication between main and renderer processes
-- Exposes controlled API to renderer via contextBridge
+### 7. Renderer Modules (`src/renderer/modules/*`)
 
-**Exposed API:**
-```javascript
-window.electronAPI = {
-  // Template operations
-  getTemplates()
-  addTemplate(template)
-  updateTemplate(id, template)
-  deleteTemplate(id)
-  
-  // Automation operations
-  pasteToApp(text, shouldReplace)
-  getSelectedText()
-  
-  // Event listeners
-  onSelectedTextCaptured(callback)
-  onTextCaptureFailed(callback)
-}
+- Template CRUD and parameter handling.
+- Model selector and history UI.
+- Settings modal (hotkey, API key, LLM params).
+- Template catalog modal (local file and optional remote cache).
+
+## Workflow Flow
+
+```
+Select text -> hotkey
+  -> default template? run now : open selector
+  -> template selected
+  -> main window sends OpenRouter request
+  -> streaming updates to response review
+  -> user edits response
+  -> replace text OR open main window
 ```
 
-**Security Pattern:**
-- Context isolation enabled
-- No direct Node.js access from renderer
-- All privileged operations go through IPC
+If a template allows image or PDF input, the response review window opens first so attachments can be added before the initial request is sent.
 
-### 5. Renderer Process (Modular Architecture)
-**Major Refactoring (December 18, 2025):** Monolithic app.js decomposed into 12 focused modules using ES6 module system.
+## IPC Surface (high level)
 
-**Module Structure:**
-```
-src/renderer/
-├── app.js (main coordinator, ~100 lines)
-└── modules/
-    ├── utils.js (utility functions)
-    ├── state.js (centralized state management)
-    ├── dom.js (DOM element references)
-    ├── notifications.js (notification system)
-    ├── hotkey.js (hotkey management)
-    ├── templates.js (template CRUD)
-    ├── chatbot/
-    │   ├── scripts.js (chatbot-specific scripts)
-    │   ├── monitor.js (response monitoring)
-    │   └── loader.js (webview management)
-    └── modals/
-        ├── template-modal.js (template modal)
-        └── settings-modal.js (settings modal)
-```
+- Templates: `get-templates`, `add-template`, `update-template`, `delete-template`.
+- Settings: `get-hotkey`, `update-hotkey`, `get-llm-settings`, `set-llm-params`, `set-selected-model`.
+- Workflow: `template-selected`, `response-update`, `response-complete`, `replace-text-and-close`, `open-main-window`.
+- LLM requests: `llm-request`, `get-openrouter-key-status`, `set-openrouter-api-key`.
+- History: `get-interactions`, `delete-interaction`, plus update events.
 
-**Module Responsibilities:**
+## Critical Design Decisions
 
-**Core Modules:**
-- **state.js**: Centralized state management with getters/setters
-- **dom.js**: Lazy-initialized DOM element references
-- **utils.js**: Shared utility functions (escapeHtml, formatHotkey)
-- **notifications.js**: User notification system
+### WebView automation -> OpenRouter API (February 2026)
 
-**Feature Modules:**
-- **templates.js**: Template CRUD operations, rendering, selection logic
-- **hotkey.js**: Hotkey recording, saving, and management
+- Reason: improve reliability, reduce UI selector breakage, enable streaming, attachments, and follow-ups.
+- Tradeoffs: requires API keys and may incur model costs.
 
-**Chatbot Modules:**
-- **chatbot/scripts.js**: Platform-specific injection scripts (ChatGPT, Gemini)
-- **chatbot/monitor.js**: Intelligent response monitoring with polling
-- **chatbot/loader.js**: WebView loading and prompt sending
+### Native Windows automation
 
-**Modal Modules:**
-- **modals/template-modal.js**: Add/edit template modal
-- **modals/settings-modal.js**: Settings and hotkey configuration modal
+- Reason: reliable clipboard capture and paste with precise timing.
+- Tradeoffs: Windows-only, requires build tools for native module compilation.
 
-**Main Coordinator (app.js):**
-- Imports all modules
-- Initializes application
-- Coordinates between modules
-- Sets up main event listeners
+### Modal-first workflow
 
-**State Management:**
-```javascript
-// Managed in state.js module
-{
-  templates: [],              // All templates from database
-  selectedTemplate: null,     // Currently selected template
-  currentSelectedText: '',    // Text captured from clipboard
-  editingTemplateId: null,   // Template being edited (modal state)
-  currentChatbot: null,       // Currently loaded chatbot in webview
-  isRecordingHotkey: false,   // Hotkey recording state
-  recordedHotkey: null,       // Newly recorded hotkey
-  currentSavedHotkey: null    // Currently active hotkey
-}
-```
-
-**Module Communication:**
-- Direct imports for synchronous operations
-- Custom events for cross-module notifications (e.g., `openEditModal`, `loadChatbotUrl`)
-- Shared state module for state coordination
-
-**Template Selection Optimization:**
-- **Persistence:** Last selected template ID stored in localStorage
-- **Auto-Selection:** On launch, restores last selected template or selects first available
-- **Smart Reloading:** WebView only reloads when chatbot provider changes
-- **Performance Benefit:** Preserves login sessions and conversation context when switching templates with same chatbot
-
-**Key Patterns:**
-
-#### Template Rendering
-- Renders from state array
-- DOM creation via `createTemplateElement()`
-- Event delegation for edit/delete buttons
-- Visual feedback for selected template
-
-#### Chatbot Automation
-**Critical Implementation Path:**
-
-1. **Prompt Injection:**
-   - Replace `{{input}}` placeholder with captured text
-   - Generate chatbot-specific JavaScript
-   - Execute script in WebView context
-   - Find input field → insert text → trigger events → click send button
-
-2. **Response Monitoring (Intelligent Polling):**
-   ```
-   Configuration:
-   - Poll interval: 1 second
-   - Max duration: 60 seconds
-   - Required unchanged polls: 3 consecutive
-   
-   Algorithm:
-   1. Execute response monitoring script in WebView
-   2. Get current response length
-   3. If length unchanged for 3 consecutive polls → response complete
-   4. If length changing → reset counter, continue polling
-   5. If timeout → abort with error
-   6. On completion → paste back to original app
-   ```
-
-3. **Chatbot-Specific Selectors:**
-   - Each chatbot has unique DOM structure
-   - Fallback selectors for resilience
-   - Scripts return structured results: `{success, text, error}`
-
-### 6. WebView Integration
-**Purpose:** Embedded browser for chatbot web interfaces
-
-**Key Characteristics:**
-- Separate session from main window
-- User must log in (sessions persist)
-- JavaScript execution allowed for automation
-- Console message forwarding for debugging
-
-**Automation Approach:**
-- Inject JavaScript to manipulate chatbot DOM
-- Find input fields (textarea, contenteditable)
-- Simulate user input (set value + trigger events)
-- Click send button programmatically
-- Monitor response elements for completion
-
-## Critical Technical Decisions
-
-### 1. Web Interface vs API
-**Decision:** Use web interfaces instead of APIs
-**Rationale:**
-- No API keys required (free for users)
-- Access to latest chatbot features immediately
-- Works with user's existing chatbot subscriptions
-**Trade-off:** More fragile (UI changes break automation)
-
-### 2. Native Windows Module for Automation
-**Decision:** Use custom native C++ module for system-level clipboard and keyboard automation
-**Rationale:**
-- Direct Windows API access for better reliability and control
-- Custom timing and retry logic tailored to application needs
-- Better modifier key conflict resolution
-- No external dependencies beyond Windows API
-- Improved performance over generic automation libraries
-**Trade-off:** Windows-only, requires C++ compilation, more complex build process
-
-### 3. SQLite for Storage
-**Decision:** Local SQLite database for templates
-**Rationale:**
-- No server required
-- Fast, reliable local storage
-- Embedded, zero-configuration
-- ACID compliance for data integrity
-
-### 4. Intelligent Response Monitoring
-**Decision:** Heuristic-based polling with "unchanged length" detection
-**Rationale:**
-- Chatbot APIs not available for completion events
-- Must monitor DOM to detect response completion
-- Length stability indicates completion (chatbot stopped typing)
-**Trade-off:** Not 100% reliable, may capture incomplete responses if paused
-
-### 5. Context Isolation
-**Decision:** Full context isolation with preload bridge
-**Rationale:**
-- Security best practice for Electron
-- Prevents renderer from accessing Node.js directly
-- Controlled API surface via contextBridge
-
-## Component Interaction Flow
-
-### New Modal-Based Workflow (v0.2.0)
-```
-User selects text + presses Ctrl+Space
-    ↓
-Main process: globalShortcut callback
-    ↓
-ClipboardManager.captureSelectedText()
-    ↓
-WorkflowManager.startWorkflow(capturedText)
-    ↓
-Template Selector Modal appears (frameless, always-on-top)
-    ↓
-User navigates carousel (←/→) and selects template (Enter)
-    ↓
-IPC: templateSelected(template, capturedText)
-    ↓
-WorkflowManager.onTemplateSelected()
-    ↓
-[No loading modal] Main window processes in background while Response Review streams
-    ↓
-[Background] Main window: sendPromptToChatbot()
-    ↓
-[Background] Replace {{input}} placeholder
-    ↓
-[Background] WebView.executeJavaScript(script)
-    ↓
-[Background] Find input → Insert text → Click send
-    ↓
-[Background] Start response monitoring (always active)
-    ↓
-[Background] Poll WebView DOM every 1 second
-    ↓
-[Background] Detect completion (3 unchanged polls)
-    ↓
-IPC: responseReady(responseText)
-    ↓
-WorkflowManager.onResponseReady()
-    ↓
-Response Review Modal appears (may start streaming immediately)
-    ↓
-User reviews/edits response → Chooses action
-    ↓
-Option A: Click "Replace Text"
-    ↓
-IPC: replaceTextAndClose(editedText)
-    ↓
-ClipboardManager.pasteTextToActiveWindow()
-    ↓
-User returns to original app with replaced text
-    
-Option B: Click "Continue in Chatbot"
-    ↓
-IPC: openMainWindow()
-    ↓
-Main window shows, user continues editing in chatbot
-```
-
-### Legacy Direct Flow (via main window UI)
-```
-User opens main window manually (via tray)
-    ↓
-Types or pastes text in input field
-    ↓
-Selects template from sidebar
-    ↓
-Clicks "Send to Chatbot"
-    ↓
-[Same as background processing above]
-    ↓
-Response monitoring completes
-    ↓
-Response Review Modal appears
-    ↓
-[Same user choice as above]
-```
-
-## Error Handling Patterns
-
-### Graceful Degradation
-- Clipboard capture failure → Show notification, user can retry manually
-- WebView script execution error → Log to console, show user-friendly message
-- Response monitoring timeout → Notify user to check manually
-
-### User Feedback
-- Notification system for all state changes
-- Console logging for debugging (with WebView forwarding)
-- Explicit error messages with actionable guidance
-
-## Extension Points
-
-### Adding New Chatbots
-1. Add URL to `urls` object in `selectTemplate()`
-2. Create chatbot-specific script in `getChatbotScript()`
-3. Create response monitor script in `getResponseMonitorScript()`
-4. Update chatbot dropdown in modal UI
-
-### Adding Template Features
-- Templates are plain objects in database
-- Add fields to schema in `database.js`
-- Update UI forms and rendering logic
-- Extend IPC handlers if needed
-
-## Performance Considerations
-
-- Database operations are synchronous (better-sqlite3) but fast
-- WebView is separate process (doesn't block main UI)
-- Polling interval balanced for responsiveness vs CPU usage
-- Global hotkey uses efficient native registration
+- Reason: keep users in their current app with minimal context switching.
+- Tradeoffs: more window coordination complexity.

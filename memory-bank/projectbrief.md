@@ -1,44 +1,61 @@
-# Project Brief: PromptCatcher
+﻿# Project Brief: PromptCatcher
 
 ## Overview
-PromptCatcher is a Windows desktop application built with Electron that allows users to apply pre-created prompt templates to selected text from any application and get responses from web chatbots (ChatGPT, Gemini) through an embedded WebView.
+PromptCatcher is a Windows desktop application built with Electron. It lets users apply reusable prompt templates to selected text from any application and stream responses from OpenRouter. The result is reviewed in a modal and can replace the original text or be continued in the main window.
 
 ## Core Concept
-The application acts as a bridge between the user's workflow and AI chatbots. Users can select text anywhere on their system, press a global hotkey, choose a template, and have the AI-processed result automatically replace their original text.
+PromptCatcher acts as a fast bridge between a user's current workflow and LLMs:
+
+- Select text in any app.
+- Press a global hotkey.
+- Choose a template (or run a pinned default).
+- Review the response and replace text or continue.
 
 ## Key Features
-1. **Global Hotkey Integration**: Customizable hotkey (default: Ctrl+Shift+Space) to capture selected text from any application
-2. **Template System**: Create, edit, and manage prompt templates with {{input}} placeholders
-3. **Multi-Chatbot Support**: Works with ChatGPT and Gemini web interfaces
-4. **Modal-Based Workflow**: Non-intrusive workflow with template selector and response review modals (streaming replaces the need for a loading spinner)
-5. **Response Review & Editing**: Preview and edit chatbot responses before applying, with choice to replace text or continue in chatbot
-6. **Background Processing**: Main window works hidden while user stays in their application
-7. **Local Storage**: SQLite database for template management
-8. **Clean UI**: Dark-themed, minimalistic interface with template sidebar and system tray integration
 
-## Recent Workflow Update (January 2026)
-- Users can **pin exactly one template as the default**.
-- When a default template is pinned, **hotkey usage skips the template selector** and runs the pinned template immediately.
+1. Global hotkey capture from any application.
+2. Template system with `{{input}}` and parameter placeholders.
+3. OpenRouter API streaming (model selection and provider shortcuts).
+4. Response review modal with follow-ups and editable output.
+5. Optional image/PDF attachments and web search mode per template.
+6. Interaction history with prompt, response, status, and errors.
+7. System tray integration and background operation.
+8. Local storage in SQLite.
+
+## Recent Milestones
+
+- January 2026: Default template pinning (skip selector).
+- February 2026: Migration from WebView automation to direct OpenRouter API streaming.
+- February 2026: Added model selection, OpenRouter key storage (encrypted), and history UI.
+- February 2026: Added optional attachments and web search toggles in templates.
 
 ## Target Platform
-- Windows 10/11
-- Desktop application (Electron-based)
+
+- Windows 10/11.
 
 ## Primary Use Cases
-1. Text improvement and editing workflows
-2. Translation tasks
-3. Custom prompt-based text transformations
-4. Rapid AI-assisted content creation
+
+1. Text improvement and editing.
+2. Translation and localization.
+3. Custom prompt-based transformations.
+4. Rapid AI-assisted content creation.
 
 ## Technical Approach
-- Electron for cross-platform desktop framework
-- Embedded WebView for chatbot interaction (no API keys required)
-- Custom native Windows automation module (`win-automation`) for clipboard automation and text insertion
-- SQLite for local data persistence
-- JavaScript injection for chatbot interface automation
+
+- Electron for desktop runtime.
+- Main-process OpenRouter client with SSE streaming and abort support.
+- Custom Windows automation module (`win-automation`) for clipboard capture/paste.
+- SQLite for templates, settings, and interaction history.
+- Modal workflow windows for template selection and response review.
 
 ## Project Goals
-- Seamless integration with user's existing workflow
-- Fast, friction-free AI interaction
-- Template reusability for common tasks
-- Support multiple AI chatbots without API costs
+
+- Keep users in their current application with minimal context switching.
+- Make repeated prompt workflows fast and consistent.
+- Provide reliable, streaming results with editable review.
+- Support advanced inputs (files and web search) without bloating the UI.
+
+## History Summary
+
+- 2025: WebView automation for ChatGPT and Gemini.
+- Feb 2026: Switched to OpenRouter API for reliability, streaming, and attachment support.
