@@ -96,7 +96,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // ============= OPENROUTER SETTINGS API =============
 
   getOpenRouterKeyStatus: () => ipcRenderer.invoke('get-openrouter-key-status'),
+  getOpenRouterAuthStatus: () => ipcRenderer.invoke('get-openrouter-auth-status'),
   setOpenRouterApiKey: (apiKey) => ipcRenderer.invoke('set-openrouter-api-key', apiKey),
+  startOpenRouterOAuth: () => ipcRenderer.invoke('start-openrouter-oauth'),
+  cancelOpenRouterOAuth: () => ipcRenderer.invoke('cancel-openrouter-oauth'),
+  onOpenRouterAuthChanged: (callback) => {
+    ipcRenderer.on('openrouter-auth-changed', (_event, payload) => callback(payload));
+  },
   getLlmSettings: () => ipcRenderer.invoke('get-llm-settings'),
   setSelectedModel: (modelId) => ipcRenderer.invoke('set-selected-model', modelId),
   onSelectedModelChanged: (callback) => {

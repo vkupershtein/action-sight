@@ -1,14 +1,22 @@
 const { FusesPlugin } = require('@electron-forge/plugin-fuses');
 const { FuseV1Options, FuseVersion } = require('@electron/fuses');
 const path = require('path');
+const fs = require('fs');
+
+const sharedKeyResourcePath = path.join(process.cwd(), 'build', 'openrouter-shared-key.json');
+const extraResources = [
+  path.join(process.cwd(), 'assets', 'icon.ico')
+];
+
+if (fs.existsSync(sharedKeyResourcePath)) {
+  extraResources.push(sharedKeyResourcePath);
+}
 
 module.exports = {
   packagerConfig: {
     asar: true,
     icon: path.join(process.cwd(), 'assets', 'icon.ico'),
-    extraResource: [
-      path.join(process.cwd(), 'assets', 'icon.ico'),
-    ],
+    extraResource: extraResources,
 
     // When using `file:` dependencies (like our local native module), npm installs
     // them as symlinks on Windows. During packaging, electron-packager would try

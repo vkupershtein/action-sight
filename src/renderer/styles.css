@@ -179,6 +179,7 @@ body {
   display: flex;
   align-items: center;
   gap: 12px;
+  flex-wrap: wrap;
 }
 
 .model-label {
@@ -595,6 +596,14 @@ body {
   margin-top: 4px;
 }
 
+.onboarding-auth-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
 .onboarding-link {
   margin-left: 6px;
   font-size: 12px;
@@ -925,10 +934,36 @@ body {
   border-color: #2196f3;
 }
 
+.notification-success {
+  background-color: #1e5a2d;
+  border-color: #4caf50;
+}
+
 .notification span {
   flex: 1;
   font-size: 13px;
   color: #e0e0e0;
+}
+
+.notification-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.notification-action-btn {
+  border: 1px solid #5f6368;
+  background: #2a2d31;
+  color: #e8eaed;
+  border-radius: 4px;
+  font-size: 12px;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+
+.notification-action-btn:hover {
+  border-color: #8ab4f8;
+  color: #fff;
 }
 
 .notification-close {
@@ -1059,6 +1094,17 @@ body {
   background-color: #5a1e1e;
   border: 1px solid #d32f2f;
   color: #ffcdd2;
+}
+
+.oauth-connect-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+#cancelOpenrouterOAuthBtn {
+  display: none;
 }
 
 .btn.recording {

@@ -11,7 +11,7 @@ import {
 import { showNotification } from '../notifications.js';
 import { setCurrentSavedHotkey, setRecordedHotkey, setTemperature, setMaxTokens } from '../state.js';
 
-const OPENROUTER_KEYS_URL = 'https://openrouter.ai/keys';
+let authStatusListenerAttached = false;
 
 /**
  * Open settings modal
@@ -45,9 +45,6 @@ export function closeSettingsModal() {
   dom.recordHotkeyBtn.textContent = 'Record';
   dom.recordHotkeyBtn.classList.remove('recording');
   dom.saveHotkeyBtn.disabled = true;
-  if (dom.openrouterApiKeyInput) {
-    dom.openrouterApiKeyInput.value = '';
-  }
   setRecordedHotkey(null);
   clearHotkeyStatus();
 }
@@ -65,7 +62,6 @@ async function handleSaveHotkey() {
 
 async function loadLlmSettings() {
   const dom = getDomElements();
-  if (!dom.openrouterApiKeyInput) return;
 
   try {
     const settings = await window.electronAPI.getLlmSettings();
@@ -81,60 +77,75 @@ async function loadLlmSettings() {
     console.warn('[Settings] Failed to load LLM params:', err?.message || err);
   }
 
-  await refreshOpenRouterKeyStatus();
+  await refreshOpenRouterAuthStatus();
 }
 
-async function refreshOpenRouterKeyStatus() {
+function applyOpenRouterAuthStatusToUi(status) {
+  const dom = getDomElements();
+  if (!dom.openrouterKeyStatus) return;
+
+  if (!status?.encryptionAvailable) {
+    dom.openrouterKeyStatus.textContent = 'Encryption unavailable on this system.';
+    dom.openrouterKeyStatus.className = 'settings-status settings-status-error';
+  } else if (status?.authInProgress) {
+    dom.openrouterKeyStatus.textContent = 'Waiting for OpenRouter login to complete in your browser...';
+    dom.openrouterKeyStatus.className = 'settings-status settings-status-info';
+  } else if (status?.hasKey) {
+    dom.openrouterKeyStatus.textContent = 'OpenRouter is connected. API key is stored locally (encrypted).';
+    dom.openrouterKeyStatus.className = 'settings-status settings-status-success';
+  } else {
+    dom.openrouterKeyStatus.textContent = 'No API key saved.';
+    dom.openrouterKeyStatus.className = 'settings-status settings-status-info';
+  }
+
+  const authInProgress = Boolean(status?.authInProgress);
+  if (dom.connectOpenrouterOAuthBtn) {
+    dom.connectOpenrouterOAuthBtn.disabled = authInProgress || !status?.encryptionAvailable;
+    dom.connectOpenrouterOAuthBtn.textContent = authInProgress
+      ? 'Connecting to OpenRouter...'
+      : 'Connect with OpenRouter';
+  }
+
+  if (dom.cancelOpenrouterOAuthBtn) {
+    dom.cancelOpenrouterOAuthBtn.style.display = authInProgress ? 'inline-flex' : 'none';
+    dom.cancelOpenrouterOAuthBtn.disabled = !authInProgress;
+  }
+}
+
+async function refreshOpenRouterAuthStatus() {
   const dom = getDomElements();
   if (!dom.openrouterKeyStatus) return;
 
   try {
-    const status = await window.electronAPI.getOpenRouterKeyStatus();
-    if (!status?.encryptionAvailable) {
-      dom.openrouterKeyStatus.textContent = 'Encryption unavailable on this system.';
-      dom.openrouterKeyStatus.className = 'settings-status settings-status-error';
-      return;
-    }
-
-    if (status?.hasKey) {
-      dom.openrouterKeyStatus.textContent = 'API key saved locally (encrypted).';
-      dom.openrouterKeyStatus.className = 'settings-status settings-status-success';
-    } else {
-      dom.openrouterKeyStatus.textContent = 'No API key saved.';
-      dom.openrouterKeyStatus.className = 'settings-status settings-status-info';
-    }
+    const status = await window.electronAPI.getOpenRouterAuthStatus();
+    applyOpenRouterAuthStatusToUi(status);
   } catch (err) {
     dom.openrouterKeyStatus.textContent = 'Failed to check key status.';
     dom.openrouterKeyStatus.className = 'settings-status settings-status-error';
   }
 }
 
-async function handleSaveOpenrouterKey() {
-  const dom = getDomElements();
-  const apiKey = dom.openrouterApiKeyInput?.value?.trim();
-  if (!apiKey) {
-    dom.openrouterKeyStatus.textContent = 'Enter an API key first.';
-    dom.openrouterKeyStatus.className = 'settings-status settings-status-error';
-    return;
-  }
-
-  const result = await window.electronAPI.setOpenRouterApiKey(apiKey);
-  if (result?.success) {
-    dom.openrouterApiKeyInput.value = '';
-    await refreshOpenRouterKeyStatus();
+async function handleConnectOpenRouterOAuth() {
+  const result = await window.electronAPI.startOpenRouterOAuth();
+  if (!result?.success) {
+    showNotification(result?.error || 'OpenRouter login failed.', 'error');
   } else {
-    dom.openrouterKeyStatus.textContent = result?.error || 'Failed to save API key.';
-    dom.openrouterKeyStatus.className = 'settings-status settings-status-error';
+    showNotification('OpenRouter connected. Premium models are now available.', 'success');
   }
+  await refreshOpenRouterAuthStatus();
+}
+
+async function handleCancelOpenRouterOAuth() {
+  await window.electronAPI.cancelOpenRouterOAuth();
+  await refreshOpenRouterAuthStatus();
 }
 
 async function handleClearOpenrouterKey() {
-  const dom = getDomElements();
   const result = await window.electronAPI.setOpenRouterApiKey('');
   if (result?.success) {
-    dom.openrouterApiKeyInput.value = '';
-    await refreshOpenRouterKeyStatus();
+    await refreshOpenRouterAuthStatus();
   } else {
+    const dom = getDomElements();
     dom.openrouterKeyStatus.textContent = result?.error || 'Failed to clear API key.';
     dom.openrouterKeyStatus.className = 'settings-status settings-status-error';
   }
@@ -162,14 +173,6 @@ async function handleSaveLlmParams() {
     showNotification('LLM settings updated.', 'info');
   } else {
     showNotification(result?.error || 'Failed to update LLM settings.', 'error');
-  }
-}
-
-async function handleOpenRouterGetKeyClick(event) {
-  event.preventDefault();
-  const result = await window.electronAPI.openExternalUrl(OPENROUTER_KEYS_URL);
-  if (!result?.success) {
-    showNotification(result?.error || 'Failed to open OpenRouter website.', 'error');
   }
 }
 
@@ -205,9 +208,15 @@ export function setupSettingsModalListeners() {
   dom.hotkeyInput.addEventListener('keydown', handleHotkeyInput);
 
   // OpenRouter key management
-  dom.saveOpenrouterKeyBtn?.addEventListener('click', handleSaveOpenrouterKey);
+  dom.connectOpenrouterOAuthBtn?.addEventListener('click', handleConnectOpenRouterOAuth);
+  dom.cancelOpenrouterOAuthBtn?.addEventListener('click', handleCancelOpenRouterOAuth);
   dom.clearOpenrouterKeyBtn?.addEventListener('click', handleClearOpenrouterKey);
-  dom.openrouterGetKeyLink?.addEventListener('click', handleOpenRouterGetKeyClick);
+  if (!authStatusListenerAttached) {
+    window.electronAPI.onOpenRouterAuthChanged((status) => {
+      applyOpenRouterAuthStatusToUi(status || {});
+    });
+    authStatusListenerAttached = true;
+  }
 
   // LLM params
   dom.saveLlmParamsBtn?.addEventListener('click', handleSaveLlmParams);
