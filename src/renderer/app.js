@@ -14,7 +14,9 @@ import { setupDebugLogging } from './modules/debug-logging.js';
 import { initModelSelector } from './modules/models.js';
 import { initHistory } from './modules/history.js';
 
-const OPENROUTER_KEYS_URL = 'https://openrouter.ai/keys';
+async function getOpenRouterAuthStatus() {
+  return window.electronAPI.getOpenRouterAuthStatus();
+}
 
 function setStatusHotkey(hotkey) {
   const el = document.getElementById('statusHotkey');
@@ -31,6 +33,37 @@ function showOnboardingOverlay(hotkey) {
 
   overlay.classList.add('active');
   overlay.setAttribute('aria-hidden', 'false');
+}
+
+function applyOnboardingAuthState(status) {
+  const connectBtn = document.getElementById('onboardingConnectOpenRouterBtn');
+  const hintEl = document.getElementById('onboardingAuthHint');
+  if (!connectBtn || !hintEl) return;
+
+  if (!status?.encryptionAvailable) {
+    connectBtn.disabled = true;
+    connectBtn.textContent = 'OAuth Unavailable';
+    hintEl.textContent = 'Secure key storage is unavailable on this system.';
+    return;
+  }
+
+  if (status?.authInProgress) {
+    connectBtn.disabled = true;
+    connectBtn.textContent = 'Connecting...';
+    hintEl.textContent = 'Finish login in your browser, then return to PromptCatcher.';
+    return;
+  }
+
+  if (status?.hasKey) {
+    connectBtn.disabled = true;
+    connectBtn.textContent = 'Connected';
+    hintEl.textContent = 'OpenRouter is connected. You are ready to send prompts.';
+    return;
+  }
+
+  connectBtn.disabled = false;
+  connectBtn.textContent = 'Connect with OpenRouter';
+  hintEl.textContent = 'Authorize once and PromptCatcher securely stores your key locally.';
 }
 
 async function hideOnboardingOverlay() {
@@ -50,11 +83,29 @@ async function hideOnboardingOverlay() {
   overlay.setAttribute('aria-hidden', 'true');
 }
 
-async function handleOnboardingGetKeyClick(event) {
-  event.preventDefault();
-  const result = await window.electronAPI.openExternalUrl(OPENROUTER_KEYS_URL);
+async function handleOnboardingConnectOAuthClick() {
+  const result = await window.electronAPI.startOpenRouterOAuth();
   if (!result?.success) {
-    showNotification(result?.error || 'Failed to open OpenRouter website.', 'error');
+    showNotification(result?.error || 'OpenRouter login failed.', 'error');
+  } else {
+    showNotification('OpenRouter connected. Premium models are now available.', 'success');
+  }
+  const status = await getOpenRouterAuthStatus().catch(() => null);
+  applyOnboardingAuthState(status);
+}
+
+function isOpenRouterLimitExceededError(message) {
+  if (typeof message !== 'string') return false;
+  const normalized = message.toLowerCase();
+  return normalized.includes('openrouter error 403') && normalized.includes('limit exceeded');
+}
+
+async function handleConnectForPremiumModels() {
+  const result = await window.electronAPI.startOpenRouterOAuth();
+  if (!result?.success) {
+    showNotification(result?.error || 'OpenRouter login failed.', 'error');
+  } else {
+    showNotification('OpenRouter connected. Premium models are now available.', 'success', { durationMs: 12000 });
   }
 }
 
@@ -107,6 +158,12 @@ async function init() {
     // Prefer payload hotkey, but fall back to current setting
     const hk = payload?.hotkey || await window.electronAPI.getHotkey().catch(() => null);
     showOnboardingOverlay(hk);
+    const authStatus = await getOpenRouterAuthStatus().catch(() => null);
+    applyOnboardingAuthState(authStatus);
+  });
+
+  window.electronAPI.onOpenRouterAuthChanged((status) => {
+    applyOnboardingAuthState(status || {});
   });
   
   // Listen for selected text captured by global hotkey
@@ -145,18 +202,6 @@ async function init() {
         return;
       }
 
-      const keyStatus = await window.electronAPI.getOpenRouterKeyStatus();
-      if (!keyStatus?.hasKey) {
-        console.warn('[App] LLM request blocked: missing OpenRouter API key.');
-        try {
-          await window.electronAPI.openMainWindow();
-        } catch (err) {
-          console.warn('[App] Failed to show main window for missing API key:', err?.message || err);
-        }
-        showNotification('Please add your OpenRouter API key in Settings.', 'error');
-        return;
-      }
-
       const settings = await window.electronAPI.getLlmSettings();
       await window.electronAPI.requestLlmResponse({
         templateId: template.id,
@@ -182,6 +227,20 @@ async function init() {
     } catch (err) {
       console.warn('[App] Failed to show main window for LLM error:', err?.message || err);
     }
+
+    if (isOpenRouterLimitExceededError(message)) {
+      showNotification(
+        'This request needs paid model credits. Connect your OpenRouter account to use premium models.',
+        'error',
+        {
+          actionLabel: 'Connect OpenRouter',
+          onAction: handleConnectForPremiumModels,
+          durationMs: 12000
+        }
+      );
+      return;
+    }
+
     showNotification(message, 'error');
   });
 }
@@ -213,7 +272,7 @@ function setupEventListeners() {
   const gotItBtn = document.getElementById('onboardingGotItBtn');
   const closeBtn = document.getElementById('closeOnboardingBtn');
   const openSettingsBtn = document.getElementById('onboardingOpenSettingsBtn');
-  const onboardingGetKeyLink = document.getElementById('onboardingGetKeyLink');
+  const onboardingConnectBtn = document.getElementById('onboardingConnectOpenRouterBtn');
   const overlay = document.getElementById('onboardingOverlay');
 
   if (gotItBtn) gotItBtn.addEventListener('click', hideOnboardingOverlay);
@@ -221,7 +280,7 @@ function setupEventListeners() {
   if (openSettingsBtn) openSettingsBtn.addEventListener('click', () => {
     openSettingsModal();
   });
-  if (onboardingGetKeyLink) onboardingGetKeyLink.addEventListener('click', handleOnboardingGetKeyClick);
+  if (onboardingConnectBtn) onboardingConnectBtn.addEventListener('click', handleOnboardingConnectOAuthClick);
   if (overlay) {
     // Close when clicking outside the card
     overlay.addEventListener('click', (e) => {

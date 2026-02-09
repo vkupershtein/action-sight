@@ -2,6 +2,9 @@ const { safeStorage } = require('electron');
 
 const SETTINGS_KEYS = {
   OPENROUTER_API_KEY: 'openrouter_api_key',
+  OPENROUTER_AUTH_METHOD: 'openrouter_auth_method',
+  OPENROUTER_OAUTH_CONNECTED_AT: 'openrouter_oauth_connected_at',
+  OPENROUTER_OAUTH_LAST_ERROR: 'openrouter_oauth_last_error',
   SELECTED_MODEL: 'selected_model',
   TEMPERATURE: 'openrouter_temperature',
   MAX_TOKENS: 'openrouter_max_tokens',
@@ -21,19 +24,36 @@ function isEncryptionAvailable() {
   return safeStorage.isEncryptionAvailable();
 }
 
-function setOpenRouterApiKey(db, apiKey) {
+function normalizeAuthMethod(method) {
+  return method === 'oauth' ? 'oauth' : 'manual';
+}
+
+function setOpenRouterApiKey(db, apiKey, { method = 'manual' } = {}) {
   if (!isEncryptionAvailable()) {
     return { success: false, error: 'Encryption is not available on this system.' };
   }
 
   if (!apiKey) {
     db.setSetting(SETTINGS_KEYS.OPENROUTER_API_KEY, '');
+    db.setSetting(SETTINGS_KEYS.OPENROUTER_AUTH_METHOD, '');
+    db.setSetting(SETTINGS_KEYS.OPENROUTER_OAUTH_CONNECTED_AT, '');
+    db.setSetting(SETTINGS_KEYS.OPENROUTER_OAUTH_LAST_ERROR, '');
     return { success: true, hasKey: false };
   }
 
+  const authMethod = normalizeAuthMethod(method);
   const encrypted = safeStorage.encryptString(apiKey);
   db.setSetting(SETTINGS_KEYS.OPENROUTER_API_KEY, encrypted.toString('base64'));
-  return { success: true, hasKey: true };
+  db.setSetting(SETTINGS_KEYS.OPENROUTER_AUTH_METHOD, authMethod);
+  db.setSetting(SETTINGS_KEYS.OPENROUTER_OAUTH_LAST_ERROR, '');
+
+  if (authMethod === 'oauth') {
+    db.setSetting(SETTINGS_KEYS.OPENROUTER_OAUTH_CONNECTED_AT, String(Date.now()));
+  } else {
+    db.setSetting(SETTINGS_KEYS.OPENROUTER_OAUTH_CONNECTED_AT, '');
+  }
+
+  return { success: true, hasKey: true, authMethod };
 }
 
 function getOpenRouterApiKey(db) {
@@ -53,11 +73,31 @@ function getOpenRouterApiKey(db) {
 }
 
 function getOpenRouterKeyStatus(db) {
-  const encrypted = db.getSetting(SETTINGS_KEYS.OPENROUTER_API_KEY);
+  const status = getOpenRouterAuthStatus(db);
   return {
-    hasKey: Boolean(encrypted),
-    encryptionAvailable: isEncryptionAvailable()
+    hasKey: status.hasKey,
+    encryptionAvailable: status.encryptionAvailable
   };
+}
+
+function getOpenRouterAuthStatus(db) {
+  const encrypted = db.getSetting(SETTINGS_KEYS.OPENROUTER_API_KEY);
+  const hasKey = Boolean(encrypted);
+  const encryptionAvailable = isEncryptionAvailable();
+  const rawMethod = db.getSetting(SETTINGS_KEYS.OPENROUTER_AUTH_METHOD);
+  const authMethod = hasKey
+    ? (rawMethod === 'oauth' || rawMethod === 'manual' ? rawMethod : 'manual')
+    : null;
+
+  return {
+    hasKey,
+    encryptionAvailable,
+    authMethod
+  };
+}
+
+function setOpenRouterOAuthLastError(db, message) {
+  db.setSetting(SETTINGS_KEYS.OPENROUTER_OAUTH_LAST_ERROR, message ? String(message) : '');
 }
 
 function getSelectedModel(db) {
@@ -185,6 +225,8 @@ module.exports = {
   getOpenRouterApiKey,
   setOpenRouterApiKey,
   getOpenRouterKeyStatus,
+  getOpenRouterAuthStatus,
+  setOpenRouterOAuthLastError,
   getSelectedModel,
   setSelectedModel,
   getLlmSettings,

@@ -5,6 +5,10 @@
   "description": "Desktop application to apply prompt templates to selected text and stream responses via OpenRouter",
   "main": "electron/main.js",
   "scripts": {
+    "prepare:shared-openrouter-key": "node scripts/embed-openrouter-shared-key.js",
+    "prestart": "npm run prepare:shared-openrouter-key",
+    "prepackage": "npm run prepare:shared-openrouter-key",
+    "premake": "npm run prepare:shared-openrouter-key",
     "start": "electron-forge start",
     "dev": "electron . --dev",
     "package": "electron-forge package",

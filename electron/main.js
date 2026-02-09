@@ -9,10 +9,14 @@ const {
   getOpenRouterApiKey,
   setOpenRouterApiKey,
   getOpenRouterKeyStatus,
+  getOpenRouterAuthStatus,
+  setOpenRouterOAuthLastError,
   setSelectedModel,
   getLlmSettings,
   setLlmParams
 } = require('./openrouter-settings');
+const { startOpenRouterOAuthFlow } = require('./openrouter-oauth');
+const { getSharedOpenRouterApiKey } = require('./openrouter-shared-key');
 const {
   resolveBestFreeModel,
   resolveBestFreeModels,
@@ -29,6 +33,7 @@ let workflowManager;
 let tray = null;
 let currentHotkey = null;
 let originalBounds = null;
+let openRouterOAuthSession = null;
 
 const SETTINGS_KEYS = {
   ONBOARDING_SEEN: 'onboarding_seen',
@@ -102,6 +107,37 @@ function attachWebContentsDebugLogging(wc, label) {
   wc.on('unresponsive', () => {
     log.warn(`[${label}] webContents unresponsive`);
   });
+}
+
+function buildOpenRouterAuthStatusPayload() {
+  const base = getOpenRouterAuthStatus(db);
+  return {
+    ...base,
+    authInProgress: Boolean(openRouterOAuthSession)
+  };
+}
+
+function resolveOpenRouterApiKeyWithSource() {
+  const userKey = getOpenRouterApiKey(db);
+  if (userKey) {
+    return { apiKey: userKey, source: 'user' };
+  }
+
+  const sharedKey = getSharedOpenRouterApiKey();
+  if (sharedKey) {
+    return { apiKey: sharedKey, source: 'shared' };
+  }
+
+  return { apiKey: null, source: 'none' };
+}
+
+function broadcastOpenRouterAuthChanged() {
+  const payload = buildOpenRouterAuthStatusPayload();
+  for (const window of BrowserWindow.getAllWindows()) {
+    if (!window.isDestroyed()) {
+      window.webContents.send('openrouter-auth-changed', payload);
+    }
+  }
 }
 
 function createWindow() {
@@ -334,11 +370,12 @@ app.whenReady().then(() => {
   // Prewarm best-model resolution so requests do not pay the network latency cost.
   void (async () => {
     try {
-      const apiKey = getOpenRouterApiKey(db);
+      const { apiKey, source } = resolveOpenRouterApiKeyWithSource();
       if (!apiKey) {
         console.log('[Main] OpenRouter model prewarm skipped: missing API key.');
         return;
       }
+      console.log(`[Main] OpenRouter model prewarm key source: ${source}`);
 
       const prewarm = await prewarmModelResolutions({
         db,
@@ -405,6 +442,10 @@ app.on('window-all-closed', () => {
 });
 
 app.on('will-quit', () => {
+  if (openRouterOAuthSession?.cancel) {
+    openRouterOAuthSession.cancel();
+  }
+
   // Cleanup workflow manager
   if (workflowManager) {
     workflowManager.cleanup();
@@ -627,7 +668,55 @@ ipcMain.handle('get-openrouter-key-status', async () => {
 });
 
 ipcMain.handle('set-openrouter-api-key', async (_event, apiKey) => {
-  return setOpenRouterApiKey(db, apiKey);
+  const result = setOpenRouterApiKey(db, apiKey, { method: 'manual' });
+  if (result?.success) {
+    broadcastOpenRouterAuthChanged();
+  }
+  return result;
+});
+
+ipcMain.handle('get-openrouter-auth-status', async () => {
+  return buildOpenRouterAuthStatusPayload();
+});
+
+ipcMain.handle('start-openrouter-oauth', async () => {
+  if (openRouterOAuthSession) {
+    return { success: false, error: 'OpenRouter OAuth is already in progress.' };
+  }
+
+  try {
+    setOpenRouterOAuthLastError(db, '');
+    const session = startOpenRouterOAuthFlow({
+      timeoutMs: 180000,
+      scope: 'model.request'
+    });
+    openRouterOAuthSession = session;
+    broadcastOpenRouterAuthChanged();
+
+    const result = await session.promise;
+    const saveResult = setOpenRouterApiKey(db, result.apiKey, { method: 'oauth' });
+    if (!saveResult?.success) {
+      setOpenRouterOAuthLastError(db, saveResult?.error || 'Failed to store OAuth API key.');
+      return { success: false, error: saveResult?.error || 'Failed to store OAuth API key.' };
+    }
+
+    setOpenRouterOAuthLastError(db, '');
+    return { success: true };
+  } catch (error) {
+    const message = error?.message || 'OpenRouter OAuth failed.';
+    setOpenRouterOAuthLastError(db, message);
+    return { success: false, error: message };
+  } finally {
+    openRouterOAuthSession = null;
+    broadcastOpenRouterAuthChanged();
+  }
+});
+
+ipcMain.handle('cancel-openrouter-oauth', async () => {
+  if (openRouterOAuthSession?.cancel) {
+    openRouterOAuthSession.cancel();
+  }
+  return { success: true };
 });
 
 ipcMain.handle('get-llm-settings', async () => {
@@ -668,7 +757,8 @@ ipcMain.handle('open-external-url', async (_event, rawUrl) => {
 
 // LLM request (renderer -> main)
 ipcMain.handle('llm-request', async (_event, payload) => {
-  const apiKey = getOpenRouterApiKey(db);
+  const { apiKey, source: apiKeySource } = resolveOpenRouterApiKeyWithSource();
+  console.log('[Main] LLM request key source:', apiKeySource);
   let resolvedModel = payload?.model;
   let modelCandidates = null;
 

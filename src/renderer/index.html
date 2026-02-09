@@ -70,8 +70,11 @@
         <p class="onboarding-subtitle">Quick start:</p>
         <ol class="onboarding-steps">
           <li>
-            <strong>Add your OpenRouter API key</strong> in Settings (stored locally & encrypted).
-            <a id="onboardingGetKeyLink" class="onboarding-link" href="https://openrouter.ai/keys">Get a key</a>
+            <strong>Connect your OpenRouter account</strong>.
+            <div class="onboarding-auth-actions">
+              <button id="onboardingConnectOpenRouterBtn" class="btn btn-primary btn-small">Connect with OpenRouter</button>
+            </div>
+            <div id="onboardingAuthHint" class="onboarding-note">Authorize once and PromptCatcher securely stores your key locally.</div>
             <div class="onboarding-note">Tip: pick a model in the main window once, and it will stay selected.</div>
           </li>
           <li>
@@ -127,18 +130,18 @@
           </div>
         </div>
         <div class="settings-section">
-          <h4>OpenRouter API Key</h4>
-          <p class="settings-description">Your key stays on this device and is encrypted using Windows DPAPI.</p>
+          <h4>OpenRouter Connection</h4>
+          <p class="settings-description">Use OAuth login. Your key stays local and encrypted with Windows DPAPI.</p>
           <div class="form-group">
-            <label for="openrouterApiKeyInput">API Key</label>
-            <input type="password" id="openrouterApiKeyInput" placeholder="sk-or-..." autocomplete="off">
-            <small>Paste a new key to update. Leave blank to keep current key.</small>
-            <a id="openrouterGetKeyLink" class="settings-inline-link" href="https://openrouter.ai/keys">Get an API key on OpenRouter</a>
+            <div class="oauth-connect-row">
+              <button id="connectOpenrouterOAuthBtn" class="btn btn-primary">Connect with OpenRouter</button>
+              <button id="cancelOpenrouterOAuthBtn" class="btn btn-secondary">Cancel Login</button>
+            </div>
+            <small>OAuth opens your browser and returns to this app automatically.</small>
           </div>
           <div id="openrouterKeyStatus" class="settings-status settings-status-info">Checking key status...</div>
           <div class="form-actions">
-            <button id="saveOpenrouterKeyBtn" class="btn btn-primary">Save API Key</button>
-            <button id="clearOpenrouterKeyBtn" class="btn btn-secondary">Clear API Key</button>
+            <button id="clearOpenrouterKeyBtn" class="btn btn-secondary">Clear Saved Key</button>
           </div>
         </div>
         <div class="settings-section">
