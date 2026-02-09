@@ -87,6 +87,24 @@ A built-in catalog is available in the main window. You can also provide a remot
 - Native module build errors: install Visual Studio Build Tools and Python 3, then run `npm install` and `npx electron-rebuild`.
 - OpenRouter errors: check your key, model selection, and network connectivity.
 
+## CI Build (GitHub Actions)
+
+This repo includes `.github/workflows/build-installer.yml` to:
+
+1. build a Windows installer with Electron Forge,
+2. bake the shared OpenRouter key during CI build (from secret),
+3. upload the installer as a GitHub Actions artifact,
+4. publish release assets to GitHub Releases on version tags.
+
+Required GitHub repository secrets:
+
+- `OPENROUTER_SHARED_API_KEY` -> shared fallback key baked at build time.
+
+Workflow triggers:
+
+- manual run (`workflow_dispatch`)
+- push tags matching `v*` (for example `v2.3.1`, this creates/updates a GitHub Release with installer assets)
+
 ## Architecture
 
 - Main process: global hotkey, clipboard automation, OpenRouter streaming, model resolution, database, workflow manager.
