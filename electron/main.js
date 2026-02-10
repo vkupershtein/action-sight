@@ -187,7 +187,7 @@ function createWindow() {
       try {
         const shown = db?.getSetting(SETTINGS_KEYS.TRAY_TIP_SHOWN);
         if (!shown && tray && typeof tray.displayBalloon === 'function') {
-          const hotkeyForTip = db?.getSetting('global_hotkey') || currentHotkey || 'CommandOrControl+Shift+Space';
+          const hotkeyForTip = db?.getSetting('global_hotkey') || currentHotkey || 'CommandOrControl+Space';
           tray.displayBalloon({
             title: 'PromptCatcher is running in the tray',
             content: `Use ${hotkeyForTip.replace('CommandOrControl', 'Ctrl')} to open the template selector. Right-click the tray icon to quit.`,
@@ -261,7 +261,7 @@ function unregisterCurrentHotkey() {
 
 function registerGlobalHotkeys() {
   // Get hotkey from database
-  const hotkey = db.getSetting('global_hotkey') || 'CommandOrControl+Shift+Space';
+  const hotkey = db.getSetting('global_hotkey') || 'CommandOrControl+Space';
   
   // Unregister previous hotkey if exists
   unregisterCurrentHotkey();
@@ -403,7 +403,7 @@ app.whenReady().then(() => {
   try {
     const onboardingSeen = db.getSetting(SETTINGS_KEYS.ONBOARDING_SEEN);
     if (!onboardingSeen && mainWindow) {
-      const hotkey = db.getSetting('global_hotkey') || currentHotkey || 'CommandOrControl+Shift+Space';
+      const hotkey = db.getSetting('global_hotkey') || currentHotkey || 'CommandOrControl+Space';
       mainWindow.webContents.once('did-finish-load', () => {
         if (mainWindow && !mainWindow.isDestroyed()) {          
           mainWindow.webContents.send('show-onboarding', { hotkey });
@@ -483,7 +483,7 @@ ipcMain.handle('delete-template', async (event, id) => {
 
 // Settings handlers
 ipcMain.handle('get-hotkey', async () => {
-  return db.getSetting('global_hotkey') || 'CommandOrControl+Shift+Space';
+  return db.getSetting('global_hotkey') || 'CommandOrControl+Space';
 });
 
 ipcMain.handle('update-hotkey', async (event, newHotkey) => {

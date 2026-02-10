@@ -77,7 +77,7 @@ class TemplateDatabase {
     // Initialize default hotkey setting if it doesn't exist
     const hotkeySetting = this.getSetting('global_hotkey');
     if (!hotkeySetting) {
-      this.setSetting('global_hotkey', 'CommandOrControl+Shift+Space');
+      this.setSetting('global_hotkey', 'CommandOrControl+Space');
     }
 
     // Create a trigger to update updated_at timestamp
