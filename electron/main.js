@@ -142,7 +142,7 @@ function broadcastOpenRouterAuthChanged() {
 
 function createWindow() {
   mainWindow = new BrowserWindow({
-    width: 1000,
+    width: 1280,
     height: 800,
     show: true, // Start hidden, show only when user requests it
     icon: path.join(__dirname, '../assets/icon.ico'),
