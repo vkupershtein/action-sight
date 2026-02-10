@@ -191,7 +191,7 @@ export async function saveHotkey() {
  * Reset hotkey to default
  */
 export async function resetHotkey() {
-  const defaultHotkey = 'CommandOrControl+Shift+Space';
+  const defaultHotkey = 'CommandOrControl+Space';
   const dom = getDomElements();
   
   try {
