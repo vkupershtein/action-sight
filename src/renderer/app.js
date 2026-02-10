@@ -26,6 +26,7 @@ function setStatusHotkey(hotkey) {
 
 function showOnboardingOverlay(hotkey) {
   const overlay = document.getElementById('onboardingOverlay');
+  console.log('[App] Onboarding overlay', overlay);
   if (!overlay) return;
 
   const hotkeyEl = document.getElementById('onboardingHotkey');
@@ -43,7 +44,7 @@ function applyOnboardingAuthState(status) {
   if (!status?.encryptionAvailable) {
     connectBtn.disabled = true;
     connectBtn.textContent = 'OAuth Unavailable';
-    hintEl.textContent = 'Secure key storage is unavailable on this system.';
+    hintEl.textContent = 'Secure key storage is unavailable on this system. You can still use free models.';
     return;
   }
 
@@ -57,13 +58,13 @@ function applyOnboardingAuthState(status) {
   if (status?.hasKey) {
     connectBtn.disabled = true;
     connectBtn.textContent = 'Connected';
-    hintEl.textContent = 'OpenRouter is connected. You are ready to send prompts.';
+    hintEl.textContent = 'OpenRouter is connected. You can now use additional paid models (billed by OpenRouter).';
     return;
   }
 
   connectBtn.disabled = false;
-  connectBtn.textContent = 'Connect with OpenRouter';
-  hintEl.textContent = 'Authorize once and PromptCatcher securely stores your key locally.';
+  connectBtn.textContent = 'Connect OpenRouter (optional)';
+  hintEl.textContent = 'You can start now with free models. OpenRouter connection adds paid model options, billed by OpenRouter (separate from your PromptCatcher license).';
 }
 
 async function hideOnboardingOverlay() {
@@ -84,11 +85,12 @@ async function hideOnboardingOverlay() {
 }
 
 async function handleOnboardingConnectOAuthClick() {
+  await hideOnboardingOverlay();
   const result = await window.electronAPI.startOpenRouterOAuth();
   if (!result?.success) {
     showNotification(result?.error || 'OpenRouter login failed.', 'error');
   } else {
-    showNotification('OpenRouter connected. Premium models are now available.', 'success');
+    showNotification('OpenRouter connected. Additional paid models are now available (via OpenRouter billing).', 'success');
   }
   const status = await getOpenRouterAuthStatus().catch(() => null);
   applyOnboardingAuthState(status);
@@ -105,7 +107,7 @@ async function handleConnectForPremiumModels() {
   if (!result?.success) {
     showNotification(result?.error || 'OpenRouter login failed.', 'error');
   } else {
-    showNotification('OpenRouter connected. Premium models are now available.', 'success', { durationMs: 12000 });
+    showNotification('OpenRouter connected. Additional paid models are now available (via OpenRouter billing).', 'success', { durationMs: 12000 });
   }
 }
 
@@ -114,6 +116,20 @@ async function handleConnectForPremiumModels() {
  */
 async function init() {  
   setupDebugLogging({ label: 'MainWindow' });
+
+  // Register onboarding listeners early to avoid missing startup IPC events.
+  window.electronAPI.onShowOnboarding(async (payload) => {
+    // Prefer payload hotkey, but fall back to current setting
+    console.log('[App] onShowOnboarding', payload);
+    const hk = payload?.hotkey || await window.electronAPI.getHotkey().catch(() => null);
+    showOnboardingOverlay(hk);
+    const authStatus = await getOpenRouterAuthStatus().catch(() => null);
+    applyOnboardingAuthState(authStatus);
+  });
+
+  window.electronAPI.onOpenRouterAuthChanged((status) => {
+    applyOnboardingAuthState(status || {});
+  });
 
   // Setup all event listeners BEFORE loading templates
   setupEventListeners();
@@ -153,19 +169,6 @@ async function init() {
     if (onboardingHotkey && hotkey) onboardingHotkey.textContent = formatHotkeyForDisplay(hotkey);
   });
 
-  // Show onboarding overlay (main process decides when)
-  window.electronAPI.onShowOnboarding(async (payload) => {
-    // Prefer payload hotkey, but fall back to current setting
-    const hk = payload?.hotkey || await window.electronAPI.getHotkey().catch(() => null);
-    showOnboardingOverlay(hk);
-    const authStatus = await getOpenRouterAuthStatus().catch(() => null);
-    applyOnboardingAuthState(authStatus);
-  });
-
-  window.electronAPI.onOpenRouterAuthChanged((status) => {
-    applyOnboardingAuthState(status || {});
-  });
-  
   // Listen for selected text captured by global hotkey
   window.electronAPI.onSelectedTextCaptured((text) => {
     setCurrentSelectedText(text);
@@ -230,7 +233,7 @@ async function init() {
 
     if (isOpenRouterLimitExceededError(message)) {
       showNotification(
-        'This request needs paid model credits. Connect your OpenRouter account to use premium models.',
+        'This request needs OpenRouter credits. Connect OpenRouter or switch to a free model.',
         'error',
         {
           actionLabel: 'Connect OpenRouter',
@@ -277,7 +280,8 @@ function setupEventListeners() {
 
   if (gotItBtn) gotItBtn.addEventListener('click', hideOnboardingOverlay);
   if (closeBtn) closeBtn.addEventListener('click', hideOnboardingOverlay);
-  if (openSettingsBtn) openSettingsBtn.addEventListener('click', () => {
+  if (openSettingsBtn) openSettingsBtn.addEventListener('click', async () => {
+    await hideOnboardingOverlay();
     openSettingsModal();
   });
   if (onboardingConnectBtn) onboardingConnectBtn.addEventListener('click', handleOnboardingConnectOAuthClick);
