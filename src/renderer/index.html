@@ -70,21 +70,21 @@
         <p class="onboarding-subtitle">Quick start:</p>
         <ol class="onboarding-steps">
           <li>
-            <strong>Connect your OpenRouter account</strong>.
-            <div class="onboarding-auth-actions">
-              <button id="onboardingConnectOpenRouterBtn" class="btn btn-primary btn-small">Connect with OpenRouter</button>
-            </div>
-            <div id="onboardingAuthHint" class="onboarding-note">Authorize once and PromptCatcher securely stores your key locally.</div>
-            <div class="onboarding-note">Tip: pick a model in the main window once, and it will stay selected.</div>
-          </li>
-          <li>
             <strong>Create or adjust templates</strong> (you already have a couple of defaults).
           </li>
           <li>
-            In any app: <strong>select text</strong> → press <strong id="onboardingHotkey">your hotkey</strong>.
+            In any app: <strong>select text</strong> -> press <strong id="onboardingHotkey">your hotkey</strong>.
           </li>
           <li>
             Closing the window keeps PromptCatcher running in the <strong>system tray</strong>.
+          </li>
+          <li>
+            <strong>Optional: connect OpenRouter for more model choices</strong>.
+            <div class="onboarding-auth-actions">
+              <button id="onboardingConnectOpenRouterBtn" class="btn btn-primary btn-small">Connect OpenRouter (optional)</button>
+            </div>
+            <div id="onboardingAuthHint" class="onboarding-note">You can start now with free models. OpenRouter connection lets you use additional paid models (token billing is handled by OpenRouter, separate from your PromptCatcher license).</div>
+            <div class="onboarding-note">Tip: pick a model in the main window once, and it will stay selected.</div>
           </li>
         </ol>
 
@@ -241,3 +241,4 @@
   <script type="module" src="app.js"></script>
 </body>
 </html>
+

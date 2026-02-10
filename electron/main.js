@@ -402,13 +402,21 @@ app.whenReady().then(() => {
   // Show onboarding overlay on first run (renderer handles UI)
   try {
     const onboardingSeen = db.getSetting(SETTINGS_KEYS.ONBOARDING_SEEN);
+    console.log('[Main] Onboarding seen', onboardingSeen);
     if (!onboardingSeen && mainWindow) {
       const hotkey = db.getSetting('global_hotkey') || currentHotkey || 'CommandOrControl+Space';
-      mainWindow.webContents.once('did-finish-load', () => {
-        if (mainWindow && !mainWindow.isDestroyed()) {          
+      const sendOnboarding = () => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          console.log('[Main] Show onboarding, hotkey', hotkey);          
           mainWindow.webContents.send('show-onboarding', { hotkey });
         }
-      });
+      };
+
+      if (mainWindow.webContents.isLoadingMainFrame()) {
+        mainWindow.webContents.once('did-finish-load', sendOnboarding);
+      } else {
+        sendOnboarding();
+      }
     }
   } catch (err) {
     console.warn('[Main] Failed to schedule onboarding overlay:', err?.message || err);
@@ -542,6 +550,7 @@ ipcMain.handle('enable-hotkey', async () => {
 ipcMain.handle('set-onboarding-seen', async (_event, seen) => {
   try {
     db.setSetting(SETTINGS_KEYS.ONBOARDING_SEEN, seen ? 'true' : 'false');
+    console.log('[Main] Onboarding seen set');
     return { success: true };
   } catch (error) {
     console.error('Error saving onboarding flag:', error);
