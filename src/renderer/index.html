@@ -130,6 +130,15 @@
           </div>
         </div>
         <div class="settings-section">
+          <h4>Startup</h4>
+          <p class="settings-description">Launch PromptCatcher automatically when you sign in to Windows/macOS.</p>
+          <label class="checkbox-label">
+            <input type="checkbox" id="launchAtLoginCheckbox">
+            Launch at login (start hidden in tray)
+          </label>
+          <div id="launchAtLoginStatus" class="settings-status settings-status-info">Checking startup setting...</div>
+        </div>
+        <div class="settings-section">
           <h4>OpenRouter Connection</h4>
           <p class="settings-description">Use OAuth login. Your key stays local and encrypted with Windows DPAPI.</p>
           <div class="form-group">

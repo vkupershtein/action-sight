@@ -40,6 +40,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   updateHotkey: (newHotkey) => ipcRenderer.invoke('update-hotkey', newHotkey),
   disableHotkey: () => ipcRenderer.invoke('disable-hotkey'),
   enableHotkey: () => ipcRenderer.invoke('enable-hotkey'),
+  getLaunchAtLogin: () => ipcRenderer.invoke('get-launch-at-login'),
+  setLaunchAtLogin: (enabled) => ipcRenderer.invoke('set-launch-at-login', enabled),
 
   // Onboarding
   onShowOnboarding: (callback) => {

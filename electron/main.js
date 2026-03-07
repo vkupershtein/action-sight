@@ -1,5 +1,6 @@
 const { app, BrowserWindow, globalShortcut, clipboard, ipcMain, Tray, Menu, shell } = require('electron');
 const path = require('path');
+const fs = require('fs');
 const log = require('electron-log');
 const Database = require('./database');
 const ClipboardManager = require('./clipboard');
@@ -43,8 +44,11 @@ let openRouterOAuthSession = null;
 const SETTINGS_KEYS = {
   ONBOARDING_SEEN: 'onboarding_seen',
   TRAY_TIP_SHOWN: 'tray_tip_shown',
-  DEFAULT_TEMPLATE_ID: 'default_template_id'
+  DEFAULT_TEMPLATE_ID: 'default_template_id',
+  LAUNCH_AT_LOGIN: 'launch_at_login'
 };
+
+const LAUNCH_AT_LOGIN_ARG = '--launch-at-login';
 
 const PROVIDER_AUTO_OPTIONS = [
   'openai',
@@ -145,11 +149,111 @@ function broadcastOpenRouterAuthChanged() {
   }
 }
 
-function createWindow() {
+function isLaunchAtLoginSupported() {
+  if (!app.isPackaged) return false;
+  return process.platform === 'win32' || process.platform === 'darwin';
+}
+
+function resolveWindowsLoginItemOptions() {
+  const exeName = path.basename(process.execPath);
+  const updateExe = path.resolve(path.dirname(process.execPath), '..', 'Update.exe');
+
+  if (fs.existsSync(updateExe)) {
+    return {
+      path: updateExe,
+      args: [
+        '--processStart',
+        `"${exeName}"`,
+        '--process-start-args',
+        `"${LAUNCH_AT_LOGIN_ARG}"`
+      ]
+    };
+  }
+
+  // Fallback for non-Squirrel packaging layouts.
+  return {
+    path: process.execPath,
+    args: [LAUNCH_AT_LOGIN_ARG]
+  };
+}
+
+function getLaunchAtLoginState() {
+  if (!isLaunchAtLoginSupported()) {
+    return { supported: false, enabled: false };
+  }
+
+  try {
+    if (process.platform === 'win32') {
+      const windowsOptions = resolveWindowsLoginItemOptions();
+      const settings = app.getLoginItemSettings(windowsOptions);
+      return { supported: true, enabled: Boolean(settings.openAtLogin) };
+    }
+
+    const settings = app.getLoginItemSettings();
+    return { supported: true, enabled: Boolean(settings.openAtLogin) };
+  } catch (error) {
+    console.warn('[Startup] Failed to read launch-at-login state:', error?.message || error);
+    return { supported: true, enabled: false };
+  }
+}
+
+function setLaunchAtLoginEnabled(enabled) {
+  if (!isLaunchAtLoginSupported()) {
+    return {
+      success: false,
+      error: 'Launch at login is available only in installed Windows and macOS builds.'
+    };
+  }
+
+  const desired = Boolean(enabled);
+
+  try {
+    if (process.platform === 'win32') {
+      const windowsOptions = resolveWindowsLoginItemOptions();
+      app.setLoginItemSettings({
+        openAtLogin: desired,
+        enabled: desired,
+        ...windowsOptions
+      });
+    } else if (process.platform === 'darwin') {
+      app.setLoginItemSettings({
+        openAtLogin: desired,
+        openAsHidden: desired
+      });
+    }
+
+    db?.setSetting(SETTINGS_KEYS.LAUNCH_AT_LOGIN, desired ? 'true' : 'false');
+    return { success: true, enabled: desired };
+  } catch (error) {
+    console.error('[Startup] Failed to update launch-at-login setting:', error);
+    return { success: false, error: error?.message || 'Failed to update launch-at-login setting.' };
+  }
+}
+
+function shouldStartWindowHiddenAtLaunch() {
+  if (process.argv.includes(LAUNCH_AT_LOGIN_ARG)) {
+    return true;
+  }
+
+  if (process.platform === 'darwin') {
+    try {
+      const loginSettings = app.getLoginItemSettings();
+      return Boolean(loginSettings.wasOpenedAsHidden);
+    } catch (error) {
+      console.warn('[Startup] Failed to read macOS hidden login state:', error?.message || error);
+    }
+  }
+
+  return false;
+}
+
+function createWindow(options = {}) {
+  const { show = true } = options;
+
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 800,
-    show: true, // Start hidden, show only when user requests it
+    show,
     icon: path.join(__dirname, '../assets/icon.ico'),
     minimizable: true,
     webPreferences: {
@@ -208,7 +312,7 @@ function createWindow() {
 
 function showMainWindow() {
   if (!mainWindow || mainWindow.isDestroyed()) {
-    createWindow();
+    createWindow({ show: true });
   }
 
   if (!mainWindow) return;
@@ -372,7 +476,7 @@ app.whenReady().then(() => {
   // Initialize clipboard manager
   clipboardManager = new ClipboardManager();
 
-  createWindow();
+  createWindow({ show: !shouldStartWindowHiddenAtLaunch() });
   
   // Initialize workflow manager
   workflowManager = new WorkflowManager(mainWindow, db, clipboardManager);
@@ -447,7 +551,7 @@ app.whenReady().then(() => {
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
-      createWindow();
+      createWindow({ show: true });
     }
   });
 });
@@ -515,6 +619,14 @@ ipcMain.handle('delete-template', async (event, id) => {
 // Settings handlers
 ipcMain.handle('get-hotkey', async () => {
   return db.getSetting('global_hotkey') || 'CommandOrControl+Space';
+});
+
+ipcMain.handle('get-launch-at-login', async () => {
+  return getLaunchAtLoginState();
+});
+
+ipcMain.handle('set-launch-at-login', async (_event, enabled) => {
+  return setLaunchAtLoginEnabled(enabled);
 });
 
 ipcMain.handle('update-hotkey', async (event, newHotkey) => {
