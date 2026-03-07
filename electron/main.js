@@ -26,6 +26,11 @@ const {
 
 if (require('electron-squirrel-startup')) app.quit();
 
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+}
+
 let mainWindow;
 let db;
 let clipboardManager;
@@ -201,6 +206,23 @@ function createWindow() {
   });
 }
 
+function showMainWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createWindow();
+  }
+
+  if (!mainWindow) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.setSkipTaskbar(false);
+
+  if (originalBounds) {
+    mainWindow.setPosition(originalBounds.x, originalBounds.y);
+  }
+
+  mainWindow.focus();
+}
+
 function createHotkeyHandler() {
   return () => {
     void handleHotkeyAsync();
@@ -301,13 +323,7 @@ function createTray() {
     { 
       label: 'Show PromptCatcher', 
       click: () => {
-        if (mainWindow) {
-          if (mainWindow.isMinimized()) mainWindow.restore();                 
-          mainWindow.show();
-          mainWindow.setSkipTaskbar(false);
-          mainWindow.setPosition(originalBounds.x, originalBounds.y);
-          mainWindow.focus();
-        }
+        showMainWindow();
       }
     },
     { type: 'separator' },
@@ -325,17 +341,24 @@ function createTray() {
   
   // Double-click to show main window
   tray.on('double-click', () => {
-    if (mainWindow) {
-      if (mainWindow.isMinimized()) mainWindow.restore();               
-      mainWindow.show();
-      mainWindow.setSkipTaskbar(false);
-      mainWindow.setPosition(originalBounds.x, originalBounds.y);
-      mainWindow.focus();
-    }
+    showMainWindow();
   });
 }
 
 app.setAppUserModelId("com.squirrel.PromptCatcher.PromptCatcher");
+
+if (gotSingleInstanceLock) {
+  app.on('second-instance', () => {
+    if (app.isReady()) {
+      showMainWindow();
+      return;
+    }
+
+    app.whenReady().then(() => {
+      showMainWindow();
+    });
+  });
+}
 
 app.whenReady().then(() => {
   if (IS_DEBUG_LOG) {
