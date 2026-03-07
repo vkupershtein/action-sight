@@ -12,6 +12,7 @@ import { showNotification } from '../notifications.js';
 import { setCurrentSavedHotkey, setRecordedHotkey, setTemperature, setMaxTokens } from '../state.js';
 
 let authStatusListenerAttached = false;
+let launchAtLoginUpdateInProgress = false;
 
 /**
  * Open settings modal
@@ -77,7 +78,71 @@ async function loadLlmSettings() {
     console.warn('[Settings] Failed to load LLM params:', err?.message || err);
   }
 
+  await refreshLaunchAtLoginSetting();
   await refreshOpenRouterAuthStatus();
+}
+
+function applyLaunchAtLoginStateToUi(state) {
+  const dom = getDomElements();
+  if (!dom.launchAtLoginCheckbox || !dom.launchAtLoginStatus) return;
+
+  const supported = Boolean(state?.supported);
+  const enabled = Boolean(state?.enabled);
+
+  dom.launchAtLoginCheckbox.checked = enabled;
+  dom.launchAtLoginCheckbox.disabled = launchAtLoginUpdateInProgress || !supported;
+
+  if (!supported) {
+    dom.launchAtLoginStatus.textContent = 'Available in installed Windows/macOS builds only.';
+    dom.launchAtLoginStatus.className = 'settings-status settings-status-info';
+    return;
+  }
+
+  dom.launchAtLoginStatus.textContent = enabled
+    ? 'PromptCatcher will start at sign-in (hidden in tray).'
+    : 'PromptCatcher will not start automatically.';
+  dom.launchAtLoginStatus.className = enabled
+    ? 'settings-status settings-status-success'
+    : 'settings-status settings-status-info';
+}
+
+async function refreshLaunchAtLoginSetting() {
+  const dom = getDomElements();
+  if (!dom.launchAtLoginCheckbox || !dom.launchAtLoginStatus) return;
+
+  try {
+    const state = await window.electronAPI.getLaunchAtLogin();
+    applyLaunchAtLoginStateToUi(state);
+  } catch (error) {
+    dom.launchAtLoginStatus.textContent = 'Failed to read startup setting.';
+    dom.launchAtLoginStatus.className = 'settings-status settings-status-error';
+  }
+}
+
+async function handleLaunchAtLoginToggle() {
+  const dom = getDomElements();
+  if (!dom.launchAtLoginCheckbox) return;
+
+  const desired = Boolean(dom.launchAtLoginCheckbox.checked);
+  launchAtLoginUpdateInProgress = true;
+  dom.launchAtLoginCheckbox.disabled = true;
+
+  try {
+    const result = await window.electronAPI.setLaunchAtLogin(desired);
+    if (!result?.success) {
+      showNotification(result?.error || 'Failed to update startup setting.', 'error');
+    } else {
+      showNotification(
+        result.enabled
+          ? 'PromptCatcher will launch at sign-in.'
+          : 'PromptCatcher will no longer launch at sign-in.',
+        'info'
+      );
+    }
+  } finally {
+    launchAtLoginUpdateInProgress = false;
+    await refreshLaunchAtLoginSetting();
+  }
 }
 
 function applyOpenRouterAuthStatusToUi(status) {
@@ -206,6 +271,9 @@ export function setupSettingsModalListeners() {
   
   // Hotkey input keydown listener
   dom.hotkeyInput.addEventListener('keydown', handleHotkeyInput);
+
+  // Startup launch toggle
+  dom.launchAtLoginCheckbox?.addEventListener('change', handleLaunchAtLoginToggle);
 
   // OpenRouter key management
   dom.connectOpenrouterOAuthBtn?.addEventListener('click', handleConnectOpenRouterOAuth);

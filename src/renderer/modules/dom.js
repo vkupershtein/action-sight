@@ -51,6 +51,8 @@ export function getDomElements() {
       saveHotkeyBtn: document.getElementById('saveHotkeyBtn'),
       resetHotkeyBtn: document.getElementById('resetHotkeyBtn'),
       hotkeyStatus: document.getElementById('hotkeyStatus'),
+      launchAtLoginCheckbox: document.getElementById('launchAtLoginCheckbox'),
+      launchAtLoginStatus: document.getElementById('launchAtLoginStatus'),
       connectOpenrouterOAuthBtn: document.getElementById('connectOpenrouterOAuthBtn'),
       cancelOpenrouterOAuthBtn: document.getElementById('cancelOpenrouterOAuthBtn'),
       openrouterKeyStatus: document.getElementById('openrouterKeyStatus'),

@@ -80,6 +80,11 @@ class TemplateDatabase {
       this.setSetting('global_hotkey', 'CommandOrControl+Space');
     }
 
+    const launchAtLoginSetting = this.getSetting('launch_at_login');
+    if (!launchAtLoginSetting) {
+      this.setSetting('launch_at_login', 'false');
+    }
+
     // Create a trigger to update updated_at timestamp
     const triggerSQL = `
       CREATE TRIGGER IF NOT EXISTS update_templates_timestamp 
