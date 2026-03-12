@@ -48,9 +48,9 @@ PromptCatcher removes this friction with a modal workflow and a global hotkey so
 
 ### Template capabilities
 
-- `{{input}}` placeholder to inject captured text.
+- `{{input}}` placeholder to inject composed input text.
 - Parameter placeholders like `{{Tone: Formal, Casual}}`.
-- Optional image or PDF input (attachments are added before sending).
+- Optional pre-send input mode to gather typed text, selected text, and optional image/PDF attachments before first send.
 - Optional web search mode per template.
 
 ## Key User Experience Goals

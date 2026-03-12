@@ -54,7 +54,7 @@ Tables:
 ```
 templates:
   id, name, prompt,
-  allow_image_input, allow_pdf_input, enable_web_search,
+  allow_pre_send_input, allow_image_input, allow_pdf_input, enable_web_search,
   created_at, updated_at
 
 settings:
@@ -104,7 +104,7 @@ Select text -> hotkey
   -> replace text OR open main window
 ```
 
-If a template allows image or PDF input, the response review window opens first so attachments can be added before the initial request is sent.
+If a template enables pre-send input, the response review window opens first so typed input and optional attachments can be added before the initial request is sent.
 
 ## IPC Surface (high level)
 

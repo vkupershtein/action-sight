@@ -2,8 +2,6 @@
 
 import { getDomElements } from '../dom.js';
 import { saveTemplate } from '../templates.js';
-import { showNotification } from '../notifications.js';
-import { containsInputPlaceholder } from '../utils.js';
 import { getEditingTemplateId, setEditingTemplateId } from '../state.js';
 
 /**
@@ -14,8 +12,7 @@ export function openAddModal() {
   const dom = getDomElements();
   dom.templateModalTitle.textContent = 'Add Template';
   dom.templateForm.reset();
-  if (dom.templateAllowImageInputCheckbox) dom.templateAllowImageInputCheckbox.checked = false;
-  if (dom.templateAllowPdfInputCheckbox) dom.templateAllowPdfInputCheckbox.checked = false;
+  if (dom.templateAllowPreSendInputCheckbox) dom.templateAllowPreSendInputCheckbox.checked = false;
   if (dom.templateEnableWebSearchCheckbox) dom.templateEnableWebSearchCheckbox.checked = false;
   dom.templateModal.classList.add('active');
 }
@@ -30,11 +27,15 @@ export function openEditModal(template) {
   dom.templateModalTitle.textContent = 'Edit Template';
   dom.templateNameInput.value = template.name;
   dom.templatePromptInput.value = template.prompt;
-  if (dom.templateAllowImageInputCheckbox) {
-    dom.templateAllowImageInputCheckbox.checked = !!(template.allowImageInput ?? template.allow_image_input);
-  }
-  if (dom.templateAllowPdfInputCheckbox) {
-    dom.templateAllowPdfInputCheckbox.checked = !!(template.allowPdfInput ?? template.allow_pdf_input);
+  if (dom.templateAllowPreSendInputCheckbox) {
+    dom.templateAllowPreSendInputCheckbox.checked = !!(
+      template.allowPreSendInput ??
+      template.allow_pre_send_input ??
+      template.allowImageInput ??
+      template.allow_image_input ??
+      template.allowPdfInput ??
+      template.allow_pdf_input
+    );
   }
   if (dom.templateEnableWebSearchCheckbox) {
     dom.templateEnableWebSearchCheckbox.checked = !!(template.enableWebSearch ?? template.enable_web_search);
@@ -49,8 +50,7 @@ export function closeModal() {
   const dom = getDomElements();
   dom.templateModal.classList.remove('active');
   dom.templateForm.reset();
-  if (dom.templateAllowImageInputCheckbox) dom.templateAllowImageInputCheckbox.checked = false;
-  if (dom.templateAllowPdfInputCheckbox) dom.templateAllowPdfInputCheckbox.checked = false;
+  if (dom.templateAllowPreSendInputCheckbox) dom.templateAllowPreSendInputCheckbox.checked = false;
   if (dom.templateEnableWebSearchCheckbox) dom.templateEnableWebSearchCheckbox.checked = false;
   setEditingTemplateId(null);
 }
@@ -66,16 +66,9 @@ export async function handleTemplateFormSubmit(e) {
   const templateData = {
     name: dom.templateNameInput.value,
     prompt: dom.templatePromptInput.value,
-    allowImageInput: !!dom.templateAllowImageInputCheckbox?.checked,
-    allowPdfInput: !!dom.templateAllowPdfInputCheckbox?.checked,
+    allowPreSendInput: !!dom.templateAllowPreSendInputCheckbox?.checked,
     enableWebSearch: !!dom.templateEnableWebSearchCheckbox?.checked
   };  
-
-  const requiresInputPlaceholder = !templateData.allowImageInput && !templateData.allowPdfInput;
-  if (requiresInputPlaceholder && !containsInputPlaceholder(templateData.prompt)) {
-    showNotification('Template prompt must include {{input}} unless image/PDF input is enabled', 'error');
-    return;
-  }
   
   try {
     await saveTemplate(templateData, getEditingTemplateId());

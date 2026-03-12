@@ -11,7 +11,7 @@ import {
   getTemplateParams,
   setTemplateParams
 } from './state.js';
-import { extractParameters, containsInputPlaceholder } from './utils.js';
+import { extractParameters } from './utils.js';
 
 /**
  * Load templates from database
@@ -265,12 +265,6 @@ function renderParameters(template) {
  */
 export async function saveTemplate(templateData, editingTemplateId) {  
   try {
-    const requiresInputPlaceholder = !templateData?.allowImageInput && !templateData?.allowPdfInput;
-    if (requiresInputPlaceholder && !containsInputPlaceholder(templateData?.prompt)) {
-      showNotification('Template prompt must include {{input}} unless image/PDF input is enabled', 'error');
-      return;
-    }
-
     if (editingTemplateId) {
       await window.electronAPI.updateTemplate(editingTemplateId, templateData);
     } else {

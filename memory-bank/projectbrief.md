@@ -17,7 +17,7 @@ PromptCatcher acts as a fast bridge between a user's current workflow and LLMs:
 2. Template system with `{{input}}` and parameter placeholders.
 3. OpenRouter API streaming (model selection and provider shortcuts).
 4. Response review modal with follow-ups and editable output.
-5. Optional image/PDF attachments and web search mode per template.
+5. Unified pre-send input mode (typed text + selected text + optional image/PDF attachments) and web search per template.
 6. Interaction history with prompt, response, status, and errors.
 7. System tray integration and background operation.
 8. Local storage in SQLite.
@@ -28,6 +28,7 @@ PromptCatcher acts as a fast bridge between a user's current workflow and LLMs:
 - February 2026: Migration from WebView automation to direct OpenRouter API streaming.
 - February 2026: Added model selection, OpenRouter key storage (encrypted), and history UI.
 - February 2026: Added optional attachments and web search toggles in templates.
+- March 2026: Replaced separate image/PDF template toggles with unified pre-send input mode.
 
 ## Target Platform
 

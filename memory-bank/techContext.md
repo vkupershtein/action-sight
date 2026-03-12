@@ -65,7 +65,7 @@ If native modules fail to load:
 ```
 templates:
   id, name, prompt,
-  allow_image_input, allow_pdf_input, enable_web_search,
+  allow_pre_send_input, allow_image_input, allow_pdf_input, enable_web_search,
   created_at, updated_at
 ```
 

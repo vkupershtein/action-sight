@@ -126,13 +126,13 @@ class WorkflowManager {
     
     this.currentTemplate = template;
     this.currentCapturedText = capturedText;
-    this.deferInitialLlmStart = this.templateRequiresFileInput(template);
+    this.deferInitialLlmStart = this.templateRequiresPreSendInput(template);
     
     // Close template selector and other modals
     this.closeAllModals();
 
     if (this.deferInitialLlmStart) {
-      console.log('[Workflow] Template requires file input, opening review before request.');
+      console.log('[Workflow] Template requires pre-send input, opening review before request.');
       this.showResponseReview('', template.name, { deferInitialLlmStart: true });
       return;
     }
@@ -716,8 +716,10 @@ class WorkflowManager {
     }
   }
 
-  templateRequiresFileInput(template) {
+  templateRequiresPreSendInput(template) {
     return !!(
+      template?.allowPreSendInput ||
+      template?.allow_pre_send_input ||
       template?.allowImageInput ||
       template?.allowPdfInput ||
       template?.allow_image_input ||

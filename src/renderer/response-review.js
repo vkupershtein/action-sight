@@ -1,5 +1,5 @@
 
-import { extractParameters, replaceInputPlaceholder, replaceParameters } from './modules/utils.js';
+import { containsInputPlaceholder, extractParameters, replaceInputPlaceholder, replaceParameters } from './modules/utils.js';
 import { getTemplateParams, setTemplateParams } from './modules/state.js';
 import { setupDebugLogging } from './modules/debug-logging.js';
 import { MODEL_OPTIONS } from './config/model-options.js';
@@ -16,6 +16,7 @@ const streamingIndicator = document.getElementById('streamingIndicator');
 const parameterContainer = document.getElementById('parameterContainer');
 const modelContainer = document.getElementById('modelContainer');
 const followupTextArea = document.getElementById('followupText');
+const followupLabel = document.getElementById('followupLabel');
 const sendFollowupBtn = document.getElementById('sendFollowupBtn');
 const addAttachmentBtn = document.getElementById('addAttachmentBtn');
 const attachmentInput = document.getElementById('attachmentInput');
@@ -28,9 +29,10 @@ let waitingInterval = null;
 let waitingDots = 0;
 let deferInitialLlmStart = false;
 let hasStartedInitialRequest = false;
-let supportsImageInput = false;
-let supportsPdfInput = false;
+let supportsPreSendInput = false;
+let supportsAttachmentInput = false;
 let selectedAttachments = [];
+let initialComposedInputText = '';
 
 let templates = [];
 let currentTemplate = null;
@@ -93,8 +95,8 @@ async function init() {
     templates = await window.electronAPI.getTemplates();
     currentTemplate = templates.find(t => Number(t.id) === templateId) || templates.find(t => t.name === templateName);
     if (currentTemplate) {
-      supportsImageInput = templateAllowsImageInput(currentTemplate);
-      supportsPdfInput = templateAllowsPdfInput(currentTemplate);
+      supportsPreSendInput = templateAllowsPreSendInput(currentTemplate);
+      supportsAttachmentInput = supportsPreSendInput;
       setupAttachmentUi();
       renderParameters(currentTemplate);
       initializeChatContext();
@@ -170,21 +172,23 @@ async function renderModelSelector() {
 function setupAttachmentUi() {
   if (!attachmentInput) return;
 
-  const attachmentsEnabled = supportsImageInput || supportsPdfInput;
+  const attachmentsEnabled = supportsAttachmentInput;
   if (addAttachmentBtn) {
     addAttachmentBtn.style.display = attachmentsEnabled ? 'inline-flex' : 'none';
   }
-  if (!attachmentsEnabled) return;
+  if (attachmentsEnabled) {
+    attachmentInput.accept = getAttachmentAcceptValue();
+    attachmentInput.addEventListener('change', handleAttachmentSelection);
+  }
 
-  attachmentInput.accept = getAttachmentAcceptValue();
-  attachmentInput.addEventListener('change', handleAttachmentSelection);
-
-  if (deferInitialLlmStart) {
+  if (deferInitialLlmStart && supportsPreSendInput) {
     replaceBtn.disabled = true;
     continueBtn.disabled = true;
     if (sendFollowupBtn) sendFollowupBtn.disabled = true;
-    responseTextArea.value = 'Attach file(s), then press "Send".';
+    responseTextArea.value = 'Provide input, then press "Send".';
   }
+
+  updateInputComposerUi();
 }
 
 function buildPromptText(template, inputText) {
@@ -193,12 +197,36 @@ function buildPromptText(template, inputText) {
   return replaceParameters(withInput, templateParams);
 }
 
-function templateAllowsImageInput(template) {
-  return !!(template?.allowImageInput ?? template?.allow_image_input);
+function buildInitialPromptText(template, composedInputText) {
+  const templateParams = getTemplateParams(template?.id);
+  const promptWithParams = replaceParameters(template?.prompt || '', templateParams);
+  const normalizedComposedInput = normalizeMessageContent(composedInputText);
+
+  if (containsInputPlaceholder(promptWithParams)) {
+    return replaceInputPlaceholder(promptWithParams, normalizedComposedInput);
+  }
+
+  if (!normalizedComposedInput) {
+    return promptWithParams;
+  }
+
+  if (!promptWithParams || promptWithParams.trim().length === 0) {
+    return normalizedComposedInput;
+  }
+
+  const separator = /\s$/.test(promptWithParams) ? '' : '\n\n';
+  return `${promptWithParams}${separator}${normalizedComposedInput}`;
 }
 
-function templateAllowsPdfInput(template) {
-  return !!(template?.allowPdfInput ?? template?.allow_pdf_input);
+function templateAllowsPreSendInput(template) {
+  return !!(
+    template?.allowPreSendInput ??
+    template?.allow_pre_send_input ??
+    template?.allowImageInput ??
+    template?.allow_image_input ??
+    template?.allowPdfInput ??
+    template?.allow_pdf_input
+  );
 }
 
 function templateHasWebSearch(template) {
@@ -206,17 +234,56 @@ function templateHasWebSearch(template) {
 }
 
 function getAttachmentAcceptValue() {
-  const accepts = [];
-  if (supportsImageInput) accepts.push('image/*');
-  if (supportsPdfInput) accepts.push('application/pdf,.pdf');
-  return accepts.join(',');
+  return 'image/*,application/pdf,.pdf';
 }
 
 function getAttachmentType(file) {
+  if (!supportsAttachmentInput) return null;
   const mime = file?.type || '';
-  if (supportsImageInput && mime.startsWith('image/')) return 'image';
-  if (supportsPdfInput && (mime === 'application/pdf' || file?.name?.toLowerCase()?.endsWith('.pdf'))) return 'pdf';
+  if (mime.startsWith('image/')) return 'image';
+  if (mime === 'application/pdf' || file?.name?.toLowerCase()?.endsWith('.pdf')) return 'pdf';
   return null;
+}
+
+function buildComposedInputText() {
+  const selectedText = normalizeMessageContent(capturedText);
+  const typedText = normalizeMessageContent(followupTextArea?.value);
+
+  if (selectedText && typedText) {
+    return `${selectedText} ${typedText}`;
+  }
+
+  return selectedText || typedText || '';
+}
+
+function canSendInitialPrompt() {
+  if (!currentTemplate) return false;
+
+  const promptWithParams = replaceParameters(currentTemplate?.prompt || '', getTemplateParams(currentTemplate?.id));
+  const hasInputPlaceholder = containsInputPlaceholder(promptWithParams);
+  const composedInputText = buildComposedInputText();
+
+  if (hasInputPlaceholder) {
+    return composedInputText.length > 0;
+  }
+
+  return true;
+}
+
+function updateInputComposerUi() {
+  const isBeforeInitialRequest = deferInitialLlmStart && !hasStartedInitialRequest;
+  if (!followupTextArea || !sendFollowupBtn || !followupLabel) return;
+
+  if (isBeforeInitialRequest) {
+    followupLabel.textContent = 'Provide initial input (optional unless prompt uses {{input}}):';
+    followupTextArea.placeholder = 'Type extra context to merge with selected text.';
+    sendFollowupBtn.textContent = 'Send';
+    return;
+  }
+
+  followupLabel.textContent = 'Ask the model to revise this response:';
+  followupTextArea.placeholder = 'e.g. Make it shorter and more direct.';
+  sendFollowupBtn.textContent = 'Send';
 }
 
 function fileToDataUrl(file) {
@@ -337,12 +404,14 @@ function initializeChatContext() {
   if (!currentTemplate) return;
 
   if (deferInitialLlmStart && !hasStartedInitialRequest) {
+    initialComposedInputText = '';
     initialPromptText = '';
     chatHistoryMessages = [];
     activeRequestMessages = [];
     return;
   }
 
+  initialComposedInputText = capturedText || '';
   initialPromptText = buildPromptText(currentTemplate, capturedText);
   if (!initialPromptText || initialPromptText.trim().length === 0) return;
 
@@ -383,9 +452,9 @@ function finalizeActiveConversation() {
 function updateFollowupAvailability() {
   if (!sendFollowupBtn) return;
   const isBeforeInitialRequest = deferInitialLlmStart && !hasStartedInitialRequest;
+  updateInputComposerUi();
   if (isBeforeInitialRequest) {
-    const requiresAttachments = supportsImageInput || supportsPdfInput;
-    sendFollowupBtn.disabled = isStreaming || (requiresAttachments && selectedAttachments.length === 0);
+    sendFollowupBtn.disabled = isStreaming || !canSendInitialPrompt();
     return;
   }
 
@@ -404,7 +473,10 @@ async function rerunPromptWithCurrentTemplate(modelId) {
     return;
   }
 
-  const promptText = buildPromptText(currentTemplate, capturedText);
+  const effectiveInputText = supportsPreSendInput ? initialComposedInputText : capturedText;
+  const promptText = supportsPreSendInput
+    ? buildInitialPromptText(currentTemplate, effectiveInputText)
+    : buildPromptText(currentTemplate, capturedText);
   if (!promptText || promptText.trim().length === 0) {
     console.warn('[ResponseReview] Cannot rerun prompt: prompt is empty.');
     return;
@@ -433,7 +505,7 @@ async function rerunPromptWithCurrentTemplate(modelId) {
     templateName: currentTemplate.name,
     promptText,
     messages: cloneMessages(activeRequestMessages),
-    inputText: capturedText,
+    inputText: effectiveInputText,
     model: effectiveModel,
     conversationId: nextTurn.conversationId,
     turnIndex: nextTurn.turnIndex,
@@ -712,9 +784,8 @@ function setupEventListeners() {
 async function handleRunPrompt() {
   if (isStreaming || !currentTemplate) return;
 
-  const requiresAttachments = supportsImageInput || supportsPdfInput;
-  if (requiresAttachments && selectedAttachments.length === 0) {
-    console.warn('[ResponseReview] Cannot run prompt: missing required attachment.');
+  if (!canSendInitialPrompt()) {
+    console.warn('[ResponseReview] Cannot run prompt: {{input}} requires text.');
     return;
   }
 
@@ -725,19 +796,24 @@ async function handleRunPrompt() {
     return;
   }
 
-  const promptText = buildPromptText(currentTemplate, capturedText);
+  const composedInputText = buildComposedInputText();
+  const promptText = buildInitialPromptText(currentTemplate, composedInputText);
   if (!promptText || promptText.trim().length === 0) {
     console.warn('[ResponseReview] Cannot run prompt: prompt is empty.');
     return;
   }
 
   hasStartedInitialRequest = true;
+  initialComposedInputText = composedInputText;
   initialPromptText = promptText;
   activeRequestMessages = [{ role: 'user', content: promptText }];
   chatHistoryMessages = [];
 
   currentResponseText = '';
   responseTextArea.value = '';
+  if (followupTextArea) {
+    followupTextArea.value = '';
+  }
   startStreamingMode();
   updateFollowupAvailability();
   const nextTurn = reserveNextTurnPayload();
@@ -747,7 +823,7 @@ async function handleRunPrompt() {
     templateName: currentTemplate.name,
     promptText,
     messages: cloneMessages(activeRequestMessages),
-    inputText: capturedText,
+    inputText: composedInputText,
     model: effectiveModel,
     conversationId: nextTurn.conversationId,
     turnIndex: nextTurn.turnIndex,
@@ -806,10 +882,11 @@ async function handleSendFollowup() {
       templateName: currentTemplate?.name || templateNameElement?.textContent || 'Follow-up',
       promptText: followupText,
       messages: cloneMessages(nextMessages),
-      inputText: capturedText,
+      inputText: followupText,
       model: effectiveModel,
       conversationId: nextTurn.conversationId,
       turnIndex: nextTurn.turnIndex,
+      attachments: buildAttachmentParts(),
       enableWebSearch: templateHasWebSearch(currentTemplate),
       temperature: settings?.temperature,
       maxTokens: settings?.maxTokens

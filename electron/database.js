@@ -13,6 +13,7 @@ class TemplateDatabase {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
         prompt TEXT NOT NULL,
+        allow_pre_send_input INTEGER NOT NULL DEFAULT 0,
         allow_image_input INTEGER NOT NULL DEFAULT 0,
         allow_pdf_input INTEGER NOT NULL DEFAULT 0,
         enable_web_search INTEGER NOT NULL DEFAULT 0,
@@ -35,6 +36,7 @@ class TemplateDatabase {
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           name TEXT NOT NULL,
           prompt TEXT NOT NULL,
+          allow_pre_send_input INTEGER NOT NULL DEFAULT 0,
           allow_image_input INTEGER NOT NULL DEFAULT 0,
           allow_pdf_input INTEGER NOT NULL DEFAULT 0,
           enable_web_search INTEGER NOT NULL DEFAULT 0,
@@ -51,6 +53,7 @@ class TemplateDatabase {
     }
 
     this.ensureTemplateFeatureColumns();
+    this.backfillPreSendInputFromLegacyFlags();
 
     // Create settings table if it doesn't exist
     const createSettingsTableSQL = `
@@ -102,6 +105,7 @@ class TemplateDatabase {
       this.addTemplate({
         name: 'Improve Text',
         prompt: 'Please improve the following text, making it more clear and professional:\n\n{{input}}',
+        allowPreSendInput: false,
         allowImageInput: false,
         allowPdfInput: false,
         enableWebSearch: false
@@ -110,6 +114,7 @@ class TemplateDatabase {
       this.addTemplate({
         name: 'Translate to English',
         prompt: 'Translate the following text to English:\n\n{{input}}',
+        allowPreSendInput: false,
         allowImageInput: false,
         allowPdfInput: false,
         enableWebSearch: false
@@ -163,14 +168,22 @@ class TemplateDatabase {
 
   addTemplate(template) {
     const stmt = this.db.prepare(`
-      INSERT INTO templates (name, prompt, allow_image_input, allow_pdf_input, enable_web_search)
-      VALUES (?, ?, ?, ?, ?)
+      INSERT INTO templates (
+        name,
+        prompt,
+        allow_pre_send_input,
+        allow_image_input,
+        allow_pdf_input,
+        enable_web_search
+      )
+      VALUES (?, ?, ?, ?, ?, ?)
     `);
     
     const normalized = this.normalizeTemplateInput(template);
     const info = stmt.run(
       template.name,
       template.prompt,
+      normalized.allow_pre_send_input,
       normalized.allow_image_input,
       normalized.allow_pdf_input,
       normalized.enable_web_search
@@ -182,7 +195,7 @@ class TemplateDatabase {
   updateTemplate(id, template) {
     const stmt = this.db.prepare(`
       UPDATE templates 
-      SET name = ?, prompt = ?, allow_image_input = ?, allow_pdf_input = ?, enable_web_search = ?
+      SET name = ?, prompt = ?, allow_pre_send_input = ?, allow_image_input = ?, allow_pdf_input = ?, enable_web_search = ?
       WHERE id = ?
     `);
     
@@ -190,6 +203,7 @@ class TemplateDatabase {
     stmt.run(
       template.name,
       template.prompt,
+      normalized.allow_pre_send_input,
       normalized.allow_image_input,
       normalized.allow_pdf_input,
       normalized.enable_web_search,
@@ -322,6 +336,7 @@ class TemplateDatabase {
     const columns = this.db.prepare('PRAGMA table_info(templates)').all();
     const existing = new Set(columns.map((column) => column.name));
     const additions = [
+      'allow_pre_send_input',
       'allow_image_input',
       'allow_pdf_input',
       'enable_web_search'
@@ -335,7 +350,14 @@ class TemplateDatabase {
   }
 
   normalizeTemplateInput(template) {
+    const explicitPreSendInput = template?.allowPreSendInput ?? template?.allow_pre_send_input;
+    const hasLegacyImageInput = this.toDbBool(template?.allowImageInput ?? template?.allow_image_input) === 1;
+    const hasLegacyPdfInput = this.toDbBool(template?.allowPdfInput ?? template?.allow_pdf_input) === 1;
+    const legacyAttachmentInput = hasLegacyImageInput || hasLegacyPdfInput;
+    const allowPreSendInput = explicitPreSendInput != null ? explicitPreSendInput : legacyAttachmentInput;
+
     return {
+      allow_pre_send_input: this.toDbBool(allowPreSendInput),
       allow_image_input: this.toDbBool(template?.allowImageInput ?? template?.allow_image_input),
       allow_pdf_input: this.toDbBool(template?.allowPdfInput ?? template?.allow_pdf_input),
       enable_web_search: this.toDbBool(template?.enableWebSearch ?? template?.enable_web_search)
@@ -346,13 +368,24 @@ class TemplateDatabase {
     if (!template) return template;
     return {
       ...template,
+      allow_pre_send_input: this.fromDbBool(template.allow_pre_send_input),
       allow_image_input: this.fromDbBool(template.allow_image_input),
       allow_pdf_input: this.fromDbBool(template.allow_pdf_input),
       enable_web_search: this.fromDbBool(template.enable_web_search),
+      allowPreSendInput: this.fromDbBool(template.allow_pre_send_input),
       allowImageInput: this.fromDbBool(template.allow_image_input),
       allowPdfInput: this.fromDbBool(template.allow_pdf_input),
       enableWebSearch: this.fromDbBool(template.enable_web_search)
     };
+  }
+
+  backfillPreSendInputFromLegacyFlags() {
+    this.db.exec(`
+      UPDATE templates
+      SET allow_pre_send_input = 1
+      WHERE allow_pre_send_input = 0
+        AND (allow_image_input = 1 OR allow_pdf_input = 1)
+    `);
   }
 
   toDbBool(value) {
