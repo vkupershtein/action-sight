@@ -61,7 +61,8 @@ settings:
   key, value, updated_at
 
 interactions:
-  id, template_id, template_name, model,
+  id, conversation_id, turn_index,
+  template_id, template_name, model,
   prompt_text, input_text, response_text,
   status, error, created_at, updated_at
 ```
@@ -112,6 +113,7 @@ If a template allows image or PDF input, the response review window opens first 
 - Workflow: `template-selected`, `response-update`, `response-complete`, `replace-text-and-close`, `open-main-window`.
 - LLM requests: `llm-request`, `get-openrouter-key-status`, `set-openrouter-api-key`.
 - History: `get-interactions`, `delete-interaction`, plus update events.
+- History: `get-interactions`, `delete-interaction`, `delete-interaction-conversation`, plus update events.
 
 ## Critical Design Decisions
 

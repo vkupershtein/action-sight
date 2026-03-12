@@ -980,3 +980,12 @@ ipcMain.handle('delete-interaction', async (_event, id) => {
   const ok = db.deleteInteraction(Number(id));
   return ok ? { success: true } : { success: false, error: 'Interaction not found' };
 });
+
+ipcMain.handle('delete-interaction-conversation', async (_event, conversationId) => {
+  if (!conversationId || typeof conversationId !== 'string') {
+    return { success: false, error: 'Missing conversation id' };
+  }
+
+  const ok = db.deleteInteractionsByConversationId(conversationId);
+  return ok ? { success: true } : { success: false, error: 'Conversation not found' };
+});

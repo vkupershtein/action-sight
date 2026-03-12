@@ -3,7 +3,7 @@
 - Follow the Single Responsibility Principle. For example, do not include more than one raw or ORM SQL query in a single function.  
 - Minimize duplication where reasonable. If multiple modules interact with the same external service, extract the logic into a shared adapter.  
 - Avoid inline comments. Ensure every function has a docstring; add one if missing.  
-- Rely **entirely** on the Memory Bank to understand the project and continue work effectively. You must read **all** files in the `memory-bank` directory at the start of **every** task - this is not optional.  
+- Rely **entirely** on the Memory Bank to understand the project and continue work effectively. You must read **all** files in the `memory-bank` directory at the start of **every** session - this is not optional.  
 - Documentation updates are limited to `README.md` files and files within the `memory-bank` directory.  
 
 **Update the Memory Bank when:**

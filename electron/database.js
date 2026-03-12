@@ -120,6 +120,8 @@ class TemplateDatabase {
     const createInteractionsSQL = `
       CREATE TABLE IF NOT EXISTS interactions (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
+        conversation_id TEXT,
+        turn_index INTEGER NOT NULL DEFAULT 1,
         template_id INTEGER,
         template_name TEXT,
         model TEXT NOT NULL,
@@ -134,6 +136,9 @@ class TemplateDatabase {
     `;
 
     this.db.exec(createInteractionsSQL);
+    this.ensureInteractionConversationColumns();
+    this.backfillLegacyInteractionConversations();
+    this.ensureInteractionConversationIndex();
 
     const interactionsTriggerSQL = `
       CREATE TRIGGER IF NOT EXISTS update_interactions_timestamp
@@ -229,6 +234,8 @@ class TemplateDatabase {
   addInteraction(interaction) {
     const stmt = this.db.prepare(`
       INSERT INTO interactions (
+        conversation_id,
+        turn_index,
         template_id,
         template_name,
         model,
@@ -238,10 +245,12 @@ class TemplateDatabase {
         status,
         error
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     const info = stmt.run(
+      interaction.conversation_id ?? null,
+      Number.isInteger(interaction.turn_index) && interaction.turn_index > 0 ? interaction.turn_index : 1,
       interaction.template_id ?? null,
       interaction.template_name ?? null,
       interaction.model,
@@ -262,6 +271,8 @@ class TemplateDatabase {
     const allowed = {
       template_id: 'template_id',
       template_name: 'template_name',
+      conversation_id: 'conversation_id',
+      turn_index: 'turn_index',
       model: 'model',
       prompt_text: 'prompt_text',
       input_text: 'input_text',
@@ -297,6 +308,13 @@ class TemplateDatabase {
   deleteInteraction(id) {
     const stmt = this.db.prepare('DELETE FROM interactions WHERE id = ?');
     const info = stmt.run(id);
+    return info.changes > 0;
+  }
+
+  deleteInteractionsByConversationId(conversationId) {
+    if (!conversationId || typeof conversationId !== 'string') return false;
+    const stmt = this.db.prepare('DELETE FROM interactions WHERE conversation_id = ?');
+    const info = stmt.run(conversationId);
     return info.changes > 0;
   }
 
@@ -343,6 +361,42 @@ class TemplateDatabase {
 
   fromDbBool(value) {
     return value === 1 || value === true || value === '1';
+  }
+
+  ensureInteractionConversationColumns() {
+    const columns = this.db.prepare('PRAGMA table_info(interactions)').all();
+    const existing = new Set(columns.map((column) => column.name));
+
+    if (!existing.has('conversation_id')) {
+      this.db.exec('ALTER TABLE interactions ADD COLUMN conversation_id TEXT');
+      console.log('[Database] Migration completed: added interactions.conversation_id');
+    }
+
+    if (!existing.has('turn_index')) {
+      this.db.exec('ALTER TABLE interactions ADD COLUMN turn_index INTEGER NOT NULL DEFAULT 1');
+      console.log('[Database] Migration completed: added interactions.turn_index');
+    }
+  }
+
+  backfillLegacyInteractionConversations() {
+    this.db.exec(`
+      UPDATE interactions
+      SET conversation_id = 'legacy-' || id
+      WHERE conversation_id IS NULL OR TRIM(conversation_id) = ''
+    `);
+
+    this.db.exec(`
+      UPDATE interactions
+      SET turn_index = 1
+      WHERE turn_index IS NULL OR turn_index <= 0
+    `);
+  }
+
+  ensureInteractionConversationIndex() {
+    this.db.exec(`
+      CREATE INDEX IF NOT EXISTS idx_interactions_conversation_id
+      ON interactions(conversation_id)
+    `);
   }
 }
 

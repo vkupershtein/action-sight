@@ -38,6 +38,8 @@ let currentModel = null;
 let initialPromptText = '';
 let chatHistoryMessages = [];
 let activeRequestMessages = [];
+let currentConversationId = '';
+let currentTurnIndex = 0;
 
 /**
  * Initialize the response review window
@@ -48,6 +50,8 @@ async function init() {
   // Get data from URL parameters
   const urlParams = new URLSearchParams(window.location.search);
   const templateId = Number(urlParams.get('templateId')) || null;
+  const encodedConversationId = urlParams.get('conversationId') || '';
+  const parsedTurnIndex = Number(urlParams.get('turnIndex')) || 0;
   const encodedTemplateName = urlParams.get('template') || 'Unknown Template';
   const responseText = urlParams.get('response') || '';
   const encodedCapturedText = urlParams.get('text') || '';
@@ -60,6 +64,8 @@ async function init() {
   
   currentResponseText = decodeURIComponent(responseText);
   capturedText = decodeURIComponent(encodedCapturedText);
+  currentConversationId = encodedConversationId ? decodeURIComponent(encodedConversationId) : '';
+  currentTurnIndex = Number.isInteger(parsedTurnIndex) && parsedTurnIndex > 0 ? parsedTurnIndex : 0;
   hasStartedInitialRequest = !deferInitialLlmStart;
   
   // Set the template name
@@ -297,6 +303,28 @@ function normalizeMessageContent(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+function createConversationId() {
+  if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+    return window.crypto.randomUUID();
+  }
+
+  return `conversation-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+function reserveNextTurnPayload() {
+  if (!currentConversationId) {
+    currentConversationId = createConversationId();
+  }
+
+  const nextTurnIndex = currentTurnIndex > 0 ? currentTurnIndex + 1 : 1;
+  currentTurnIndex = nextTurnIndex;
+
+  return {
+    conversationId: currentConversationId,
+    turnIndex: nextTurnIndex
+  };
+}
+
 function cloneMessages(messages) {
   if (!Array.isArray(messages)) return [];
   return messages.map((message) => ({
@@ -398,6 +426,7 @@ async function rerunPromptWithCurrentTemplate(modelId) {
   startStreamingMode();
 
   const attachments = buildAttachmentParts();
+  const nextTurn = reserveNextTurnPayload();
 
   await window.electronAPI.requestLlmResponse({
     templateId: currentTemplate.id,
@@ -406,6 +435,8 @@ async function rerunPromptWithCurrentTemplate(modelId) {
     messages: cloneMessages(activeRequestMessages),
     inputText: capturedText,
     model: effectiveModel,
+    conversationId: nextTurn.conversationId,
+    turnIndex: nextTurn.turnIndex,
     attachments,
     enableWebSearch: templateHasWebSearch(currentTemplate),
     temperature: settings?.temperature,
@@ -709,6 +740,7 @@ async function handleRunPrompt() {
   responseTextArea.value = '';
   startStreamingMode();
   updateFollowupAvailability();
+  const nextTurn = reserveNextTurnPayload();
 
   await window.electronAPI.requestLlmResponse({
     templateId: currentTemplate.id,
@@ -717,6 +749,8 @@ async function handleRunPrompt() {
     messages: cloneMessages(activeRequestMessages),
     inputText: capturedText,
     model: effectiveModel,
+    conversationId: nextTurn.conversationId,
+    turnIndex: nextTurn.turnIndex,
     attachments: buildAttachmentParts(),
     enableWebSearch: templateHasWebSearch(currentTemplate),
     temperature: settings?.temperature,
@@ -764,6 +798,7 @@ async function handleSendFollowup() {
   }
   startStreamingMode();
   updateFollowupAvailability();
+  const nextTurn = reserveNextTurnPayload();
 
   try {
     await window.electronAPI.requestLlmResponse({
@@ -773,6 +808,8 @@ async function handleSendFollowup() {
       messages: cloneMessages(nextMessages),
       inputText: capturedText,
       model: effectiveModel,
+      conversationId: nextTurn.conversationId,
+      turnIndex: nextTurn.turnIndex,
       enableWebSearch: templateHasWebSearch(currentTemplate),
       temperature: settings?.temperature,
       maxTokens: settings?.maxTokens

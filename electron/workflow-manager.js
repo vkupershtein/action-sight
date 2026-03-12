@@ -7,6 +7,7 @@
  * 3. Response ready → show response review modal
  * 4. User chooses action → replace text OR open main window
  */
+const { randomUUID } = require('crypto');
 
 class WorkflowManager {
   constructor(mainWindow, db, clipboardManager) {
@@ -30,6 +31,8 @@ class WorkflowManager {
     this.currentAbortController = null;
     this.currentResponseCompleted = false;
     this.currentInteractionId = null;
+    this.currentConversationId = null;
+    this.currentTurnIndex = 0;
     this.lastInteractionFlush = 0;
     this.lastInteractionLength = 0;
     this.deferInitialLlmStart = false;
@@ -315,10 +318,16 @@ class WorkflowManager {
     const encodedResponse = encodeURIComponent(responseText);
     const encodedCapturedText = encodeURIComponent(this.currentCapturedText || '');
     const templateId = this.currentTemplate?.id != null ? String(this.currentTemplate.id) : '';
+    const conversationId = typeof this.currentConversationId === 'string' ? this.currentConversationId : '';
+    const turnIndex = Number.isInteger(this.currentTurnIndex) && this.currentTurnIndex > 0
+      ? String(this.currentTurnIndex)
+      : '';
 
     this.responseReviewWindow.loadFile('src/renderer/response-review.html', {
       query: { 
         templateId,
+        conversationId,
+        turnIndex,
         template: encodedTemplate,
         response: encodedResponse,
         text: encodedCapturedText,
@@ -443,6 +452,8 @@ class WorkflowManager {
     this.currentResponse = '';
     this.currentResponseCompleted = false;
     this.currentInteractionId = null;
+    this.currentConversationId = null;
+    this.currentTurnIndex = 0;
     this.lastInteractionFlush = 0;
     this.lastInteractionLength = 0;
     this.deferInitialLlmStart = false;
@@ -496,7 +507,23 @@ class WorkflowManager {
     return '';
   }
 
-  async startLlmRequest({ templateId, templateName, promptText, messages, inputText, attachments, enableWebSearch, model, modelCandidates, temperature, maxTokens, apiKey, onError }) {
+  async startLlmRequest({
+    templateId,
+    templateName,
+    promptText,
+    messages,
+    inputText,
+    attachments,
+    enableWebSearch,
+    model,
+    modelCandidates,
+    conversationId,
+    turnIndex,
+    temperature,
+    maxTokens,
+    apiKey,
+    onError
+  }) {
     if (this.currentAbortController && !this.currentAbortController.signal.aborted) {
       this.abortCurrentRequest('replaced');
     }
@@ -537,7 +564,18 @@ class WorkflowManager {
       ? modelCandidates
       : [model];
 
+    const effectiveConversationId = this.resolveConversationId(conversationId);
+    const effectiveTurnIndex = this.resolveTurnIndex({
+      conversationId: effectiveConversationId,
+      turnIndex
+    });
+
+    this.currentConversationId = effectiveConversationId;
+    this.currentTurnIndex = effectiveTurnIndex;
+
     const interaction = this.db.addInteraction({
+      conversation_id: effectiveConversationId,
+      turn_index: effectiveTurnIndex,
       template_id: templateId ?? null,
       template_name: templateName ?? null,
       model: candidates[0],
@@ -685,6 +723,40 @@ class WorkflowManager {
       template?.allow_image_input ||
       template?.allow_pdf_input
     );
+  }
+
+  resolveConversationId(conversationId) {
+    if (typeof conversationId === 'string' && conversationId.trim().length > 0) {
+      return conversationId.trim();
+    }
+
+    if (typeof this.currentConversationId === 'string' && this.currentConversationId.trim().length > 0) {
+      return this.currentConversationId;
+    }
+
+    if (typeof randomUUID === 'function') {
+      return randomUUID();
+    }
+
+    return `conversation-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  }
+
+  resolveTurnIndex({ conversationId, turnIndex }) {
+    if (Number.isInteger(turnIndex) && turnIndex > 0) {
+      return turnIndex;
+    }
+
+    if (
+      conversationId &&
+      this.currentConversationId &&
+      conversationId === this.currentConversationId &&
+      Number.isInteger(this.currentTurnIndex) &&
+      this.currentTurnIndex > 0
+    ) {
+      return this.currentTurnIndex + 1;
+    }
+
+    return 1;
   }
 }
 
