@@ -116,8 +116,14 @@ async function addCatalogTemplate(item) {
     const templateData = {
       name: item.name,
       prompt: item.prompt,
-      allowImageInput: !!(item.allowImageInput ?? item.allow_image_input),
-      allowPdfInput: !!(item.allowPdfInput ?? item.allow_pdf_input),
+      allowPreSendInput: !!(
+        item.allowPreSendInput ??
+        item.allow_pre_send_input ??
+        item.allowImageInput ??
+        item.allow_image_input ??
+        item.allowPdfInput ??
+        item.allow_pdf_input
+      ),
       enableWebSearch: !!(item.enableWebSearch ?? item.enable_web_search)
     };
 

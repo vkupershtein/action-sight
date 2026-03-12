@@ -28,6 +28,9 @@ Documentation refresh to align the memory bank and README with the OpenRouter-ba
 - Interaction history now stores conversation threads (`conversation_id`, `turn_index`) so follow-ups stay grouped under one chat.
 - History UI now shows chat-level grouped entries with turn-by-turn detail.
 - Added chat-level deletion so users can delete an entire conversation from history.
+- Replaced separate image/PDF template toggles with one pre-send input mode (`allow_pre_send_input`).
+- Initial requests in pre-send mode now compose input from selected text + typed text and support optional attachments.
+- Follow-up requests now support optional attachments while keeping follow-up text unmodified.
 
 ## Near-Term Notes
 

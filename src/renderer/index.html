@@ -201,24 +201,20 @@
               </div>
             </div>
             <textarea id="templatePrompt" rows="6" required placeholder="Enter your prompt. Use {{input}} where selected text should be inserted."></textarea>
-            <small>Tip: Use {{input}} for selected text. If image/PDF input is enabled, {{input}} is optional.</small>
+            <small>Tip: Use {{input}} to inject composed input (selected text + typed input when provided).</small>
           </div>
 
           <div class="form-group">
             <label>Advanced Features:</label>
             <label class="checkbox-label">
-              <input type="checkbox" id="templateAllowImageInput">
-              Image upload input
-            </label>
-            <label class="checkbox-label">
-              <input type="checkbox" id="templateAllowPdfInput">
-              PDF upload input
+              <input type="checkbox" id="templateAllowPreSendInput">
+              Require input before first send
             </label>
             <label class="checkbox-label">
               <input type="checkbox" id="templateEnableWebSearch">
               Web search mode
             </label>
-            <small>Image/PDF templates open the review window first so you can attach files before sending.</small>
+            <small>When enabled, the review window opens first so you can type input and optionally attach image/PDF files.</small>
           </div>
           
           <div class="form-actions">

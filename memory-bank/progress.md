@@ -14,6 +14,9 @@ Functional and stable on the OpenRouter API flow.
 - Added conversation-threaded history persistence (`conversation_id`, `turn_index`).
 - Grouped history UI by chat with turn-level detail rendering.
 - Added conversation-level history deletion.
+- Added unified pre-send input template mode (`allow_pre_send_input`) with DB backfill from legacy image/PDF flags.
+- Initial prompt composition now uses selected text + typed input and supports `{{input}}` replacement or append-at-end behavior.
+- Follow-up sends now allow optional image/PDF attachments while requiring explicit follow-up text.
 
 ### February 2026
 
