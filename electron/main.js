@@ -743,6 +743,26 @@ ipcMain.handle('template-selection-cancelled', async () => {
   return true;
 });
 
+ipcMain.handle('run-template-from-main', async (_event, templateId) => {
+  try {
+    const numericTemplateId = Number(templateId);
+    if (!Number.isFinite(numericTemplateId) || numericTemplateId <= 0) {
+      return { success: false, error: 'Invalid template id' };
+    }
+
+    const template = db.getTemplate(numericTemplateId);
+    if (!template) {
+      return { success: false, error: 'Template not found' };
+    }
+
+    workflowManager?.startTemplateFromMain(template);
+    return { success: true };
+  } catch (error) {
+    console.error('[Main] Failed to run template from main window:', error);
+    return { success: false, error: error?.message || 'Failed to run template' };
+  }
+});
+
 // Main window: response ready from background processing
 ipcMain.handle('response-ready', async (event, responseText) => {
   if (workflowManager) {

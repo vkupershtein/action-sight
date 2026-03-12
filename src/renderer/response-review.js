@@ -33,6 +33,7 @@ let supportsPreSendInput = false;
 let supportsAttachmentInput = false;
 let selectedAttachments = [];
 let initialComposedInputText = '';
+let allowReplaceAction = true;
 
 let templates = [];
 let currentTemplate = null;
@@ -42,6 +43,17 @@ let chatHistoryMessages = [];
 let activeRequestMessages = [];
 let currentConversationId = '';
 let currentTurnIndex = 0;
+
+/**
+ * Determine whether this launch should use deferred input composition behavior.
+ * @param {Object} template - Active template
+ * @returns {boolean}
+ */
+function shouldUseForcedInitialInputMode(template) {
+  if (!deferInitialLlmStart || hasStartedInitialRequest) return false;
+  if (templateAllowsPreSendInput(template)) return false;
+  return normalizeMessageContent(capturedText).length === 0;
+}
 
 /**
  * Initialize the response review window
@@ -58,6 +70,7 @@ async function init() {
   const responseText = urlParams.get('response') || '';
   const encodedCapturedText = urlParams.get('text') || '';
   deferInitialLlmStart = urlParams.get('deferInitialLlmStart') === '1';
+  allowReplaceAction = urlParams.get('allowReplace') !== '0';
   
   // Decode parameters
   const templateName = encodedTemplateName !== 'Unknown Template' 
@@ -81,11 +94,12 @@ async function init() {
     startStreamingMode();
   }
   
-  // Focus the textarea
-  responseTextArea.focus();
-  
   // Setup event listeners
   setupEventListeners();
+
+  if (!allowReplaceAction) {
+    replaceBtn.disabled = true;
+  }
   
   console.log('Initialized with template:', templateName);
 
@@ -95,8 +109,9 @@ async function init() {
     templates = await window.electronAPI.getTemplates();
     currentTemplate = templates.find(t => Number(t.id) === templateId) || templates.find(t => t.name === templateName);
     if (currentTemplate) {
-      supportsPreSendInput = templateAllowsPreSendInput(currentTemplate);
-      supportsAttachmentInput = supportsPreSendInput;
+      const templatePreSendInputEnabled = templateAllowsPreSendInput(currentTemplate);
+      supportsPreSendInput = templatePreSendInputEnabled || shouldUseForcedInitialInputMode(currentTemplate);
+      supportsAttachmentInput = templatePreSendInputEnabled;
       setupAttachmentUi();
       renderParameters(currentTemplate);
       initializeChatContext();
@@ -108,6 +123,12 @@ async function init() {
   }
 
   updateFollowupAvailability();
+
+  if (deferInitialLlmStart && !hasStartedInitialRequest && followupTextArea) {
+    followupTextArea.focus();
+  } else {
+    responseTextArea.focus();
+  }
 }
 
 function populateModelOptions(selectEl, options, selectedModel) {
@@ -181,11 +202,10 @@ function setupAttachmentUi() {
     attachmentInput.addEventListener('change', handleAttachmentSelection);
   }
 
-  if (deferInitialLlmStart && supportsPreSendInput) {
+  if (deferInitialLlmStart && !hasStartedInitialRequest) {
     replaceBtn.disabled = true;
     continueBtn.disabled = true;
     if (sendFollowupBtn) sendFollowupBtn.disabled = true;
-    responseTextArea.value = 'Provide input, then press "Send".';
   }
 
   updateInputComposerUi();
@@ -276,7 +296,7 @@ function updateInputComposerUi() {
 
   if (isBeforeInitialRequest) {
     followupLabel.textContent = 'Provide initial input (optional unless prompt uses {{input}}):';
-    followupTextArea.placeholder = 'Type extra context to merge with selected text.';
+    followupTextArea.placeholder = 'Provide input, then press "Send".';
     sendFollowupBtn.textContent = 'Send';
     return;
   }
@@ -608,7 +628,7 @@ function stopStreamingMode() {
   }
   
   // Enable buttons
-  replaceBtn.disabled = false;
+  replaceBtn.disabled = !allowReplaceAction;
   continueBtn.disabled = false;
   cancelBtn.disabled = false;
   closeBtn.disabled = false;
@@ -758,7 +778,9 @@ function setupEventListeners() {
       handleCancelStreaming();
     } else if (e.ctrlKey && e.key === 'Enter') {
       e.preventDefault();
-      handleReplaceText();
+      if (allowReplaceAction) {
+        handleReplaceText();
+      }
     }
   });
   
@@ -901,6 +923,7 @@ async function handleSendFollowup() {
  * Handle replace text action
  */
 function handleReplaceText() {
+  if (!allowReplaceAction) return;
   const editedText = responseTextArea.value;
   console.log('Replace text action');
   
