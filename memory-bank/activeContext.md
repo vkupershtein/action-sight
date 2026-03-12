@@ -23,6 +23,12 @@ Documentation refresh to align the memory bank and README with the OpenRouter-ba
 - Added interaction history list + detail panel.
 - Added attachment handling for image/PDF templates.
 
+## Recent Changes (March 2026)
+
+- Interaction history now stores conversation threads (`conversation_id`, `turn_index`) so follow-ups stay grouped under one chat.
+- History UI now shows chat-level grouped entries with turn-by-turn detail.
+- Added chat-level deletion so users can delete an entire conversation from history.
+
 ## Near-Term Notes
 
 - Keep docs consistent with OpenRouter API flow.

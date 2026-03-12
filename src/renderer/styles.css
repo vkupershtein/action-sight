@@ -356,6 +356,46 @@ body {
   font-size: 12px;
 }
 
+.history-message {
+  margin-top: 12px;
+  max-width: 100%;
+}
+
+.history-message-body {
+  margin: 0;
+  white-space: pre-wrap;
+  font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+  border-radius: 8px;
+  border: 1px solid #3e3e42;
+  padding: 10px 12px;
+  color: #e0e0e0;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.history-message-user {
+  padding-left: 18px;
+}
+
+.history-message-user .history-message-body {
+  background-color: #203349;
+  border-color: #2b4e75;
+}
+
+.history-message-ai {
+  padding-left: 0;
+}
+
+.history-message-ai .history-message-body {
+  background-color: #1e1e1e;
+  border-color: #3e3e42;
+}
+
+.history-message-error .history-message-body {
+  background-color: #3b1f1f;
+  border-color: #7a3535;
+}
+
 @media (max-width: 960px) {
   .history-container {
     grid-template-columns: 1fr;

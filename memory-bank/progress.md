@@ -9,6 +9,12 @@ Functional and stable on the OpenRouter API flow.
 
 ## Recent Milestones
 
+### March 2026
+
+- Added conversation-threaded history persistence (`conversation_id`, `turn_index`).
+- Grouped history UI by chat with turn-level detail rendering.
+- Added conversation-level history deletion.
+
 ### February 2026
 
 - Migrated to OpenRouter API streaming (removed WebView automation).

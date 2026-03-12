@@ -83,7 +83,8 @@ templates:
 
 ```
 interactions:
-  id, template_id, template_name, model,
+  id, conversation_id, turn_index,
+  template_id, template_name, model,
   prompt_text, input_text, response_text,
   status, error, created_at, updated_at
 ```
