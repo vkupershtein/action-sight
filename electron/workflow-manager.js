@@ -36,6 +36,8 @@ class WorkflowManager {
     this.lastInteractionFlush = 0;
     this.lastInteractionLength = 0;
     this.deferInitialLlmStart = false;
+    this.currentAllowReplace = true;
+    this.keepMainWindowVisibleOnClose = false;
     
     // Window state preservation
     this.originalBounds = null;
@@ -126,7 +128,9 @@ class WorkflowManager {
     
     this.currentTemplate = template;
     this.currentCapturedText = capturedText;
-    this.deferInitialLlmStart = this.templateRequiresPreSendInput(template);
+    this.deferInitialLlmStart = this.shouldDeferInitialLlmStart(template, capturedText);
+    this.currentAllowReplace = true;
+    this.keepMainWindowVisibleOnClose = false;
     
     // Close template selector and other modals
     this.closeAllModals();
@@ -139,6 +143,30 @@ class WorkflowManager {
 
     // Send processing request to main window (in background)
     this.processInBackground(template, capturedText);
+  }
+
+  /**
+   * Start workflow from main window template card play action.
+   * @param {Object} template - Template to run
+   */
+  startTemplateFromMain(template) {
+    if (!template) return;
+
+    this.abortCurrentRequest('cancelled');
+    this.closeAllModals();
+    this.resetWorkflowState();
+
+    this.currentTemplate = template;
+    this.currentCapturedText = '';
+    this.deferInitialLlmStart = true;
+    this.currentAllowReplace = false;
+    this.keepMainWindowVisibleOnClose = true;
+    this.currentSourceHwnd = null;
+
+    this.showResponseReview('', template.name, {
+      deferInitialLlmStart: true,
+      allowReplace: false
+    });
   }
   
   /**
@@ -271,6 +299,7 @@ class WorkflowManager {
     const { BrowserWindow, screen } = require('electron');
     const path = require('path');
     const deferInitialLlmStart = !!(options.deferInitialLlmStart ?? this.deferInitialLlmStart);
+    const allowReplace = !!(options.allowReplace ?? this.currentAllowReplace);
     
     if (this.responseReviewWindow) {
       this.responseReviewWindow.focus();
@@ -331,7 +360,8 @@ class WorkflowManager {
         template: encodedTemplate,
         response: encodedResponse,
         text: encodedCapturedText,
-        deferInitialLlmStart: deferInitialLlmStart ? '1' : '0'
+        deferInitialLlmStart: deferInitialLlmStart ? '1' : '0',
+        allowReplace: allowReplace ? '1' : '0'
       }
     });
 
@@ -417,7 +447,9 @@ class WorkflowManager {
     console.log('[Workflow] Close response review');
     this.abortCurrentRequest('cancelled');
     this.mainWindow.setSkipTaskbar(false);
-    this.mainWindow.hide();
+    if (!this.keepMainWindowVisibleOnClose) {
+      this.mainWindow.hide();
+    }
     
     if (this.responseReviewWindow) {
       this.responseReviewWindow.close();
@@ -457,6 +489,9 @@ class WorkflowManager {
     this.lastInteractionFlush = 0;
     this.lastInteractionLength = 0;
     this.deferInitialLlmStart = false;
+    this.currentAllowReplace = true;
+    this.keepMainWindowVisibleOnClose = false;
+    this.currentSourceHwnd = null;
   }
   
   /**
@@ -725,6 +760,18 @@ class WorkflowManager {
       template?.allow_image_input ||
       template?.allow_pdf_input
     );
+  }
+
+  hasCapturedInput(capturedText) {
+    return typeof capturedText === 'string' && capturedText.trim().length > 0;
+  }
+
+  shouldDeferInitialLlmStart(template, capturedText) {
+    if (this.templateRequiresPreSendInput(template)) {
+      return true;
+    }
+
+    return !this.hasCapturedInput(capturedText);
   }
 
   resolveConversationId(conversationId) {

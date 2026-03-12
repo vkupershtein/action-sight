@@ -58,6 +58,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Template Selector Window
   templateSelected: (template, capturedText) => ipcRenderer.invoke('template-selected', template, capturedText),
   templateSelectionCancelled: () => ipcRenderer.invoke('template-selection-cancelled'),
+  runTemplateFromMain: (templateId) => ipcRenderer.invoke('run-template-from-main', templateId),
   
   // Main Window - Background Processing
   onProcessTemplateBackground: (callback) => {

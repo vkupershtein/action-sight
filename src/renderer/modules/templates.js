@@ -14,6 +14,18 @@ import {
 import { extractParameters } from './utils.js';
 
 /**
+ * Run a template directly from the main window in deferred pre-send mode.
+ * @param {Object} template - Template to run
+ */
+async function runTemplateFromMain(template) {
+  if (!template?.id) return;
+  const result = await window.electronAPI.runTemplateFromMain(template.id);
+  if (!result?.success) {
+    throw new Error(result?.error || 'Failed to run template');
+  }
+}
+
+/**
  * Load templates from database
  */
 export async function loadTemplates() {
@@ -128,6 +140,7 @@ function createTemplateElement(template, selectedTemplate) {
       <div class="template-item-name">${escapeHtml(template.name)}</div>
       <div class="template-item-actions">
         <button class="pin-btn" data-id="${template.id}" title="${isPinned ? 'Unpin default' : 'Pin as default'}">${isPinned ? '⭐' : '✩'}</button>
+        <button class="run-btn" data-id="${template.id}" title="Run template">&#9654;</button>
         <button class="edit-btn" data-id="${template.id}" title="Edit">✎</button>
         <button class="delete-btn" data-id="${template.id}" title="Delete">🗑</button>
       </div>
@@ -141,7 +154,7 @@ function createTemplateElement(template, selectedTemplate) {
   
   // Click to select template
   div.addEventListener('click', (e) => {
-    if (!e.target.classList.contains('edit-btn') && !e.target.classList.contains('delete-btn') && !e.target.classList.contains('pin-btn')) {
+    if (!e.target.classList.contains('edit-btn') && !e.target.classList.contains('delete-btn') && !e.target.classList.contains('pin-btn') && !e.target.classList.contains('run-btn')) {
       selectTemplate(template);
     }
   });
@@ -166,6 +179,18 @@ function createTemplateElement(template, selectedTemplate) {
     } catch (err) {
       console.error('[Templates] Failed to pin/unpin template:', err);
       showNotification('Failed to update default template', 'error');
+    }
+  });
+
+  // Run button
+  div.querySelector('.run-btn').addEventListener('click', async (e) => {
+    e.stopPropagation();
+    try {
+      selectTemplate(template);
+      await runTemplateFromMain(template);
+    } catch (err) {
+      console.error('[Templates] Failed to run template from main window:', err);
+      showNotification('Failed to run template', 'error');
     }
   });
 
