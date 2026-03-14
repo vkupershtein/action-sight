@@ -13,144 +13,224 @@
   ],
   "templates": [
     {
+      "id": "chat-basic",
+      "name": "Chat",
+      "category": "Business & Operations",
+      "description": "Chat with AI assistant",
+      "prompt": "{{input}}",
+      "allowPreSendInput": true,
+      "enableWebSearch": false,
+      "seedOnFirstLaunch": true
+    },
+    {
       "id": "writing-improve-clarity",
       "name": "Improve Clarity",
       "category": "Writing & Editing",
       "description": "Rewrite to improve clarity and flow while keeping the original meaning.",
-      "prompt": "Rewrite the following text for clarity and conciseness. Keep the original meaning.\n\n{{input}}"
+      "prompt": "Rewrite the following text for clarity and conciseness. Keep the original meaning.\n\n{{input}}",
+      "allowPreSendInput": false,
+      "enableWebSearch": false,
+      "seedOnFirstLaunch": false
     },
     {
-      "id": "writing-fix-grammar",
-      "name": "Fix Grammar",
+      "id": "text-improvement-service",
+      "name": "Improvement Service",
       "category": "Writing & Editing",
       "description": "Correct grammar, punctuation, and spelling errors.",
-      "prompt": "Fix grammar, punctuation, and spelling errors in the text below.\n\n{{input}}"
+      "prompt": "Please improve the following text, making it more {{Tone: professional, concise, friendly, neutral}}:\n\n{{input}}\n\nFix any grammar, punctuation, and spelling errors in the text. Do not explain anything, just output the final result in the same language as the original text.",
+      "allowPreSendInput": false,
+      "enableWebSearch": false,
+      "seedOnFirstLaunch": true
     },
     {
       "id": "writing-shorten",
       "name": "Shorten to 100 words",
       "category": "Writing & Editing",
       "description": "Summarize the text into ~100 words.",
-      "prompt": "Summarize the following text in about 100 words. Preserve key points.\n\n{{input}}"
+      "prompt": "Summarize the following text in about 100 words. Preserve key points.\n\n{{input}}",
+      "allowPreSendInput": false,
+      "enableWebSearch": false,
+      "seedOnFirstLaunch": false
     },
     {
       "id": "writing-expand",
       "name": "Expand with Details",
       "category": "Writing & Editing",
       "description": "Elaborate on the idea with more detail and examples.",
-      "prompt": "Expand the text with more details, context, and one practical example.\n\n{{input}}"
+      "prompt": "Expand the text with more details, context, and one practical example.\n\n{{input}}",
+      "allowPreSendInput": false,
+      "enableWebSearch": false,
+      "seedOnFirstLaunch": false
     },
     {
-      "id": "translation-basic",
-      "name": "Translate",
+      "id": "translation-service",
+      "name": "Translation Service",
       "category": "Translation & Localization",
       "description": "Translate the text into the selected language.",
-      "prompt": "Translate the text to {{Language: German, Russian, English, Spanish}}. Keep tone and meaning.\n\n{{input}}"
+      "prompt": "Translate the following text to {{Language: English, German, Russian}}:\n\n{{input}}\n\nDon't comment anything if the input is a full sentence or a piece of text. \nIf the input is just one or two words, explain its meaning in the source language and expand with few examples how it can used in the source language and translated to a target language.",
+      "allowPreSendInput": false,
+      "enableWebSearch": false,
+      "seedOnFirstLaunch": true
     },
     {
       "id": "translation-formal",
       "name": "Translate (Formal Tone)",
       "category": "Translation & Localization",
       "description": "Translate and match the requested tone.",
-      "prompt": "Translate the text to {{Language: German, Russian, English, Spanish}} and use a {{Tone: formal, neutral, casual}} tone.\n\n{{input}}"
+      "prompt": "Translate the text to {{Language: German, Russian, English, Spanish}} and use a {{Tone: formal, neutral, casual}} tone.\n\n{{input}}",
+      "allowPreSendInput": false,
+      "enableWebSearch": false,
+      "seedOnFirstLaunch": false
     },
     {
       "id": "marketing-product-description",
       "name": "Product Description",
       "category": "Marketing & Sales",
       "description": "Create a persuasive product description.",
-      "prompt": "Write a compelling product description for the following product or feature. Highlight benefits, not just features.\n\n{{input}}"
+      "prompt": "Write a compelling product description for the following product or feature. Highlight benefits, not just features.\n\n{{input}}",
+      "allowPreSendInput": false,
+      "enableWebSearch": false,
+      "seedOnFirstLaunch": false
     },
     {
       "id": "marketing-ad-copy",
       "name": "Ad Copy Variants",
       "category": "Marketing & Sales",
       "description": "Generate 3 ad copy variants.",
-      "prompt": "Create 3 short ad copy variants (max 2 sentences each) for the following.\n\n{{input}}"
+      "prompt": "Create 3 short ad copy variants (max 2 sentences each) for the following.\n\n{{input}}",
+      "allowPreSendInput": false,
+      "enableWebSearch": false,
+      "seedOnFirstLaunch": false
     },
     {
       "id": "marketing-social-post",
       "name": "Social Post",
       "category": "Marketing & Sales",
       "description": "Draft a social media post for a chosen platform.",
-      "prompt": "Write a {{Platform: LinkedIn, X, Instagram}} post about the following. Include a clear call-to-action.\n\n{{input}}"
+      "prompt": "Write a {{Platform: LinkedIn, X, Instagram}} post about the following. Include a clear call-to-action.\n\n{{input}}",
+      "allowPreSendInput": false,
+      "enableWebSearch": false,
+      "seedOnFirstLaunch": false
     },
     {
       "id": "support-polite-reply",
       "name": "Polite Support Reply",
       "category": "Customer Support",
       "description": "Generate a courteous response to a customer issue.",
-      "prompt": "Write a {{Tone: friendly, professional}} support reply. Include empathy and next steps.\n\n{{input}}"
+      "prompt": "Write a {{Tone: friendly, professional}} support reply. Include empathy and next steps.\n\n{{input}}",
+      "allowPreSendInput": false,
+      "enableWebSearch": false,
+      "seedOnFirstLaunch": false
     },
     {
       "id": "support-refund-response",
       "name": "Refund Response",
       "category": "Customer Support",
       "description": "Respond to refund requests with clear policy framing.",
-      "prompt": "Draft a refund response. Be clear about policy and provide options.\n\nCustomer message:\n{{input}}"
+      "prompt": "Draft a refund response. Be clear about policy and provide options.\n\nCustomer message:\n{{input}}",
+      "allowPreSendInput": false,
+      "enableWebSearch": false,
+      "seedOnFirstLaunch": false
     },
     {
       "id": "support-issue-summary",
       "name": "Summarize Customer Issue",
       "category": "Customer Support",
       "description": "Summarize the issue and propose action items.",
-      "prompt": "Summarize the customer issue into bullet points and suggest 3 action items.\n\n{{input}}"
+      "prompt": "Summarize the customer issue into bullet points and suggest 3 action items.\n\n{{input}}",
+      "allowPreSendInput": false,
+      "enableWebSearch": false,
+      "seedOnFirstLaunch": false
+    },
+    {
+      "id": "web-page-summary",
+      "name": "Summarize & Fact Check Web Page",
+      "category": "Business & Operations",
+      "description": "Create a summary and fact-check a web page",
+      "prompt": "Please take a look on this page, summarize and fact check its content: {{input}}",
+      "allowPreSendInput": false,
+      "enableWebSearch": true,
+      "seedOnFirstLaunch": true
     },
     {
       "id": "business-meeting-summary",
       "name": "Meeting Summary",
       "category": "Business & Operations",
       "description": "Create a structured meeting recap.",
-      "prompt": "Summarize the meeting notes into: Decisions, Action Items, Risks.\n\n{{input}}"
+      "prompt": "Summarize the meeting notes into: Decisions, Action Items, Risks.\n\n{{input}}",
+      "allowPreSendInput": false,
+      "enableWebSearch": false,
+      "seedOnFirstLaunch": false
     },
     {
       "id": "business-email",
       "name": "Professional Email",
       "category": "Business & Operations",
       "description": "Write a professional email draft.",
-      "prompt": "Draft a professional email with a {{Tone: formal, neutral, friendly}} tone based on the message below.\n\n{{input}}"
+      "prompt": "Draft a professional email with a {{Tone: formal, neutral, friendly}} tone based on the message below.\n\n{{input}}",
+      "allowPreSendInput": false,
+      "enableWebSearch": false,
+      "seedOnFirstLaunch": true
     },
     {
       "id": "business-status-update",
       "name": "Project Status Update",
       "category": "Business & Operations",
       "description": "Create a concise status update.",
-      "prompt": "Create a project status update with sections: Progress, Blockers, Next Steps.\n\n{{input}}"
+      "prompt": "Create a project status update with sections: Progress, Blockers, Next Steps.\n\n{{input}}",
+      "allowPreSendInput": false,
+      "enableWebSearch": false,
+      "seedOnFirstLaunch": false
     },
     {
       "id": "product-ux-microcopy",
       "name": "UX Microcopy",
       "category": "Product & UX",
       "description": "Rewrite for concise UX-friendly copy.",
-      "prompt": "Rewrite the text as UX microcopy (short, clear, action-focused). Provide 3 options.\n\n{{input}}"
+      "prompt": "Rewrite the text as UX microcopy (short, clear, action-focused). Provide 3 options.\n\n{{input}}",
+      "allowPreSendInput": false,
+      "enableWebSearch": false,
+      "seedOnFirstLaunch": false
     },
     {
       "id": "product-user-story",
       "name": "User Story Generator",
       "category": "Product & UX",
       "description": "Convert requirements into user story format.",
-      "prompt": "Convert the following requirement into a user story with acceptance criteria.\n\n{{input}}"
+      "prompt": "Convert the following requirement into a user story with acceptance criteria.\n\n{{input}}",
+      "allowPreSendInput": false,
+      "enableWebSearch": false,
+      "seedOnFirstLaunch": false
     },
     {
       "id": "tech-explain-code",
       "name": "Explain Code",
       "category": "Technical & Dev",
       "description": "Explain code in plain language.",
-      "prompt": "Explain the following code in plain English. Mention purpose and key steps.\n\n{{input}}"
+      "prompt": "Explain the following code in plain English. Mention purpose and key steps.\n\n{{input}}",
+      "allowPreSendInput": false,
+      "enableWebSearch": false,
+      "seedOnFirstLaunch": false
     },
     {
       "id": "tech-refactor-suggestions",
       "name": "Refactor Suggestions",
       "category": "Technical & Dev",
       "description": "Suggest improvements to structure and readability.",
-      "prompt": "Review the code and suggest refactoring improvements for readability and maintainability.\n\n{{input}}"
+      "prompt": "Review the code and suggest refactoring improvements for readability and maintainability.\n\n{{input}}",
+      "allowPreSendInput": false,
+      "enableWebSearch": false,
+      "seedOnFirstLaunch": false
     },
     {
       "id": "lifestyle-recipe-ideas",
       "name": "Recipe Ideas",
       "category": "Food & Lifestyle",
       "description": "Generate meal ideas with constraints.",
-      "prompt": "Suggest 3 {{Dish: Pasta, Pizza, Soup}} ideas using the ingredients below. Keep prep under 30 minutes.\n\n{{input}}"
+      "prompt": "Suggest 3 {{Dish: Pasta, Pizza, Soup}} ideas using the ingredients below. Keep prep under 30 minutes.\n\n{{input}}",
+      "allowPreSendInput": false,
+      "enableWebSearch": false,
+      "seedOnFirstLaunch": false
     }
   ]
 }

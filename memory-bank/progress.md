@@ -11,6 +11,8 @@ Functional and stable on the OpenRouter API flow.
 
 ### March 2026
 
+- Replaced hardcoded startup templates with JSON-driven first-launch seeding from the bundled prompt catalog (`seedOnFirstLaunch`).
+- Added explicit catalog template flags (`allowPreSendInput`, `enableWebSearch`) across the library and wired seeding to persist them into `allow_pre_send_input` and `enable_web_search`.
 - Replaced the template selector title with a full-width search field for faster template lookup.
 - Added live template filtering in the selector modal using case-insensitive partial matching on template names.
 - Updated selector keyboard handling so Left/Right arrows keep native caret movement in the focused search field while Enter, Escape, and Ctrl/Cmd+D continue to operate on the current filtered selection.
