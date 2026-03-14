@@ -445,7 +445,17 @@ class WorkflowManager {
    */
   onCloseResponseReview() {
     console.log('[Workflow] Close response review');
-    this.abortCurrentRequest('cancelled');
+    const hasActiveRequest = !!(
+      this.currentAbortController &&
+      !this.currentAbortController.signal.aborted
+    );
+
+    if (hasActiveRequest) {
+      this.abortCurrentRequest('cancelled');
+    } else if (this.currentInteractionId && this.currentResponseCompleted) {
+      this.updateInteraction({ status: 'completed' });
+    }
+
     this.mainWindow.setSkipTaskbar(false);
     if (!this.keepMainWindowVisibleOnClose) {
       this.mainWindow.hide();
