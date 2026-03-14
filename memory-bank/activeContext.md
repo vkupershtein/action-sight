@@ -25,6 +25,9 @@ Documentation refresh to align the memory bank and README with the OpenRouter-ba
 
 ## Recent Changes (March 2026)
 
+- Template selector modal header now uses a wide search input instead of the static title, enabling Raycast-style quick filtering.
+- Template selector now filters cards by case-insensitive partial template-name match as users type and shows a no-match empty state when needed.
+- Template selector keyboard behavior now preserves text-caret movement for Left/Right arrows while the search input is focused, while Enter/Escape and Ctrl/Cmd+D actions continue to work on filtered selections.
 - Response review follow-up input now uses a single chat-style composer shell with embedded plus attachment and icon-only send controls.
 - Deferred pre-send input is now transparent: when selected text exists, response review pre-fills it into the initial input field so users can edit exactly what will be sent.
 - Deferred initial send composition now uses only the visible initial input field value (no hidden selected-text concatenation).
