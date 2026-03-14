@@ -11,6 +11,9 @@ Functional and stable on the OpenRouter API flow.
 
 ### March 2026
 
+- Replaced the template selector title with a full-width search field for faster template lookup.
+- Added live template filtering in the selector modal using case-insensitive partial matching on template names.
+- Updated selector keyboard handling so Left/Right arrows keep native caret movement in the focused search field while Enter, Escape, and Ctrl/Cmd+D continue to operate on the current filtered selection.
 - Redesigned the response review follow-up composer into a single chat-style input shell with in-composer controls (plus attachment button and icon-only send button).
 - Updated deferred pre-send UX so captured selection is prefilled into the initial input box and becomes fully user-editable before first send.
 - Removed hidden deferred initial input merge behavior; first deferred send now uses only the visible initial input content.

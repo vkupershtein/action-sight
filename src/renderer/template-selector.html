@@ -8,21 +8,28 @@
   <link rel="stylesheet" href="template-selector.css">
 </head>
 <body>
-  <div class="selector-container">
-    <button class="close-btn" id="closeBtn" title="Cancel">✕</button>
+  <div class="selector-container">    
     <div class="selector-header">
-      <h2>Select Template</h2>
-      <p class="selector-hint">Use ← → arrow keys or click to select, Enter to confirm, Esc to cancel</p>
+      <input
+        type="text"
+        id="templateSearchInput"
+        class="template-search-input"
+        placeholder="Search templates..."
+        autocomplete="off"
+        spellcheck="false"
+      >
+      <p class="selector-hint">Type to filter, use Left/Right to navigate cards, Enter to confirm, Esc to cancel</p>
+      <button class="close-btn" id="closeBtn" title="Cancel">&times;</button>
     </div>
-    
+
     <div class="carousel-container">
-      <button class="carousel-btn carousel-btn-prev" id="prevBtn">‹</button>
-      
+      <button class="carousel-btn carousel-btn-prev" id="prevBtn">&lsaquo;</button>
+
       <div class="carousel-track" id="carouselTrack">
         <!-- Templates will be loaded here -->
       </div>
-      
-      <button class="carousel-btn carousel-btn-next" id="nextBtn">›</button>
+
+      <button class="carousel-btn carousel-btn-next" id="nextBtn">&rsaquo;</button>
     </div>
 
     <div class="selector-footer">
