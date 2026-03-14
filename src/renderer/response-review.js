@@ -21,6 +21,8 @@ const sendFollowupBtn = document.getElementById('sendFollowupBtn');
 const addAttachmentBtn = document.getElementById('addAttachmentBtn');
 const attachmentInput = document.getElementById('attachmentInput');
 const attachmentList = document.getElementById('attachmentList');
+const parameterToggleBtn = document.getElementById('parameterToggleBtn');
+const parameterPopover = document.getElementById('parameterPopover');
 
 let currentResponseText = '';
 let isStreaming = false;
@@ -43,6 +45,7 @@ let chatHistoryMessages = [];
 let activeRequestMessages = [];
 let currentConversationId = '';
 let currentTurnIndex = 0;
+let hasTemplateParameters = false;
 
 /**
  * Determine whether this launch should use deferred input composition behavior.
@@ -147,6 +150,49 @@ function populateModelOptions(selectEl, options, selectedModel) {
     optEl.textContent = `Model: ${option.label}`;
     selectEl.appendChild(optEl);
   });
+}
+
+/**
+ * Close the template-parameter popover if open.
+ * @returns {void}
+ */
+function closeParameterPopover() {
+  if (!parameterPopover) return;
+  parameterPopover.style.display = 'none';
+}
+
+/**
+ * Position the template-parameter popover near the toggle button.
+ * @returns {void}
+ */
+function positionParameterPopover() {
+  if (!parameterPopover || !parameterToggleBtn) return;
+  const toggleRect = parameterToggleBtn.getBoundingClientRect();
+  const popoverRect = parameterPopover.getBoundingClientRect();
+  const viewportWidth = window.innerWidth || document.documentElement.clientWidth || 0;
+  const centeredLeft = toggleRect.left + (toggleRect.width / 2) - (popoverRect.width / 2);
+  const maxLeft = Math.max(8, viewportWidth - popoverRect.width - 8);
+  const nextLeft = Math.min(Math.max(8, centeredLeft), maxLeft);
+  const nextTop = Math.max(8, toggleRect.top - popoverRect.height - 8);
+
+  parameterPopover.style.left = `${Math.round(nextLeft)}px`;
+  parameterPopover.style.top = `${Math.round(nextTop)}px`;
+}
+
+/**
+ * Toggle template-parameter popover visibility.
+ * @returns {void}
+ */
+function toggleParameterPopover() {
+  if (!parameterPopover || !hasTemplateParameters) return;
+  const isOpen = parameterPopover.style.display !== 'none';
+  if (isOpen) {
+    closeParameterPopover();
+    return;
+  }
+
+  parameterPopover.style.display = 'block';
+  positionParameterPopover();
 }
 
 async function renderModelSelector() {
@@ -324,17 +370,18 @@ function canSendInitialPrompt() {
 function updateInputComposerUi() {
   const isBeforeInitialRequest = deferInitialLlmStart && !hasStartedInitialRequest;
   if (!followupTextArea || !sendFollowupBtn || !followupLabel) return;
+  sendFollowupBtn.textContent = '\u2191';
+  sendFollowupBtn.title = 'Send';
+  sendFollowupBtn.setAttribute('aria-label', 'Send');
 
   if (isBeforeInitialRequest) {
     followupLabel.textContent = 'Provide initial input (optional unless prompt uses {{input}}):';
     followupTextArea.placeholder = 'Provide input, then press "Send".';
-    sendFollowupBtn.textContent = 'Send';
     return;
   }
 
   followupLabel.textContent = 'Ask the model to revise this response:';
   followupTextArea.placeholder = 'e.g. Make it shorter and more direct.';
-  sendFollowupBtn.textContent = 'Send';
 }
 
 function fileToDataUrl(file) {
@@ -568,11 +615,16 @@ async function rerunPromptWithCurrentTemplate(modelId) {
 }
 
 function renderParameters(template) {
-  if (!parameterContainer) return;
+  if (!parameterContainer || !parameterToggleBtn) return;
   
   parameterContainer.innerHTML = '';
-  const params = extractParameters(template.prompt);
-  if (params.length === 0) return;
+  const params = extractParameters(template?.prompt || '');
+  hasTemplateParameters = params.length > 0;
+  parameterToggleBtn.style.display = hasTemplateParameters ? 'inline-flex' : 'none';
+  if (!hasTemplateParameters) {
+    closeParameterPopover();
+    return;
+  }
 
   const currentParams = getTemplateParams(template.id);
   
@@ -778,6 +830,13 @@ function setupEventListeners() {
     });
   }
 
+  if (parameterToggleBtn) {
+    parameterToggleBtn.addEventListener('click', (event) => {
+      event.stopPropagation();
+      toggleParameterPopover();
+    });
+  }
+
   if (followupTextArea) {
     followupTextArea.addEventListener('input', updateFollowupAvailability);
     followupTextArea.addEventListener('keydown', (e) => {
@@ -805,6 +864,7 @@ function setupEventListeners() {
   // Keyboard shortcuts
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      closeParameterPopover();
       e.preventDefault();
       handleCancelStreaming();
     } else if (e.ctrlKey && e.key === 'Enter') {
@@ -813,6 +873,17 @@ function setupEventListeners() {
         handleReplaceText();
       }
     }
+  });
+
+  document.addEventListener('click', (event) => {
+    if (!parameterPopover || parameterPopover.style.display === 'none') return;
+    if (parameterPopover.contains(event.target) || parameterToggleBtn?.contains(event.target)) return;
+    closeParameterPopover();
+  });
+
+  window.addEventListener('resize', () => {
+    if (!parameterPopover || parameterPopover.style.display === 'none') return;
+    positionParameterPopover();
   });
   
   // Listen for streaming updates from main process

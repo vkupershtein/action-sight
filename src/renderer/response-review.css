@@ -16,17 +16,11 @@ body {
 }
 
 .parameter-container {
-  margin-top: 10px;
-  display: contents;
-  -webkit-app-region: no-drag;
-}
-
-.controls-grid {
-  margin-top: 10px;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  margin: 0;
+  display: flex;
   align-items: center;
+  gap: 8px;
+  min-width: 0;
   -webkit-app-region: no-drag;
 }
 
@@ -49,11 +43,16 @@ body {
   box-shadow: 0 0 0 2px rgba(74, 144, 226, 0.1);
 }
 
+.parameter-select option {
+  color: #111111;
+  background: #f2f2f2;
+}
+
 .review-container {
   background: linear-gradient(135deg, #1e1e1e 0%, #2d2d2d 100%);
   border-radius: 12px;
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
-  padding: 30px;
+  padding: 18px 20px 16px;
   width: 700px;
   max-height: 90vh;
   display: flex;
@@ -61,8 +60,7 @@ body {
   position: relative;
   -webkit-user-select: none;
   user-select: none;
-  /* Allow dragging the whole window via container, but we must exclude inputs explicitly */
-  -webkit-app-region: drag;
+  -webkit-app-region: no-drag;
 }
 
 /* Explicitly disable drag on interactive elements to ensure they receive mouse events */
@@ -74,11 +72,14 @@ body {
 }
 
 .review-header {
-  margin-bottom: 25px;
-  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
   -webkit-user-select: none;
   user-select: none;
-  -webkit-app-region: drag;  
+  -webkit-app-region: drag;
+  min-height: 34px;
 }
 
 .review-content {
@@ -89,27 +90,16 @@ body {
   -webkit-app-region: no-drag;
 }
 
-.review-header h2 {
-  color: #ffffff;
-  font-size: 24px;
-  font-weight: 600;
-  margin-bottom: 8px;
-}
-
 .template-info {
-  color: #888;
-  font-size: 13px;
-}
-
-.template-info span {
-  color: #4a90e2;
-  font-weight: 500;
+  color: #ffffff;
+  font-size: 18px;
+  font-weight: 600;
+  margin-right: auto;
 }
 
 .streaming-indicator {
-  position: absolute;
-  top: 0;
-  right: 0;
+  position: static;
+  margin-right: 0;
   color: #4a90e2;
   font-size: 12px;
   font-weight: 500;
@@ -118,6 +108,8 @@ body {
   border: 1px solid rgba(74, 144, 226, 0.3);
   border-radius: 4px;
   animation: pulse 1.5s infinite;
+  pointer-events: none;
+  z-index: 200;
 }
 
 @keyframes pulse {
@@ -130,21 +122,11 @@ body {
   flex: 1;
   display: flex;
   flex-direction: column;
-  margin-bottom: 25px;
+  margin-bottom: 14px;
   min-height: 0;
-  overflow-y: auto;
-}
-
-@media (max-width: 760px) {
-  .controls-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 520px) {
-  .controls-grid {
-    grid-template-columns: 1fr;
-  }
+  overflow: hidden;
+  position: relative;
+  z-index: 1;
 }
 
 .review-content label {
@@ -172,7 +154,7 @@ body {
 
 #responseText {
   flex: 1 1 auto;
-  min-height: 160px;
+  min-height: 140px;
 }
 
 .review-content textarea:focus {
@@ -182,7 +164,25 @@ body {
 
 .followup-container {
   flex: 0 0 auto;
-  margin-top: 14px;
+  margin-top: 10px;
+}
+
+.composer-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(0, 0, 0, 0.24);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  position: relative;
+  z-index: 10;
+}
+
+.composer-shell:focus-within {
+  border-color: rgba(74, 144, 226, 0.85);
+  box-shadow: 0 0 0 2px rgba(74, 144, 226, 0.12);
 }
 
 .attachment-list {
@@ -213,16 +213,36 @@ body {
   line-height: 1;
 }
 
-.followup-row {
+.composer-actions {
   display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 10px;
-  align-items: stretch;
+}
+
+.composer-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 #followupText {
   flex: 1 1 auto;
-  min-height: 56px;
-  max-height: 120px;
+  min-height: 46px;
+  max-height: 104px;
+  border: none;
+  box-shadow: none;
+  background: transparent;
+  padding: 0;
+  font-family: inherit;
+  line-height: 1.5;
+}
+
+#followupText:focus {
+  border: none;
+  box-shadow: none;
 }
 
 .hint {
@@ -297,17 +317,80 @@ body {
 }
 
 #sendFollowupBtn {
-  flex: 0 0 120px;
+  flex: 0 0 42px;
+  width: 42px;
+  height: 42px;
+  padding: 0;
   justify-content: center;
+  border-radius: 50%;
+  font-size: 18px;
+  line-height: 1;
 }
 
 #addAttachmentBtn {
   flex: 0 0 42px;
-  padding: 10px 0;
+  width: 42px;
+  height: 42px;
+  padding: 0;
   font-size: 22px;
   line-height: 1;
-  border-radius: 8px;
+  border-radius: 50%;
   justify-content: center;
+}
+
+.params-toggle-btn {
+  flex: 0 0 34px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  padding: 0;
+  justify-content: center;
+  line-height: 1;
+}
+
+.params-toggle-btn svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+}
+
+#modelContainer .parameter-select {
+  min-width: 190px;
+  max-width: 100%;
+  margin: 0;
+  min-height: 34px;
+  padding: 5px 10px;
+  border-radius: 999px;
+}
+
+.parameter-popover {
+  position: fixed;
+  left: 0;
+  top: 0;
+  min-width: 240px;
+  max-width: 320px;
+  background: rgba(24, 24, 24, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 12px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+  padding: 10px;
+  z-index: 5000;
+}
+
+.parameter-popover .parameter-container {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.parameter-popover .parameter-select {
+  width: 100%;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.parameter-popover .parameter-select:focus {
+  border-color: rgba(74, 144, 226, 0.65);
+  box-shadow: 0 0 0 1px rgba(74, 144, 226, 0.2);
 }
 
 .btn-tertiary {
@@ -328,32 +411,53 @@ body {
 }
 
 .close-btn {
-  position: absolute;
-  top: 10px;
-  right: 10px;
+  position: static;
   background: transparent;
   border: none;
   color: #ffffff;
-  font-size: 20px;
+  font-size: 24px;
   cursor: pointer;
-  width: 30px;
-  height: 30px;
+  width: 34px;
+  height: 34px;
+  line-height: 1;
   border-radius: 50%;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
+  margin-left: 8px;
   transition: all 0.2s ease;
-  opacity: 0.8;
-  -webkit-app-region: no-drag;
+  opacity: 1;
+  -webkit-app-region: no-drag !important;
   z-index: 10;
+  pointer-events: auto;
 }
 
 .close-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
-  opacity: 1;
-  transform: scale(1.1);
+  color: #007acc;
+  background: transparent;
+  transform: none;
 }
 
 .close-btn:active {
-  transform: scale(0.95);
+  transform: none;
+}
+
+@media (max-width: 560px) {
+  .composer-shell {
+    border-radius: 14px;
+    padding: 10px;
+  }
+
+  #followupText {
+    min-height: 44px;
+  }
+
+  #modelContainer .parameter-select {
+    min-width: 132px;
+    font-size: 12px;
+  }
+
+  .parameter-popover {
+    max-width: 280px;
+  }
 }
