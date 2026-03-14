@@ -11,6 +11,8 @@ Functional and stable on the OpenRouter API flow.
 
 ### March 2026
 
+- Updated deferred pre-send UX so captured selection is prefilled into the initial input box and becomes fully user-editable before first send.
+- Removed hidden deferred initial input merge behavior; first deferred send now uses only the visible initial input content.
 - Added conversation-threaded history persistence (`conversation_id`, `turn_index`).
 - Grouped history UI by chat with turn-level detail rendering.
 - Added conversation-level history deletion.

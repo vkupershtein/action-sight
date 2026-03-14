@@ -122,6 +122,7 @@ async function init() {
     console.error('Failed to load templates:', err);
   }
 
+  prefillDeferredInitialInput();
   updateFollowupAvailability();
 
   if (deferInitialLlmStart && !hasStartedInitialRequest && followupTextArea) {
@@ -265,10 +266,36 @@ function getAttachmentType(file) {
   return null;
 }
 
-function buildComposedInputText() {
-  const selectedText = normalizeMessageContent(capturedText);
-  const typedText = normalizeMessageContent(followupTextArea?.value);
+/**
+ * Prefill deferred initial input with captured selection so users can edit the exact message.
+ * @returns {void}
+ */
+function prefillDeferredInitialInput() {
+  if (!followupTextArea) return;
+  if (!deferInitialLlmStart || hasStartedInitialRequest) return;
 
+  const selectedText = normalizeMessageContent(capturedText);
+  if (!selectedText) return;
+
+  const existingInput = normalizeMessageContent(followupTextArea.value);
+  if (existingInput) return;
+
+  followupTextArea.value = selectedText;
+}
+
+/**
+ * Build input text for a send action.
+ * @returns {string}
+ */
+function buildComposedInputText() {
+  const typedText = normalizeMessageContent(followupTextArea?.value);
+  const isDeferredInitialInput = deferInitialLlmStart && !hasStartedInitialRequest;
+
+  if (isDeferredInitialInput) {
+    return typedText;
+  }
+
+  const selectedText = normalizeMessageContent(capturedText);
   if (selectedText && typedText) {
     return `${selectedText} ${typedText}`;
   }
@@ -276,6 +303,10 @@ function buildComposedInputText() {
   return selectedText || typedText || '';
 }
 
+/**
+ * Validate whether the deferred initial prompt can be sent.
+ * @returns {boolean}
+ */
 function canSendInitialPrompt() {
   if (!currentTemplate) return false;
 
