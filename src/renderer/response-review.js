@@ -632,7 +632,7 @@ function stopStreamingMode() {
   continueBtn.disabled = false;
   cancelBtn.disabled = false;
   closeBtn.disabled = false;
-  cancelBtn.textContent = 'Cancel';
+  cancelBtn.textContent = 'Close';
 
   stopWaitingPlaceholder();
   updateFollowupAvailability();

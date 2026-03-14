@@ -28,6 +28,7 @@ Documentation refresh to align the memory bank and README with the OpenRouter-ba
 - Interaction history now stores conversation threads (`conversation_id`, `turn_index`) so follow-ups stay grouped under one chat.
 - History UI now shows chat-level grouped entries with turn-by-turn detail.
 - Added chat-level deletion so users can delete an entire conversation from history.
+- Response review close action is now labeled "Close" and closing after a completed response keeps interaction status as `completed` instead of `cancelled`.
 - Replaced separate image/PDF template toggles with one pre-send input mode (`allow_pre_send_input`).
 - Initial requests in pre-send mode now compose input from selected text + typed text and support optional attachments.
 - Follow-up requests now support optional attachments while keeping follow-up text unmodified.
@@ -35,6 +36,7 @@ Documentation refresh to align the memory bank and README with the OpenRouter-ba
 - Play now launches response review directly for the selected template in deferred pre-send mode and skips the template selector modal.
 - Main-window play launches use empty initial input seed and disable Replace in response review (`allowReplace=0`) because no source app target is guaranteed.
 - Hotkey runs with empty capture now also force deferred input mode across all templates so users can type prompt input before first send.
+- Hotkey runs with empty capture now honor pinned default templates and skip template selector, opening response review directly in deferred mode.
 
 ## Near-Term Notes
 

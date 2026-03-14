@@ -14,6 +14,7 @@ Functional and stable on the OpenRouter API flow.
 - Added conversation-threaded history persistence (`conversation_id`, `turn_index`).
 - Grouped history UI by chat with turn-level detail rendering.
 - Added conversation-level history deletion.
+- Updated response review modal close labeling (`Cancel` -> `Close`) and close behavior so completed responses remain `completed` in history when review is closed.
 - Added unified pre-send input template mode (`allow_pre_send_input`) with DB backfill from legacy image/PDF flags.
 - Initial prompt composition now uses selected text + typed input and supports `{{input}}` replacement or append-at-end behavior.
 - Follow-up sends now allow optional image/PDF attachments while requiring explicit follow-up text.
@@ -21,6 +22,7 @@ Functional and stable on the OpenRouter API flow.
 - Play flow now opens response review in deferred pre-send mode for all templates and bypasses template selector.
 - Added response review launch flag `allowReplace`; play-origin sessions disable Replace while hotkey-origin sessions keep Replace enabled.
 - Updated hotkey workflow: when no text is captured, initial send is deferred for every template and user input is collected from the prompt field before first request.
+- Updated hotkey default-template path: empty-capture launches now also apply pinned default template resolution, skip selector when available, and still defer initial send until user input.
 
 ### February 2026
 

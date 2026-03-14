@@ -333,42 +333,53 @@ function createHotkeyHandler() {
   };
 }
 
+/**
+ * Attempts to run the pinned default template for a hotkey invocation.
+ * @param {string} capturedText - Captured text passed into template execution
+ * @returns {boolean} True when a default template was found and launched
+ */
+function tryRunPinnedDefaultTemplate(capturedText) {
+  const defaultTemplateIdRaw = db?.getSetting(SETTINGS_KEYS.DEFAULT_TEMPLATE_ID);
+  const defaultTemplateId = defaultTemplateIdRaw ? Number(defaultTemplateIdRaw) : null;
+
+  if (!defaultTemplateId) {
+    return false;
+  }
+
+  const template = db?.getTemplate(defaultTemplateId);
+  if (template) {
+    console.log('[Main] Default template pinned - skipping selector:', template.name);
+    workflowManager?.onTemplateSelected(template, capturedText);
+    return true;
+  }
+
+  console.warn('[Main] Default template id not found, clearing setting:', defaultTemplateId);
+  db?.setSetting(SETTINGS_KEYS.DEFAULT_TEMPLATE_ID, '');
+  return false;
+}
+
 async function handleHotkeyAsync() {
   try {
     if (!workflowManager) return;
 
     const result = await clipboardManager.captureSelectedText();
+    const capturedText = result?.success ? result.text : '';
 
-    if (result.success) {
-      if (mainWindow) {
-        mainWindow.hide();
-      }
-
-      // If user pinned a default template, skip selector and run immediately
-      const defaultTemplateIdRaw = db?.getSetting(SETTINGS_KEYS.DEFAULT_TEMPLATE_ID);
-      const defaultTemplateId = defaultTemplateIdRaw ? Number(defaultTemplateIdRaw) : null;
-
-      workflowManager.setSourceWindowHandler(result.sourceHwnd);
-
-      if (defaultTemplateId) {
-        const template = db.getTemplate(defaultTemplateId);
-        if (template) {
-          console.log('[Main] Default template pinned - skipping selector:', template.name);
-          workflowManager.onTemplateSelected(template, result.text);
-          return;
-        }
-
-        // If setting points to missing template, clear it and fall back to selector
-        console.warn('[Main] Default template id not found, clearing setting:', defaultTemplateId);
-        db?.setSetting(SETTINGS_KEYS.DEFAULT_TEMPLATE_ID, '');
-      }
-
-      workflowManager.startWorkflow(result.text);
-    } else {
-      console.log('[Main] Text capture empty; starting workflow with empty input');
-      workflowManager.setSourceWindowHandler(result.sourceHwnd);
-      workflowManager.startWorkflow('');
+    if (mainWindow) {
+      mainWindow.hide();
     }
+
+    workflowManager.setSourceWindowHandler(result?.sourceHwnd);
+
+    if (!result?.success) {
+      console.log('[Main] Text capture empty; starting workflow with empty input');
+    }
+
+    if (tryRunPinnedDefaultTemplate(capturedText)) {
+      return;
+    }
+
+    workflowManager.startWorkflow(capturedText);
   } catch (err) {
     console.error('[Main] Error handling hotkey:', err);
   }
