@@ -11,6 +11,7 @@ Functional and stable on the OpenRouter API flow.
 
 ### March 2026
 
+- Redesigned the response review follow-up composer into a single chat-style input shell with in-composer controls (plus attachment button and icon-only send button).
 - Updated deferred pre-send UX so captured selection is prefilled into the initial input box and becomes fully user-editable before first send.
 - Removed hidden deferred initial input merge behavior; first deferred send now uses only the visible initial input content.
 - Added conversation-threaded history persistence (`conversation_id`, `turn_index`).
@@ -25,6 +26,7 @@ Functional and stable on the OpenRouter API flow.
 - Added response review launch flag `allowReplace`; play-origin sessions disable Replace while hotkey-origin sessions keep Replace enabled.
 - Updated hotkey workflow: when no text is captured, initial send is deferred for every template and user input is collected from the prompt field before first request.
 - Updated hotkey default-template path: empty-capture launches now also apply pinned default template resolution, skip selector when available, and still defer initial send until user input.
+- Fixed response review close-button hit testing by moving drag region from container-wide to header-only, matching close-button behavior with other modals while keeping window dragging.
 
 ### February 2026
 

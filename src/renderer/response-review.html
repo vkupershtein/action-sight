@@ -8,42 +8,49 @@
   <link rel="stylesheet" href="response-review.css">
 </head>
 <body>
-  <div class="review-container"> 
-    <button class="close-btn" id="closeBtn" title="Close">✕</button>   
+  <div class="review-container">    
     <div class="review-header">
-      <h2>Review Response</h2>
-      <p class="template-info">Template: <span id="templateName"></span></p>
-      <div class="controls-grid">
-        <div id="modelContainer" class="parameter-container"></div>
-        <div id="parameterContainer" class="parameter-container"></div>
-      </div>
-      <div id="streamingIndicator" class="streaming-indicator" style="display: none;"></div>      
+      <h3 class="template-info" id="templateName"></h3>
+      <div id="streamingIndicator" class="streaming-indicator" style="display: none;"></div>
+      <button class="close-btn" id="closeBtn" title="Close" aria-label="Close">&times;</button>
     </div>
-    
-    <div class="review-content">
-      <label for="responseText">Response (editable):</label>
+
+    <div class="review-content">      
       <textarea id="responseText" rows="12"></textarea>
       <small class="hint">You can edit the response before applying it</small>
 
       <div class="followup-container">
         <label id="followupLabel" for="followupText">Ask the model to revise this response:</label>
-        <div class="followup-row">
+        <div class="composer-shell">
           <textarea id="followupText" rows="2" placeholder="e.g. Make it shorter and more direct."></textarea>
-          <button class="btn btn-tertiary" id="addAttachmentBtn" title="Add files" style="display: none;">+</button>
-          <button class="btn btn-secondary" id="sendFollowupBtn">Send</button>
+          <div class="composer-actions">
+            <button class="btn btn-tertiary" id="addAttachmentBtn" title="Add files" aria-label="Add files" style="display: none;">+</button>
+            <div class="composer-controls">
+              <div id="modelContainer" class="parameter-container"></div>
+              <button class="btn btn-tertiary params-toggle-btn" id="parameterToggleBtn" title="Prompt options" aria-label="Prompt options" style="display: none;">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d="M4 7h10v2H4V7zm14 0h2v2h-2V7zM8 15h12v2H8v-2zm-4 0h2v2H4v-2zm9-4h7v2h-7v-2zM4 11h7v2H4v-2z"/>
+                </svg>
+              </button>
+            </div>
+            <button class="btn btn-secondary" id="sendFollowupBtn" title="Send" aria-label="Send">&#8593;</button>
+          </div>
+          <div class="parameter-popover" id="parameterPopover" style="display: none;">
+            <div id="parameterContainer" class="parameter-container"></div>
+          </div>
         </div>
         <input id="attachmentInput" type="file" multiple style="display: none;" />
         <div id="attachmentList" class="attachment-list"></div>
       </div>
     </div>
-    
+
     <div class="review-footer">
       <button class="btn btn-primary" id="replaceBtn">
-        <span class="btn-icon">✓</span>
+        <span class="btn-icon">&#10003;</span>
         Replace Text
       </button>
       <button class="btn btn-secondary" id="continueBtn">
-        <span class="btn-icon">→</span>
+        <span class="btn-icon">&#8594;</span>
         Open History
       </button>
       <button class="btn btn-tertiary" id="cancelBtn">Close</button>

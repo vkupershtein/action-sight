@@ -25,6 +25,7 @@ Documentation refresh to align the memory bank and README with the OpenRouter-ba
 
 ## Recent Changes (March 2026)
 
+- Response review follow-up input now uses a single chat-style composer shell with embedded plus attachment and icon-only send controls.
 - Deferred pre-send input is now transparent: when selected text exists, response review pre-fills it into the initial input field so users can edit exactly what will be sent.
 - Deferred initial send composition now uses only the visible initial input field value (no hidden selected-text concatenation).
 - Interaction history now stores conversation threads (`conversation_id`, `turn_index`) so follow-ups stay grouped under one chat.
