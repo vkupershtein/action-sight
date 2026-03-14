@@ -25,6 +25,9 @@ Documentation refresh to align the memory bank and README with the OpenRouter-ba
 
 ## Recent Changes (March 2026)
 
+- Replaced hardcoded first-launch template inserts in `electron/database.js` with bundled catalog-driven seeding using `seedOnFirstLaunch`.
+- First-launch template seeding now reads `allowPreSendInput`/`allow_pre_send_input` and `enableWebSearch`/`enable_web_search` from `src/renderer/config/prompt-templates.json`.
+- Catalog entries now explicitly declare `allowPreSendInput` and `enableWebSearch` flags to keep library metadata aligned with DB schema fields.
 - Template selector modal header now uses a wide search input instead of the static title, enabling Raycast-style quick filtering.
 - Template selector now filters cards by case-insensitive partial template-name match as users type and shows a no-match empty state when needed.
 - Template selector keyboard behavior now preserves text-caret movement for Left/Right arrows while the search input is focused, while Enter/Escape and Ctrl/Cmd+D actions continue to work on filtered selections.

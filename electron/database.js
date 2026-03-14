@@ -1,4 +1,8 @@
 const Database = require('better-sqlite3');
+const fs = require('fs');
+const path = require('path');
+
+const BUNDLED_TEMPLATE_CATALOG_PATH = path.join(__dirname, '..', 'src', 'renderer', 'config', 'prompt-templates.json');
 
 class TemplateDatabase {
   constructor(dbPath) {
@@ -99,27 +103,7 @@ class TemplateDatabase {
     
     this.db.exec(triggerSQL);
 
-    // Add sample template if database is empty
-    const count = this.db.prepare('SELECT COUNT(*) as count FROM templates').get();
-    if (count.count === 0) {
-      this.addTemplate({
-        name: 'Improve Text',
-        prompt: 'Please improve the following text, making it more clear and professional:\n\n{{input}}',
-        allowPreSendInput: false,
-        allowImageInput: false,
-        allowPdfInput: false,
-        enableWebSearch: false
-      });
-      
-      this.addTemplate({
-        name: 'Translate to English',
-        prompt: 'Translate the following text to English:\n\n{{input}}',
-        allowPreSendInput: false,
-        allowImageInput: false,
-        allowPdfInput: false,
-        enableWebSearch: false
-      });
-    }
+    this.seedTemplatesFromBundledCatalogOnFirstLaunch();
 
     // Create interactions table if it doesn't exist
     const createInteractionsSQL = `
@@ -347,6 +331,93 @@ class TemplateDatabase {
       this.db.exec(`ALTER TABLE templates ADD COLUMN ${columnName} INTEGER NOT NULL DEFAULT 0`);
       console.log(`[Database] Migration completed: added templates.${columnName}`);
     });
+  }
+
+  /**
+   * Seed default templates from the bundled JSON catalog on first launch.
+   * First launch is defined as an empty templates table.
+   */
+  seedTemplatesFromBundledCatalogOnFirstLaunch() {
+    if (this.getTemplateCount() !== 0) return;
+
+    const catalog = this.loadBundledTemplateCatalog();
+    if (!catalog) return;
+
+    const seedTemplates = this.extractFirstLaunchSeedTemplates(catalog);
+    seedTemplates.forEach((template) => {
+      if (!this.templateExistsByNameAndPrompt(template.name, template.prompt)) {
+        this.addTemplate(template);
+      }
+    });
+  }
+
+  /**
+   * Return the number of templates currently stored.
+   * @returns {number}
+   */
+  getTemplateCount() {
+    const row = this.db.prepare('SELECT COUNT(*) as count FROM templates').get();
+    return Number(row?.count || 0);
+  }
+
+  /**
+   * Load and parse the bundled prompt template catalog file.
+   * @returns {object|null}
+   */
+  loadBundledTemplateCatalog() {
+    try {
+      if (!fs.existsSync(BUNDLED_TEMPLATE_CATALOG_PATH)) {
+        return null;
+      }
+      const raw = fs.readFileSync(BUNDLED_TEMPLATE_CATALOG_PATH, 'utf-8');
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed?.templates)) {
+        return null;
+      }
+      return parsed;
+    } catch (error) {
+      console.warn('[Database] Failed to load bundled prompt template catalog:', error?.message || error);
+      return null;
+    }
+  }
+
+  /**
+   * Extract templates flagged for first-launch seeding and normalize their shape.
+   * @param {object} catalog
+   * @returns {Array<object>}
+   */
+  extractFirstLaunchSeedTemplates(catalog) {
+    return (catalog.templates || [])
+      .filter((item) => item?.seedOnFirstLaunch === true)
+      .map((item) => this.mapCatalogTemplateToDbTemplate(item))
+      .filter((item) => typeof item.name === 'string' && item.name.trim() && typeof item.prompt === 'string' && item.prompt.trim());
+  }
+
+  /**
+   * Map catalog template fields to DB template input fields.
+   * @param {object} item
+   * @returns {object}
+   */
+  mapCatalogTemplateToDbTemplate(item) {
+    return {
+      name: item.name,
+      prompt: item.prompt,
+      allowPreSendInput: item.allowPreSendInput ?? item.allow_pre_send_input ?? false,
+      allowImageInput: item.allowImageInput ?? item.allow_image_input ?? false,
+      allowPdfInput: item.allowPdfInput ?? item.allow_pdf_input ?? false,
+      enableWebSearch: item.enableWebSearch ?? item.enable_web_search ?? false
+    };
+  }
+
+  /**
+   * Check if a template with the same name and prompt already exists.
+   * @param {string} name
+   * @param {string} prompt
+   * @returns {boolean}
+   */
+  templateExistsByNameAndPrompt(name, prompt) {
+    const row = this.db.prepare('SELECT 1 FROM templates WHERE name = ? AND prompt = ? LIMIT 1').get(name, prompt);
+    return Boolean(row);
   }
 
   normalizeTemplateInput(template) {
