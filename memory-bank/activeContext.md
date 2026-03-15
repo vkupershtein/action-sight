@@ -2,9 +2,9 @@
 
 ## Current Work Focus
 
-Documentation refresh to align the memory bank and README with the OpenRouter-based architecture.
+Template hotkey implementation and centralized global shortcut orchestration.
 
-**Last Updated**: February 7, 2026
+**Last Updated**: March 15, 2026
 
 ## Current State Summary
 
@@ -14,6 +14,7 @@ Documentation refresh to align the memory bank and README with the OpenRouter-ba
 - Templates support parameters, web search toggle, and optional image/PDF input.
 - Interaction history is stored in SQLite and shown in the main window.
 - Default template pinning can skip the template selector.
+- Per-template global hotkeys can skip the template selector and execute directly.
 
 ## Recent Changes (February 2026)
 
@@ -46,6 +47,11 @@ Documentation refresh to align the memory bank and README with the OpenRouter-ba
 - Main-window play launches use empty initial input seed and disable Replace in response review (`allowReplace=0`) because no source app target is guaranteed.
 - Hotkey runs with empty capture now also force deferred input mode across all templates so users can type prompt input before first send.
 - Hotkey runs with empty capture now honor pinned default templates and skip template selector, opening response review directly in deferred mode.
+- Added optional `template_hotkey` persistence in the templates table and renderer template model shape (`templateHotkey`).
+- Added centralized shortcut orchestration in `electron/hotkey-manager.js` so all `globalShortcut` register/unregister logic lives in one place.
+- Global hotkey updates now validate conflicts against all template hotkeys.
+- Template add/edit now validates hotkey conflicts against main hotkey and other templates before save.
+- Added template-modal hotkey record/clear UI and sidebar hotkey badge display.
 
 ## Near-Term Notes
 

@@ -1,7 +1,7 @@
 // Template management - CRUD operations and UI rendering
 
 import { getDomElements } from './dom.js';
-import { escapeHtml } from './utils.js';
+import { escapeHtml, formatHotkeyForDisplay } from './utils.js';
 import { showNotification } from './notifications.js';
 import {
   getTemplates,
@@ -134,6 +134,8 @@ function createTemplateElement(template, selectedTemplate) {
   const defaultTemplateIdRaw = localStorage.getItem('defaultTemplateId');
   const defaultTemplateId = defaultTemplateIdRaw ? Number(defaultTemplateIdRaw) : null;
   const isPinned = defaultTemplateId && template.id === defaultTemplateId;
+  const templateHotkey = (template?.templateHotkey ?? template?.template_hotkey ?? '').trim();
+  const formattedTemplateHotkey = templateHotkey ? formatHotkeyForDisplay(templateHotkey) : '';
 
   div.innerHTML = `
     <div class="template-item-header">
@@ -147,6 +149,7 @@ function createTemplateElement(template, selectedTemplate) {
     </div>
     <div class="template-item-info">
       <span>${extractParameters(template.prompt).length} params</span>
+      ${formattedTemplateHotkey ? `<span class="template-item-badge">${escapeHtml(formattedTemplateHotkey)}</span>` : ''}
       ${isPinned ? '<span class="template-item-badge">Default</span>' : ''}
     </div>
     <div class="template-item-preview">${escapeHtml(template.prompt.substring(0, 60))}...</div>

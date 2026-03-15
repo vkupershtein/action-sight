@@ -3,6 +3,7 @@
 import { getDomElements } from './dom.js';
 import { showNotification } from './notifications.js';
 import { formatHotkeyForDisplay } from './utils.js';
+import { buildAcceleratorFromKeyboardEvent } from './accelerators.js';
 import {
   getIsRecordingHotkey,
   getRecordedHotkey,
@@ -52,67 +53,14 @@ export async function handleHotkeyInput(e) {
   
   const dom = getDomElements();
   
-  // Build the accelerator string from the key event
-  const modifiers = [];
-  
-  if (e.ctrlKey || e.metaKey) {
-    modifiers.push('CommandOrControl');
-  }
-  if (e.altKey) {
-    modifiers.push('Alt');
-  }
-  if (e.shiftKey) {
-    modifiers.push('Shift');
-  }
-  
-  // Get the key (ignore modifier keys themselves)
-  const key = e.key;
-  const ignoredKeys = ['Control', 'Alt', 'Shift', 'Meta', 'OS', 'Command'];
-  
-  if (ignoredKeys.includes(key)) {
-    // Just modifiers pressed, show current combination
-    if (modifiers.length > 0) {
-      dom.hotkeyInput.value = modifiers.join('+');
-    }
+  const parsed = buildAcceleratorFromKeyboardEvent(e);
+  if (parsed.incomplete) {
+    dom.hotkeyInput.value = parsed.hotkey || '';
     return;
   }
-  
-  // Validate that we have at least one modifier
-  if (modifiers.length === 0) {
-    showHotkeyStatus('Please use at least one modifier key (Ctrl, Alt, Shift)', 'error');
-    return;
-  }
-  
-  // Convert key to Electron accelerator format
-  let acceleratorKey = key;
-  
-  // Handle special keys
-  const keyMap = {
-    ' ': 'Space',
-    'ArrowUp': 'Up',
-    'ArrowDown': 'Down',
-    'ArrowLeft': 'Left',
-    'ArrowRight': 'Right',
-    'Escape': 'Esc',
-    'Delete': 'Delete',
-    'Backspace': 'Backspace',
-    'Enter': 'Return',
-    'Tab': 'Tab'
-  };
-  
-  if (keyMap[key]) {
-    acceleratorKey = keyMap[key];
-  } else if (key.length === 1) {
-    // Single character - convert to uppercase
-    acceleratorKey = key.toUpperCase();
-  }
-  
-  // Build the final accelerator
-  const hotkey = [...modifiers, acceleratorKey].join('+');
-  
-  // Forbid Ctrl+C as it interferes with programmatic copying
-  if (hotkey === 'CommandOrControl+C') {
-    showHotkeyStatus('Ctrl+C cannot be used as it interferes with text capture', 'error');
+
+  if (parsed.error) {
+    showHotkeyStatus(parsed.error, 'error');
 
     // Stop recording
     setIsRecordingHotkey(false);
@@ -125,6 +73,9 @@ export async function handleHotkeyInput(e) {
 
     return;
   }
+
+  const hotkey = parsed.hotkey;
+  if (!hotkey) return;
   
   dom.hotkeyInput.value = hotkey;
   setRecordedHotkey(hotkey);

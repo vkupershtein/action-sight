@@ -38,6 +38,10 @@ export function getDomElements() {
       insertParameterPlaceholderBtn: document.getElementById('insertParameterPlaceholderBtn'),
       templateAllowPreSendInputCheckbox: document.getElementById('templateAllowPreSendInput'),
       templateEnableWebSearchCheckbox: document.getElementById('templateEnableWebSearch'),
+      templateHotkeyInput: document.getElementById('templateHotkeyInput'),
+      recordTemplateHotkeyBtn: document.getElementById('recordTemplateHotkeyBtn'),
+      clearTemplateHotkeyBtn: document.getElementById('clearTemplateHotkeyBtn'),
+      templateHotkeyStatus: document.getElementById('templateHotkeyStatus'),
       // legacy (auto_replace removed from schema)
       templateAutoReplaceCheckbox: document.getElementById('templateAutoReplace'),
       

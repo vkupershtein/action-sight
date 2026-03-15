@@ -8,7 +8,7 @@ PromptCatcher uses a standard Electron split between main and renderer processes
 +-----------------------------+
 | Main Process (Node.js)      |
 | - Window and tray control   |
-| - Global hotkey             |
+| - Hotkey manager (global + per-template) |
 | - Clipboard automation      |
 | - OpenRouter streaming      |
 | - Model resolution/cache    |
@@ -35,10 +35,20 @@ PromptCatcher uses a standard Electron split between main and renderer processes
 Responsibilities:
 
 - Create and manage windows (main, template selector, response review).
-- Register and handle the global hotkey.
+- Delegate all shortcut registration/validation/dispatch to `hotkey-manager`.
 - Coordinate workflow state and modal lifecycle.
 - Own the OpenRouter streaming client and model resolution.
 - Store templates, settings, and interactions in SQLite.
+
+### 1a. Hotkey Manager (`electron/hotkey-manager.js`)
+
+- Owns all `globalShortcut` registration and unregistration.
+- Registers one main global hotkey and optional per-template hotkeys.
+- Validates hotkey conflicts before persistence (main vs template, template vs template).
+- Routes shortcut triggers:
+  - main shortcut -> pinned-default-or-selector workflow
+  - template shortcut -> direct template execution (selector bypass)
+- Supports suspend/resume for recording flows in renderer.
 
 ### 2. Workflow Manager (`electron/workflow-manager.js`)
 
@@ -53,7 +63,7 @@ Tables:
 
 ```
 templates:
-  id, name, prompt,
+  id, name, prompt, template_hotkey,
   allow_pre_send_input, allow_image_input, allow_pdf_input, enable_web_search,
   created_at, updated_at
 
