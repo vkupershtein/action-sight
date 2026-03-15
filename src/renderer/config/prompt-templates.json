@@ -25,7 +25,7 @@
     },
     {
       "id": "text-improvement-service",
-      "name": "Improvement Service",
+      "name": "Text Improvement Service",
       "category": "Writing & Editing",
       "description": "Improve wording, grammar, and readability while preserving meaning.",
       "prompt": "Role: You are an expert editor.\n\nTask: Improve the text quality and readability in a {{Tone: professional, concise, friendly, neutral}} tone.\n\nText:\n{{input}}\n\nOutput format:\n- Return only the improved final text\n\nConstraints: Preserve original meaning, fix grammar/punctuation/spelling, and do not add commentary.",
@@ -38,7 +38,7 @@
       "name": "Translation Service",
       "category": "Translation & Localization",
       "description": "Translate text accurately with optional style control.",
-      "prompt": "Role: You are a professional translator.\n\nTask: Translate the text into {{Language: English, German, Russian, Spanish, French}} with {{Tone: neutral, formal, casual}} style.\n\nText:\n{{input}}\n\nOutput format:\n- Return only the translation\n\nConstraints: Preserve intent and terminology, keep names/product terms intact unless translation is standard, and do not add explanations unless asked.",
+      "prompt": "Role: You are a professional translator.\n\nTask: Translate the text into {{Language: English, German, Russian, Spanish, French}} with {{Tone: neutral, formal, casual}} style.\n\nText:\n{{input}}\n\nOutput format:\n- Return only the translation if the text is a full sentence or sentences. If the input is just one word or collocation - explain its meaning, variants of translation and usage examples in the source and target languages.\n\nConstraints: Preserve intent and terminology, keep names/product terms intact unless translation is standard.",
       "allowPreSendInput": false,
       "enableWebSearch": false,
       "seedOnFirstLaunch": true
@@ -111,7 +111,7 @@
       "prompt": "Role: You are an operations coordinator.\n\nTask: Convert meeting notes into a clear recap.\n\nNotes:\n{{input}}\n\nOutput format:\n1) Decisions\n2) Action Items (Owner | Task | Due Date | Status)\n3) Risks/Blockers\n\nConstraints: Keep only evidence-based points from the input and flag missing owners/dates as unknown.",
       "allowPreSendInput": false,
       "enableWebSearch": false,
-      "seedOnFirstLaunch": true
+      "seedOnFirstLaunch": false
     },
     {
       "id": "business-status-update",
@@ -171,7 +171,7 @@
       "prompt": "Role: You are a customer support specialist.\n\nTask: Draft a polite response in {{Tone: friendly, professional}} tone.\n\nCustomer message:\n{{input}}\n\nOutput format:\n1) Empathy statement\n2) Resolution/next steps\n3) Closing line\n\nConstraints: Be clear, avoid overpromising, and include actionable next steps.",
       "allowPreSendInput": false,
       "enableWebSearch": false,
-      "seedOnFirstLaunch": true
+      "seedOnFirstLaunch": false
     },
     {
       "id": "support-refund-policy",
@@ -241,7 +241,7 @@
       "prompt": "Role: You are a software mentor.\n\nTask: Explain the code snippet clearly for a developer.\n\nCode/context:\n{{input}}\n\nOutput format:\n1) What this code does\n2) Key logic steps\n3) Potential pitfalls\n4) One improvement suggestion\n\nConstraints: Be technically accurate, concise, and avoid unnecessary jargon.",
       "allowPreSendInput": false,
       "enableWebSearch": false,
-      "seedOnFirstLaunch": true
+      "seedOnFirstLaunch": false
     },
     {
       "id": "tech-bug-hunt",
@@ -271,7 +271,7 @@
       "prompt": "Role: You are a QA-minded developer.\n\nTask: Generate strong test cases from the input.\n\nInput:\n{{input}}\n\nOutput format:\n- Table: Test Name | Type (unit/integration/e2e) | Preconditions | Steps | Expected Result\n\nConstraints: Cover happy path, edge cases, and failure modes; keep cases specific and actionable.",
       "allowPreSendInput": false,
       "enableWebSearch": false,
-      "seedOnFirstLaunch": true
+      "seedOnFirstLaunch": false
     },
     {
       "id": "doc-pdf-executive-summary",
@@ -311,7 +311,7 @@
       "prompt": "Role: You are a verification analyst.\n\nTask: Validate claims from the attached PDF/image and input context using current web information.\n\nContext:\n{{input}}\n\nOutput format:\n- Table: Claim | Evidence from document | Web verification result | Confidence | Source\n- Final section: Overall reliability assessment\n\nConstraints: Use attached files as primary evidence, use web results for verification, separate verified facts from assumptions, include concise sources, and ask for missing context only if required.",
       "allowPreSendInput": true,
       "enableWebSearch": true,
-      "seedOnFirstLaunch": false
+      "seedOnFirstLaunch": true
     }
   ]
 }
