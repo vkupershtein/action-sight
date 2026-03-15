@@ -1,5 +1,65 @@
 const OPENROUTER_API_URL = 'https://openrouter.ai/api/v1/chat/completions';
 
+/**
+ * Parse JSON text safely.
+ * @param {string} text - Raw payload text.
+ * @returns {Object|null}
+ */
+function parseJsonSafely(text) {
+  if (typeof text !== 'string' || text.trim().length === 0) return null;
+
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Extract a readable error message from an OpenRouter error payload.
+ * @param {Object|null} payload - Parsed response payload.
+ * @returns {string}
+ */
+function extractOpenRouterErrorDetail(payload) {
+  if (!payload || typeof payload !== 'object') return '';
+
+  const candidates = [
+    payload?.error?.message,
+    payload?.error?.code,
+    payload?.message,
+    payload?.detail
+  ];
+
+  for (const candidate of candidates) {
+    if (candidate == null) continue;
+    const text = String(candidate).trim();
+    if (text.length > 0) return text;
+  }
+
+  return '';
+}
+
+/**
+ * Build a normalized OpenRouter HTTP error message.
+ * @param {number} status - HTTP status code.
+ * @param {string} text - Raw response body.
+ * @returns {string}
+ */
+function buildOpenRouterHttpErrorMessage(status, text) {
+  const payload = parseJsonSafely(text);
+  const detail = extractOpenRouterErrorDetail(payload);
+  if (detail) {
+    return `OpenRouter error ${status}: ${detail}`;
+  }
+
+  const fallback = typeof text === 'string' ? text.trim() : '';
+  if (fallback) {
+    return `OpenRouter error ${status}: ${fallback}`;
+  }
+
+  return `OpenRouter error ${status}`;
+}
+
 function buildHeaders(apiKey) {
   return {
     'Authorization': `Bearer ${apiKey}`,
@@ -165,7 +225,7 @@ async function streamChatCompletion({ apiKey, model, promptText, messages, attac
 
   if (!response.ok) {
     const text = await response.text().catch(() => '');
-    const message = text ? `OpenRouter error ${response.status}: ${text}` : `OpenRouter error ${response.status}`;
+    const message = buildOpenRouterHttpErrorMessage(response.status, text);
     throw new Error(message);
   }
 

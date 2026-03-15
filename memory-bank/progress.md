@@ -5,7 +5,7 @@
 Functional and stable on the OpenRouter API flow.
 
 **Version**: 2.3.0
-**Last Updated**: March 15, 2026
+**Last Updated**: March 16, 2026
 
 ## Recent Milestones
 
@@ -36,6 +36,8 @@ Functional and stable on the OpenRouter API flow.
 - Added centralized `HotkeyManager` that owns all `globalShortcut` registration, unregistering, conflict detection, and re-sync lifecycle.
 - Added hotkey conflict enforcement in both directions: main hotkey vs template hotkeys and template hotkey vs main/other templates.
 - Added template-modal hotkey record/clear controls and template-list hotkey badge rendering.
+- Normalized OpenRouter HTTP error formatting so API failures now surface readable messages rather than raw JSON payloads.
+- Added user-friendly handling for OpenRouter credit failures (HTTP 402 and related budget text), including token-limit guidance and a `Connect OpenRouter` notification action.
 
 ### February 2026
 

@@ -4,7 +4,7 @@
 
 Template hotkey implementation and centralized global shortcut orchestration.
 
-**Last Updated**: March 15, 2026
+**Last Updated**: March 16, 2026
 
 ## Current State Summary
 
@@ -52,6 +52,8 @@ Template hotkey implementation and centralized global shortcut orchestration.
 - Global hotkey updates now validate conflicts against all template hotkeys.
 - Template add/edit now validates hotkey conflicts against main hotkey and other templates before save.
 - Added template-modal hotkey record/clear UI and sidebar hotkey badge display.
+- OpenRouter HTTP error handling now normalizes API payloads to readable text (instead of raw JSON blobs) before surfacing errors to workflow/UI.
+- Main-window LLM error notifications now map OpenRouter 402 credit/max-token failures and missing-key errors to human-readable guidance and attach a `Connect OpenRouter` action button.
 
 ## Near-Term Notes
 

@@ -96,10 +96,103 @@ async function handleOnboardingConnectOAuthClick() {
   applyOnboardingAuthState(status);
 }
 
-function isOpenRouterLimitExceededError(message) {
-  if (typeof message !== 'string') return false;
-  const normalized = message.toLowerCase();
-  return normalized.includes('openrouter error 403') && normalized.includes('limit exceeded');
+/**
+ * Parse normalized OpenRouter HTTP error strings.
+ * @param {string} message - Error message.
+ * @returns {{status: number|null, detail: string}}
+ */
+function parseOpenRouterHttpErrorMessage(message) {
+  if (typeof message !== 'string') {
+    return { status: null, detail: '' };
+  }
+
+  const match = message.match(/^OpenRouter error\s+(\d+)(?::\s*(.*))?$/i);
+  if (!match) {
+    return { status: null, detail: '' };
+  }
+
+  return {
+    status: Number(match[1]),
+    detail: (match[2] || '').trim()
+  };
+}
+
+/**
+ * Format token counts with locale separators for readability.
+ * @param {string|number} value - Raw token count.
+ * @returns {string}
+ */
+function formatTokenCount(value) {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return '';
+  return numeric.toLocaleString();
+}
+
+/**
+ * Build a friendly 402 OpenRouter credits message.
+ * @param {string} detail - OpenRouter error detail.
+ * @returns {string}
+ */
+function formatOpenRouterCreditMessage(detail) {
+  const tokenMatch = detail.match(/requested up to\s+(\d+)\s+tokens,\s+but can only afford\s+(\d+)/i);
+  if (!tokenMatch) {
+    return 'This request needs more OpenRouter credits. Add credits or lower Max tokens in Settings, then try again.';
+  }
+
+  const requested = formatTokenCount(tokenMatch[1]);
+  const affordable = formatTokenCount(tokenMatch[2]);
+  return `This request needs more OpenRouter credits. Your current limit is too high (${requested} requested vs ${affordable} affordable). Add credits or lower Max tokens in Settings, then try again.`;
+}
+
+/**
+ * Convert raw LLM errors into user-facing notification content.
+ * @param {string} message - Raw error message.
+ * @returns {{text: string, showConnectButton: boolean}}
+ */
+function formatLlmErrorForDisplay(message) {
+  const fallback = typeof message === 'string' && message.trim().length > 0
+    ? message.trim()
+    : 'OpenRouter request failed.';
+  const normalized = fallback.toLowerCase();
+
+  if (normalized.includes('openrouter api key is missing') || normalized.includes('missing openrouter api key')) {
+    return {
+      text: 'OpenRouter is not connected. Connect OpenRouter to continue, or switch to a free model.',
+      showConnectButton: true
+    };
+  }
+
+  const parsed = parseOpenRouterHttpErrorMessage(fallback);
+  const detailNormalized = parsed.detail.toLowerCase();
+  if (
+    parsed.status === 402 ||
+    detailNormalized.includes('requires more credits') ||
+    detailNormalized.includes('can only afford')
+  ) {
+    return {
+      text: formatOpenRouterCreditMessage(parsed.detail),
+      showConnectButton: true
+    };
+  }
+
+  if (parsed.status === 403 && detailNormalized.includes('limit exceeded')) {
+    return {
+      text: 'This request needs OpenRouter credits. Connect OpenRouter or switch to a free model.',
+      showConnectButton: true
+    };
+  }
+
+  if (parsed.status && parsed.detail) {
+    return {
+      text: parsed.detail,
+      showConnectButton: false
+    };
+  }
+
+  return {
+    text: fallback,
+    showConnectButton: false
+  };
 }
 
 async function handleConnectForPremiumModels() {
@@ -225,15 +318,16 @@ async function init() {
 
   window.electronAPI.onLlmError((payload) => {
     const message = payload?.message || 'OpenRouter request failed.';
+    const displayError = formatLlmErrorForDisplay(message);
     try {
       window.electronAPI.openMainWindow();
     } catch (err) {
       console.warn('[App] Failed to show main window for LLM error:', err?.message || err);
     }
 
-    if (isOpenRouterLimitExceededError(message)) {
+    if (displayError.showConnectButton) {
       showNotification(
-        'This request needs OpenRouter credits. Connect OpenRouter or switch to a free model.',
+        displayError.text,
         'error',
         {
           actionLabel: 'Connect OpenRouter',
@@ -244,7 +338,7 @@ async function init() {
       return;
     }
 
-    showNotification(message, 'error');
+    showNotification(displayError.text, 'error');
   });
 }
 
