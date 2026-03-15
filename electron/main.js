@@ -1,10 +1,11 @@
-const { app, BrowserWindow, globalShortcut, clipboard, ipcMain, Tray, Menu, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, Tray, Menu, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const log = require('electron-log');
 const Database = require('./database');
 const ClipboardManager = require('./clipboard');
 const WorkflowManager = require('./workflow-manager');
+const HotkeyManager = require('./hotkey-manager');
 const { initPromptTemplateCatalogManager, getPromptTemplateCatalog } = require('./prompt-template-config');
 const {
   getOpenRouterApiKey,
@@ -36,8 +37,8 @@ let mainWindow;
 let db;
 let clipboardManager;
 let workflowManager;
+let hotkeyManager;
 let tray = null;
-let currentHotkey = null;
 let originalBounds = null;
 let openRouterOAuthSession = null;
 
@@ -296,7 +297,7 @@ function createWindow(options = {}) {
       try {
         const shown = db?.getSetting(SETTINGS_KEYS.TRAY_TIP_SHOWN);
         if (!shown && tray && typeof tray.displayBalloon === 'function') {
-          const hotkeyForTip = db?.getSetting('global_hotkey') || currentHotkey || 'CommandOrControl+Space';
+          const hotkeyForTip = db?.getSetting('global_hotkey') || 'CommandOrControl+Space';
           tray.displayBalloon({
             title: 'PromptCatcher is running in the tray',
             content: `Use ${hotkeyForTip.replace('CommandOrControl', 'Ctrl')} to open the template selector. Right-click the tray icon to quit.`,
@@ -327,12 +328,6 @@ function showMainWindow() {
   mainWindow.focus();
 }
 
-function createHotkeyHandler() {
-  return () => {
-    void handleHotkeyAsync();
-  };
-}
-
 /**
  * Attempts to run the pinned default template for a hotkey invocation.
  * @param {string} capturedText - Captured text passed into template execution
@@ -358,21 +353,48 @@ function tryRunPinnedDefaultTemplate(capturedText) {
   return false;
 }
 
-async function handleHotkeyAsync() {
+/**
+ * Capture selected text and source window context for hotkey-triggered execution.
+ * @returns {Promise<{capturedText: string, sourceHwnd: number|null}>}
+ */
+async function captureHotkeyInvocationContext() {
+  const result = await clipboardManager.captureSelectedText();
+  const capturedText = result?.success ? result.text : '';
+  const sourceHwnd = result?.sourceHwnd ?? null;
+  if (!result?.success) {
+    console.log('[Main] Text capture empty; starting workflow with empty input');
+  }
+  return { capturedText, sourceHwnd };
+}
+
+/**
+ * Execute shared capture flow for global or template hotkeys.
+ * @param {Object} options
+ * @param {number|null} options.templateId - Explicit template id for template hotkeys
+ * @returns {Promise<void>}
+ */
+async function handleHotkeyAsync(options = {}) {
   try {
     if (!workflowManager) return;
 
-    const result = await clipboardManager.captureSelectedText();
-    const capturedText = result?.success ? result.text : '';
+    const { capturedText, sourceHwnd } = await captureHotkeyInvocationContext();
 
     if (mainWindow) {
       mainWindow.hide();
     }
 
-    workflowManager.setSourceWindowHandler(result?.sourceHwnd);
-
-    if (!result?.success) {
-      console.log('[Main] Text capture empty; starting workflow with empty input');
+    workflowManager.setSourceWindowHandler(sourceHwnd);
+    const numericTemplateId = Number(options.templateId);
+    if (Number.isFinite(numericTemplateId) && numericTemplateId > 0) {
+      const template = db?.getTemplate(numericTemplateId);
+      if (template) {
+        console.log('[Main] Template hotkey triggered:', template.name);
+        workflowManager.onTemplateSelected(template, capturedText);
+        return;
+      }
+      console.warn('[Main] Template hotkey points to missing template:', numericTemplateId);
+      hotkeyManager?.syncRegistrations();
+      return;
     }
 
     if (tryRunPinnedDefaultTemplate(capturedText)) {
@@ -383,39 +405,6 @@ async function handleHotkeyAsync() {
   } catch (err) {
     console.error('[Main] Error handling hotkey:', err);
   }
-}
-
-
-/**
- * Unregisters the current hotkey if one exists
- */
-function unregisterCurrentHotkey() {
-  if (currentHotkey) {
-    globalShortcut.unregister(currentHotkey);
-    currentHotkey = null;
-  }
-}
-
-function registerGlobalHotkeys() {
-  // Get hotkey from database
-  const hotkey = db.getSetting('global_hotkey') || 'CommandOrControl+Space';
-  
-  // Unregister previous hotkey if exists
-  unregisterCurrentHotkey();
-  
-  // Register the global hotkey with unified handler
-  const handler = createHotkeyHandler();
-  const ret = globalShortcut.register(hotkey, handler);
-
-  if (ret) {
-    currentHotkey = hotkey;
-    console.log('Global hotkey registered:', hotkey);
-  } else {
-    console.log('Failed to register global hotkey:', hotkey);
-    currentHotkey = null;
-  }
-  
-  return ret;
 }
 
 function createTray() {
@@ -460,6 +449,23 @@ function createTray() {
   });
 }
 
+/**
+ * Validate template hotkey assignment before saving.
+ * @param {Object} template - Template payload from renderer
+ * @param {number|null} templateId - Existing template id for edit operations
+ * @returns {{success: boolean, hotkey?: string|null, error?: string, conflictWith?: string}}
+ */
+function validateTemplateHotkeyForSave(template, templateId = null) {
+  if (!hotkeyManager) {
+    return { success: false, error: 'Hotkey manager is not initialized.' };
+  }
+
+  return hotkeyManager.validateTemplateHotkey({
+    templateHotkey: template?.templateHotkey ?? template?.template_hotkey,
+    templateId
+  });
+}
+
 app.setAppUserModelId("com.squirrel.PromptCatcher.PromptCatcher");
 
 if (gotSingleInstanceLock) {
@@ -491,6 +497,15 @@ app.whenReady().then(() => {
   
   // Initialize workflow manager
   workflowManager = new WorkflowManager(mainWindow, db, clipboardManager);
+  hotkeyManager = new HotkeyManager({
+    db,
+    onGlobalHotkeyTriggered: () => {
+      void handleHotkeyAsync();
+    },
+    onTemplateHotkeyTriggered: (templateId) => {
+      void handleHotkeyAsync({ templateId });
+    }
+  });
 
   initPromptTemplateCatalogManager({
     onConfigUpdated: (catalog, info) => {
@@ -500,7 +515,10 @@ app.whenReady().then(() => {
     }
   });
 
-  registerGlobalHotkeys();
+  const syncHotkeysResult = hotkeyManager.syncRegistrations();
+  if (!syncHotkeysResult.success) {
+    console.warn('[Main] Failed to register hotkeys on startup:', syncHotkeysResult.error);
+  }
 
   // Create tray icon
   createTray();
@@ -542,7 +560,7 @@ app.whenReady().then(() => {
     const onboardingSeen = db.getSetting(SETTINGS_KEYS.ONBOARDING_SEEN);
     console.log('[Main] Onboarding seen', onboardingSeen);
     if (!onboardingSeen && mainWindow) {
-      const hotkey = db.getSetting('global_hotkey') || currentHotkey || 'CommandOrControl+Space';
+      const hotkey = db.getSetting('global_hotkey') || 'CommandOrControl+Space';
       const sendOnboarding = () => {
         if (mainWindow && !mainWindow.isDestroyed()) {
           console.log('[Main] Show onboarding, hotkey', hotkey);          
@@ -597,8 +615,9 @@ app.on('will-quit', () => {
     workflowManager.cleanup();
   }
   
-  // Unregister all global hotkeys
-  globalShortcut.unregisterAll();
+  if (hotkeyManager) {
+    hotkeyManager.unregisterAll();
+  }
   
   // Close database
   if (db) {
@@ -616,15 +635,53 @@ ipcMain.handle('get-prompt-template-catalog', async () => {
 });
 
 ipcMain.handle('add-template', async (event, template) => {
-  return db.addTemplate(template);
+  const validation = validateTemplateHotkeyForSave(template, null);
+  if (!validation.success) {
+    throw new Error(validation.error || 'Template hotkey is invalid.');
+  }
+
+  const templateToSave = {
+    ...template,
+    templateHotkey: validation.hotkey
+  };
+  const savedTemplate = db.addTemplate(templateToSave);
+  const syncResult = hotkeyManager?.syncRegistrations();
+  if (syncResult && !syncResult.success) {
+    console.warn('[Main] Hotkey re-sync warning after template add:', syncResult.error);
+  }
+  return savedTemplate;
 });
 
 ipcMain.handle('update-template', async (event, id, template) => {
-  return db.updateTemplate(id, template);
+  const numericId = Number(id);
+  if (!Number.isFinite(numericId) || numericId <= 0) {
+    throw new Error('Invalid template id');
+  }
+
+  const validation = validateTemplateHotkeyForSave(template, numericId);
+  if (!validation.success) {
+    throw new Error(validation.error || 'Template hotkey is invalid.');
+  }
+
+  const templateToSave = {
+    ...template,
+    templateHotkey: validation.hotkey
+  };
+  const savedTemplate = db.updateTemplate(numericId, templateToSave);
+  const syncResult = hotkeyManager?.syncRegistrations();
+  if (syncResult && !syncResult.success) {
+    console.warn('[Main] Hotkey re-sync warning after template update:', syncResult.error);
+  }
+  return savedTemplate;
 });
 
 ipcMain.handle('delete-template', async (event, id) => {
-  return db.deleteTemplate(id);
+  const deleted = db.deleteTemplate(id);
+  const syncResult = hotkeyManager?.syncRegistrations();
+  if (syncResult && !syncResult.success) {
+    console.warn('[Main] Hotkey re-sync warning after template delete:', syncResult.error);
+  }
+  return deleted;
 });
 
 // Settings handlers
@@ -642,24 +699,11 @@ ipcMain.handle('set-launch-at-login', async (_event, enabled) => {
 
 ipcMain.handle('update-hotkey', async (event, newHotkey) => {
   try {
-    // Validate the hotkey format (basic validation)
-    if (!newHotkey || typeof newHotkey !== 'string') {
-      return { success: false, error: 'Invalid hotkey format' };
+    const result = hotkeyManager.updateGlobalHotkey(newHotkey);
+    if (result.success) {
+      console.log('Hotkey updated successfully:', result.hotkey);
     }
-    
-    // Try to register the new hotkey using the unified approach
-    const handler = createHotkeyHandler();
-    const ret = globalShortcut.register(newHotkey, handler);
-    
-    if (ret) {
-      // Registration successful, save to database
-      currentHotkey = newHotkey;
-      db.setSetting('global_hotkey', newHotkey);
-      console.log('Hotkey updated successfully:', newHotkey);
-      return { success: true, hotkey: newHotkey };
-    } else {
-      return { success: false, error: 'Failed to register hotkey. It may already be in use by another application.' };
-    }
+    return result;
   } catch (error) {
     console.error('Error updating hotkey:', error);
     return { success: false, error: error.message };
@@ -669,11 +713,7 @@ ipcMain.handle('update-hotkey', async (event, newHotkey) => {
 // Handler to temporarily disable global hotkey (e.g., while recording new hotkey)
 ipcMain.handle('disable-hotkey', async () => {
   try {
-    if (currentHotkey) {
-      globalShortcut.unregister(currentHotkey);
-      console.log('Hotkey temporarily disabled:', currentHotkey);
-    }
-    return { success: true };
+    return hotkeyManager.suspendAll();
   } catch (error) {
     console.error('Error disabling hotkey:', error);
     return { success: false, error: error.message };
@@ -683,9 +723,7 @@ ipcMain.handle('disable-hotkey', async () => {
 // Handler to re-enable global hotkey
 ipcMain.handle('enable-hotkey', async () => {
   try {
-    registerGlobalHotkeys();
-    console.log('Hotkey re-enabled');
-    return { success: true };
+    return hotkeyManager.resumeAll();
   } catch (error) {
     console.error('Error enabling hotkey:', error);
     return { success: false, error: error.message };

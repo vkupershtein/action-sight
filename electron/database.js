@@ -17,6 +17,7 @@ class TemplateDatabase {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
         prompt TEXT NOT NULL,
+        template_hotkey TEXT DEFAULT NULL,
         allow_pre_send_input INTEGER NOT NULL DEFAULT 0,
         allow_image_input INTEGER NOT NULL DEFAULT 0,
         allow_pdf_input INTEGER NOT NULL DEFAULT 0,
@@ -40,6 +41,7 @@ class TemplateDatabase {
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           name TEXT NOT NULL,
           prompt TEXT NOT NULL,
+          template_hotkey TEXT DEFAULT NULL,
           allow_pre_send_input INTEGER NOT NULL DEFAULT 0,
           allow_image_input INTEGER NOT NULL DEFAULT 0,
           allow_pdf_input INTEGER NOT NULL DEFAULT 0,
@@ -155,18 +157,20 @@ class TemplateDatabase {
       INSERT INTO templates (
         name,
         prompt,
+        template_hotkey,
         allow_pre_send_input,
         allow_image_input,
         allow_pdf_input,
         enable_web_search
       )
-      VALUES (?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
     `);
     
     const normalized = this.normalizeTemplateInput(template);
     const info = stmt.run(
       template.name,
       template.prompt,
+      normalized.template_hotkey,
       normalized.allow_pre_send_input,
       normalized.allow_image_input,
       normalized.allow_pdf_input,
@@ -179,7 +183,7 @@ class TemplateDatabase {
   updateTemplate(id, template) {
     const stmt = this.db.prepare(`
       UPDATE templates 
-      SET name = ?, prompt = ?, allow_pre_send_input = ?, allow_image_input = ?, allow_pdf_input = ?, enable_web_search = ?
+      SET name = ?, prompt = ?, template_hotkey = ?, allow_pre_send_input = ?, allow_image_input = ?, allow_pdf_input = ?, enable_web_search = ?
       WHERE id = ?
     `);
     
@@ -187,6 +191,7 @@ class TemplateDatabase {
     stmt.run(
       template.name,
       template.prompt,
+      normalized.template_hotkey,
       normalized.allow_pre_send_input,
       normalized.allow_image_input,
       normalized.allow_pdf_input,
@@ -320,6 +325,7 @@ class TemplateDatabase {
     const columns = this.db.prepare('PRAGMA table_info(templates)').all();
     const existing = new Set(columns.map((column) => column.name));
     const additions = [
+      'template_hotkey',
       'allow_pre_send_input',
       'allow_image_input',
       'allow_pdf_input',
@@ -328,7 +334,11 @@ class TemplateDatabase {
 
     additions.forEach((columnName) => {
       if (existing.has(columnName)) return;
-      this.db.exec(`ALTER TABLE templates ADD COLUMN ${columnName} INTEGER NOT NULL DEFAULT 0`);
+      if (columnName === 'template_hotkey') {
+        this.db.exec('ALTER TABLE templates ADD COLUMN template_hotkey TEXT DEFAULT NULL');
+      } else {
+        this.db.exec(`ALTER TABLE templates ADD COLUMN ${columnName} INTEGER NOT NULL DEFAULT 0`);
+      }
       console.log(`[Database] Migration completed: added templates.${columnName}`);
     });
   }
@@ -402,6 +412,7 @@ class TemplateDatabase {
     return {
       name: item.name,
       prompt: item.prompt,
+      templateHotkey: item.templateHotkey ?? item.template_hotkey ?? null,
       allowPreSendInput: item.allowPreSendInput ?? item.allow_pre_send_input ?? false,
       allowImageInput: item.allowImageInput ?? item.allow_image_input ?? false,
       allowPdfInput: item.allowPdfInput ?? item.allow_pdf_input ?? false,
@@ -428,6 +439,7 @@ class TemplateDatabase {
     const allowPreSendInput = explicitPreSendInput != null ? explicitPreSendInput : legacyAttachmentInput;
 
     return {
+      template_hotkey: this.normalizeTemplateHotkey(template?.templateHotkey ?? template?.template_hotkey),
       allow_pre_send_input: this.toDbBool(allowPreSendInput),
       allow_image_input: this.toDbBool(template?.allowImageInput ?? template?.allow_image_input),
       allow_pdf_input: this.toDbBool(template?.allowPdfInput ?? template?.allow_pdf_input),
@@ -443,6 +455,7 @@ class TemplateDatabase {
       allow_image_input: this.fromDbBool(template.allow_image_input),
       allow_pdf_input: this.fromDbBool(template.allow_pdf_input),
       enable_web_search: this.fromDbBool(template.enable_web_search),
+      templateHotkey: this.normalizeTemplateHotkey(template.template_hotkey),
       allowPreSendInput: this.fromDbBool(template.allow_pre_send_input),
       allowImageInput: this.fromDbBool(template.allow_image_input),
       allowPdfInput: this.fromDbBool(template.allow_pdf_input),
@@ -465,6 +478,17 @@ class TemplateDatabase {
 
   fromDbBool(value) {
     return value === 1 || value === true || value === '1';
+  }
+
+  /**
+   * Normalize optional template hotkey values to a persisted string or null.
+   * @param {string|null|undefined} value
+   * @returns {string|null}
+   */
+  normalizeTemplateHotkey(value) {
+    if (typeof value !== 'string') return null;
+    const trimmed = value.trim();
+    return trimmed.length > 0 ? trimmed : null;
   }
 
   ensureInteractionConversationColumns() {

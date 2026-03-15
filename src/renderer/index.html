@@ -206,6 +206,12 @@
 
           <div class="form-group">
             <label>Advanced Features:</label>
+            <div class="hotkey-input-container template-hotkey-input-container">
+              <input type="text" id="templateHotkeyInput" readonly placeholder="Optional template hotkey">
+              <button type="button" id="recordTemplateHotkeyBtn" class="btn btn-secondary">Record</button>
+              <button type="button" id="clearTemplateHotkeyBtn" class="btn btn-secondary">Clear</button>
+            </div>
+            <div id="templateHotkeyStatus" class="hotkey-status"></div>
             <label class="checkbox-label">
               <input type="checkbox" id="templateAllowPreSendInput">
               Require input before first send

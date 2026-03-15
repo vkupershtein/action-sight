@@ -1086,6 +1086,14 @@ body {
   letter-spacing: 0.5px;
 }
 
+.template-hotkey-input-container {
+  margin-bottom: 8px;
+}
+
+.template-hotkey-input-container button {
+  min-width: 72px;
+}
+
 .hotkey-hint {
   display: block;
   margin-top: 5px;

@@ -3,6 +3,10 @@
 import { getDomElements } from '../dom.js';
 import { saveTemplate } from '../templates.js';
 import { getEditingTemplateId, setEditingTemplateId } from '../state.js';
+import { buildAcceleratorFromKeyboardEvent } from '../accelerators.js';
+
+let isRecordingTemplateHotkey = false;
+let recordedTemplateHotkey = null;
 
 /**
  * Open modal in add mode
@@ -14,6 +18,12 @@ export function openAddModal() {
   dom.templateForm.reset();
   if (dom.templateAllowPreSendInputCheckbox) dom.templateAllowPreSendInputCheckbox.checked = false;
   if (dom.templateEnableWebSearchCheckbox) dom.templateEnableWebSearchCheckbox.checked = false;
+  setTemplateHotkeyValue(null);
+  if (isRecordingTemplateHotkey) {
+    void window.electronAPI.enableHotkey();
+  }
+  stopTemplateHotkeyRecording();
+  clearTemplateHotkeyStatus();
   dom.templateModal.classList.add('active');
 }
 
@@ -40,6 +50,12 @@ export function openEditModal(template) {
   if (dom.templateEnableWebSearchCheckbox) {
     dom.templateEnableWebSearchCheckbox.checked = !!(template.enableWebSearch ?? template.enable_web_search);
   }
+  setTemplateHotkeyValue(template.templateHotkey ?? template.template_hotkey ?? null);
+  if (isRecordingTemplateHotkey) {
+    void window.electronAPI.enableHotkey();
+  }
+  stopTemplateHotkeyRecording();
+  clearTemplateHotkeyStatus();
   dom.templateModal.classList.add('active');
 }
 
@@ -52,7 +68,127 @@ export function closeModal() {
   dom.templateForm.reset();
   if (dom.templateAllowPreSendInputCheckbox) dom.templateAllowPreSendInputCheckbox.checked = false;
   if (dom.templateEnableWebSearchCheckbox) dom.templateEnableWebSearchCheckbox.checked = false;
+  setTemplateHotkeyValue(null);
+  if (isRecordingTemplateHotkey) {
+    void window.electronAPI.enableHotkey();
+  }
+  stopTemplateHotkeyRecording();
+  clearTemplateHotkeyStatus();
   setEditingTemplateId(null);
+}
+
+/**
+ * Normalize template hotkey values to a clean string or null.
+ * @param {string|null|undefined} value - Raw hotkey value
+ * @returns {string|null}
+ */
+function normalizeTemplateHotkey(value) {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+/**
+ * Persist local modal state and update input text for template hotkey.
+ * @param {string|null|undefined} hotkey - New hotkey value
+ */
+function setTemplateHotkeyValue(hotkey) {
+  const dom = getDomElements();
+  const normalized = normalizeTemplateHotkey(hotkey);
+  recordedTemplateHotkey = normalized;
+  if (dom.templateHotkeyInput) {
+    dom.templateHotkeyInput.value = normalized || '';
+  }
+}
+
+/**
+ * Show template hotkey status in the template modal.
+ * @param {string} message - Status message
+ * @param {'info'|'success'|'error'} type - Status variant
+ */
+function showTemplateHotkeyStatus(message, type = 'info') {
+  const dom = getDomElements();
+  if (!dom.templateHotkeyStatus) return;
+  dom.templateHotkeyStatus.textContent = message;
+  dom.templateHotkeyStatus.className = `hotkey-status hotkey-status-${type}`;
+  dom.templateHotkeyStatus.style.display = 'block';
+}
+
+/**
+ * Clear template hotkey status message.
+ */
+function clearTemplateHotkeyStatus() {
+  const dom = getDomElements();
+  if (!dom.templateHotkeyStatus) return;
+  dom.templateHotkeyStatus.textContent = '';
+  dom.templateHotkeyStatus.style.display = 'none';
+}
+
+/**
+ * Start template-hotkey recording mode.
+ */
+async function startTemplateHotkeyRecording() {
+  const dom = getDomElements();
+  if (!dom.recordTemplateHotkeyBtn) return;
+
+  if (isRecordingTemplateHotkey) {
+    stopTemplateHotkeyRecording();
+    await window.electronAPI.enableHotkey();
+    return;
+  }
+
+  await window.electronAPI.disableHotkey();
+  isRecordingTemplateHotkey = true;
+  dom.recordTemplateHotkeyBtn.textContent = 'Recording...';
+  dom.recordTemplateHotkeyBtn.classList.add('recording');
+  if (dom.templateHotkeyInput) {
+    dom.templateHotkeyInput.focus();
+  }
+  showTemplateHotkeyStatus('Press your desired key combination...', 'info');
+}
+
+/**
+ * Exit template-hotkey recording mode and reset controls.
+ */
+function stopTemplateHotkeyRecording() {
+  const dom = getDomElements();
+  isRecordingTemplateHotkey = false;
+  if (dom.recordTemplateHotkeyBtn) {
+    dom.recordTemplateHotkeyBtn.textContent = 'Record';
+    dom.recordTemplateHotkeyBtn.classList.remove('recording');
+  }
+}
+
+/**
+ * Handle key capture while recording a template hotkey.
+ * @param {KeyboardEvent} event - Keydown event from template hotkey input
+ */
+async function handleTemplateHotkeyInput(event) {
+  if (!isRecordingTemplateHotkey) return;
+
+  event.preventDefault();
+  event.stopPropagation();
+
+  const parsed = buildAcceleratorFromKeyboardEvent(event);
+  if (parsed.incomplete) {
+    const dom = getDomElements();
+    if (dom.templateHotkeyInput) {
+      dom.templateHotkeyInput.value = parsed.hotkey || '';
+    }
+    return;
+  }
+
+  if (parsed.error) {
+    showTemplateHotkeyStatus(parsed.error, 'error');
+    stopTemplateHotkeyRecording();
+    await window.electronAPI.enableHotkey();
+    return;
+  }
+
+  setTemplateHotkeyValue(parsed.hotkey);
+  showTemplateHotkeyStatus('Template hotkey recorded.', 'success');
+  stopTemplateHotkeyRecording();
+  await window.electronAPI.enableHotkey();
 }
 
 /**
@@ -66,6 +202,7 @@ export async function handleTemplateFormSubmit(e) {
   const templateData = {
     name: dom.templateNameInput.value,
     prompt: dom.templatePromptInput.value,
+    templateHotkey: recordedTemplateHotkey,
     allowPreSendInput: !!dom.templateAllowPreSendInputCheckbox?.checked,
     enableWebSearch: !!dom.templateEnableWebSearchCheckbox?.checked
   };  
@@ -75,7 +212,7 @@ export async function handleTemplateFormSubmit(e) {
     closeModal();
   } catch (error) {
     console.error('Error saving template:', error);
-    alert('Error saving template');
+    showTemplateHotkeyStatus(error?.message || 'Error saving template', 'error');
   }
 }
 
@@ -108,6 +245,12 @@ export function setupTemplateModalListeners() {
   
   // Template form submit
   dom.templateForm.addEventListener('submit', handleTemplateFormSubmit);
+  dom.recordTemplateHotkeyBtn?.addEventListener('click', startTemplateHotkeyRecording);
+  dom.clearTemplateHotkeyBtn?.addEventListener('click', () => {
+    setTemplateHotkeyValue(null);
+    clearTemplateHotkeyStatus();
+  });
+  dom.templateHotkeyInput?.addEventListener('keydown', handleTemplateHotkeyInput);
 
   // Insert {{input}} placeholder at cursor position in prompt textarea
   dom.insertInputPlaceholderBtn?.addEventListener('click', () => {

@@ -5,7 +5,7 @@
 Functional and stable on the OpenRouter API flow.
 
 **Version**: 2.3.0
-**Last Updated**: February 7, 2026
+**Last Updated**: March 15, 2026
 
 ## Recent Milestones
 
@@ -32,6 +32,10 @@ Functional and stable on the OpenRouter API flow.
 - Updated hotkey workflow: when no text is captured, initial send is deferred for every template and user input is collected from the prompt field before first request.
 - Updated hotkey default-template path: empty-capture launches now also apply pinned default template resolution, skip selector when available, and still defer initial send until user input.
 - Fixed response review close-button hit testing by moving drag region from container-wide to header-only, matching close-button behavior with other modals while keeping window dragging.
+- Added optional per-template global hotkeys with direct execution path (skip selector) and deferred-input compatibility.
+- Added centralized `HotkeyManager` that owns all `globalShortcut` registration, unregistering, conflict detection, and re-sync lifecycle.
+- Added hotkey conflict enforcement in both directions: main hotkey vs template hotkeys and template hotkey vs main/other templates.
+- Added template-modal hotkey record/clear controls and template-list hotkey badge rendering.
 
 ### February 2026
 
@@ -65,15 +69,13 @@ Functional and stable on the OpenRouter API flow.
 
 - No automated tests yet (manual testing only).
 - Import/export for templates not implemented.
-- Keyboard shortcuts for templates not implemented.
 - No hosted backend routing tier yet.
 
 ## Next Steps
 
 1. Template import/export.
-2. Per-template shortcuts.
-3. Optional backend routing for free/paid tiers.
-4. Cross-platform automation research.
+2. Optional backend routing for free/paid tiers.
+3. Cross-platform automation research.
 
 ## Historical Note
 
