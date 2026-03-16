@@ -15,10 +15,22 @@ const SETTINGS_KEYS = {
 };
 
 const DEFAULTS = {
-  SELECTED_MODEL: 'openrouter/auto',
+  SELECTED_MODEL: 'openrouter/free',
   TEMPERATURE: 0.7,
   MAX_TOKENS: 5120
 };
+
+/**
+ * Normalize legacy model identifiers.
+ * @param {string} modelId - Stored model identifier.
+ * @returns {string}
+ */
+function normalizeSelectedModelId(modelId) {
+  if (modelId === 'openrouter/auto') {
+    return 'openrouter/free';
+  }
+  return modelId;
+}
 
 function isEncryptionAvailable() {
   return safeStorage.isEncryptionAvailable();
@@ -101,7 +113,8 @@ function setOpenRouterOAuthLastError(db, message) {
 }
 
 function getSelectedModel(db) {
-  return db.getSetting(SETTINGS_KEYS.SELECTED_MODEL) || DEFAULTS.SELECTED_MODEL;
+  const storedModel = db.getSetting(SETTINGS_KEYS.SELECTED_MODEL) || DEFAULTS.SELECTED_MODEL;
+  return normalizeSelectedModelId(storedModel);
 }
 
 function setSelectedModel(db, modelId) {
@@ -109,8 +122,9 @@ function setSelectedModel(db, modelId) {
     return { success: false, error: 'Invalid model id' };
   }
 
-  db.setSetting(SETTINGS_KEYS.SELECTED_MODEL, modelId);
-  return { success: true, model: modelId };
+  const normalizedModelId = normalizeSelectedModelId(modelId);
+  db.setSetting(SETTINGS_KEYS.SELECTED_MODEL, normalizedModelId);
+  return { success: true, model: normalizedModelId };
 }
 
 function parseNumberSetting(rawValue, fallback) {

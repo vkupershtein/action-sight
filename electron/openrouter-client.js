@@ -176,7 +176,44 @@ function appendAttachmentsToMessages(messages, promptText, attachments) {
   return nextMessages;
 }
 
-function buildPayload({ model, promptText, messages, attachments, enableWebSearch, temperature, maxTokens }) {
+/**
+ * Build plugin list for OpenRouter payload.
+ * @param {Object} params - Plugin configuration.
+ * @param {string[]|null} params.allowedModels - Optional auto-router model allowlist.
+ * @param {boolean} params.enableWebSearch - Whether web search plugin is enabled.
+ * @returns {Array<Object>|undefined}
+ */
+function buildPlugins({ allowedModels, enableWebSearch }) {
+  const plugins = [];
+
+  if (Array.isArray(allowedModels) && allowedModels.length > 0) {
+    plugins.push({
+      id: 'auto-router',
+      allowed_models: allowedModels
+    });
+  }
+
+  if (enableWebSearch) {
+    plugins.push({ id: 'web' });
+  }
+
+  return plugins.length > 0 ? plugins : undefined;
+}
+
+/**
+ * Build OpenRouter chat completion payload.
+ * @param {Object} params - Request parameters.
+ * @param {string} params.model - OpenRouter model identifier.
+ * @param {string} params.promptText - Prompt text fallback.
+ * @param {Array<Object>} params.messages - Conversation messages.
+ * @param {Array<Object>} params.attachments - Optional attachments.
+ * @param {boolean} params.enableWebSearch - Web search flag.
+ * @param {number} params.temperature - Temperature setting.
+ * @param {number} params.maxTokens - Max output tokens.
+ * @param {string[]|null} params.allowedModels - Optional auto-router allowlist.
+ * @returns {Object}
+ */
+function buildPayload({ model, promptText, messages, attachments, enableWebSearch, temperature, maxTokens, allowedModels }) {
   const normalizedMessages = normalizeMessages(messages);
   const messagesWithAttachments = appendAttachmentsToMessages(
     normalizedMessages.length > 0
@@ -192,8 +229,9 @@ function buildPayload({ model, promptText, messages, attachments, enableWebSearc
     messages: messagesWithAttachments
   };
 
-  if (enableWebSearch) {
-    payload.plugins = [{ id: 'web' }];
+  const plugins = buildPlugins({ allowedModels, enableWebSearch });
+  if (plugins) {
+    payload.plugins = plugins;
   }
 
   if (typeof temperature === 'number' && Number.isFinite(temperature)) {
@@ -207,7 +245,23 @@ function buildPayload({ model, promptText, messages, attachments, enableWebSearc
   return payload;
 }
 
-async function streamChatCompletion({ apiKey, model, promptText, messages, attachments, enableWebSearch, temperature, maxTokens, signal, onDelta }) {
+/**
+ * Stream a chat completion from OpenRouter.
+ * @param {Object} params - Request parameters.
+ * @param {string} params.apiKey - OpenRouter API key.
+ * @param {string} params.model - OpenRouter model identifier.
+ * @param {string} params.promptText - Prompt text fallback.
+ * @param {Array<Object>} params.messages - Conversation messages.
+ * @param {Array<Object>} params.attachments - Optional attachments.
+ * @param {boolean} params.enableWebSearch - Web search flag.
+ * @param {number} params.temperature - Temperature setting.
+ * @param {number} params.maxTokens - Max output tokens.
+ * @param {string[]|null} params.allowedModels - Optional auto-router allowlist.
+ * @param {AbortSignal} params.signal - Abort signal for cancellation.
+ * @param {Function} params.onDelta - Delta callback.
+ * @returns {Promise<{text: string, model: string|null}>}
+ */
+async function streamChatCompletion({ apiKey, model, promptText, messages, attachments, enableWebSearch, temperature, maxTokens, allowedModels, signal, onDelta }) {
   if (!apiKey) {
     throw new Error('Missing OpenRouter API key');
   }
@@ -219,7 +273,7 @@ async function streamChatCompletion({ apiKey, model, promptText, messages, attac
   const response = await fetch(OPENROUTER_API_URL, {
     method: 'POST',
     headers: buildHeaders(apiKey),
-    body: JSON.stringify(buildPayload({ model, promptText, messages, attachments, enableWebSearch, temperature, maxTokens })),
+    body: JSON.stringify(buildPayload({ model, promptText, messages, attachments, enableWebSearch, temperature, maxTokens, allowedModels })),
     signal
   });
 
@@ -253,7 +307,7 @@ async function streamChatCompletion({ apiKey, model, promptText, messages, attac
 
       const data = line.slice(5).trim();
       if (data === '[DONE]') {
-        return fullText;
+        return { text: fullText, model: resolvedModel };
       }
 
       try {

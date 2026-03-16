@@ -38,6 +38,9 @@ Functional and stable on the OpenRouter API flow.
 - Added template-modal hotkey record/clear controls and template-list hotkey badge rendering.
 - Normalized OpenRouter HTTP error formatting so API failures now surface readable messages rather than raw JSON payloads.
 - Added user-friendly handling for OpenRouter credit failures (HTTP 402 and related budget text), including token-limit guidance and a `Connect OpenRouter` notification action.
+- Replaced prewarmed best-model/provider resolution with router-based model selection: free requests now use `openrouter/free`, and provider shortcuts use `openrouter/auto` constrained by provider allowlists.
+- Updated model selection defaults/options to treat legacy `openrouter/auto` as `openrouter/free` for backward compatibility.
+- Preserved real-model history accuracy by keeping streaming model metadata propagation so interaction records store the actual executed model.
 
 ### February 2026
 

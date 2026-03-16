@@ -77,7 +77,7 @@ templates:
 - `selected_model`
 - `openrouter_temperature`
 - `openrouter_max_tokens`
-- model resolution caches for best-free and provider picks
+- legacy model resolution cache keys remain in settings storage but routing now uses OpenRouter routers directly (`openrouter/free` and `openrouter/auto`)
 
 ### Interactions table
 
