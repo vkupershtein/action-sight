@@ -11,6 +11,10 @@ Functional and stable on the OpenRouter API flow.
 
 ### March 2026
 
+- Updated bundled prompt templates to replace `Output format:` clauses with `Reply with:` instructions for clearer model behavior.
+- Removed numbered output scaffolding from `Reply with:` prompt instructions across the catalog so templates no longer bias model responses toward numbered lists.
+- Replaced `Reply with:` bullet lists with sentence-form guidance across templates to reduce response list formatting and keep instructions conversational.
+- Added a new `Requirements Spec Builder` template with a `{{Format: Traditional specification, User story}}` parameter to generate either classic requirement specs or user-story-based specs from free-text task descriptions.
 - Replaced hardcoded startup templates with JSON-driven first-launch seeding from the bundled prompt catalog (`seedOnFirstLaunch`).
 - Added explicit catalog template flags (`allowPreSendInput`, `enableWebSearch`) across the library and wired seeding to persist them into `allow_pre_send_input` and `enable_web_search`.
 - Replaced the template selector title with a full-width search field for faster template lookup.
