@@ -19,12 +19,6 @@ const {
 } = require('./openrouter-settings');
 const { startOpenRouterOAuthFlow } = require('./openrouter-oauth');
 const { getSharedOpenRouterApiKey } = require('./openrouter-shared-key');
-const {
-  resolveBestFreeModel,
-  resolveBestFreeModels,
-  resolveBestProviderModel,
-  prewarmModelResolutions
-} = require('./openrouter-models');
 
 if (require('electron-squirrel-startup')) app.quit();
 
@@ -50,16 +44,6 @@ const SETTINGS_KEYS = {
 };
 
 const LAUNCH_AT_LOGIN_ARG = '--launch-at-login';
-
-const PROVIDER_AUTO_OPTIONS = [
-  'openai',
-  'anthropic',
-  'google',
-  'mistralai',
-  'meta-llama',
-  'qwen',
-  'deepseek'
-];
 
 // Set dev mode environment variable for preload script
 if (process.argv.includes('--dev')) {
@@ -139,6 +123,52 @@ function resolveOpenRouterApiKeyWithSource() {
   }
 
   return { apiKey: null, source: 'none' };
+}
+
+/**
+ * Normalize legacy model IDs so old settings keep free routing.
+ * @param {string} modelId - Stored model identifier.
+ * @returns {string}
+ */
+function normalizeLegacyModelId(modelId) {
+  if (modelId === 'openrouter/auto') {
+    return 'openrouter/free';
+  }
+  return modelId;
+}
+
+/**
+ * Build routing parameters for an LLM request.
+ * @param {string} selectedModel - UI-selected model identifier.
+ * @returns {{model: string, allowedModels: string[]|null, selectedModel: string}}
+ */
+function resolveRequestRouting(selectedModel) {
+  const normalizedSelection = normalizeLegacyModelId(selectedModel);
+
+  if (normalizedSelection === 'openrouter/free') {
+    return {
+      model: 'openrouter/free',
+      allowedModels: null,
+      selectedModel: normalizedSelection
+    };
+  }
+
+  if (typeof normalizedSelection === 'string' && normalizedSelection.startsWith('provider:')) {
+    const provider = normalizedSelection.split(':')[1];
+    if (provider) {
+      return {
+        model: 'openrouter/auto',
+        allowedModels: [`${provider}/*`],
+        selectedModel: normalizedSelection
+      };
+    }
+  }
+
+  return {
+    model: normalizedSelection,
+    allowedModels: null,
+    selectedModel: normalizedSelection
+  };
 }
 
 function broadcastOpenRouterAuthChanged() {
@@ -523,38 +553,6 @@ app.whenReady().then(() => {
   // Create tray icon
   createTray();
 
-  // Prewarm best-model resolution so requests do not pay the network latency cost.
-  void (async () => {
-    try {
-      const { apiKey, source } = resolveOpenRouterApiKeyWithSource();
-      if (!apiKey) {
-        console.log('[Main] OpenRouter model prewarm skipped: missing API key.');
-        return;
-      }
-      console.log(`[Main] OpenRouter model prewarm key source: ${source}`);
-
-      const prewarm = await prewarmModelResolutions({
-        db,
-        apiKey,
-        providers: PROVIDER_AUTO_OPTIONS,
-        freeLimit: 10
-      });
-
-      if (prewarm?.freeModels?.length) {
-        console.log('[Main] Prewarmed free model candidates:', prewarm.freeModels.join(', '));
-      } else {
-        console.log('[Main] Prewarmed free model candidates: none');
-      }
-
-      for (const provider of PROVIDER_AUTO_OPTIONS) {
-        const resolved = prewarm?.providerModels?.[provider];
-        console.log(`[Main] Prewarmed provider model (${provider}):`, resolved || 'none');
-      }
-    } catch (error) {
-      console.warn('[Main] OpenRouter model prewarm failed:', error?.message || error);
-    }
-  })();
-
   // Show onboarding overlay on first run (renderer handles UI)
   try {
     const onboardingSeen = db.getSetting(SETTINGS_KEYS.ONBOARDING_SEEN);
@@ -937,12 +935,13 @@ ipcMain.handle('get-llm-settings', async () => {
 });
 
 ipcMain.handle('set-selected-model', async (_event, modelId) => {
-  const result = setSelectedModel(db, modelId);
+  const normalizedModelId = normalizeLegacyModelId(modelId);
+  const result = setSelectedModel(db, normalizedModelId);
 
   if (result?.success) {
     for (const window of BrowserWindow.getAllWindows()) {
       if (!window.isDestroyed()) {
-        window.webContents.send('selected-model-changed', modelId);
+        window.webContents.send('selected-model-changed', normalizedModelId);
       }
     }
   }
@@ -972,55 +971,22 @@ ipcMain.handle('open-external-url', async (_event, rawUrl) => {
 ipcMain.handle('llm-request', async (_event, payload) => {
   const { apiKey, source: apiKeySource } = resolveOpenRouterApiKeyWithSource();
   console.log('[Main] LLM request key source:', apiKeySource);
-  let resolvedModel = payload?.model;
-  let modelCandidates = null;
+  const routing = resolveRequestRouting(payload?.model);
+  const resolvedModel = routing.model;
+  const modelCandidates = [resolvedModel];
+  const allowedModels = routing.allowedModels;
 
-  if (resolvedModel === 'openrouter/auto') {
-    try {
-      const resolvedList = await resolveBestFreeModels({ db, apiKey, limit: 10 });
-      if (resolvedList?.list?.length) {
-        modelCandidates = resolvedList.list;
-        console.log('[Main] Best free model candidates:', modelCandidates.join(', '), `(source=${resolvedList.source})`);
-        resolvedModel = modelCandidates[0];
-      } else {
-        const resolved = await resolveBestFreeModel({ db, apiKey });
-        if (resolved?.id) {
-          resolvedModel = resolved.id;
-          console.log('[Main] Best free model resolved:', resolvedModel, `(source=${resolved.source})`);
-        } else {
-          console.warn('[Main] Best free model resolution failed:', resolved?.source || 'unknown');
-        }
-      }
-    } catch (error) {
-      console.warn('[Main] Best free model resolution error:', error?.message || error);
-    }
-  }
-
-  if (typeof resolvedModel === 'string' && resolvedModel.startsWith('provider:')) {
-    const provider = resolvedModel.split(':')[1];
-    if (provider) {
-      try {
-        const resolved = await resolveBestProviderModel({ db, apiKey, provider });
-        if (resolved?.id) {
-          resolvedModel = resolved.id;
-          console.log(`[Main] Selected model for provider ${provider}:`, resolvedModel, `(source=${resolved.source})`);
-        } else {
-          const message = `No model could be resolved for provider "${provider}" (${resolved?.source || 'unknown'}).`;
-          console.warn('[Main] Provider model resolution failed:', message);
-          if (mainWindow && !mainWindow.isDestroyed()) {
-            mainWindow.webContents.send('llm-request-error', { message });
-          }
-          return true;
-        }
-      } catch (error) {
-        const message = `Provider model resolution error for "${provider}": ${error?.message || error}`;
-        console.warn('[Main] Provider model resolution error:', message);
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.webContents.send('llm-request-error', { message });
-        }
-        return true;
-      }
-    }
+  if (allowedModels?.length) {
+    console.log('[Main] Provider auto-router request:', {
+      selected: routing.selectedModel,
+      model: resolvedModel,
+      allowedModels
+    });
+  } else {
+    console.log('[Main] Direct model request:', {
+      selected: routing.selectedModel,
+      model: resolvedModel
+    });
   }
 
   if (workflowManager) {
@@ -1028,6 +994,7 @@ ipcMain.handle('llm-request', async (_event, payload) => {
       ...payload,
       model: resolvedModel,
       modelCandidates,
+      allowedModels,
       apiKey,
       onError: (message) => {
         if (mainWindow && !mainWindow.isDestroyed()) {

@@ -54,6 +54,9 @@ Template hotkey implementation and centralized global shortcut orchestration.
 - Added template-modal hotkey record/clear UI and sidebar hotkey badge display.
 - OpenRouter HTTP error handling now normalizes API payloads to readable text (instead of raw JSON blobs) before surfacing errors to workflow/UI.
 - Main-window LLM error notifications now map OpenRouter 402 credit/max-token failures and missing-key errors to human-readable guidance and attach a `Connect OpenRouter` action button.
+- Model routing now uses OpenRouter routers instead of prewarmed concrete IDs: free selection uses `openrouter/free`, provider shortcuts use `openrouter/auto` with provider-scoped allowlists.
+- Legacy stored `selected_model=openrouter/auto` is normalized to `openrouter/free` for backward compatibility.
+- Interaction history continues to record the real executed model from streaming payload metadata, not router aliases.
 
 ## Near-Term Notes
 

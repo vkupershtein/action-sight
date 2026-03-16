@@ -562,6 +562,7 @@ class WorkflowManager {
     enableWebSearch,
     model,
     modelCandidates,
+    allowedModels,
     conversationId,
     turnIndex,
     temperature,
@@ -673,6 +674,7 @@ class WorkflowManager {
           enableWebSearch,
           temperature,
           maxTokens,
+          allowedModels,
           signal: this.currentAbortController.signal,
           onDelta: ({ fullText, model: resolvedModel }) => {
             this.currentResponse = fullText;

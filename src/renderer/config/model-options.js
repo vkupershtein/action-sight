@@ -1,5 +1,5 @@
 export const MODEL_OPTIONS = [
-  { id: 'openrouter/auto', label: 'Best free model' },
+  { id: 'openrouter/free', label: 'Best free model' },
   { id: 'provider:openai', label: 'OpenAI' },
   { id: 'provider:anthropic', label: 'Anthropic' },
   { id: 'provider:google', label: 'Gemini' },

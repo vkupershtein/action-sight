@@ -89,11 +89,12 @@ interactions:
 - Supports attachments, web search plugins, temperature, and max tokens.
 - Parses SSE responses and yields deltas to the workflow manager.
 
-### 6. Model Resolution (`electron/openrouter-models.js`)
+### 6. Model Routing (`electron/main.js` + `electron/openrouter-client.js`)
 
-- Resolves the best free model from the OpenRouter user model list.
-- Resolves provider-specific selections (OpenAI, Anthropic, etc).
-- Caches results in settings with TTL.
+- Uses OpenRouter routers directly instead of pre-resolving concrete models.
+- Free selection maps to `openrouter/free`.
+- Provider shortcuts map to `openrouter/auto` with provider-scoped allowlists.
+- Streaming metadata still captures the concrete executed model for interaction history.
 
 ### 7. Renderer Modules (`src/renderer/modules/*`)
 
