@@ -26,6 +26,10 @@ Template hotkey implementation and centralized global shortcut orchestration.
 
 ## Recent Changes (March 2026)
 
+- Updated catalog prompt wording to use `Reply with:` guidance instead of `Output format:` for better weak-model compliance.
+- Updated `Reply with:` guidance to remove numbered response instructions (`1)`, `2)`, etc.) and use non-numbered structure cues to reduce numbered outputs in model replies.
+- Rewrote `Reply with:` bullet blocks into single sentence-style instructions across templates so prompts no longer nudge list formatting by default.
+- Added a new `Requirements Spec Builder` template that converts high-level task text into structured requirements with a `{{Format: Traditional specification, User story}}` selector.
 - Replaced hardcoded first-launch template inserts in `electron/database.js` with bundled catalog-driven seeding using `seedOnFirstLaunch`.
 - First-launch template seeding now reads `allowPreSendInput`/`allow_pre_send_input` and `enableWebSearch`/`enable_web_search` from `src/renderer/config/prompt-templates.json`.
 - Catalog entries now explicitly declare `allowPreSendInput` and `enableWebSearch` flags to keep library metadata aligned with DB schema fields.
