@@ -204,6 +204,7 @@ function buildPlugins({ allowedModels, enableWebSearch }) {
  * Build OpenRouter chat completion payload.
  * @param {Object} params - Request parameters.
  * @param {string} params.model - OpenRouter model identifier.
+ * @param {string[]|null} params.fallbackModels - Optional ordered fallback model identifiers.
  * @param {string} params.promptText - Prompt text fallback.
  * @param {Array<Object>} params.messages - Conversation messages.
  * @param {Array<Object>} params.attachments - Optional attachments.
@@ -213,7 +214,7 @@ function buildPlugins({ allowedModels, enableWebSearch }) {
  * @param {string[]|null} params.allowedModels - Optional auto-router allowlist.
  * @returns {Object}
  */
-function buildPayload({ model, promptText, messages, attachments, enableWebSearch, temperature, maxTokens, allowedModels }) {
+function buildPayload({ model, fallbackModels, promptText, messages, attachments, enableWebSearch, temperature, maxTokens, allowedModels }) {
   const normalizedMessages = normalizeMessages(messages);
   const messagesWithAttachments = appendAttachmentsToMessages(
     normalizedMessages.length > 0
@@ -228,6 +229,13 @@ function buildPayload({ model, promptText, messages, attachments, enableWebSearc
     stream: true,
     messages: messagesWithAttachments
   };
+
+  if (Array.isArray(fallbackModels) && fallbackModels.length > 0) {
+    payload.models = fallbackModels.filter((entry) => typeof entry === 'string' && entry.trim().length > 0);
+    if (payload.models.length === 0) {
+      delete payload.models;
+    }
+  }
 
   const plugins = buildPlugins({ allowedModels, enableWebSearch });
   if (plugins) {
@@ -250,6 +258,7 @@ function buildPayload({ model, promptText, messages, attachments, enableWebSearc
  * @param {Object} params - Request parameters.
  * @param {string} params.apiKey - OpenRouter API key.
  * @param {string} params.model - OpenRouter model identifier.
+ * @param {string[]|null} params.fallbackModels - Optional ordered fallback model identifiers.
  * @param {string} params.promptText - Prompt text fallback.
  * @param {Array<Object>} params.messages - Conversation messages.
  * @param {Array<Object>} params.attachments - Optional attachments.
@@ -261,7 +270,7 @@ function buildPayload({ model, promptText, messages, attachments, enableWebSearc
  * @param {Function} params.onDelta - Delta callback.
  * @returns {Promise<{text: string, model: string|null}>}
  */
-async function streamChatCompletion({ apiKey, model, promptText, messages, attachments, enableWebSearch, temperature, maxTokens, allowedModels, signal, onDelta }) {
+async function streamChatCompletion({ apiKey, model, fallbackModels, promptText, messages, attachments, enableWebSearch, temperature, maxTokens, allowedModels, signal, onDelta }) {
   if (!apiKey) {
     throw new Error('Missing OpenRouter API key');
   }
@@ -273,7 +282,7 @@ async function streamChatCompletion({ apiKey, model, promptText, messages, attac
   const response = await fetch(OPENROUTER_API_URL, {
     method: 'POST',
     headers: buildHeaders(apiKey),
-    body: JSON.stringify(buildPayload({ model, promptText, messages, attachments, enableWebSearch, temperature, maxTokens, allowedModels })),
+    body: JSON.stringify(buildPayload({ model, fallbackModels, promptText, messages, attachments, enableWebSearch, temperature, maxTokens, allowedModels })),
     signal
   });
 

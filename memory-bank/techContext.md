@@ -24,6 +24,7 @@ prompt-catcher/
     preload.js
     workflow-manager.js
     openrouter-client.js
+    openrouter-dynamic-routing.js
     openrouter-models.js
     openrouter-settings.js
     database.js

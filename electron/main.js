@@ -19,6 +19,11 @@ const {
 } = require('./openrouter-settings');
 const { startOpenRouterOAuthFlow } = require('./openrouter-oauth');
 const { getSharedOpenRouterApiKey } = require('./openrouter-shared-key');
+const {
+  normalizeProvider,
+  hasImageAttachment,
+  prewarmProviderSelections
+} = require('./openrouter-dynamic-routing');
 
 if (require('electron-squirrel-startup')) app.quit();
 
@@ -35,6 +40,14 @@ let hotkeyManager;
 let tray = null;
 let originalBounds = null;
 let openRouterOAuthSession = null;
+let openRouterDynamicRoutingState = {
+  source: 'not-started',
+  freePrimary: null,
+  freeFallback: null,
+  providerSelections: {},
+  updatedAt: 0,
+  lastError: ''
+};
 
 const SETTINGS_KEYS = {
   ONBOARDING_SEEN: 'onboarding_seen',
@@ -138,36 +151,88 @@ function normalizeLegacyModelId(modelId) {
 }
 
 /**
+ * Refresh in-memory provider model routing table.
+ * @returns {Promise<void>}
+ */
+async function refreshOpenRouterDynamicRoutingState() {
+  const { apiKey } = resolveOpenRouterApiKeyWithSource();
+  const nextState = await prewarmProviderSelections({ apiKey });
+  openRouterDynamicRoutingState = nextState;
+  if (nextState.source === 'error') {
+    console.warn('[Main] Dynamic routing prewarm failed:', nextState.lastError);
+  } else {
+    console.log('[Main] Dynamic routing prewarm source:', nextState.source);
+  }
+}
+
+/**
  * Build routing parameters for an LLM request.
  * @param {string} selectedModel - UI-selected model identifier.
- * @returns {{model: string, allowedModels: string[]|null, selectedModel: string}}
+ * @param {Object} requestPayload - Request payload from renderer.
+ * @returns {{model: string, fallbackModels: string[]|null, allowedModels: string[]|null, selectedModel: string, routingMode: string}}
  */
-function resolveRequestRouting(selectedModel) {
+function resolveRequestRouting(selectedModel, requestPayload = {}) {
   const normalizedSelection = normalizeLegacyModelId(selectedModel);
 
   if (normalizedSelection === 'openrouter/free') {
+    const freePrimary = openRouterDynamicRoutingState?.freePrimary || null;
+    const freeFallback = openRouterDynamicRoutingState?.freeFallback || null;
+    if (freePrimary) {
+      return {
+        model: freePrimary,
+        fallbackModels: freeFallback && freeFallback !== freePrimary ? [freeFallback] : null,
+        allowedModels: null,
+        selectedModel: normalizedSelection,
+        routingMode: 'free-dynamic'
+      };
+    }
+
     return {
       model: 'openrouter/free',
+      fallbackModels: null,
       allowedModels: null,
-      selectedModel: normalizedSelection
+      selectedModel: normalizedSelection,
+      routingMode: 'free-router-fallback'
     };
   }
 
   if (typeof normalizedSelection === 'string' && normalizedSelection.startsWith('provider:')) {
-    const provider = normalizedSelection.split(':')[1];
+    const providerRaw = normalizedSelection.split(':')[1];
+    const provider = normalizeProvider(providerRaw);
     if (provider) {
+      const providerSelections = openRouterDynamicRoutingState?.providerSelections || {};
+      const picks = providerSelections[provider];
+      const wantsVision = hasImageAttachment(requestPayload?.attachments);
+
+      const primary = wantsVision ? picks?.visionPrimary : picks?.textPrimary;
+      const fallback = wantsVision ? picks?.visionFallback : picks?.textFallback;
+      if (primary) {
+        const fallbackModels = fallback && fallback !== primary ? [fallback] : null;
+        return {
+          model: primary,
+          fallbackModels,
+          allowedModels: null,
+          selectedModel: normalizedSelection,
+          routingMode: wantsVision ? 'dynamic-vision' : 'dynamic-text'
+        };
+      }
+
       return {
         model: 'openrouter/auto',
+        fallbackModels: null,
         allowedModels: [`${provider}/*`],
-        selectedModel: normalizedSelection
+        selectedModel: normalizedSelection,
+        routingMode: 'provider-auto-fallback'
       };
     }
   }
 
   return {
     model: normalizedSelection,
+    fallbackModels: null,
     allowedModels: null,
-    selectedModel: normalizedSelection
+    selectedModel: normalizedSelection,
+    routingMode: 'direct'
   };
 }
 
@@ -550,6 +615,8 @@ app.whenReady().then(() => {
     console.warn('[Main] Failed to register hotkeys on startup:', syncHotkeysResult.error);
   }
 
+  void refreshOpenRouterDynamicRoutingState();
+
   // Create tray icon
   createTray();
 
@@ -882,6 +949,7 @@ ipcMain.handle('set-openrouter-api-key', async (_event, apiKey) => {
   const result = setOpenRouterApiKey(db, apiKey, { method: 'manual' });
   if (result?.success) {
     broadcastOpenRouterAuthChanged();
+    void refreshOpenRouterDynamicRoutingState();
   }
   return result;
 });
@@ -912,6 +980,7 @@ ipcMain.handle('start-openrouter-oauth', async () => {
     }
 
     setOpenRouterOAuthLastError(db, '');
+    void refreshOpenRouterDynamicRoutingState();
     return { success: true };
   } catch (error) {
     const message = error?.message || 'OpenRouter OAuth failed.';
@@ -971,21 +1040,25 @@ ipcMain.handle('open-external-url', async (_event, rawUrl) => {
 ipcMain.handle('llm-request', async (_event, payload) => {
   const { apiKey, source: apiKeySource } = resolveOpenRouterApiKeyWithSource();
   console.log('[Main] LLM request key source:', apiKeySource);
-  const routing = resolveRequestRouting(payload?.model);
+  const routing = resolveRequestRouting(payload?.model, payload);
   const resolvedModel = routing.model;
   const modelCandidates = [resolvedModel];
+  const fallbackModels = routing.fallbackModels;
   const allowedModels = routing.allowedModels;
 
   if (allowedModels?.length) {
-    console.log('[Main] Provider auto-router request:', {
+    console.log('[Main] Provider fallback request:', {
       selected: routing.selectedModel,
       model: resolvedModel,
-      allowedModels
+      allowedModels,
+      routingMode: routing.routingMode
     });
   } else {
-    console.log('[Main] Direct model request:', {
+    console.log('[Main] Routed model request:', {
       selected: routing.selectedModel,
-      model: resolvedModel
+      model: resolvedModel,
+      fallbackModels,
+      routingMode: routing.routingMode
     });
   }
 
@@ -994,6 +1067,7 @@ ipcMain.handle('llm-request', async (_event, payload) => {
       ...payload,
       model: resolvedModel,
       modelCandidates,
+      fallbackModels,
       allowedModels,
       apiKey,
       onError: (message) => {

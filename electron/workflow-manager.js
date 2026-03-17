@@ -562,6 +562,7 @@ class WorkflowManager {
     enableWebSearch,
     model,
     modelCandidates,
+    fallbackModels,
     allowedModels,
     conversationId,
     turnIndex,
@@ -668,6 +669,7 @@ class WorkflowManager {
         const result = await streamChatCompletion({
           apiKey,
           model: candidate,
+          fallbackModels,
           promptText: effectivePromptText,
           messages: normalizedMessages,
           attachments,
