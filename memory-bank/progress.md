@@ -21,6 +21,9 @@ Functional and stable on the OpenRouter API flow.
 - Added live template filtering in the selector modal using case-insensitive partial matching on template names.
 - Updated selector keyboard handling so Left/Right arrows keep native caret movement in the focused search field while Enter, Escape, and Ctrl/Cmd+D continue to operate on the current filtered selection.
 - Redesigned the response review follow-up composer into a single chat-style input shell with in-composer controls (plus attachment button and icon-only send button).
+- Added an Edit/Read mode toggle in the response review modal so users can switch between raw editable markdown and rendered read-only output.
+- Added sanitized markdown rendering in response review Read mode, covering headings, bold/italic, ordered/unordered lists, inline code, and fenced code blocks.
+- Unified response-view state in response review so streaming updates and manual edits share one raw text source and mode switches do not alter content.
 - Updated deferred pre-send UX so captured selection is prefilled into the initial input box and becomes fully user-editable before first send.
 - Removed hidden deferred initial input merge behavior; first deferred send now uses only the visible initial input content.
 - Added conversation-threaded history persistence (`conversation_id`, `turn_index`).

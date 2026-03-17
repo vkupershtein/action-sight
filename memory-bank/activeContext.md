@@ -37,6 +37,9 @@ Template hotkey implementation and centralized global shortcut orchestration.
 - Template selector now filters cards by case-insensitive partial template-name match as users type and shows a no-match empty state when needed.
 - Template selector keyboard behavior now preserves text-caret movement for Left/Right arrows while the search input is focused, while Enter/Escape and Ctrl/Cmd+D actions continue to work on filtered selections.
 - Response review follow-up input now uses a single chat-style composer shell with embedded plus attachment and icon-only send controls.
+- Response review modal now includes an explicit Edit/Read view toggle for the main response pane.
+- Read mode now renders markdown (headings, emphasis, lists, inline/fenced code) in a sanitized non-editable view while Edit mode keeps raw markdown editable.
+- Response review mode switching now preserves one raw response source of truth so toggling views never mutates response content.
 - Deferred pre-send input is now transparent: when selected text exists, response review pre-fills it into the initial input field so users can edit exactly what will be sent.
 - Deferred initial send composition now uses only the visible initial input field value (no hidden selected-text concatenation).
 - Interaction history now stores conversation threads (`conversation_id`, `turn_index`) so follow-ups stay grouped under one chat.
