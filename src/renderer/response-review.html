@@ -16,7 +16,18 @@
     </div>
 
     <div class="review-content">      
+      <div class="response-mode-toggle" role="group" aria-label="Response view mode">
+        <button class="mode-toggle-btn is-active" id="editModeBtn" type="button" aria-pressed="true" aria-label="Switch to edit mode">
+          <span aria-hidden="true">&#9998;</span>
+          <span>Edit</span>
+        </button>
+        <button class="mode-toggle-btn" id="readModeBtn" type="button" aria-pressed="false" aria-label="Switch to read mode">
+          <span aria-hidden="true">&#128214;</span>
+          <span>Read</span>
+        </button>
+      </div>
       <textarea id="responseText" rows="12"></textarea>
+      <div id="responseReadView" class="response-read-view" role="region" aria-label="Rendered response" tabindex="0" hidden></div>
       <small class="hint">You can edit the response before applying it</small>
 
       <div class="followup-container">

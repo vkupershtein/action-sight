@@ -3,11 +3,17 @@ import { containsInputPlaceholder, extractParameters, replaceInputPlaceholder, r
 import { getTemplateParams, setTemplateParams } from './modules/state.js';
 import { setupDebugLogging } from './modules/debug-logging.js';
 import { MODEL_OPTIONS } from './config/model-options.js';
+import { marked } from '../../node_modules/marked/lib/marked.esm.js';
+import DOMPurify from '../../node_modules/dompurify/dist/purify.es.mjs';
 
 // Response Review Window Logic
 
 const templateNameElement = document.getElementById('templateName');
 const responseTextArea = document.getElementById('responseText');
+const responseReadView = document.getElementById('responseReadView');
+const editModeBtn = document.getElementById('editModeBtn');
+const readModeBtn = document.getElementById('readModeBtn');
+const responseHint = document.querySelector('.hint');
 const replaceBtn = document.getElementById('replaceBtn');
 const continueBtn = document.getElementById('continueBtn');
 const cancelBtn = document.getElementById('cancelBtn');
@@ -29,6 +35,7 @@ let isStreaming = false;
 let capturedText = '';
 let waitingInterval = null;
 let waitingDots = 0;
+let waitingPlaceholderText = '';
 let deferInitialLlmStart = false;
 let hasStartedInitialRequest = false;
 let supportsPreSendInput = false;
@@ -46,6 +53,14 @@ let activeRequestMessages = [];
 let currentConversationId = '';
 let currentTurnIndex = 0;
 let hasTemplateParameters = false;
+let currentViewMode = 'edit';
+
+const markdownRenderer = new marked.Renderer();
+markdownRenderer.html = (html) => {
+  const span = document.createElement('span');
+  span.textContent = html;
+  return span.innerHTML;
+};
 
 /**
  * Determine whether this launch should use deferred input composition behavior.
@@ -56,6 +71,81 @@ function shouldUseForcedInitialInputMode(template) {
   if (!deferInitialLlmStart || hasStartedInitialRequest) return false;
   if (templateAllowsPreSendInput(template)) return false;
   return normalizeMessageContent(capturedText).length === 0;
+}
+
+/**
+ * Build the text currently shown in the response pane.
+ * @returns {string}
+ */
+function getDisplayedResponseText() {
+  return waitingPlaceholderText || currentResponseText || '';
+}
+
+/**
+ * Render markdown output into the read-only view.
+ * @param {string} sourceText - Raw markdown input
+ */
+function renderReadModeContent(sourceText) {
+  if (!responseReadView) return;
+  const markdownText = typeof sourceText === 'string' ? sourceText : '';
+  if (!markdownText.trim()) {
+    responseReadView.innerHTML = '<p class="read-placeholder">No response yet.</p>';
+    return;
+  }
+
+  const rendered = marked.parse(markdownText, {
+    gfm: true,
+    breaks: true,
+    renderer: markdownRenderer
+  });
+  responseReadView.innerHTML = DOMPurify.sanitize(rendered);
+}
+
+/**
+ * Synchronize response text across edit and read surfaces.
+ * @returns {void}
+ */
+function syncResponseDisplays() {
+  const displayText = getDisplayedResponseText();
+  if (responseTextArea && responseTextArea.value !== displayText) {
+    responseTextArea.value = displayText;
+  }
+  renderReadModeContent(displayText);
+}
+
+/**
+ * Update visibility and accessibility state for the response view mode.
+ * @param {'edit'|'read'} mode - Target mode
+ * @returns {void}
+ */
+function setResponseViewMode(mode) {
+  const nextMode = mode === 'read' ? 'read' : 'edit';
+  currentViewMode = nextMode;
+  const isEditMode = nextMode === 'edit';
+
+  if (editModeBtn) {
+    editModeBtn.classList.toggle('is-active', isEditMode);
+    editModeBtn.setAttribute('aria-pressed', String(isEditMode));
+  }
+  if (readModeBtn) {
+    readModeBtn.classList.toggle('is-active', !isEditMode);
+    readModeBtn.setAttribute('aria-pressed', String(!isEditMode));
+  }
+  if (responseTextArea) {
+    responseTextArea.hidden = !isEditMode;
+    responseTextArea.setAttribute('aria-hidden', String(!isEditMode));
+  }
+  if (responseReadView) {
+    responseReadView.hidden = isEditMode;
+    responseReadView.setAttribute('aria-hidden', String(isEditMode));
+  }
+  if (responseHint) {
+    responseHint.textContent = isEditMode
+      ? 'You can edit the response before applying it'
+      : 'Read mode renders markdown and prevents editing';
+  }
+
+  syncResponseDisplays();
 }
 
 /**
@@ -91,6 +181,7 @@ async function init() {
   
   // Set the response text
   responseTextArea.value = currentResponseText;
+  setResponseViewMode('edit');
   
   // Check if we're in streaming mode (empty initial response)
   if (!deferInitialLlmStart && (!currentResponseText || currentResponseText.trim() === '')) {
@@ -127,11 +218,16 @@ async function init() {
 
   prefillDeferredInitialInput();
   updateFollowupAvailability();
+  syncResponseDisplays();
 
   if (deferInitialLlmStart && !hasStartedInitialRequest && followupTextArea) {
     followupTextArea.focus();
   } else {
-    responseTextArea.focus();
+    if (currentViewMode === 'edit') {
+      responseTextArea.focus();
+    } else {
+      responseReadView?.focus();
+    }
   }
 }
 
@@ -519,7 +615,7 @@ function initializeChatContext() {
     return;
   }
 
-  const responseText = normalizeMessageContent(responseTextArea.value);
+  const responseText = normalizeMessageContent(currentResponseText);
   chatHistoryMessages = [{ role: 'user', content: initialPromptText }];
   if (responseText) {
     chatHistoryMessages.push({ role: 'assistant', content: responseText });
@@ -529,7 +625,7 @@ function initializeChatContext() {
 
 function syncLatestAssistantInHistory(messages) {
   const next = cloneMessages(messages);
-  const latestAssistantText = normalizeMessageContent(responseTextArea.value);
+  const latestAssistantText = normalizeMessageContent(currentResponseText);
   if (!latestAssistantText) return next;
 
   if (next.length > 0 && next[next.length - 1].role === 'assistant') {
@@ -592,7 +688,7 @@ async function rerunPromptWithCurrentTemplate(modelId) {
   }
 
   currentResponseText = '';
-  responseTextArea.value = '';
+  syncResponseDisplays();
   startStreamingMode();
 
   const attachments = buildAttachmentParts();
@@ -751,12 +847,12 @@ function stopStreamingAnimation() {
 }
 
 function startWaitingPlaceholder() {
-  if (!responseTextArea) return;
   if (waitingInterval) return;
   if (currentResponseText && currentResponseText.trim().length > 0) return;
 
   const baseText = 'Waiting for model';
-  responseTextArea.value = baseText;
+  waitingPlaceholderText = baseText;
+  syncResponseDisplays();
 
   waitingInterval = setInterval(() => {
     if (!isStreaming) {
@@ -770,7 +866,8 @@ function startWaitingPlaceholder() {
     }
 
     waitingDots = (waitingDots + 1) % 4;
-    responseTextArea.value = baseText + '.'.repeat(waitingDots);
+    waitingPlaceholderText = baseText + '.'.repeat(waitingDots);
+    syncResponseDisplays();
   }, 400);
 }
 
@@ -781,9 +878,8 @@ function stopWaitingPlaceholder() {
   }
 
   waitingDots = 0;
-  if (responseTextArea && (!currentResponseText || currentResponseText.trim().length === 0)) {
-    responseTextArea.value = currentResponseText;
-  }
+  waitingPlaceholderText = '';
+  syncResponseDisplays();
 }
 
 /**
@@ -799,15 +895,27 @@ function updateResponseText(newText) {
     startStreamingMode();
   }
 
+  const editWasAtBottom = responseTextArea
+    ? responseTextArea.scrollHeight - responseTextArea.scrollTop <= responseTextArea.clientHeight + 10
+    : false;
+  const readWasAtBottom = responseReadView
+    ? responseReadView.scrollHeight - responseReadView.scrollTop <= responseReadView.clientHeight + 10
+    : false;
+
   stopWaitingPlaceholder();
   
   currentResponseText = newText;
-  responseTextArea.value = currentResponseText;
+  syncResponseDisplays();
   
-  // Auto-scroll to bottom if user hasn't scrolled up
-  const isAtBottom = responseTextArea.scrollHeight - responseTextArea.scrollTop <= responseTextArea.clientHeight + 10;
-  if (isAtBottom) {
-    responseTextArea.scrollTop = responseTextArea.scrollHeight;
+  if (responseTextArea && currentViewMode === 'edit') {
+    if (editWasAtBottom) {
+      responseTextArea.scrollTop = responseTextArea.scrollHeight;
+    }
+  }
+  if (responseReadView && currentViewMode === 'read') {
+    if (readWasAtBottom) {
+      responseReadView.scrollTop = responseReadView.scrollHeight;
+    }
   }
   
   console.log('Updated response text, length:', newText.length);
@@ -817,6 +925,28 @@ function updateResponseText(newText) {
  * Setup event listeners
  */
 function setupEventListeners() {
+  if (editModeBtn) {
+    editModeBtn.addEventListener('click', () => {
+      setResponseViewMode('edit');
+      responseTextArea?.focus();
+    });
+  }
+
+  if (readModeBtn) {
+    readModeBtn.addEventListener('click', () => {
+      setResponseViewMode('read');
+      responseReadView?.focus();
+    });
+  }
+
+  if (responseTextArea) {
+    responseTextArea.addEventListener('input', () => {
+      waitingPlaceholderText = '';
+      currentResponseText = responseTextArea.value;
+      renderReadModeContent(currentResponseText);
+    });
+  }
+
   // Replace text button
   replaceBtn.addEventListener('click', handleReplaceText);
 
@@ -934,7 +1064,7 @@ async function handleRunPrompt() {
   chatHistoryMessages = [];
 
   currentResponseText = '';
-  responseTextArea.value = '';
+  syncResponseDisplays();
   if (followupTextArea) {
     followupTextArea.value = '';
   }
@@ -992,7 +1122,7 @@ async function handleSendFollowup() {
   chatHistoryMessages = historyWithLatestAssistant;
 
   currentResponseText = '';
-  responseTextArea.value = '';
+  syncResponseDisplays();
   if (followupTextArea) {
     followupTextArea.value = '';
   }
@@ -1026,7 +1156,7 @@ async function handleSendFollowup() {
  */
 function handleReplaceText() {
   if (!allowReplaceAction) return;
-  const editedText = responseTextArea.value;
+  const editedText = currentResponseText;
   console.log('Replace text action');
   
   // Send to main process
