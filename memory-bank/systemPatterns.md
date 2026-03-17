@@ -89,11 +89,26 @@ interactions:
 - Supports attachments, web search plugins, temperature, and max tokens.
 - Parses SSE responses and yields deltas to the workflow manager.
 
-### 6. Model Routing (`electron/main.js` + `electron/openrouter-client.js`)
+### 6. Model Routing (`electron/main.js` + `electron/openrouter-client.js` + `electron/openrouter-dynamic-routing.js`)
 
-- Uses OpenRouter routers directly instead of pre-resolving concrete models.
-- Free selection maps to `openrouter/free`.
-- Provider shortcuts map to `openrouter/auto` with provider-scoped allowlists.
+- Uses startup prewarm and dynamic concrete routing for both free and provider shortcuts.
+- Free selection now prewarms global concrete picks from `/v1/models`:
+  - Candidate pool: models with `pricing.completion` equal to zero.
+  - Primary pick: largest `context_length`.
+  - Fallback pick: second-largest `context_length`.
+  - Tie-breaks: `created` desc, then `id` asc.
+  - If no free prewarm picks are available, routing degrades to `openrouter/free`.
+- Provider shortcuts now prewarm dynamic concrete picks at startup from `GET /v1/models`:
+  - Group by provider id prefix (`provider/model`).
+  - Exclude models whose `id`/`name`/`canonical_slug` contains `pro`, `max`, `large`, or `audio` (case-insensitive).
+  - Keep 10 most recent per provider (`created` desc; if missing, preserve API order).
+  - Sort by `pricing.completion` ascending.
+  - Primary pick: index `4` (or floor-middle for fewer than 10).
+  - Fallback pick: index `5` when present, else last model.
+  - Build separate text and image-capable pools (`input_modalities` contains `image`).
+- Paid provider requests route to concrete primary model ids when prewarm data exists.
+- OpenRouter-native fallback routing is sent via payload `models` array.
+- If prewarm data is unavailable (missing key or fetch failure), provider shortcuts degrade to `openrouter/auto` with provider-scoped allowlists.
 - Streaming metadata still captures the concrete executed model for interaction history.
 
 ### 7. Renderer Modules (`src/renderer/modules/*`)

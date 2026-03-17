@@ -5,7 +5,7 @@
 Functional and stable on the OpenRouter API flow.
 
 **Version**: 2.3.0
-**Last Updated**: March 16, 2026
+**Last Updated**: March 17, 2026
 
 ## Recent Milestones
 
@@ -45,6 +45,15 @@ Functional and stable on the OpenRouter API flow.
 - Replaced prewarmed best-model/provider resolution with router-based model selection: free requests now use `openrouter/free`, and provider shortcuts use `openrouter/auto` constrained by provider allowlists.
 - Updated model selection defaults/options to treat legacy `openrouter/auto` as `openrouter/free` for backward compatibility.
 - Preserved real-model history accuracy by keeping streaming model metadata propagation so interaction records store the actual executed model.
+- Added startup dynamic provider prewarm from OpenRouter `/v1/models` with in-memory provider routing state for text and image-capable selection paths.
+- Added provider model filtering to exclude `pro`, `max`, `large`, and `audio` variants before recency and price ranking.
+- Added deterministic provider selection from top-10 newest models sorted by `pricing.completion`: primary index `4`, fallback index `5` (or last available).
+- Added vision-aware provider routing using attachment modality detection, with automatic text-model fallback when no vision-capable picks are available.
+- Added OpenRouter model fallback payload support by passing ordered fallback IDs through the `models` request field while preserving existing plugin behavior.
+- Added runtime degradation path to `openrouter/auto` plus provider allowlist when startup prewarm has no usable provider picks.
+- Replaced static `openrouter/free` routing with startup-prewarmed concrete free-model selection.
+- Added free-model selection strategy based on maximum `context_length` (primary) and second-maximum `context_length` (fallback), with tie-breakers by `created` desc then `id`.
+- Restricted free candidate pool to models where `pricing.completion` is numeric zero, with safe fallback back to `openrouter/free` when no eligible free picks are available.
 
 ### February 2026
 

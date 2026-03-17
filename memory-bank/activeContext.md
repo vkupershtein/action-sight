@@ -4,7 +4,7 @@
 
 Template hotkey implementation and centralized global shortcut orchestration.
 
-**Last Updated**: March 16, 2026
+**Last Updated**: March 17, 2026
 
 ## Current State Summary
 
@@ -61,6 +61,13 @@ Template hotkey implementation and centralized global shortcut orchestration.
 - Model routing now uses OpenRouter routers instead of prewarmed concrete IDs: free selection uses `openrouter/free`, provider shortcuts use `openrouter/auto` with provider-scoped allowlists.
 - Legacy stored `selected_model=openrouter/auto` is normalized to `openrouter/free` for backward compatibility.
 - Interaction history continues to record the real executed model from streaming payload metadata, not router aliases.
+- Added dynamic provider prewarming from OpenRouter `/v1/models` at app startup with in-memory routing maps for text and vision requests.
+- Dynamic provider selection now filters out models with `pro`, `max`, `large`, or `audio` in `id`, `name`, or `canonical_slug` before pricing/recency ranking.
+- Provider shortcut routing now prefers concrete model IDs (primary index `4`) and supplies OpenRouter fallback models (index `5`, or last available) via request `models`.
+- Provider requests now detect image attachments and use provider-specific vision picks; when no prewarm pick exists, routing degrades to `openrouter/auto` plus provider allowlist.
+- Free-model routing now uses startup prewarm from `/v1/models` instead of static `openrouter/free`.
+- Free prewarm selection picks the largest `context_length` model as primary and second-largest as fallback, using `created` desc + `id` asc as tie-breakers.
+- Free prewarm candidate filtering now treats models as free only when `pricing.completion` is numeric zero; if none exist, free routing falls back to `openrouter/free`.
 
 ## Near-Term Notes
 
