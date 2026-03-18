@@ -1,9 +1,6 @@
-export const MODEL_OPTIONS = [
-  { id: 'openrouter/free', label: 'Best free model' },
-  { id: 'provider:openai', label: 'OpenAI' },
-  { id: 'provider:anthropic', label: 'Anthropic' },
-  { id: 'provider:google', label: 'Gemini' },
-  { id: 'provider:mistralai', label: 'Mistral' },
-  { id: 'provider:meta-llama', label: 'Llama' },
-  { id: 'provider:qwen', label: 'Qwen' }
-];
+import { PROVIDER_CATALOG } from './providers.js';
+
+export const MODEL_OPTIONS = PROVIDER_CATALOG.map((provider) => ({
+  id: provider.modelOptionId,
+  label: provider.modelOptionLabel
+}));

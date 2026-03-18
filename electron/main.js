@@ -14,6 +14,9 @@ const {
   getOpenRouterAuthStatus,
   setOpenRouterOAuthLastError,
   setSelectedModel,
+  getProviderModelOverrides,
+  setProviderModelOverrides,
+  setProviderModelOverride,
   getLlmSettings,
   setLlmParams
 } = require('./openrouter-settings');
@@ -44,6 +47,11 @@ let openRouterDynamicRoutingState = {
   source: 'not-started',
   freePrimary: null,
   freeFallback: null,
+  modelCatalog: {
+    providers: {},
+    free: []
+  },
+  availableModelIds: [],
   providerSelections: {},
   updatedAt: 0,
   lastError: ''
@@ -139,6 +147,74 @@ function resolveOpenRouterApiKeyWithSource() {
 }
 
 /**
+ * Broadcast provider override updates to every renderer window.
+ * @param {Record<string, string>} overrides - Persisted provider override map.
+ * @returns {void}
+ */
+function broadcastProviderModelOverridesChanged(overrides) {
+  for (const window of BrowserWindow.getAllWindows()) {
+    if (!window.isDestroyed()) {
+      window.webContents.send('provider-model-overrides-changed', overrides || {});
+    }
+  }
+}
+
+/**
+ * Broadcast provider model catalog updates to every renderer window.
+ * @returns {void}
+ */
+function broadcastProviderModelCatalogChanged() {
+  const payload = {
+    source: openRouterDynamicRoutingState?.source || 'not-started',
+    updatedAt: Number(openRouterDynamicRoutingState?.updatedAt || 0),
+    modelCatalog: openRouterDynamicRoutingState?.modelCatalog || { providers: {}, free: [] }
+  };
+
+  for (const window of BrowserWindow.getAllWindows()) {
+    if (!window.isDestroyed()) {
+      window.webContents.send('provider-model-catalog-changed', payload);
+    }
+  }
+}
+
+/**
+ * Reset stored provider overrides that no longer exist in OpenRouter models.
+ * @returns {void}
+ */
+function validateProviderOverridesAgainstAvailableModels() {
+  if (openRouterDynamicRoutingState?.source !== 'api') {
+    return;
+  }
+
+  const availableModelIds = new Set(openRouterDynamicRoutingState?.availableModelIds || []);
+  if (availableModelIds.size === 0) {
+    return;
+  }
+
+  const overrides = getProviderModelOverrides(db);
+  let changed = false;
+  const next = { ...overrides };
+
+  for (const [key, modelId] of Object.entries(overrides)) {
+    if (typeof modelId !== 'string' || !modelId.trim()) {
+      continue;
+    }
+
+    if (!availableModelIds.has(modelId)) {
+      delete next[key];
+      changed = true;
+    }
+  }
+
+  if (!changed) {
+    return;
+  }
+
+  const persisted = setProviderModelOverrides(db, next);
+  broadcastProviderModelOverridesChanged(persisted);
+}
+
+/**
  * Normalize legacy model IDs so old settings keep free routing.
  * @param {string} modelId - Stored model identifier.
  * @returns {string}
@@ -158,6 +234,8 @@ async function refreshOpenRouterDynamicRoutingState() {
   const { apiKey } = resolveOpenRouterApiKeyWithSource();
   const nextState = await prewarmProviderSelections({ apiKey });
   openRouterDynamicRoutingState = nextState;
+  validateProviderOverridesAgainstAvailableModels();
+  broadcastProviderModelCatalogChanged();
   if (nextState.source === 'error') {
     console.warn('[Main] Dynamic routing prewarm failed:', nextState.lastError);
   } else {
@@ -173,8 +251,20 @@ async function refreshOpenRouterDynamicRoutingState() {
  */
 function resolveRequestRouting(selectedModel, requestPayload = {}) {
   const normalizedSelection = normalizeLegacyModelId(selectedModel);
+  const providerOverrides = getProviderModelOverrides(db);
 
   if (normalizedSelection === 'openrouter/free') {
+    const freeOverride = providerOverrides?.free;
+    if (typeof freeOverride === 'string' && freeOverride.trim().length > 0) {
+      return {
+        model: freeOverride,
+        fallbackModels: null,
+        allowedModels: null,
+        selectedModel: normalizedSelection,
+        routingMode: 'free-override-direct'
+      };
+    }
+
     const freePrimary = openRouterDynamicRoutingState?.freePrimary || null;
     const freeFallback = openRouterDynamicRoutingState?.freeFallback || null;
     if (freePrimary) {
@@ -200,6 +290,17 @@ function resolveRequestRouting(selectedModel, requestPayload = {}) {
     const providerRaw = normalizedSelection.split(':')[1];
     const provider = normalizeProvider(providerRaw);
     if (provider) {
+      const providerOverride = providerOverrides?.[provider];
+      if (typeof providerOverride === 'string' && providerOverride.trim().length > 0) {
+        return {
+          model: providerOverride,
+          fallbackModels: null,
+          allowedModels: null,
+          selectedModel: normalizedSelection,
+          routingMode: 'provider-override-direct'
+        };
+      }
+
       const providerSelections = openRouterDynamicRoutingState?.providerSelections || {};
       const picks = providerSelections[provider];
       const wantsVision = hasImageAttachment(requestPayload?.attachments);
@@ -1001,6 +1102,29 @@ ipcMain.handle('cancel-openrouter-oauth', async () => {
 
 ipcMain.handle('get-llm-settings', async () => {
   return getLlmSettings(db);
+});
+
+ipcMain.handle('get-provider-model-overrides', async () => {
+  return getProviderModelOverrides(db);
+});
+
+ipcMain.handle('set-provider-model-override', async (_event, providerKey, modelId) => {
+  const nextModelId = modelId == null || modelId === '' ? null : String(modelId);
+  const result = setProviderModelOverride(db, providerKey, nextModelId);
+
+  if (result?.success && result.overrides) {
+    broadcastProviderModelOverridesChanged(result.overrides);
+  }
+
+  return result;
+});
+
+ipcMain.handle('get-provider-model-catalog', async () => {
+  return {
+    source: openRouterDynamicRoutingState?.source || 'not-started',
+    updatedAt: Number(openRouterDynamicRoutingState?.updatedAt || 0),
+    modelCatalog: openRouterDynamicRoutingState?.modelCatalog || { providers: {}, free: [] }
+  };
 });
 
 ipcMain.handle('set-selected-model', async (_event, modelId) => {

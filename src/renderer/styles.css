@@ -1162,6 +1162,131 @@ body {
   flex-wrap: wrap;
 }
 
+.provider-overrides-container {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.provider-override-row {
+  display: grid;
+  grid-template-columns: 140px 110px 1fr;
+  gap: 10px;
+  align-items: center;
+}
+
+.provider-override-label {
+  font-size: 13px;
+  color: #e0e0e0;
+}
+
+.provider-override-mode {
+  width: 100%;
+  padding: 7px 8px;
+  background-color: #2d2d30;
+  border: 1px solid #3e3e42;
+  border-radius: 4px;
+  color: #e0e0e0;
+  font-size: 12px;
+}
+
+.provider-override-model-btn {
+  width: 100%;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.provider-model-popover {
+  position: fixed;
+  min-width: 540px;
+  max-width: 720px;
+  max-height: 420px;
+  overflow: hidden;
+  background-color: #252526;
+  border: 1px solid #3e3e42;
+  border-radius: 8px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+  z-index: 4000;
+}
+
+.provider-model-popover-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-bottom: 1px solid #3e3e42;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.provider-model-popover-close {
+  width: 22px;
+  height: 22px;
+  line-height: 22px;
+  font-size: 20px;
+}
+
+.provider-model-popover-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 12px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.provider-model-card {
+  border: 1px solid #3e3e42;
+  border-radius: 6px;
+  background: #2d2d30;
+  color: #e0e0e0;
+  text-align: left;
+  padding: 9px;
+  cursor: pointer;
+  min-height: 70px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.provider-model-card:hover {
+  border-color: #007acc;
+}
+
+.provider-model-card.is-active {
+  border-color: #007acc;
+  background: #094771;
+}
+
+.provider-model-card-id {
+  font-size: 11px;
+  color: #e0e0e0;
+  line-height: 1.35;
+  word-break: break-word;
+}
+
+.provider-model-card-meta {
+  font-size: 10px;
+  color: #9aa0a6;
+}
+
+@media (max-width: 860px) {
+  .provider-override-row {
+    grid-template-columns: 1fr;
+  }
+
+  .provider-model-popover {
+    min-width: 320px;
+    width: calc(100vw - 40px);
+  }
+
+  .provider-model-popover-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 #cancelOpenrouterOAuthBtn {
   display: none;
 }

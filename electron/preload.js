@@ -107,6 +107,15 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('openrouter-auth-changed', (_event, payload) => callback(payload));
   },
   getLlmSettings: () => ipcRenderer.invoke('get-llm-settings'),
+  getProviderModelOverrides: () => ipcRenderer.invoke('get-provider-model-overrides'),
+  setProviderModelOverride: (providerKey, modelId) => ipcRenderer.invoke('set-provider-model-override', providerKey, modelId),
+  getProviderModelCatalog: () => ipcRenderer.invoke('get-provider-model-catalog'),
+  onProviderModelOverridesChanged: (callback) => {
+    ipcRenderer.on('provider-model-overrides-changed', (_event, payload) => callback(payload));
+  },
+  onProviderModelCatalogChanged: (callback) => {
+    ipcRenderer.on('provider-model-catalog-changed', (_event, payload) => callback(payload));
+  },
   setSelectedModel: (modelId) => ipcRenderer.invoke('set-selected-model', modelId),
   onSelectedModelChanged: (callback) => {
     ipcRenderer.on('selected-model-changed', (_event, modelId) => callback(modelId));
