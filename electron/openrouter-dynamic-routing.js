@@ -1,5 +1,6 @@
 const MODELS_URL = 'https://openrouter.ai/api/v1/models';
 const NEWEST_POOL_SIZE = 10;
+const CATALOG_LIMIT = 30;
 const PRIMARY_INDEX = 4;
 const FALLBACK_INDEX = 5;
 const EXCLUDED_NAME_PATTERNS = ['pro', 'max', 'large', 'audio'];
@@ -249,6 +250,66 @@ function pickFreePrimaryFallback(rankedModels) {
 }
 
 /**
+ * Normalize a model entry for settings-catalog display.
+ * @param {Object} model - OpenRouter model entry.
+ * @returns {{id: string, name: string, created: number|null}}
+ */
+function toCatalogEntry(model) {
+  const id = String(model?.id || '').trim();
+  const name = String(model?.name || '').trim() || id;
+  const created = Number(model?.created);
+
+  return {
+    id,
+    name,
+    created: Number.isFinite(created) ? created : null
+  };
+}
+
+/**
+ * Build a provider model catalog with newest-first ordering.
+ * @param {Object[]} models - OpenRouter model list.
+ * @param {number} limit - Max number of rows.
+ * @returns {Record<string, Array<{id: string, name: string, created: number|null}>>}
+ */
+function buildProviderModelCatalog(models, limit = CATALOG_LIMIT) {
+  const grouped = groupByProvider(models);
+  const catalog = {};
+
+  for (const [provider, providerModels] of Object.entries(grouped)) {
+    catalog[provider] = selectNewest(providerModels, limit)
+      .map((model) => toCatalogEntry(model))
+      .filter((entry) => entry.id.length > 0);
+  }
+
+  return catalog;
+}
+
+/**
+ * Build free-model catalog list with newest-first ordering.
+ * @param {Object[]} models - OpenRouter model list.
+ * @param {number} limit - Max number of rows.
+ * @returns {Array<{id: string, name: string, created: number|null}>}
+ */
+function buildFreeModelCatalog(models, limit = CATALOG_LIMIT) {
+  const freeCandidates = (Array.isArray(models) ? models : []).filter((model) => isFreeByCompletion(model));
+  return selectNewest(freeCandidates, limit)
+    .map((model) => toCatalogEntry(model))
+    .filter((entry) => entry.id.length > 0);
+}
+
+/**
+ * Collect all known model IDs from the OpenRouter response.
+ * @param {Object[]} models - OpenRouter model list.
+ * @returns {string[]}
+ */
+function collectAvailableModelIds(models) {
+  return (Array.isArray(models) ? models : [])
+    .map((model) => String(model?.id || '').trim())
+    .filter((id) => id.length > 0);
+}
+
+/**
  * Build text and vision routing picks for one provider.
  * @param {Object[]} providerModels - Provider models before filtering.
  * @returns {{textPrimary: string|null, textFallback: string|null, visionPrimary: string|null, visionFallback: string|null}}
@@ -321,6 +382,11 @@ async function prewarmProviderSelections({ apiKey }) {
       source: 'missing-key',
       freePrimary: null,
       freeFallback: null,
+      modelCatalog: {
+        providers: {},
+        free: []
+      },
+      availableModelIds: [],
       providerSelections: {},
       updatedAt: Date.now(),
       lastError: ''
@@ -334,6 +400,11 @@ async function prewarmProviderSelections({ apiKey }) {
       source: 'api',
       freePrimary: freeSelections.primary,
       freeFallback: freeSelections.fallback,
+      modelCatalog: {
+        providers: buildProviderModelCatalog(models),
+        free: buildFreeModelCatalog(models)
+      },
+      availableModelIds: collectAvailableModelIds(models),
       providerSelections: buildProviderSelections(models),
       updatedAt: Date.now(),
       lastError: ''
@@ -343,6 +414,11 @@ async function prewarmProviderSelections({ apiKey }) {
       source: 'error',
       freePrimary: null,
       freeFallback: null,
+      modelCatalog: {
+        providers: {},
+        free: []
+      },
+      availableModelIds: [],
       providerSelections: {},
       updatedAt: Date.now(),
       lastError: error?.message || 'Failed to prewarm provider models.'

@@ -154,6 +154,19 @@
           </div>
         </div>
         <div class="settings-section">
+          <h4>Provider Model Overrides</h4>
+          <p class="settings-description">Choose Automatic or pin a specific model for each provider route. Automatic keeps startup prewarm behavior.</p>
+          <div id="providerModelOverridesContainer" class="provider-overrides-container"></div>
+          <div id="providerModelCatalogStatus" class="settings-status settings-status-info">Loading provider model catalog...</div>
+          <div id="providerModelPickerPopover" class="provider-model-popover" style="display: none;">
+            <div class="provider-model-popover-header">
+              <span id="providerModelPopoverTitle">Select model</span>
+              <button id="closeProviderModelPopoverBtn" class="close-btn provider-model-popover-close" title="Close">&times;</button>
+            </div>
+            <div id="providerModelPopoverGrid" class="provider-model-popover-grid"></div>
+          </div>
+        </div>
+        <div class="settings-section">
           <h4>LLM Parameters</h4>
           <p class="settings-description">These apply to every request until you change them.</p>
           <div class="form-group">

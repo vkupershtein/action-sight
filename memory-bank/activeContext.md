@@ -71,6 +71,10 @@ Template hotkey implementation and centralized global shortcut orchestration.
 - Free-model routing now uses startup prewarm from `/v1/models` instead of static `openrouter/free`.
 - Free prewarm selection picks the largest `context_length` model as primary and second-largest as fallback, using `created` desc + `id` asc as tie-breakers.
 - Free prewarm candidate filtering now treats models as free only when `pricing.completion` is numeric zero; if none exist, free routing falls back to `openrouter/free`.
+- Added provider-specific model overrides in Settings with `Automatic` and `Specific` modes for free + provider routes.
+- Added startup validation of stored provider override model IDs against the latest OpenRouter `/v1/models`; missing models now auto-reset to `Automatic`.
+- Added startup provider model catalog hydration (max 30 newest models per provider and free category) and renderer IPC broadcasts for override/catalog state changes.
+- Routing now prioritizes specific provider overrides when present, and otherwise preserves legacy automatic dynamic-prewarm behavior.
 
 ## Near-Term Notes
 

@@ -76,6 +76,7 @@ templates:
 - `default_template_id`
 - `openrouter_api_key` (encrypted)
 - `selected_model`
+- `provider_model_overrides`
 - `openrouter_temperature`
 - `openrouter_max_tokens`
 - legacy model resolution cache keys remain in settings storage but routing now uses OpenRouter routers directly (`openrouter/free` and `openrouter/auto`)

@@ -60,6 +60,12 @@ export function getDomElements() {
       cancelOpenrouterOAuthBtn: document.getElementById('cancelOpenrouterOAuthBtn'),
       openrouterKeyStatus: document.getElementById('openrouterKeyStatus'),
       clearOpenrouterKeyBtn: document.getElementById('clearOpenrouterKeyBtn'),
+      providerModelOverridesContainer: document.getElementById('providerModelOverridesContainer'),
+      providerModelCatalogStatus: document.getElementById('providerModelCatalogStatus'),
+      providerModelPickerPopover: document.getElementById('providerModelPickerPopover'),
+      providerModelPopoverTitle: document.getElementById('providerModelPopoverTitle'),
+      providerModelPopoverGrid: document.getElementById('providerModelPopoverGrid'),
+      closeProviderModelPopoverBtn: document.getElementById('closeProviderModelPopoverBtn'),
       temperatureInput: document.getElementById('temperatureInput'),
       maxTokensInput: document.getElementById('maxTokensInput'),
       saveLlmParamsBtn: document.getElementById('saveLlmParamsBtn')

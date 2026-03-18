@@ -8,6 +8,7 @@ const SETTINGS_KEYS = {
   SELECTED_MODEL: 'selected_model',
   TEMPERATURE: 'openrouter_temperature',
   MAX_TOKENS: 'openrouter_max_tokens',
+  PROVIDER_MODEL_OVERRIDES: 'provider_model_overrides',
   BEST_FREE_MODEL_ID: 'best_free_model_id',
   BEST_FREE_MODEL_AT: 'best_free_model_updated_at',
   BEST_FREE_MODEL_LIST: 'best_free_model_list',
@@ -16,9 +17,12 @@ const SETTINGS_KEYS = {
 
 const DEFAULTS = {
   SELECTED_MODEL: 'openrouter/free',
+  PROVIDER_MODEL_OVERRIDES: {},
   TEMPERATURE: 0.7,
   MAX_TOKENS: 5120
 };
+
+const PROVIDER_OVERRIDE_KEYS = ['free', 'openai', 'anthropic', 'google', 'mistralai', 'meta-llama', 'qwen'];
 
 /**
  * Normalize legacy model identifiers.
@@ -133,6 +137,96 @@ function parseNumberSetting(rawValue, fallback) {
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
+/**
+ * Parse provider override map from settings storage.
+ * @param {string|null} rawValue - Raw JSON value.
+ * @returns {Record<string, string>}
+ */
+function parseProviderModelOverrides(rawValue) {
+  if (!rawValue) return {};
+
+  let parsed = null;
+  try {
+    parsed = JSON.parse(rawValue);
+  } catch {
+    return {};
+  }
+
+  if (!parsed || typeof parsed !== 'object') {
+    return {};
+  }
+
+  const normalized = {};
+  for (const key of PROVIDER_OVERRIDE_KEYS) {
+    const value = parsed[key];
+    if (typeof value !== 'string') continue;
+    const trimmed = value.trim();
+    if (trimmed.length === 0) continue;
+    normalized[key] = trimmed;
+  }
+
+  return normalized;
+}
+
+/**
+ * Persist provider override map into settings storage.
+ * @param {Object} db - Database adapter.
+ * @param {Record<string, string>} overrides - Provider override map.
+ * @returns {Record<string, string>}
+ */
+function setProviderModelOverrides(db, overrides) {
+  const normalized = {};
+  const source = overrides && typeof overrides === 'object' ? overrides : {};
+
+  for (const key of PROVIDER_OVERRIDE_KEYS) {
+    const value = source[key];
+    if (typeof value !== 'string') continue;
+    const trimmed = value.trim();
+    if (trimmed.length === 0) continue;
+    normalized[key] = trimmed;
+  }
+
+  db.setSetting(SETTINGS_KEYS.PROVIDER_MODEL_OVERRIDES, JSON.stringify(normalized));
+  return normalized;
+}
+
+/**
+ * Read provider override map from settings storage.
+ * @param {Object} db - Database adapter.
+ * @returns {Record<string, string>}
+ */
+function getProviderModelOverrides(db) {
+  const raw = db.getSetting(SETTINGS_KEYS.PROVIDER_MODEL_OVERRIDES);
+  return parseProviderModelOverrides(raw);
+}
+
+/**
+ * Set one provider override model id or clear it for automatic mode.
+ * @param {Object} db - Database adapter.
+ * @param {string} providerKey - Provider key (or `free`).
+ * @param {string|null} modelId - OpenRouter model ID, or null for automatic.
+ * @returns {{success: boolean, overrides?: Record<string, string>, error?: string}}
+ */
+function setProviderModelOverride(db, providerKey, modelId) {
+  const key = String(providerKey || '').trim().toLowerCase();
+  if (!PROVIDER_OVERRIDE_KEYS.includes(key)) {
+    return { success: false, error: 'Invalid provider key' };
+  }
+
+  const overrides = getProviderModelOverrides(db);
+  if (modelId == null) {
+    delete overrides[key];
+    return { success: true, overrides: setProviderModelOverrides(db, overrides) };
+  }
+
+  if (typeof modelId !== 'string' || modelId.trim().length === 0) {
+    return { success: false, error: 'Invalid model id' };
+  }
+
+  overrides[key] = modelId.trim();
+  return { success: true, overrides: setProviderModelOverrides(db, overrides) };
+}
+
 function getLlmSettings(db) {
   const selectedModel = getSelectedModel(db);
   const temperature = parseNumberSetting(db.getSetting(SETTINGS_KEYS.TEMPERATURE), DEFAULTS.TEMPERATURE);
@@ -140,6 +234,7 @@ function getLlmSettings(db) {
 
   return {
     selectedModel,
+    providerModelOverrides: getProviderModelOverrides(db),
     temperature,
     maxTokens,
     ...getOpenRouterKeyStatus(db)
@@ -245,6 +340,10 @@ module.exports = {
   setSelectedModel,
   getLlmSettings,
   setLlmParams,
+  getProviderModelOverrides,
+  setProviderModelOverrides,
+  setProviderModelOverride,
+  PROVIDER_OVERRIDE_KEYS,
   getBestFreeModelCache,
   setBestFreeModelCache,
   getBestFreeModelListCache,

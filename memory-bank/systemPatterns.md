@@ -110,6 +110,9 @@ interactions:
 - OpenRouter-native fallback routing is sent via payload `models` array.
 - If prewarm data is unavailable (missing key or fetch failure), provider shortcuts degrade to `openrouter/auto` with provider-scoped allowlists.
 - Streaming metadata still captures the concrete executed model for interaction history.
+- Provider override settings (`provider_model_overrides`) can pin direct model IDs per route (`free` or provider id); when set, direct override routing takes precedence over automatic prewarm.
+- Startup validation checks stored override IDs against latest `/v1/models`; missing IDs are cleared to automatic mode and propagated to renderer via IPC.
+- Startup prewarm also builds a settings model catalog (`providers` + `free`), capped at 30 newest entries per group, and broadcasts catalog updates for Settings UI consumption.
 
 ### 7. Renderer Modules (`src/renderer/modules/*`)
 
@@ -135,7 +138,7 @@ If a template enables pre-send input, the response review window opens first so 
 ## IPC Surface (high level)
 
 - Templates: `get-templates`, `add-template`, `update-template`, `delete-template`.
-- Settings: `get-hotkey`, `update-hotkey`, `get-llm-settings`, `set-llm-params`, `set-selected-model`.
+- Settings: `get-hotkey`, `update-hotkey`, `get-llm-settings`, `set-llm-params`, `set-selected-model`, `get-provider-model-overrides`, `set-provider-model-override`, `get-provider-model-catalog`.
 - Workflow: `template-selected`, `response-update`, `response-complete`, `replace-text-and-close`, `open-main-window`.
 - LLM requests: `llm-request`, `get-openrouter-key-status`, `set-openrouter-api-key`.
 - History: `get-interactions`, `delete-interaction`, plus update events.
