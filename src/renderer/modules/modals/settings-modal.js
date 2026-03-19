@@ -16,7 +16,6 @@ let authStatusListenerAttached = false;
 let launchAtLoginUpdateInProgress = false;
 let providerModelListenersAttached = false;
 let providerModelOverrides = {};
-let providerOverrideModes = {};
 let providerModelCatalog = { providers: {}, free: [] };
 let providerModelCatalogSource = 'not-started';
 let openProviderModelPopoverKey = null;
@@ -25,18 +24,6 @@ const PROVIDER_OVERRIDE_ROWS = PROVIDER_CATALOG.map((provider) => ({
   key: provider.key,
   label: provider.overrideLabel
 }));
-
-/**
- * Rebuild provider mode state from currently stored overrides.
- * @returns {void}
- */
-function rebuildProviderOverrideModes() {
-  const nextModes = {};
-  for (const row of PROVIDER_OVERRIDE_ROWS) {
-    nextModes[row.key] = providerModelOverrides[row.key] ? 'specific' : 'automatic';
-  }
-  providerOverrideModes = nextModes;
-}
 
 /**
  * Open settings modal.
@@ -404,7 +391,6 @@ function renderProviderOverrideRows() {
 
   for (const row of PROVIDER_OVERRIDE_ROWS) {
     const selectedModelId = providerModelOverrides[row.key] || '';
-    const hasSpecific = providerOverrideModes[row.key] === 'specific';
 
     const rowEl = document.createElement('div');
     rowEl.className = 'provider-override-row';
@@ -414,33 +400,15 @@ function renderProviderOverrideRows() {
     labelEl.className = 'provider-override-label';
     labelEl.textContent = row.label;
 
-    const modeSelect = document.createElement('select');
-    modeSelect.className = 'provider-override-mode';
-    modeSelect.dataset.providerMode = row.key;
-
-    const automaticOption = document.createElement('option');
-    automaticOption.value = 'automatic';
-    automaticOption.textContent = 'Automatic';
-    modeSelect.appendChild(automaticOption);
-
-    const specificOption = document.createElement('option');
-    specificOption.value = 'specific';
-    specificOption.textContent = 'Specific';
-    modeSelect.appendChild(specificOption);
-
-    modeSelect.value = hasSpecific ? 'specific' : 'automatic';
-
     const modelButton = document.createElement('button');
     modelButton.type = 'button';
     modelButton.className = 'btn btn-secondary provider-override-model-btn';
     modelButton.dataset.providerPicker = row.key;
-    modelButton.disabled = !hasSpecific;
-    modelButton.textContent = hasSpecific
-      ? (selectedModelId ? getOverrideModelLabel(row.key, selectedModelId) : 'Select model')
-      : 'Select model';
+    modelButton.textContent = selectedModelId
+      ? getOverrideModelLabel(row.key, selectedModelId)
+      : 'Automatic';
 
     rowEl.appendChild(labelEl);
-    rowEl.appendChild(modeSelect);
     rowEl.appendChild(modelButton);
     dom.providerModelOverridesContainer.appendChild(rowEl);
   }
@@ -502,7 +470,6 @@ async function persistProviderOverride(providerKey, modelId) {
   }
 
   providerModelOverrides = result.overrides || {};
-  providerOverrideModes[providerKey] = modelId ? 'specific' : 'automatic';
   renderProviderOverrideRows();
 }
 
@@ -524,18 +491,40 @@ function openProviderModelPopover(providerKey, triggerButton) {
   if (!row) return;
 
   const list = getProviderCatalogList(providerKey);
+  const selectedModelId = providerModelOverrides[providerKey] || '';
   popoverTitle.textContent = `${row.label}: select model`;
   grid.innerHTML = '';
+
+  const automaticCard = document.createElement('button');
+  automaticCard.type = 'button';
+  automaticCard.className = 'provider-model-card provider-model-card-automatic';
+  if (!selectedModelId) {
+    automaticCard.classList.add('is-active');
+  }
+
+  const automaticTitle = document.createElement('div');
+  automaticTitle.className = 'provider-model-card-id';
+  automaticTitle.textContent = 'Automatic';
+
+  const automaticMeta = document.createElement('div');
+  automaticMeta.className = 'provider-model-card-meta';
+  automaticMeta.textContent = 'Use startup prewarm routing.';
+
+  automaticCard.appendChild(automaticTitle);
+  automaticCard.appendChild(automaticMeta);
+  automaticCard.addEventListener('click', async () => {
+    await persistProviderOverride(providerKey, null);
+    closeProviderModelPopover();
+  });
+  grid.appendChild(automaticCard);
 
   if (list.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'provider-model-card';
-    empty.textContent = 'No models available.';
+    empty.textContent = 'No specific models available.';
     empty.style.cursor = 'default';
     grid.appendChild(empty);
   } else {
-    const selectedModelId = providerModelOverrides[providerKey] || '';
-
     for (const model of list) {
       const card = document.createElement('button');
       card.type = 'button';
@@ -576,31 +565,6 @@ function openProviderModelPopover(providerKey, triggerButton) {
 function ensureProviderModelListeners() {
   if (providerModelListenersAttached) return;
 
-  document.addEventListener('change', async (event) => {
-    const target = event.target;
-    if (!(target instanceof HTMLElement)) return;
-    if (target.tagName !== 'SELECT') return;
-
-    const providerKey = target.dataset.providerMode;
-    if (!providerKey) return;
-
-    const mode = target.value;
-    if (mode === 'automatic') {
-      providerOverrideModes[providerKey] = 'automatic';
-      await persistProviderOverride(providerKey, null);
-      closeProviderModelPopover();
-      return;
-    }
-
-    providerOverrideModes[providerKey] = 'specific';
-    renderProviderOverrideRows();
-
-    const button = document.querySelector(`[data-provider-picker="${providerKey}"]`);
-    if (button instanceof HTMLElement) {
-      openProviderModelPopover(providerKey, button);
-    }
-  });
-
   document.addEventListener('click', async (event) => {
     const target = event.target;
     if (!(target instanceof HTMLElement)) return;
@@ -638,7 +602,6 @@ function ensureProviderModelListeners() {
   if (window.electronAPI?.onProviderModelOverridesChanged) {
     window.electronAPI.onProviderModelOverridesChanged((payload) => {
       providerModelOverrides = payload && typeof payload === 'object' ? payload : {};
-      rebuildProviderOverrideModes();
       renderProviderOverrideRows();
     });
   }
@@ -669,14 +632,12 @@ async function refreshProviderModelOverridesSection() {
     ]);
 
     providerModelOverrides = overrides && typeof overrides === 'object' ? overrides : {};
-    rebuildProviderOverrideModes();
     providerModelCatalogSource = catalogPayload?.source || 'not-started';
     providerModelCatalog = catalogPayload?.modelCatalog || { providers: {}, free: [] };
     updateProviderCatalogStatus();
     renderProviderOverrideRows();
   } catch (error) {
     providerModelOverrides = {};
-    rebuildProviderOverrideModes();
     providerModelCatalogSource = 'error';
     providerModelCatalog = { providers: {}, free: [] };
     updateProviderCatalogStatus();

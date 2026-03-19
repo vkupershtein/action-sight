@@ -139,6 +139,7 @@ If a template enables pre-send input, the response review window opens first so 
 
 - Templates: `get-templates`, `add-template`, `update-template`, `delete-template`.
 - Settings: `get-hotkey`, `update-hotkey`, `get-llm-settings`, `set-llm-params`, `set-selected-model`, `get-provider-model-overrides`, `set-provider-model-override`, `get-provider-model-catalog`.
+- Provider override settings UI uses one popover picker per provider row; selecting `Automatic` clears the stored override (`null` IPC payload), and selecting a model persists that model id.
 - Workflow: `template-selected`, `response-update`, `response-complete`, `replace-text-and-close`, `open-main-window`.
 - LLM requests: `llm-request`, `get-openrouter-key-status`, `set-openrouter-api-key`.
 - History: `get-interactions`, `delete-interaction`, plus update events.
