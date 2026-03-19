@@ -16,14 +16,20 @@
     </div>
 
     <div class="review-content">      
-      <div class="response-mode-toggle" role="group" aria-label="Response view mode">
-        <button class="mode-toggle-btn is-active" id="editModeBtn" type="button" aria-pressed="true" aria-label="Switch to edit mode">
-          <span aria-hidden="true">&#9998;</span>
-          <span>Edit</span>
-        </button>
-        <button class="mode-toggle-btn" id="readModeBtn" type="button" aria-pressed="false" aria-label="Switch to read mode">
-          <span aria-hidden="true">&#128214;</span>
-          <span>Read</span>
+      <div class="response-toolbar">
+        <div class="response-mode-toggle" role="group" aria-label="Response view mode">
+          <button class="mode-toggle-btn is-active" id="editModeBtn" type="button" aria-pressed="true" aria-label="Switch to edit mode">
+            <span aria-hidden="true">&#9998;</span>
+            <span>Edit</span>
+          </button>
+          <button class="mode-toggle-btn" id="readModeBtn" type="button" aria-pressed="false" aria-label="Switch to read mode">
+            <span aria-hidden="true">&#128214;</span>
+            <span>Read</span>
+          </button>
+        </div>
+        <button class="response-copy-btn" id="copyResponseBtn" type="button" aria-label="Copy response" title="Copy response">
+          <span class="copy-icon copy-icon-default" aria-hidden="true">&#128203;</span>
+          <span class="copy-icon copy-icon-success" aria-hidden="true">&#10003;</span>
         </button>
       </div>
       <textarea id="responseText" rows="12"></textarea>
