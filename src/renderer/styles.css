@@ -321,6 +321,34 @@ body {
   margin-bottom: 12px;
 }
 
+.history-detail-actions {
+  display: flex;
+  justify-content: flex-start;
+  margin-top: 6px;
+}
+
+.history-resume-btn {
+  border: none;
+  background: transparent;
+  color: #42c86a;
+  font-size: 18px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.history-resume-btn:hover {
+  color: #63db86;
+}
+
+.history-resume-btn:focus-visible {
+  outline: 2px solid #6ad27a;
+  outline-offset: 2px;
+}
+
 .history-detail-title {
   font-size: 16px;
   font-weight: 600;

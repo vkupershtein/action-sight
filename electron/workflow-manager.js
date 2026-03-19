@@ -168,6 +168,56 @@ class WorkflowManager {
       allowReplace: false
     });
   }
+
+  /**
+   * Resume an existing conversation from history.
+   * @param {string} conversationId - Conversation identifier to restore.
+   * @returns {{success: boolean, error?: string}}
+   */
+  resumeInteractionConversation(conversationId) {
+    if (!conversationId || typeof conversationId !== 'string') {
+      return { success: false, error: 'Missing conversation id' };
+    }
+
+    const turns = this.db.getInteractionsByConversationId(conversationId);
+    if (!Array.isArray(turns) || turns.length === 0) {
+      return { success: false, error: 'Conversation not found' };
+    }
+
+    const latestTurn = turns[turns.length - 1];
+    this.abortCurrentRequest('cancelled');
+    this.closeAllModals();
+    this.resetWorkflowState();
+
+    const templateId = Number(latestTurn?.template_id);
+    const restoredTemplate = Number.isFinite(templateId) && templateId > 0
+      ? this.db.getTemplate(templateId)
+      : null;
+
+    this.currentConversationId = conversationId;
+    this.currentTurnIndex = Number.isInteger(latestTurn?.turn_index) && latestTurn.turn_index > 0
+      ? latestTurn.turn_index
+      : turns.length;
+    this.currentTemplate = restoredTemplate || null;
+    this.currentCapturedText = '';
+    this.currentResponse = typeof latestTurn?.response_text === 'string' ? latestTurn.response_text : '';
+    this.currentResponseCompleted = true;
+    this.currentAllowReplace = false;
+    this.keepMainWindowVisibleOnClose = false;
+    this.deferInitialLlmStart = false;
+
+    const templateName = restoredTemplate?.name || latestTurn?.template_name || 'Resumed Chat';
+    if (this.mainWindow && !this.mainWindow.isDestroyed()) {
+      this.mainWindow.hide();
+    }
+    this.showResponseReview(this.currentResponse, templateName, {
+      deferInitialLlmStart: false,
+      allowReplace: false,
+      resumeConversation: true
+    });
+
+    return { success: true };
+  }
   
   /**
    * Handle template selection cancelled
@@ -300,6 +350,7 @@ class WorkflowManager {
     const path = require('path');
     const deferInitialLlmStart = !!(options.deferInitialLlmStart ?? this.deferInitialLlmStart);
     const allowReplace = !!(options.allowReplace ?? this.currentAllowReplace);
+    const resumeConversation = !!options.resumeConversation;
     
     if (this.responseReviewWindow) {
       this.responseReviewWindow.focus();
@@ -361,7 +412,8 @@ class WorkflowManager {
         response: encodedResponse,
         text: encodedCapturedText,
         deferInitialLlmStart: deferInitialLlmStart ? '1' : '0',
-        allowReplace: allowReplace ? '1' : '0'
+        allowReplace: allowReplace ? '1' : '0',
+        resumeConversation: resumeConversation ? '1' : '0'
       }
     });
 

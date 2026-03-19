@@ -55,6 +55,7 @@ Responsibilities:
 - Orchestrates the modal workflow.
 - Starts background LLM requests and streams updates to the response review modal.
 - Handles cancellation, replace text action, and opening the main window.
+- Supports history-driven conversation resume that restores conversation metadata and reopens response review in continuation mode.
 - Creates interaction history entries and updates them during streaming.
 
 ### 3. Database (`electron/database.js`)
@@ -135,6 +136,8 @@ Select text -> hotkey
 
 If a template enables pre-send input, the response review window opens first so typed input and optional attachments can be added before the initial request is sent.
 
+If a chat is reopened from history, workflow opens response review with resume flags and the renderer hydrates prior turn messages from persisted interactions so follow-up sends continue the same chat thread.
+
 ## IPC Surface (high level)
 
 - Templates: `get-templates`, `add-template`, `update-template`, `delete-template`.
@@ -142,8 +145,7 @@ If a template enables pre-send input, the response review window opens first so 
 - Provider override settings UI uses one popover picker per provider row; selecting `Automatic` clears the stored override (`null` IPC payload), and selecting a model persists that model id.
 - Workflow: `template-selected`, `response-update`, `response-complete`, `replace-text-and-close`, `open-main-window`.
 - LLM requests: `llm-request`, `get-openrouter-key-status`, `set-openrouter-api-key`.
-- History: `get-interactions`, `delete-interaction`, plus update events.
-- History: `get-interactions`, `delete-interaction`, `delete-interaction-conversation`, plus update events.
+- History: `get-interactions`, `get-interaction-conversation`, `resume-interaction-conversation`, `delete-interaction`, `delete-interaction-conversation`, plus update events.
 
 ## Critical Design Decisions
 

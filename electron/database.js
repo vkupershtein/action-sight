@@ -308,6 +308,25 @@ class TemplateDatabase {
     return stmt.all(limit);
   }
 
+  /**
+   * Return all turns for one conversation in deterministic order.
+   * @param {string} conversationId
+   * @returns {Array<object>}
+   */
+  getInteractionsByConversationId(conversationId) {
+    if (!conversationId || typeof conversationId !== 'string') return [];
+    const stmt = this.db.prepare(`
+      SELECT *
+      FROM interactions
+      WHERE conversation_id = ?
+      ORDER BY
+        turn_index ASC,
+        datetime(created_at) ASC,
+        id ASC
+    `);
+    return stmt.all(conversationId);
+  }
+
   deleteInteraction(id) {
     const stmt = this.db.prepare('DELETE FROM interactions WHERE id = ?');
     const info = stmt.run(id);

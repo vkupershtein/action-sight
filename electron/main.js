@@ -1219,6 +1219,31 @@ ipcMain.handle('get-interactions', async (_event, limit) => {
   return db.getInteractions(limit || 50);
 });
 
+ipcMain.handle('get-interaction-conversation', async (_event, conversationId) => {
+  if (!conversationId || typeof conversationId !== 'string') {
+    return { success: false, error: 'Missing conversation id', interactions: [] };
+  }
+
+  const interactions = db.getInteractionsByConversationId(conversationId);
+  if (!Array.isArray(interactions) || interactions.length === 0) {
+    return { success: false, error: 'Conversation not found', interactions: [] };
+  }
+
+  return { success: true, interactions };
+});
+
+ipcMain.handle('resume-interaction-conversation', async (_event, conversationId) => {
+  if (!conversationId || typeof conversationId !== 'string') {
+    return { success: false, error: 'Missing conversation id' };
+  }
+
+  if (!workflowManager) {
+    return { success: false, error: 'Workflow manager is not initialized.' };
+  }
+
+  return workflowManager.resumeInteractionConversation(conversationId);
+});
+
 ipcMain.handle('delete-interaction', async (_event, id) => {
   if (!id) return { success: false, error: 'Missing interaction id' };
   const ok = db.deleteInteraction(Number(id));

@@ -85,6 +85,24 @@ function buildConversations(rows) {
   return conversations;
 }
 
+/**
+ * Request conversation resume for a history item.
+ * @param {string} conversationId
+ * @returns {Promise<void>}
+ */
+async function resumeConversation(conversationId) {
+  if (!conversationId) return;
+
+  try {
+    const result = await window.electronAPI.resumeInteractionConversation(conversationId);
+    if (!result?.success) {
+      console.warn('[History] Failed to resume conversation:', result?.error || 'unknown error');
+    }
+  } catch (error) {
+    console.warn('[History] Conversation resume failed:', error?.message || error);
+  }
+}
+
 function renderDetail(conversation) {
   const dom = getDomElements();
   if (!dom.historyDetail) return;
@@ -127,9 +145,19 @@ function renderDetail(conversation) {
         <span class="history-dot">&middot;</span>
         <span class="history-status status-${status}">${statusLabel}</span>
       </div>
+      <div class="history-detail-actions">
+        <button class="history-resume-btn" data-conversation-id="${escapeHtml(conversation.id)}" type="button" title="Resume chat" aria-label="Resume chat">&#9654;</button>
+      </div>
     </div>
     ${turnsMarkup}
   `;
+
+  const resumeBtn = dom.historyDetail.querySelector('.history-resume-btn');
+  if (resumeBtn) {
+    resumeBtn.addEventListener('click', () => {
+      void resumeConversation(conversation.id);
+    });
+  }
 }
 
 function renderList() {
