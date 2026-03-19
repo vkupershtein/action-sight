@@ -4,7 +4,7 @@
 
 Template hotkey implementation and centralized global shortcut orchestration.
 
-**Last Updated**: March 17, 2026
+**Last Updated**: March 19, 2026
 
 ## Current State Summary
 
@@ -13,6 +13,7 @@ Template hotkey implementation and centralized global shortcut orchestration.
 - Response review modal supports streaming, follow-ups, and file attachments.
 - Templates support parameters, web search toggle, and optional image/PDF input.
 - Interaction history is stored in SQLite and shown in the main window.
+- Closed chats can be resumed from history with restored turn context in response review.
 - Default template pinning can skip the template selector.
 - Per-template global hotkeys can skip the template selector and execute directly.
 
@@ -76,6 +77,11 @@ Template hotkey implementation and centralized global shortcut orchestration.
 - Added startup provider model catalog hydration (max 30 newest models per provider and free category) and renderer IPC broadcasts for override/catalog state changes.
 - Routing now prioritizes specific provider overrides when present, and otherwise preserves legacy automatic dynamic-prewarm behavior.
 - Simplified Settings provider override controls: removed per-row `Automatic/Specific` dropdown and now use a single model popover with `Automatic` as the first selectable option.
+- Added history detail `Resume Chat` action that reopens response review for a closed conversation.
+- Added resumed-chat hydration in response review from persisted conversation turns (`conversation_id`) so follow-ups continue with restored message context.
+- Added resume-specific workflow orchestration with `allowReplace=0` and restored turn/model state for next-turn continuity.
+- Added conversation retrieval/resume IPC endpoints and DB query helper for ordered full-thread loading.
+- Resume-from-history now hides the main window to tray while response review is open.
 
 ## Near-Term Notes
 

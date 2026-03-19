@@ -5,7 +5,7 @@
 Functional and stable on the OpenRouter API flow.
 
 **Version**: 2.3.0
-**Last Updated**: March 17, 2026
+**Last Updated**: March 19, 2026
 
 ## Recent Milestones
 
@@ -63,6 +63,11 @@ Functional and stable on the OpenRouter API flow.
 - Added startup override validation against the global OpenRouter model list, auto-clearing removed models back to automatic mode.
 - Added OpenRouter model catalog IPC for Settings (`max 30 newest per provider`, `max 30 newest free`) plus live renderer update broadcasts.
 - Updated routing precedence so explicit provider override IDs route directly, while automatic mode continues using dynamic prewarm and existing fallback paths.
+- Added history `Resume Chat` action in main-window detail panel.
+- Added conversation resume workflow path that restores `conversation_id`, `turn_index`, latest response, and last-used model in response review.
+- Added response-review conversation hydration from persisted turns so follow-up prompts include prior user/assistant context after reopening a closed chat.
+- Added ordered conversation retrieval API (`getInteractionsByConversationId`) plus IPC methods for conversation fetch/resume.
+- Resume-from-history now hides the main window into tray while the response modal is active.
 
 ### February 2026
 
@@ -90,6 +95,7 @@ Functional and stable on the OpenRouter API flow.
 - Template CRUD and parameter placeholders.
 - Optional image/PDF input and web search per template.
 - Interaction history stored in SQLite.
+- History conversations can be resumed after close with full follow-up context continuity.
 - System tray integration and background operation.
 
 ## Known Gaps

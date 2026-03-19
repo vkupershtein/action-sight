@@ -56,6 +56,8 @@ let currentTurnIndex = 0;
 let hasTemplateParameters = false;
 let currentViewMode = 'edit';
 let copySuccessTimeout = null;
+let resumeConversationMode = false;
+let resumeHydrationFailed = false;
 
 const markdownRenderer = new marked.Renderer();
 markdownRenderer.html = (html) => {
@@ -248,6 +250,7 @@ async function init() {
   const encodedCapturedText = urlParams.get('text') || '';
   deferInitialLlmStart = urlParams.get('deferInitialLlmStart') === '1';
   allowReplaceAction = urlParams.get('allowReplace') !== '0';
+  resumeConversationMode = urlParams.get('resumeConversation') === '1';
   
   // Decode parameters
   const templateName = encodedTemplateName !== 'Unknown Template' 
@@ -268,7 +271,7 @@ async function init() {
   setResponseViewMode('edit');
   
   // Check if we're in streaming mode (empty initial response)
-  if (!deferInitialLlmStart && (!currentResponseText || currentResponseText.trim() === '')) {
+  if (!resumeConversationMode && !deferInitialLlmStart && (!currentResponseText || currentResponseText.trim() === '')) {
     startStreamingMode();
   }
   
@@ -280,6 +283,10 @@ async function init() {
   }
   
   console.log('Initialized with template:', templateName);
+
+  if (resumeConversationMode && currentConversationId) {
+    await hydrateResumedConversationState();
+  }
 
   // Load templates and render parameters
   try {
@@ -294,6 +301,11 @@ async function init() {
       renderParameters(currentTemplate);
       initializeChatContext();
     } else {
+      supportsPreSendInput = false;
+      supportsAttachmentInput = false;
+      setupAttachmentUi();
+      renderParameters(null);
+      initializeChatContext();
       console.warn('Template object not found for:', templateName);
     }
   } catch (err) {
@@ -312,6 +324,72 @@ async function init() {
     } else {
       responseReadView?.focus();
     }
+  }
+}
+
+/**
+ * Convert persisted turns into chat messages for follow-up continuation.
+ * @param {Array<Object>} turns - Ordered interaction turns.
+ * @returns {Array<{role: string, content: string}>}
+ */
+function buildConversationMessagesFromTurns(turns) {
+  if (!Array.isArray(turns)) return [];
+
+  const messages = [];
+  turns.forEach((turn) => {
+    const promptText = normalizeMessageContent(turn?.prompt_text);
+    const responseText = normalizeMessageContent(turn?.response_text);
+
+    if (promptText) {
+      messages.push({ role: 'user', content: promptText });
+    }
+    if (responseText) {
+      messages.push({ role: 'assistant', content: responseText });
+    }
+  });
+  return messages;
+}
+
+/**
+ * Restore conversation state from persisted interaction history.
+ * @returns {Promise<void>}
+ */
+async function hydrateResumedConversationState() {
+  if (!resumeConversationMode || !currentConversationId) return;
+
+  resumeHydrationFailed = false;
+
+  try {
+    const result = await window.electronAPI.getInteractionConversation(currentConversationId);
+    const turns = Array.isArray(result?.interactions) ? result.interactions : [];
+    if (!result?.success || turns.length === 0) {
+      throw new Error(result?.error || 'Conversation not found');
+    }
+
+    const latest = turns[turns.length - 1];
+    const restoredTemplateName = normalizeMessageContent(latest?.template_name);
+    if (restoredTemplateName) {
+      templateNameElement.textContent = restoredTemplateName;
+    }
+
+    if (typeof latest?.model === 'string' && latest.model.trim().length > 0) {
+      currentModel = latest.model.trim();
+    }
+
+    currentTurnIndex = Number.isInteger(latest?.turn_index) && latest.turn_index > 0
+      ? latest.turn_index
+      : turns.length;
+    currentResponseText = typeof latest?.response_text === 'string' ? latest.response_text : '';
+    initialPromptText = normalizeMessageContent(turns[0]?.prompt_text || '');
+    chatHistoryMessages = buildConversationMessagesFromTurns(turns);
+    activeRequestMessages = [];
+    hasStartedInitialRequest = true;
+  } catch (error) {
+    resumeHydrationFailed = true;
+    currentResponseText = 'Unable to restore this conversation. Select a different chat from history.';
+    chatHistoryMessages = [];
+    activeRequestMessages = [];
+    console.warn('[ResponseReview] Failed to hydrate resumed conversation:', error?.message || error);
   }
 }
 
@@ -386,10 +464,14 @@ async function renderModelSelector() {
 
   try {
     const settings = await window.electronAPI.getLlmSettings();
-    currentModel = settings?.selectedModel || MODEL_OPTIONS[0]?.id || null;
+    if (!currentModel) {
+      currentModel = settings?.selectedModel || MODEL_OPTIONS[0]?.id || null;
+    }
   } catch (err) {
     console.warn('[ResponseReview] Failed to load selected model:', err?.message || err);
-    currentModel = MODEL_OPTIONS[0]?.id || null;
+    if (!currentModel) {
+      currentModel = MODEL_OPTIONS[0]?.id || null;
+    }
   }
 
   populateModelOptions(select, MODEL_OPTIONS, currentModel);
@@ -679,6 +761,11 @@ function cloneMessages(messages) {
 }
 
 function initializeChatContext() {
+  if (resumeConversationMode && chatHistoryMessages.length > 0) {
+    activeRequestMessages = [];
+    return;
+  }
+
   if (!currentTemplate) return;
 
   if (deferInitialLlmStart && !hasStartedInitialRequest) {
@@ -729,6 +816,10 @@ function finalizeActiveConversation() {
 
 function updateFollowupAvailability() {
   if (!sendFollowupBtn) return;
+  if (resumeHydrationFailed) {
+    sendFollowupBtn.disabled = true;
+    return;
+  }
   const isBeforeInitialRequest = deferInitialLlmStart && !hasStartedInitialRequest;
   updateInputComposerUi();
   if (isBeforeInitialRequest) {
@@ -1179,6 +1270,7 @@ async function handleRunPrompt() {
 
 async function handleSendFollowup() {
   if (isStreaming) return;
+  if (resumeHydrationFailed) return;
   if (deferInitialLlmStart && !hasStartedInitialRequest) {
     await handleRunPrompt();
     return;

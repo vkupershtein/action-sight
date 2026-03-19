@@ -131,6 +131,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Interaction history
   getInteractions: (limit) => ipcRenderer.invoke('get-interactions', limit),
+  getInteractionConversation: (conversationId) => ipcRenderer.invoke('get-interaction-conversation', conversationId),
+  resumeInteractionConversation: (conversationId) => ipcRenderer.invoke('resume-interaction-conversation', conversationId),
   deleteInteraction: (id) => ipcRenderer.invoke('delete-interaction', id),
   deleteInteractionConversation: (conversationId) => ipcRenderer.invoke('delete-interaction-conversation', conversationId),
   onInteractionCreated: (callback) => {
