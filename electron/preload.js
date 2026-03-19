@@ -122,6 +122,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   setLlmParams: (params) => ipcRenderer.invoke('set-llm-params', params),
   openExternalUrl: (url) => ipcRenderer.invoke('open-external-url', url),
+  copyTextToClipboard: (text) => ipcRenderer.invoke('copy-text-to-clipboard', text),
 
   requestLlmResponse: (payload) => ipcRenderer.invoke('llm-request', payload),
   onLlmError: (callback) => {

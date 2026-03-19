@@ -11,6 +11,7 @@ import DOMPurify from '../../node_modules/dompurify/dist/purify.es.mjs';
 const templateNameElement = document.getElementById('templateName');
 const responseTextArea = document.getElementById('responseText');
 const responseReadView = document.getElementById('responseReadView');
+const copyResponseBtn = document.getElementById('copyResponseBtn');
 const editModeBtn = document.getElementById('editModeBtn');
 const readModeBtn = document.getElementById('readModeBtn');
 const responseHint = document.querySelector('.hint');
@@ -54,6 +55,7 @@ let currentConversationId = '';
 let currentTurnIndex = 0;
 let hasTemplateParameters = false;
 let currentViewMode = 'edit';
+let copySuccessTimeout = null;
 
 const markdownRenderer = new marked.Renderer();
 markdownRenderer.html = (html) => {
@@ -111,6 +113,88 @@ function syncResponseDisplays() {
     responseTextArea.value = displayText;
   }
   renderReadModeContent(displayText);
+  updateCopyResponseButtonState();
+}
+
+/**
+ * Update availability and labeling for response-copy action.
+ * @returns {void}
+ */
+function updateCopyResponseButtonState() {
+  if (!copyResponseBtn) return;
+  const hasCopyableResponse = typeof currentResponseText === 'string' && currentResponseText.length > 0;
+  copyResponseBtn.disabled = !hasCopyableResponse;
+  if (!hasCopyableResponse) {
+    clearCopySuccessState();
+  }
+  if (!copyResponseBtn.classList.contains('is-copied')) {
+    copyResponseBtn.title = 'Copy response';
+    copyResponseBtn.setAttribute('aria-label', 'Copy response');
+  }
+}
+
+/**
+ * Clear temporary copied-state visuals for response-copy action.
+ * @returns {void}
+ */
+function clearCopySuccessState() {
+  if (!copyResponseBtn) return;
+  if (copySuccessTimeout) {
+    clearTimeout(copySuccessTimeout);
+    copySuccessTimeout = null;
+  }
+
+  copyResponseBtn.classList.remove('is-copied');
+  copyResponseBtn.title = 'Copy response';
+  copyResponseBtn.setAttribute('aria-label', 'Copy response');
+}
+
+/**
+ * Enter temporary copied-state visuals for response-copy action.
+ * @returns {void}
+ */
+function setCopySuccessState() {
+  if (!copyResponseBtn) return;
+  clearCopySuccessState();
+  copyResponseBtn.classList.add('is-copied');
+  copyResponseBtn.title = 'Copied';
+  copyResponseBtn.setAttribute('aria-label', 'Copied');
+  copySuccessTimeout = setTimeout(() => {
+    copySuccessTimeout = null;
+    if (!copyResponseBtn) return;
+    copyResponseBtn.classList.remove('is-copied');
+    copyResponseBtn.title = 'Copy response';
+    copyResponseBtn.setAttribute('aria-label', 'Copy response');
+  }, 1400);
+}
+
+/**
+ * Copy the raw response text to system clipboard.
+ * @returns {Promise<void>}
+ */
+async function handleCopyResponse() {
+  const responseText = typeof currentResponseText === 'string' ? currentResponseText : '';
+  if (!responseText.length || copyResponseBtn?.disabled) {
+    updateCopyResponseButtonState();
+    return;
+  }
+
+  try {
+    if (!window.electronAPI?.copyTextToClipboard) {
+      throw new Error('Clipboard bridge is unavailable.');
+    }
+
+    const result = await window.electronAPI.copyTextToClipboard(responseText);
+    const success = typeof result === 'boolean' ? result : Boolean(result?.success);
+    if (!success) {
+      throw new Error(result?.error || 'Failed to copy response.');
+    }
+
+    setCopySuccessState();
+  } catch (error) {
+    clearCopySuccessState();
+    console.warn('[ResponseReview] Failed to copy response:', error?.message || error);
+  }
 }
 
 /**
@@ -944,7 +1028,12 @@ function setupEventListeners() {
       waitingPlaceholderText = '';
       currentResponseText = responseTextArea.value;
       renderReadModeContent(currentResponseText);
+      updateCopyResponseButtonState();
     });
+  }
+
+  if (copyResponseBtn) {
+    copyResponseBtn.addEventListener('click', handleCopyResponse);
   }
 
   // Replace text button

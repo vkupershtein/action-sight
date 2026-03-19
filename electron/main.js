@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Tray, Menu, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, Tray, Menu, shell, clipboard } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const log = require('electron-log');
@@ -1157,6 +1157,16 @@ ipcMain.handle('open-external-url', async (_event, rawUrl) => {
     return { success: true };
   } catch (error) {
     return { success: false, error: error?.message || 'Failed to open URL.' };
+  }
+});
+
+ipcMain.handle('copy-text-to-clipboard', async (_event, rawText) => {
+  try {
+    const text = typeof rawText === 'string' ? rawText : '';
+    clipboard.writeText(text);
+    return { success: true };
+  } catch (error) {
+    return { success: false, error: error?.message || 'Failed to copy text.' };
   }
 });
 

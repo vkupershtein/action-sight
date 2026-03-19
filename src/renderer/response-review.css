@@ -156,12 +156,19 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  margin-bottom: 8px;
   padding: 4px;
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.16);
   background: rgba(0, 0, 0, 0.28);
   width: fit-content;
+}
+
+.response-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
 }
 
 .mode-toggle-btn {
@@ -281,6 +288,55 @@ body {
 .review-content textarea:focus {
   border-color: #4a90e2;
   box-shadow: 0 0 0 2px rgba(74, 144, 226, 0.1);
+}
+
+.response-copy-btn {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(12, 18, 30, 0.82);
+  color: #ffffff;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.2s ease, color 0.2s ease;
+}
+
+.response-copy-btn:hover:not(:disabled) {
+  background: rgba(74, 144, 226, 0.28);
+  border-color: rgba(74, 144, 226, 0.55);
+  transform: translateY(-1px);
+}
+
+.response-copy-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(74, 144, 226, 0.45);
+}
+
+.response-copy-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.response-copy-btn .copy-icon-success {
+  display: none;
+}
+
+.response-copy-btn.is-copied {
+  background: rgba(76, 175, 80, 0.3);
+  border-color: rgba(76, 175, 80, 0.6);
+  color: #d8ffd8;
+}
+
+.response-copy-btn.is-copied .copy-icon-default {
+  display: none;
+}
+
+.response-copy-btn.is-copied .copy-icon-success {
+  display: inline;
 }
 
 .followup-container {
