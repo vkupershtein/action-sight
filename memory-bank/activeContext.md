@@ -75,6 +75,7 @@ Template hotkey implementation and centralized global shortcut orchestration.
 - Added startup validation of stored provider override model IDs against the latest OpenRouter `/v1/models`; missing models now auto-reset to `Automatic`.
 - Added startup provider model catalog hydration (max 30 newest models per provider and free category) and renderer IPC broadcasts for override/catalog state changes.
 - Routing now prioritizes specific provider overrides when present, and otherwise preserves legacy automatic dynamic-prewarm behavior.
+- Simplified Settings provider override controls: removed per-row `Automatic/Specific` dropdown and now use a single model popover with `Automatic` as the first selectable option.
 
 ## Near-Term Notes
 

@@ -59,6 +59,7 @@ Functional and stable on the OpenRouter API flow.
 - Restricted free candidate pool to models where `pricing.completion` is numeric zero, with safe fallback back to `openrouter/free` when no eligible free picks are available.
 - Added provider-level model override persistence (`provider_model_overrides`) with automatic-mode fallback semantics.
 - Added Settings UI for provider model overrides (`Free Models`, `OpenAI`, `Anthropic`, `Gemini`, `Mistral`, `Llama`, `Qwen`) using a grid popover picker and `Automatic`/`Specific` mode control.
+- Simplified provider override settings UX: each provider row now opens one popover that includes `Automatic` as the first option, removing the separate `Automatic`/`Specific` dropdown.
 - Added startup override validation against the global OpenRouter model list, auto-clearing removed models back to automatic mode.
 - Added OpenRouter model catalog IPC for Settings (`max 30 newest per provider`, `max 30 newest free`) plus live renderer update broadcasts.
 - Updated routing precedence so explicit provider override IDs route directly, while automatic mode continues using dynamic prewarm and existing fallback paths.
