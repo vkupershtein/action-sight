@@ -71,6 +71,8 @@ Functional and stable on the OpenRouter API flow.
 - Added response-review conversation hydration from persisted turns so follow-up prompts include prior user/assistant context after reopening a closed chat.
 - Added ordered conversation retrieval API (`getInteractionsByConversationId`) plus IPC methods for conversation fetch/resume.
 - Resume-from-history now hides the main window into tray while the response modal is active.
+- Added centralized external-link navigation guards on Electron `webContents` so response hyperlinks open in the OS default browser and no in-app popup/window navigation is allowed.
+- Added response-review markdown link click interception in Read mode to route links through the existing trusted `open-external-url` IPC flow.
 
 ### February 2026
 

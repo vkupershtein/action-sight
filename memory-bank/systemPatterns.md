@@ -39,6 +39,7 @@ Responsibilities:
 - Coordinate workflow state and modal lifecycle.
 - Own the OpenRouter streaming client and model resolution.
 - Store templates, settings, and interactions in SQLite.
+- Attach global `webContents` external-link guards (`setWindowOpenHandler` + `will-navigate`) so trusted `http/https` links open via the OS browser and in-app navigation/popups are blocked.
 
 ### 1a. Hotkey Manager (`electron/hotkey-manager.js`)
 
@@ -124,6 +125,7 @@ interactions:
 - Model selector and history UI.
 - Settings modal (hotkey, API key, LLM params).
 - Template catalog modal (local file and optional remote cache).
+- Response review markdown Read mode intercepts anchor clicks and forwards URLs to main-process external opener IPC.
 
 ## Workflow Flow
 

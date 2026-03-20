@@ -106,6 +106,30 @@ function renderReadModeContent(sourceText) {
 }
 
 /**
+ * Open a clicked markdown link in the system browser and block in-window navigation.
+ * @param {MouseEvent} event - Click event from read mode container.
+ * @returns {Promise<void>}
+ */
+async function handleReadModeLinkClick(event) {
+  const anchor = event?.target?.closest?.('a[href]');
+  if (!anchor) return;
+
+  event.preventDefault();
+  event.stopPropagation();
+
+  const href = anchor.getAttribute('href') || '';
+  if (!href || !window.electronAPI?.openExternalUrl) {
+    return;
+  }
+
+  try {
+    await window.electronAPI.openExternalUrl(href);
+  } catch (error) {
+    console.warn('[ResponseReview] Failed to open external link:', error?.message || error);
+  }
+}
+
+/**
  * Synchronize response text across edit and read surfaces.
  * @returns {void}
  */
@@ -1125,6 +1149,12 @@ function setupEventListeners() {
 
   if (copyResponseBtn) {
     copyResponseBtn.addEventListener('click', handleCopyResponse);
+  }
+
+  if (responseReadView) {
+    responseReadView.addEventListener('click', (event) => {
+      void handleReadModeLinkClick(event);
+    });
   }
 
   // Replace text button

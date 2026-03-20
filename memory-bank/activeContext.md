@@ -85,6 +85,8 @@ Template hotkey implementation and centralized global shortcut orchestration.
 - Added resume-specific workflow orchestration with `allowReplace=0` and restored turn/model state for next-turn continuity.
 - Added conversation retrieval/resume IPC endpoints and DB query helper for ordered full-thread loading.
 - Resume-from-history now hides the main window to tray while response review is open.
+- Added centralized external-link guards for all Electron webContents so in-app link navigations/popups are denied and trusted `http/https` URLs open in the system browser.
+- Response review Read mode now intercepts markdown link clicks and routes them through the secure external URL IPC bridge.
 
 ## Near-Term Notes
 

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Tray, Menu, shell, clipboard } = require('electron');
+const { app, BrowserWindow, ipcMain, Tray, Menu, clipboard } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const log = require('electron-log');
@@ -27,6 +27,11 @@ const {
   hasImageAttachment,
   prewarmProviderSelections
 } = require('./openrouter-dynamic-routing');
+const {
+  normalizeTrustedExternalUrl,
+  openUrlInDefaultBrowser,
+  attachExternalNavigationGuards
+} = require('./external-link-handler');
 
 if (require('electron-squirrel-startup')) app.quit();
 
@@ -427,6 +432,40 @@ function setLaunchAtLoginEnabled(enabled) {
   }
 }
 
+/**
+ * Read persisted startup preference and normalize to boolean.
+ * @returns {boolean}
+ */
+function getPersistedLaunchAtLoginPreference() {
+  const stored = db?.getSetting(SETTINGS_KEYS.LAUNCH_AT_LOGIN);
+  if (typeof stored !== 'string') {
+    return true;
+  }
+
+  const normalized = stored.trim().toLowerCase();
+  if (!normalized) {
+    return true;
+  }
+
+  return normalized === 'true';
+}
+
+/**
+ * Synchronize OS login-item state to the persisted startup preference.
+ * @returns {void}
+ */
+function syncLaunchAtLoginFromSettings() {
+  if (!isLaunchAtLoginSupported()) {
+    return;
+  }
+
+  const desired = getPersistedLaunchAtLoginPreference();
+  const result = setLaunchAtLoginEnabled(desired);
+  if (!result?.success) {
+    console.warn('[Startup] Failed to sync launch-at-login preference:', result?.error);
+  }
+}
+
 function shouldStartWindowHiddenAtLaunch() {
   if (process.argv.includes(LAUNCH_AT_LOGIN_ARG)) {
     return true;
@@ -677,6 +716,10 @@ if (gotSingleInstanceLock) {
   });
 }
 
+app.on('web-contents-created', (_event, webContents) => {
+  attachExternalNavigationGuards(webContents);
+});
+
 app.whenReady().then(() => {
   if (IS_DEBUG_LOG) {
     log.info('[Main] Debug logging enabled');
@@ -685,6 +728,7 @@ app.whenReady().then(() => {
 
   // Initialize database
   db = new Database(path.join(app.getPath('userData'), 'prompts.db'));
+  syncLaunchAtLoginFromSettings();
   
   // Initialize clipboard manager
   clipboardManager = new ClipboardManager();
@@ -1148,12 +1192,12 @@ ipcMain.handle('set-llm-params', async (_event, params) => {
 
 ipcMain.handle('open-external-url', async (_event, rawUrl) => {
   try {
-    const url = new URL(String(rawUrl || '').trim());
-    if (!['http:', 'https:'].includes(url.protocol)) {
+    const url = normalizeTrustedExternalUrl(rawUrl);
+    if (!url) {
       return { success: false, error: 'Invalid URL protocol.' };
     }
 
-    await shell.openExternal(url.toString());
+    await openUrlInDefaultBrowser(url);
     return { success: true };
   } catch (error) {
     return { success: false, error: error?.message || 'Failed to open URL.' };

@@ -98,7 +98,7 @@ class TemplateDatabase {
 
     const launchAtLoginSetting = this.getSetting('launch_at_login');
     if (!launchAtLoginSetting) {
-      this.setSetting('launch_at_login', 'false');
+      this.setSetting('launch_at_login', 'true');
     }
 
     // Create a trigger to update updated_at timestamp
