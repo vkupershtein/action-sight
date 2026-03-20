@@ -3,6 +3,13 @@ const fs = require('fs');
 const path = require('path');
 
 const BUNDLED_TEMPLATE_CATALOG_PATH = path.join(__dirname, '..', 'src', 'renderer', 'config', 'prompt-templates.json');
+const DEFAULT_TEMPLATE_HOTKEY_CANDIDATES = [
+  'CommandOrControl+1',
+  'CommandOrControl+2',
+  'CommandOrControl+3',
+  'CommandOrControl+4',
+  'CommandOrControl+5'
+];
 
 class TemplateDatabase {
   constructor(dbPath) {
@@ -106,6 +113,7 @@ class TemplateDatabase {
     this.db.exec(triggerSQL);
 
     this.seedTemplatesFromBundledCatalogOnFirstLaunch();
+    this.assignDefaultTemplateHotkeysOnStartup();
 
     // Create interactions table if it doesn't exist
     const createInteractionsSQL = `
@@ -167,6 +175,9 @@ class TemplateDatabase {
     `);
     
     const normalized = this.normalizeTemplateInput(template);
+    if (!normalized.template_hotkey) {
+      normalized.template_hotkey = this.getFirstAvailableDefaultTemplateHotkey();
+    }
     const info = stmt.run(
       template.name,
       template.prompt,
@@ -448,6 +459,94 @@ class TemplateDatabase {
   templateExistsByNameAndPrompt(name, prompt) {
     const row = this.db.prepare('SELECT 1 FROM templates WHERE name = ? AND prompt = ? LIMIT 1').get(name, prompt);
     return Boolean(row);
+  }
+
+  /**
+   * Assign missing numeric template hotkeys for existing templates on startup.
+   * @returns {void}
+   */
+  assignDefaultTemplateHotkeysOnStartup() {
+    const templateIds = this.getTemplateIdsMissingHotkeysInDbOrder();
+    if (templateIds.length === 0) return;
+
+    const usedHotkeys = this.getReservedDefaultTemplateHotkeys();
+    const updates = [];
+
+    for (const templateId of templateIds) {
+      const nextHotkey = this.getFirstAvailableDefaultTemplateHotkey(usedHotkeys);
+      if (!nextHotkey) break;
+      updates.push({ id: templateId, hotkey: nextHotkey });
+      usedHotkeys.add(nextHotkey);
+    }
+
+    if (updates.length === 0) return;
+    const assign = this.db.prepare('UPDATE templates SET template_hotkey = ? WHERE id = ?');
+    const transaction = this.db.transaction((items) => {
+      items.forEach((item) => {
+        assign.run(item.hotkey, item.id);
+      });
+    });
+    transaction(updates);
+  }
+
+  /**
+   * Return template IDs without explicit hotkeys in DB list order.
+   * @returns {number[]}
+   */
+  getTemplateIdsMissingHotkeysInDbOrder() {
+    const rows = this.db.prepare(`
+      SELECT id
+      FROM templates
+      WHERE template_hotkey IS NULL OR TRIM(template_hotkey) = ''
+      ORDER BY datetime(created_at) DESC, id DESC
+    `).all();
+    return rows
+      .map((row) => Number(row.id))
+      .filter((id) => Number.isFinite(id) && id > 0);
+  }
+
+  /**
+   * Return reserved default-hotkey candidates from settings and templates.
+   * @returns {Set<string>}
+   */
+  getReservedDefaultTemplateHotkeys() {
+    const used = this.getUsedTemplateHotkeys();
+    const globalHotkey = this.normalizeTemplateHotkey(this.getSetting('global_hotkey'));
+    if (globalHotkey && DEFAULT_TEMPLATE_HOTKEY_CANDIDATES.includes(globalHotkey)) {
+      used.add(globalHotkey);
+    }
+    return used;
+  }
+
+  /**
+   * Return all currently assigned template hotkeys that are in the default candidate pool.
+   * @returns {Set<string>}
+   */
+  getUsedTemplateHotkeys() {
+    const rows = this.db.prepare(`
+      SELECT template_hotkey
+      FROM templates
+      WHERE template_hotkey IS NOT NULL AND TRIM(template_hotkey) != ''
+    `).all();
+
+    return rows.reduce((acc, row) => {
+      const hotkey = this.normalizeTemplateHotkey(row?.template_hotkey);
+      if (hotkey && DEFAULT_TEMPLATE_HOTKEY_CANDIDATES.includes(hotkey)) {
+        acc.add(hotkey);
+      }
+      return acc;
+    }, new Set());
+  }
+
+  /**
+   * Return the first free default numeric hotkey.
+   * @param {Set<string>|null} usedHotkeys
+   * @returns {string|null}
+   */
+  getFirstAvailableDefaultTemplateHotkey(usedHotkeys = null) {
+    const used = usedHotkeys instanceof Set ? usedHotkeys : this.getReservedDefaultTemplateHotkeys();
+    const next = DEFAULT_TEMPLATE_HOTKEY_CANDIDATES.find((candidate) => !used.has(candidate));
+    return next || null;
   }
 
   normalizeTemplateInput(template) {

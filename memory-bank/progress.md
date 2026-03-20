@@ -5,7 +5,7 @@
 Functional and stable on the OpenRouter API flow.
 
 **Version**: 2.3.0
-**Last Updated**: March 19, 2026
+**Last Updated**: March 20, 2026
 
 ## Recent Milestones
 
@@ -43,6 +43,9 @@ Functional and stable on the OpenRouter API flow.
 - Added centralized `HotkeyManager` that owns all `globalShortcut` registration, unregistering, conflict detection, and re-sync lifecycle.
 - Added hotkey conflict enforcement in both directions: main hotkey vs template hotkeys and template hotkey vs main/other templates.
 - Added template-modal hotkey record/clear controls and template-list hotkey badge rendering.
+- Corrected the Settings hotkey hint to `Ctrl+Space` so UI guidance matches the actual default global shortcut.
+- Added default template-hotkey auto-assignment (`CommandOrControl+1..5`) during template creation when no explicit template hotkey is provided.
+- Added startup hotkey backfill that assigns remaining free `CommandOrControl+1..5` shortcuts in DB sidebar order while preserving existing template hotkeys.
 - Normalized OpenRouter HTTP error formatting so API failures now surface readable messages rather than raw JSON payloads.
 - Added user-friendly handling for OpenRouter credit failures (HTTP 402 and related budget text), including token-limit guidance and a `Connect OpenRouter` notification action.
 - Replaced prewarmed best-model/provider resolution with router-based model selection: free requests now use `openrouter/free`, and provider shortcuts use `openrouter/auto` constrained by provider allowlists.

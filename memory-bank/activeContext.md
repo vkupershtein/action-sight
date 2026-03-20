@@ -4,7 +4,7 @@
 
 Template hotkey implementation and centralized global shortcut orchestration.
 
-**Last Updated**: March 19, 2026
+**Last Updated**: March 20, 2026
 
 ## Current State Summary
 
@@ -60,6 +60,9 @@ Template hotkey implementation and centralized global shortcut orchestration.
 - Global hotkey updates now validate conflicts against all template hotkeys.
 - Template add/edit now validates hotkey conflicts against main hotkey and other templates before save.
 - Added template-modal hotkey record/clear UI and sidebar hotkey badge display.
+- Settings modal hotkey hint now shows `Ctrl+Space` to match the real default global hotkey.
+- Added DB-level default template-hotkey allocation for `CommandOrControl+1..5` when saving templates without explicit hotkeys.
+- Added startup template-hotkey backfill that assigns free `CommandOrControl+1..5` hotkeys in DB sidebar order while skipping templates that already have hotkeys.
 - OpenRouter HTTP error handling now normalizes API payloads to readable text (instead of raw JSON blobs) before surfacing errors to workflow/UI.
 - Main-window LLM error notifications now map OpenRouter 402 credit/max-token failures and missing-key errors to human-readable guidance and attach a `Connect OpenRouter` action button.
 - Model routing now uses OpenRouter routers instead of prewarmed concrete IDs: free selection uses `openrouter/free`, provider shortcuts use `openrouter/auto` with provider-scoped allowlists.
