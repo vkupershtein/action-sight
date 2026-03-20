@@ -249,6 +249,30 @@ body {
   margin: 0 0 12px;
 }
 
+.response-read-view a {
+  color: #8fc6ff;
+  text-decoration: underline;
+  text-decoration-color: rgba(143, 198, 255, 0.55);
+  text-underline-offset: 2px;
+  transition: color 0.2s ease, text-decoration-color 0.2s ease;
+}
+
+.response-read-view a:visited {
+  color: #b6b2ff;
+  text-decoration-color: rgba(182, 178, 255, 0.5);
+}
+
+.response-read-view a:hover {
+  color: #c8e5ff;
+  text-decoration-color: rgba(200, 229, 255, 0.95);
+}
+
+.response-read-view a:focus-visible {
+  outline: 2px solid rgba(143, 198, 255, 0.7);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
 .response-read-view ul,
 .response-read-view ol {
   margin: 0 0 12px 22px;
