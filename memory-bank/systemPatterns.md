@@ -78,6 +78,9 @@ interactions:
   status, error, created_at, updated_at
 ```
 
+- Assigns default template hotkeys from `CommandOrControl+1` to `CommandOrControl+5` when templates are saved without explicit hotkeys.
+- Backfills missing default numeric template hotkeys on startup in DB order while reserving already-used template hotkeys and the main global hotkey if it overlaps.
+
 ### 4. Clipboard Manager (`electron/clipboard.js`)
 
 - Captures selected text via native Windows automation.
