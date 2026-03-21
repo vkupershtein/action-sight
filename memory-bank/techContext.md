@@ -21,6 +21,7 @@
 prompt-catcher/
   electron/
     main.js
+    openrouter-free-probe.js
     preload.js
     workflow-manager.js
     openrouter-client.js
