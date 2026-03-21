@@ -40,7 +40,6 @@ let waitingPlaceholderText = '';
 let deferInitialLlmStart = false;
 let hasStartedInitialRequest = false;
 let supportsPreSendInput = false;
-let supportsAttachmentInput = false;
 let selectedAttachments = [];
 let initialComposedInputText = '';
 let allowReplaceAction = true;
@@ -320,13 +319,11 @@ async function init() {
     if (currentTemplate) {
       const templatePreSendInputEnabled = templateAllowsPreSendInput(currentTemplate);
       supportsPreSendInput = templatePreSendInputEnabled || shouldUseForcedInitialInputMode(currentTemplate);
-      supportsAttachmentInput = templatePreSendInputEnabled;
       setupAttachmentUi();
       renderParameters(currentTemplate);
       initializeChatContext();
     } else {
       supportsPreSendInput = false;
-      supportsAttachmentInput = false;
       setupAttachmentUi();
       renderParameters(null);
       initializeChatContext();
@@ -526,7 +523,7 @@ async function renderModelSelector() {
 function setupAttachmentUi() {
   if (!attachmentInput) return;
 
-  const attachmentsEnabled = supportsAttachmentInput;
+  const attachmentsEnabled = true;
   if (addAttachmentBtn) {
     addAttachmentBtn.style.display = attachmentsEnabled ? 'inline-flex' : 'none';
   }
@@ -591,7 +588,6 @@ function getAttachmentAcceptValue() {
 }
 
 function getAttachmentType(file) {
-  if (!supportsAttachmentInput) return null;
   const mime = file?.type || '';
   if (mime.startsWith('image/')) return 'image';
   if (mime === 'application/pdf' || file?.name?.toLowerCase()?.endsWith('.pdf')) return 'pdf';

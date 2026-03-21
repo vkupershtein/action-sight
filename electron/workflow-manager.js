@@ -296,9 +296,7 @@ class WorkflowManager {
    * Handle response update for streaming
    * @param {string} responseText - Partial response from chatbot
    */
-  onResponseUpdate(responseText) {
-    console.log('[Workflow] Response update received, length:', responseText.length);
-    
+  onResponseUpdate(responseText) {    
     this.currentResponse = responseText;
     this.currentResponseCompleted = false;
     this.flushInteraction(false);
@@ -314,7 +312,6 @@ class WorkflowManager {
     if (this.responseReviewWindow && this.responseReviewWindow.webContents) {
       try {
         this.responseReviewWindow.webContents.send('response-update', responseText);
-        console.log('[Workflow] Sent streaming update to response review');
       } catch (error) {
         console.warn('[Workflow] Could not send streaming update:', error.message);
       }
