@@ -88,6 +88,7 @@ Template hotkey implementation and centralized global shortcut orchestration.
 - Added centralized external-link guards for all Electron webContents so in-app link navigations/popups are denied and trusted `http/https` URLs open in the system browser.
 - Response review Read mode now intercepts markdown link clicks and routes them through the secure external URL IPC bridge.
 - Response review attachment controls are now always available across all chats (including templates without pre-send input, resumed chats, and missing-template fallback), while pre-send input rules continue to control only deferred initial-send behavior.
+- Response review composer now supports drag-and-drop file attachments (images/PDFs) with active drop-zone visual feedback, reusing the same attachment normalization path as file-picker uploads.
 - Added background-only free-model health probing in main process (`electron/openrouter-free-probe.js`) with a default probe cap of 10 models and first-token latency ranking.
 - Free automatic routing (`openrouter/free` without free override) now prefers fresh probe winner results, then falls back to prewarm largest-context picks, then `openrouter/free`.
 - Added event-driven free-probe triggers: startup probe and reprobe on free-request failure/cancellation (no stale-age trigger).
