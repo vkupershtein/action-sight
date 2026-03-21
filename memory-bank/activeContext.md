@@ -4,7 +4,7 @@
 
 Template hotkey implementation and centralized global shortcut orchestration.
 
-**Last Updated**: March 20, 2026
+**Last Updated**: March 21, 2026
 
 ## Current State Summary
 
@@ -87,6 +87,11 @@ Template hotkey implementation and centralized global shortcut orchestration.
 - Resume-from-history now hides the main window to tray while response review is open.
 - Added centralized external-link guards for all Electron webContents so in-app link navigations/popups are denied and trusted `http/https` URLs open in the system browser.
 - Response review Read mode now intercepts markdown link clicks and routes them through the secure external URL IPC bridge.
+- Added background-only free-model health probing in main process (`electron/openrouter-free-probe.js`) with a default probe cap of 10 models and first-token latency ranking.
+- Free automatic routing (`openrouter/free` without free override) now prefers fresh probe winner results, then falls back to prewarm largest-context picks, then `openrouter/free`.
+- Added event-driven free-probe triggers: startup probe and reprobe on free-request failure/cancellation (no stale-age trigger).
+- Added structured probe/routing logs with correlation IDs (`probe.start`, `probe.candidate.result` in debug, `probe.complete`, `probe.fallback`, `routing.free.selected`) while avoiding prompt/response content logging.
+- Free probe candidate filtering now explicitly excludes OpenRouter router aliases (`openrouter/free`, `openrouter/auto`) so only concrete free model IDs are health-checked.
 
 ## Near-Term Notes
 

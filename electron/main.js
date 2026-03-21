@@ -1,6 +1,7 @@
 const { app, BrowserWindow, ipcMain, Tray, Menu, clipboard } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const { randomUUID } = require('crypto');
 const log = require('electron-log');
 const Database = require('./database');
 const ClipboardManager = require('./clipboard');
@@ -27,6 +28,7 @@ const {
   hasImageAttachment,
   prewarmProviderSelections
 } = require('./openrouter-dynamic-routing');
+const { probeFreeModels } = require('./openrouter-free-probe');
 const {
   normalizeTrustedExternalUrl,
   openUrlInDefaultBrowser,
@@ -61,6 +63,26 @@ let openRouterDynamicRoutingState = {
   updatedAt: 0,
   lastError: ''
 };
+let freeModelProbeState = {
+  status: 'idle',
+  lastProbeAt: 0,
+  trigger: '',
+  winnerModel: null,
+  healthyModels: [],
+  results: [],
+  lastError: ''
+};
+let freeModelProbePromise = null;
+let activeFreeRequestCorrelationId = null;
+
+const FREE_PROBE_MAX_MODELS = Number.isFinite(Number(process.env.FREE_PROBE_MAX_MODELS))
+  ? Math.max(1, Math.floor(Number(process.env.FREE_PROBE_MAX_MODELS)))
+  : 10;
+const FREE_PROBE_TIMEOUT_MS = Number.isFinite(Number(process.env.FREE_PROBE_TIMEOUT_MS))
+  ? Math.max(1000, Math.floor(Number(process.env.FREE_PROBE_TIMEOUT_MS)))
+  : 7000;
+const FREE_PROBE_VERBOSE_LOGS = String(process.env.FREE_PROBE_VERBOSE_LOGS || '').trim().toLowerCase() === 'true';
+const FREE_PROBE_EXCLUDED_MODEL_IDS = new Set(['openrouter/free', 'openrouter/auto']);
 
 const SETTINGS_KEYS = {
   ONBOARDING_SEEN: 'onboarding_seen',
@@ -233,7 +255,7 @@ function normalizeLegacyModelId(modelId) {
 
 /**
  * Refresh in-memory provider model routing table.
- * @returns {Promise<void>}
+ * @returns {Promise<Object>}
  */
 async function refreshOpenRouterDynamicRoutingState() {
   const { apiKey } = resolveOpenRouterApiKeyWithSource();
@@ -246,48 +268,297 @@ async function refreshOpenRouterDynamicRoutingState() {
   } else {
     console.log('[Main] Dynamic routing prewarm source:', nextState.source);
   }
+  return nextState;
+}
+
+/**
+ * Build candidate list for free-model health probing.
+ * @returns {string[]}
+ */
+function getFreeProbeCandidateModelIds() {
+  const catalogFree = Array.isArray(openRouterDynamicRoutingState?.modelCatalog?.free)
+    ? openRouterDynamicRoutingState.modelCatalog.free
+    : [];
+  const fromCatalog = catalogFree
+    .map((entry) => String(entry?.id || '').trim())
+    .filter((id) => id.length > 0);
+  const fromPrimary = String(openRouterDynamicRoutingState?.freePrimary || '').trim();
+  const fromFallback = String(openRouterDynamicRoutingState?.freeFallback || '').trim();
+  const combined = [
+    ...fromCatalog,
+    ...(fromPrimary ? [fromPrimary] : []),
+    ...(fromFallback ? [fromFallback] : [])
+  ];
+  const uniqueConcreteModels = [...new Set(combined)]
+    .filter((id) => !FREE_PROBE_EXCLUDED_MODEL_IDS.has(id.toLowerCase()));
+  return uniqueConcreteModels.slice(0, FREE_PROBE_MAX_MODELS);
+}
+
+/**
+ * Determine whether a probe winner exists for free routing.
+ * @returns {boolean}
+ */
+function hasProbeWinner() {
+  return typeof freeModelProbeState?.winnerModel === 'string' && freeModelProbeState.winnerModel.trim().length > 0;
+}
+
+/**
+ * Generate a request correlation id for routing/probe logs.
+ * @returns {string}
+ */
+function createCorrelationId() {
+  if (typeof randomUUID === 'function') {
+    return randomUUID();
+  }
+  return `req-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+/**
+ * Execute one background free-model health probe.
+ * @param {Object} params - Probe params.
+ * @param {string} params.reason - Trigger reason.
+ * @param {boolean} [params.refreshCandidates=false] - Refresh model catalog before probing.
+ * @param {string|null} [params.correlationId=null] - Optional request correlation id.
+ * @returns {Promise<Object>}
+ */
+async function runFreeModelHealthProbe({ reason, refreshCandidates = false, correlationId = null }) {
+  if (freeModelProbePromise) {
+    return freeModelProbePromise;
+  }
+
+  const execute = async () => {
+    const { apiKey } = resolveOpenRouterApiKeyWithSource();
+    const startedAt = Date.now();
+    const safeReason = String(reason || 'manual');
+
+    if (!apiKey) {
+      freeModelProbeState = {
+        status: 'missing-key',
+        lastProbeAt: Date.now(),
+        trigger: safeReason,
+        winnerModel: null,
+        healthyModels: [],
+        results: [],
+        lastError: 'Missing OpenRouter API key'
+      };
+      log.info('[Probe] probe.complete', {
+        event: 'probe.complete',
+        reason: safeReason,
+        correlationId,
+        status: 'missing-key',
+        healthyCount: 0,
+        winnerModel: null,
+        durationMs: Date.now() - startedAt
+      });
+      return freeModelProbeState;
+    }
+
+    if (refreshCandidates) {
+      await refreshOpenRouterDynamicRoutingState();
+    }
+
+    const candidates = getFreeProbeCandidateModelIds();
+    log.info('[Probe] probe.start', {
+      event: 'probe.start',
+      reason: safeReason,
+      correlationId,
+      candidateCount: candidates.length,
+      cappedCount: candidates.length,
+      maxModels: FREE_PROBE_MAX_MODELS,
+      timeoutMs: FREE_PROBE_TIMEOUT_MS
+    });
+
+    if (candidates.length === 0) {
+      freeModelProbeState = {
+        status: 'empty-candidates',
+        lastProbeAt: Date.now(),
+        trigger: safeReason,
+        winnerModel: null,
+        healthyModels: [],
+        results: [],
+        lastError: 'No free model candidates available'
+      };
+      log.info('[Probe] probe.complete', {
+        event: 'probe.complete',
+        reason: safeReason,
+        correlationId,
+        status: 'empty-candidates',
+        healthyCount: 0,
+        winnerModel: null,
+        durationMs: Date.now() - startedAt
+      });
+      return freeModelProbeState;
+    }
+
+    const probeResult = await probeFreeModels({
+      apiKey,
+      modelIds: candidates,
+      timeoutMs: FREE_PROBE_TIMEOUT_MS
+    });
+
+    if (FREE_PROBE_VERBOSE_LOGS || IS_DEBUG_LOG) {
+      for (const candidateResult of probeResult.results) {
+        log.debug('[Probe] probe.candidate.result', {
+          event: 'probe.candidate.result',
+          reason: safeReason,
+          correlationId,
+          model: candidateResult.model,
+          success: candidateResult.success,
+          latencyMs: candidateResult.latencyMs,
+          timedOut: candidateResult.timedOut,
+          error: candidateResult.success ? null : candidateResult.error
+        });
+      }
+    }
+
+    const winnerModel = probeResult.winnerModel || null;
+    freeModelProbeState = {
+      status: winnerModel ? 'ready' : 'all-failed',
+      lastProbeAt: Date.now(),
+      trigger: safeReason,
+      winnerModel,
+      healthyModels: probeResult.healthyModels,
+      results: probeResult.results,
+      lastError: winnerModel ? '' : 'No healthy free models found'
+    };
+
+    log.info('[Probe] probe.complete', {
+      event: 'probe.complete',
+      reason: safeReason,
+      correlationId,
+      status: freeModelProbeState.status,
+      healthyCount: probeResult.healthyModels.length,
+      winnerModel,
+      topHealthy: probeResult.healthyModels.slice(0, 3),
+      durationMs: probeResult.durationMs
+    });
+    return freeModelProbeState;
+  };
+
+  freeModelProbePromise = execute()
+    .catch((error) => {
+      freeModelProbeState = {
+        status: 'error',
+        lastProbeAt: Date.now(),
+        trigger: String(reason || 'manual'),
+        winnerModel: null,
+        healthyModels: [],
+        results: [],
+        lastError: error?.message || 'Free model probe failed'
+      };
+      log.info('[Probe] probe.complete', {
+        event: 'probe.complete',
+        reason: String(reason || 'manual'),
+        correlationId,
+        status: 'error',
+        healthyCount: 0,
+        winnerModel: null,
+        durationMs: null,
+        error: freeModelProbeState.lastError
+      });
+      return freeModelProbeState;
+    })
+    .finally(() => {
+      freeModelProbePromise = null;
+    });
+
+  return freeModelProbePromise;
 }
 
 /**
  * Build routing parameters for an LLM request.
  * @param {string} selectedModel - UI-selected model identifier.
  * @param {Object} requestPayload - Request payload from renderer.
- * @returns {{model: string, fallbackModels: string[]|null, allowedModels: string[]|null, selectedModel: string, routingMode: string}}
+ * @param {Object} options - Additional routing options.
+ * @param {string|null} options.correlationId - Correlation id for logging.
+ * @returns {{model: string, fallbackModels: string[]|null, allowedModels: string[]|null, selectedModel: string, routingMode: string, localFallbackCandidates: string[]}}
  */
-function resolveRequestRouting(selectedModel, requestPayload = {}) {
+function resolveRequestRouting(selectedModel, requestPayload = {}, options = {}) {
   const normalizedSelection = normalizeLegacyModelId(selectedModel);
   const providerOverrides = getProviderModelOverrides(db);
+  const correlationId = options?.correlationId || null;
 
   if (normalizedSelection === 'openrouter/free') {
     const freeOverride = providerOverrides?.free;
     if (typeof freeOverride === 'string' && freeOverride.trim().length > 0) {
+      console.log('[Routing] free bypass: override enabled', {
+        event: 'routing.free.selected',
+        source: 'override',
+        model: freeOverride,
+        correlationId
+      });
       return {
         model: freeOverride,
         fallbackModels: null,
         allowedModels: null,
         selectedModel: normalizedSelection,
-        routingMode: 'free-override-direct'
+        routingMode: 'free-override-direct',
+        localFallbackCandidates: []
+      };
+    }
+
+    const prewarmPrimary = openRouterDynamicRoutingState?.freePrimary || null;
+    const prewarmFallback = openRouterDynamicRoutingState?.freeFallback || null;
+    const probeWinner = hasProbeWinner() ? String(freeModelProbeState.winnerModel || '').trim() : '';
+    if (probeWinner) {
+      const localFallbackCandidates = [
+        ...(prewarmPrimary && prewarmPrimary !== probeWinner ? [prewarmPrimary] : []),
+        ...(prewarmFallback && prewarmFallback !== probeWinner && prewarmFallback !== prewarmPrimary ? [prewarmFallback] : []),
+        'openrouter/free'
+      ];
+      console.log('[Routing] routing.free.selected', {
+        event: 'routing.free.selected',
+        source: 'probe',
+        model: probeWinner,
+        correlationId
+      });
+      return {
+        model: probeWinner,
+        fallbackModels: null,
+        allowedModels: null,
+        selectedModel: normalizedSelection,
+        routingMode: 'free-probe',
+        localFallbackCandidates
       };
     }
 
     const freePrimary = openRouterDynamicRoutingState?.freePrimary || null;
     const freeFallback = openRouterDynamicRoutingState?.freeFallback || null;
     if (freePrimary) {
+      console.log('[Routing] routing.free.selected', {
+        event: 'routing.free.selected',
+        source: 'prewarm',
+        model: freePrimary,
+        correlationId
+      });
       return {
         model: freePrimary,
         fallbackModels: freeFallback && freeFallback !== freePrimary ? [freeFallback] : null,
         allowedModels: null,
         selectedModel: normalizedSelection,
-        routingMode: 'free-dynamic'
+        routingMode: 'free-dynamic',
+        localFallbackCandidates: ['openrouter/free']
       };
     }
 
+    console.log('[Probe] probe.fallback', {
+      event: 'probe.fallback',
+      reason: openRouterDynamicRoutingState?.modelCatalog?.free?.length ? 'all-failed' : 'unavailable-list',
+      correlationId
+    });
+    console.log('[Routing] routing.free.selected', {
+      event: 'routing.free.selected',
+      source: 'router_fallback',
+      model: 'openrouter/free',
+      correlationId
+    });
     return {
       model: 'openrouter/free',
       fallbackModels: null,
       allowedModels: null,
       selectedModel: normalizedSelection,
-      routingMode: 'free-router-fallback'
+      routingMode: 'free-router-fallback',
+      localFallbackCandidates: []
     };
   }
 
@@ -302,7 +573,8 @@ function resolveRequestRouting(selectedModel, requestPayload = {}) {
           fallbackModels: null,
           allowedModels: null,
           selectedModel: normalizedSelection,
-          routingMode: 'provider-override-direct'
+          routingMode: 'provider-override-direct',
+          localFallbackCandidates: []
         };
       }
 
@@ -319,7 +591,8 @@ function resolveRequestRouting(selectedModel, requestPayload = {}) {
           fallbackModels,
           allowedModels: null,
           selectedModel: normalizedSelection,
-          routingMode: wantsVision ? 'dynamic-vision' : 'dynamic-text'
+          routingMode: wantsVision ? 'dynamic-vision' : 'dynamic-text',
+          localFallbackCandidates: []
         };
       }
 
@@ -328,7 +601,8 @@ function resolveRequestRouting(selectedModel, requestPayload = {}) {
         fallbackModels: null,
         allowedModels: [`${provider}/*`],
         selectedModel: normalizedSelection,
-        routingMode: 'provider-auto-fallback'
+        routingMode: 'provider-auto-fallback',
+        localFallbackCandidates: []
       };
     }
   }
@@ -338,7 +612,8 @@ function resolveRequestRouting(selectedModel, requestPayload = {}) {
     fallbackModels: null,
     allowedModels: null,
     selectedModel: normalizedSelection,
-    routingMode: 'direct'
+    routingMode: 'direct',
+    localFallbackCandidates: []
   };
 }
 
@@ -760,7 +1035,11 @@ app.whenReady().then(() => {
     console.warn('[Main] Failed to register hotkeys on startup:', syncHotkeysResult.error);
   }
 
-  void refreshOpenRouterDynamicRoutingState();
+  void refreshOpenRouterDynamicRoutingState()
+    .then(() => runFreeModelHealthProbe({ reason: 'startup', refreshCandidates: false }))
+    .catch((error) => {
+      console.warn('[Main] Startup routing refresh failed:', error?.message || error);
+    });
 
   // Create tray icon
   createTray();
@@ -1067,6 +1346,13 @@ ipcMain.handle('close-response-review', async () => {
   if (workflowManager) {
     workflowManager.onCloseResponseReview();
   }
+  if (activeFreeRequestCorrelationId) {
+    void runFreeModelHealthProbe({
+      reason: 'free_request_cancelled',
+      refreshCandidates: true,
+      correlationId: activeFreeRequestCorrelationId
+    });
+  }
   return true;
 });
 
@@ -1074,6 +1360,13 @@ ipcMain.handle('close-response-review', async () => {
 ipcMain.handle('cancel-response-streaming', async () => {
   if (workflowManager) {
     workflowManager.onCancelResponseStreaming();
+  }
+  if (activeFreeRequestCorrelationId) {
+    void runFreeModelHealthProbe({
+      reason: 'free_request_cancelled',
+      refreshCandidates: true,
+      correlationId: activeFreeRequestCorrelationId
+    });
   }
   return true;
 });
@@ -1217,12 +1510,20 @@ ipcMain.handle('copy-text-to-clipboard', async (_event, rawText) => {
 // LLM request (renderer -> main)
 ipcMain.handle('llm-request', async (_event, payload) => {
   const { apiKey, source: apiKeySource } = resolveOpenRouterApiKeyWithSource();
+  const correlationId = createCorrelationId();
   console.log('[Main] LLM request key source:', apiKeySource);
-  const routing = resolveRequestRouting(payload?.model, payload);
+  const routing = resolveRequestRouting(payload?.model, payload, { correlationId });
   const resolvedModel = routing.model;
-  const modelCandidates = [resolvedModel];
+  const modelCandidates = [
+    resolvedModel,
+    ...(Array.isArray(routing.localFallbackCandidates) ? routing.localFallbackCandidates : [])
+  ].filter((value, index, arr) => typeof value === 'string' && value.trim().length > 0 && arr.indexOf(value) === index);
   const fallbackModels = routing.fallbackModels;
   const allowedModels = routing.allowedModels;
+  const shouldTrackFreeAutoRequest = ['free-probe', 'free-dynamic', 'free-router-fallback'].includes(routing.routingMode);
+  if (shouldTrackFreeAutoRequest) {
+    activeFreeRequestCorrelationId = correlationId;
+  }
 
   if (allowedModels?.length) {
     console.log('[Main] Provider fallback request:', {
@@ -1236,7 +1537,8 @@ ipcMain.handle('llm-request', async (_event, payload) => {
       selected: routing.selectedModel,
       model: resolvedModel,
       fallbackModels,
-      routingMode: routing.routingMode
+      routingMode: routing.routingMode,
+      correlationId
     });
   }
 
@@ -1249,11 +1551,21 @@ ipcMain.handle('llm-request', async (_event, payload) => {
       allowedModels,
       apiKey,
       onError: (message) => {
+        if (shouldTrackFreeAutoRequest) {
+          void runFreeModelHealthProbe({
+            reason: 'free_request_failed',
+            refreshCandidates: true,
+            correlationId
+          });
+        }
         if (mainWindow && !mainWindow.isDestroyed()) {
           mainWindow.webContents.send('llm-request-error', { message });
         }
       }
     });
+  }
+  if (shouldTrackFreeAutoRequest && activeFreeRequestCorrelationId === correlationId) {
+    activeFreeRequestCorrelationId = null;
   }
   return true;
 });
