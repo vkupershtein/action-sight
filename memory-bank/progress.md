@@ -80,6 +80,9 @@ Functional and stable on the OpenRouter API flow.
 - Updated `openrouter/free` automatic routing precedence: fresh probe winner -> prewarm largest-context primary/fallback -> `openrouter/free` router fallback.
 - Added event-driven free probe triggers (startup, failure/cancellation reprobe) with structured correlation-aware logs and no prompt/response payload logging.
 - Updated free probe candidate filtering to exclude OpenRouter router aliases (`openrouter/free`, `openrouter/auto`) so probing only targets concrete free models.
+- Added startup hydration of persisted free probe winner so pre-probe requests can route to last known healthy free model.
+- Added startup invalidation of cached free winner when latest OpenRouter model catalog no longer includes it.
+- Added persistence of newly selected probe winner (`best_free_model_id`) after successful free probe runs.
 
 ### February 2026
 

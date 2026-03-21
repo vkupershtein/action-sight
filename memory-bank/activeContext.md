@@ -94,6 +94,9 @@ Template hotkey implementation and centralized global shortcut orchestration.
 - Added event-driven free-probe triggers: startup probe and reprobe on free-request failure/cancellation (no stale-age trigger).
 - Added structured probe/routing logs with correlation IDs (`probe.start`, `probe.candidate.result` in debug, `probe.complete`, `probe.fallback`, `routing.free.selected`) while avoiding prompt/response content logging.
 - Free probe candidate filtering now explicitly excludes OpenRouter router aliases (`openrouter/free`, `openrouter/auto`) so only concrete free model IDs are health-checked.
+- Free auto routing now hydrates the last persisted probe winner at startup so early requests can use it before the new probe completes.
+- Startup catalog refresh now invalidates cached free winners that no longer exist in OpenRouter `/v1/models`.
+- Successful free probes now persist their winner model ID for reuse on the next app launch.
 
 ## Near-Term Notes
 
