@@ -28,6 +28,7 @@ const sendFollowupBtn = document.getElementById('sendFollowupBtn');
 const addAttachmentBtn = document.getElementById('addAttachmentBtn');
 const attachmentInput = document.getElementById('attachmentInput');
 const attachmentList = document.getElementById('attachmentList');
+const composerShell = document.querySelector('.composer-shell');
 const parameterToggleBtn = document.getElementById('parameterToggleBtn');
 const parameterPopover = document.getElementById('parameterPopover');
 
@@ -41,6 +42,7 @@ let deferInitialLlmStart = false;
 let hasStartedInitialRequest = false;
 let supportsPreSendInput = false;
 let selectedAttachments = [];
+let composerDragDepth = 0;
 let initialComposedInputText = '';
 let allowReplaceAction = true;
 
@@ -530,6 +532,7 @@ function setupAttachmentUi() {
   if (attachmentsEnabled) {
     attachmentInput.accept = getAttachmentAcceptValue();
     attachmentInput.addEventListener('change', handleAttachmentSelection);
+    setupAttachmentDropTarget();
   }
 
   if (deferInitialLlmStart && !hasStartedInitialRequest) {
@@ -539,6 +542,19 @@ function setupAttachmentUi() {
   }
 
   updateInputComposerUi();
+}
+
+/**
+ * Register composer drag-and-drop listeners for file attachments.
+ * @returns {void}
+ */
+function setupAttachmentDropTarget() {
+  if (!composerShell) return;
+
+  composerShell.addEventListener('dragenter', handleAttachmentDragEnter);
+  composerShell.addEventListener('dragover', handleAttachmentDragOver);
+  composerShell.addEventListener('dragleave', handleAttachmentDragLeave);
+  composerShell.addEventListener('drop', handleAttachmentDrop);
 }
 
 function buildPromptText(template, inputText) {
@@ -675,6 +691,136 @@ function fileToDataUrl(file) {
   });
 }
 
+/**
+ * Apply browser drag event safeguards to keep drop behavior local to the composer.
+ * @param {DragEvent} event - Drag lifecycle event.
+ * @returns {void}
+ */
+function preventDefaultDragBehavior(event) {
+  if (!event) return;
+  event.preventDefault();
+  event.stopPropagation();
+}
+
+/**
+ * Set or clear active drag styling on the composer shell.
+ * @param {boolean} isActive - Whether drag highlight should be visible.
+ * @returns {void}
+ */
+function setComposerDragState(isActive) {
+  if (!composerShell) return;
+  composerShell.classList.toggle('is-drag-active', Boolean(isActive));
+}
+
+/**
+ * Get file list from attachment input events.
+ * @param {Event} event - Input change event.
+ * @returns {File[]}
+ */
+function getFilesFromInputEvent(event) {
+  return Array.from(event?.target?.files || []);
+}
+
+/**
+ * Get file list from drag-and-drop events.
+ * @param {DragEvent} event - Drop event.
+ * @returns {File[]}
+ */
+function getFilesFromDropEvent(event) {
+  return Array.from(event?.dataTransfer?.files || []);
+}
+
+/**
+ * Normalize and read supported attachments from a file list.
+ * @param {File[]} files - Candidate files.
+ * @returns {Promise<Array<{name: string, type: string, dataUrl: string}>>}
+ */
+async function collectSupportedAttachments(files) {
+  const normalizedFiles = Array.isArray(files) ? files : [];
+  const nextAttachments = [];
+
+  for (const file of normalizedFiles) {
+    const type = getAttachmentType(file);
+    if (!type) continue;
+
+    try {
+      const dataUrl = await fileToDataUrl(file);
+      nextAttachments.push({ name: file.name, type, dataUrl });
+    } catch (err) {
+      console.warn('[ResponseReview] Failed to read attachment:', file.name, err?.message || err);
+    }
+  }
+
+  return nextAttachments;
+}
+
+/**
+ * Append supported files to attachment state and refresh dependent UI.
+ * @param {File[]} files - Candidate files from picker or drag-drop.
+ * @returns {Promise<void>}
+ */
+async function appendSupportedAttachments(files) {
+  const nextAttachments = await collectSupportedAttachments(files);
+
+  if (!nextAttachments.length) {
+    console.warn('[ResponseReview] No supported attachments were selected.');
+    updateFollowupAvailability();
+    return;
+  }
+
+  selectedAttachments = [...selectedAttachments, ...nextAttachments];
+  renderAttachmentList();
+  updateFollowupAvailability();
+}
+
+/**
+ * Handle dragenter events for composer attachment drops.
+ * @param {DragEvent} event - Drag enter event.
+ * @returns {void}
+ */
+function handleAttachmentDragEnter(event) {
+  preventDefaultDragBehavior(event);
+  composerDragDepth += 1;
+  setComposerDragState(true);
+}
+
+/**
+ * Handle dragover events for composer attachment drops.
+ * @param {DragEvent} event - Drag over event.
+ * @returns {void}
+ */
+function handleAttachmentDragOver(event) {
+  preventDefaultDragBehavior(event);
+  setComposerDragState(true);
+}
+
+/**
+ * Handle dragleave events for composer attachment drops.
+ * @param {DragEvent} event - Drag leave event.
+ * @returns {void}
+ */
+function handleAttachmentDragLeave(event) {
+  preventDefaultDragBehavior(event);
+  composerDragDepth = Math.max(0, composerDragDepth - 1);
+  if (composerDragDepth === 0) {
+    setComposerDragState(false);
+  }
+}
+
+/**
+ * Handle dropped files and append supported attachments.
+ * @param {DragEvent} event - Drop event.
+ * @returns {Promise<void>}
+ */
+async function handleAttachmentDrop(event) {
+  preventDefaultDragBehavior(event);
+  composerDragDepth = 0;
+  setComposerDragState(false);
+  const files = getFilesFromDropEvent(event);
+  if (!files.length) return;
+  await appendSupportedAttachments(files);
+}
+
 function buildAttachmentParts() {
   return selectedAttachments.map((attachment) => {
     if (attachment.type === 'image') {
@@ -717,33 +863,13 @@ function renderAttachmentList() {
 }
 
 async function handleAttachmentSelection(event) {
-  const files = Array.from(event?.target?.files || []);
+  const files = getFilesFromInputEvent(event);
   if (!files.length) return;
-
-  const next = [];
-  for (const file of files) {
-    const type = getAttachmentType(file);
-    if (!type) continue;
-
-    try {
-      const dataUrl = await fileToDataUrl(file);
-      next.push({ name: file.name, type, dataUrl });
-    } catch (err) {
-      console.warn('[ResponseReview] Failed to read attachment:', file.name, err?.message || err);
-    }
-  }
-
-  if (!next.length) {
-    console.warn('[ResponseReview] No supported attachments were selected.');
-  } else {
-    selectedAttachments = [...selectedAttachments, ...next];
-    renderAttachmentList();
-  }
+  await appendSupportedAttachments(files);
 
   if (attachmentInput) {
     attachmentInput.value = '';
   }
-  updateFollowupAvailability();
 }
 
 function normalizeMessageContent(value) {

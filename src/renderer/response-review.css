@@ -386,6 +386,12 @@ body {
   box-shadow: 0 0 0 2px rgba(74, 144, 226, 0.12);
 }
 
+.composer-shell.is-drag-active {
+  border-color: rgba(74, 144, 226, 0.95);
+  box-shadow: 0 0 0 2px rgba(74, 144, 226, 0.25);
+  background: rgba(28, 55, 90, 0.36);
+}
+
 .attachment-list {
   display: flex;
   flex-wrap: wrap;
