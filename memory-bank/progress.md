@@ -73,6 +73,7 @@ Functional and stable on the OpenRouter API flow.
 - Resume-from-history now hides the main window into tray while the response modal is active.
 - Added centralized external-link navigation guards on Electron `webContents` so response hyperlinks open in the OS default browser and no in-app popup/window navigation is allowed.
 - Added response-review markdown link click interception in Read mode to route links through the existing trusted `open-external-url` IPC flow.
+- Updated response review composer so image/PDF attachment controls are always available for every chat turn, independent of template pre-send input mode.
 - Added main-process free-model health probe service (`electron/openrouter-free-probe.js`) that runs outside workflow/history and measures first-token latency per free model.
 - Added free probe candidate cap configuration with default `FREE_PROBE_MAX_MODELS=10`, plus `FREE_PROBE_TIMEOUT_MS` and optional `FREE_PROBE_VERBOSE_LOGS`.
 - Updated `openrouter/free` automatic routing precedence: fresh probe winner -> prewarm largest-context primary/fallback -> `openrouter/free` router fallback.
