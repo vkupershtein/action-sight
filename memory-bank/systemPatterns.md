@@ -123,6 +123,9 @@ interactions:
   - fresh probe winner model id
   - prewarm free primary/fallback (largest context)
   - `openrouter/free` router fallback
+- Free probe winner cache (`best_free_model_id`) is hydrated into in-memory probe state at startup so requests can route immediately before fresh probing finishes.
+- When startup `/v1/models` prewarm is available, cached free winners are validated against current model IDs and invalid winners are discarded.
+- Successful probe winners are persisted back into settings storage for reuse on the next launch.
 - Free probing is explicitly isolated from workflow/history: no interaction records, no response-review updates, and no renderer chat mutations.
 - Free probe triggers are event-driven (startup and free-request failure/cancellation) with structured correlation-id logs for probe and routing decisions.
 

@@ -18,6 +18,8 @@ const {
   getProviderModelOverrides,
   setProviderModelOverrides,
   setProviderModelOverride,
+  getBestFreeModelCache,
+  setBestFreeModelCache,
   getLlmSettings,
   setLlmParams
 } = require('./openrouter-settings');
@@ -242,6 +244,40 @@ function validateProviderOverridesAgainstAvailableModels() {
 }
 
 /**
+ * Clear cached free winner when latest OpenRouter catalog no longer includes it.
+ * @returns {void}
+ */
+function validateCachedFreeWinnerAgainstAvailableModels() {
+  if (openRouterDynamicRoutingState?.source !== 'api') {
+    return;
+  }
+
+  const winnerModel = String(freeModelProbeState?.winnerModel || '').trim();
+  if (!winnerModel) {
+    return;
+  }
+
+  const availableModelIds = new Set(openRouterDynamicRoutingState?.availableModelIds || []);
+  if (availableModelIds.size === 0 || availableModelIds.has(winnerModel)) {
+    return;
+  }
+
+  freeModelProbeState = {
+    ...freeModelProbeState,
+    status: 'stale',
+    winnerModel: null,
+    healthyModels: [],
+    results: [],
+    lastError: 'Cached winner was removed from OpenRouter catalog'
+  };
+
+  log.info('[Probe] probe.cache.invalidated', {
+    event: 'probe.cache.invalidated',
+    winnerModel
+  });
+}
+
+/**
  * Normalize legacy model IDs so old settings keep free routing.
  * @param {string} modelId - Stored model identifier.
  * @returns {string}
@@ -262,6 +298,7 @@ async function refreshOpenRouterDynamicRoutingState() {
   const nextState = await prewarmProviderSelections({ apiKey });
   openRouterDynamicRoutingState = nextState;
   validateProviderOverridesAgainstAvailableModels();
+  validateCachedFreeWinnerAgainstAvailableModels();
   broadcastProviderModelCatalogChanged();
   if (nextState.source === 'error') {
     console.warn('[Main] Dynamic routing prewarm failed:', nextState.lastError);
@@ -300,6 +337,34 @@ function getFreeProbeCandidateModelIds() {
  */
 function hasProbeWinner() {
   return typeof freeModelProbeState?.winnerModel === 'string' && freeModelProbeState.winnerModel.trim().length > 0;
+}
+
+/**
+ * Restore persisted free probe winner so startup requests can use it before probing.
+ * @returns {void}
+ */
+function hydrateCachedFreeProbeWinner() {
+  const cached = getBestFreeModelCache(db);
+  const winnerModel = String(cached?.id || '').trim();
+  if (!winnerModel) return;
+  if (FREE_PROBE_EXCLUDED_MODEL_IDS.has(winnerModel.toLowerCase())) return;
+
+  const cachedUpdatedAt = Number(cached?.updatedAt);
+  freeModelProbeState = {
+    status: 'cached',
+    lastProbeAt: Number.isFinite(cachedUpdatedAt) ? cachedUpdatedAt : Date.now(),
+    trigger: 'startup_cache',
+    winnerModel,
+    healthyModels: [winnerModel],
+    results: [],
+    lastError: ''
+  };
+
+  log.info('[Probe] probe.cache.hydrated', {
+    event: 'probe.cache.hydrated',
+    winnerModel,
+    updatedAt: Number.isFinite(cachedUpdatedAt) ? cachedUpdatedAt : null
+  });
 }
 
 /**
@@ -412,6 +477,9 @@ async function runFreeModelHealthProbe({ reason, refreshCandidates = false, corr
     }
 
     const winnerModel = probeResult.winnerModel || null;
+    if (winnerModel) {
+      setBestFreeModelCache(db, winnerModel);
+    }
     freeModelProbeState = {
       status: winnerModel ? 'ready' : 'all-failed',
       lastProbeAt: Date.now(),
@@ -1003,6 +1071,7 @@ app.whenReady().then(() => {
 
   // Initialize database
   db = new Database(path.join(app.getPath('userData'), 'prompts.db'));
+  hydrateCachedFreeProbeWinner();
   syncLaunchAtLoginFromSettings();
   
   // Initialize clipboard manager
