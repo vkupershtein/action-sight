@@ -27,6 +27,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Verify SQLite FTS build prerequisites
+        run: npm run verify:sqlite-fts-build
+
       - name: Build Windows installer
         run: npm run make
 

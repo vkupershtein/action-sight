@@ -138,6 +138,7 @@ class TemplateDatabase {
     this.ensureInteractionConversationColumns();
     this.backfillLegacyInteractionConversations();
     this.ensureInteractionConversationIndex();
+    this.ensureInteractionSearchSupport();
 
     const interactionsTriggerSQL = `
       CREATE TRIGGER IF NOT EXISTS update_interactions_timestamp
@@ -320,6 +321,75 @@ class TemplateDatabase {
   }
 
   /**
+   * Search interactions with SQLite FTS5 ranking and optional filters.
+   * @param {{query: string, limit: number, filters: object}} params
+   * @returns {Array<object>}
+   */
+  searchInteractionsFts(params) {
+    const values = [params.query];
+    const filtersSql = this.buildInteractionFilterSql(params?.filters || {}, values, 'i');
+    const limitValue = Number.isFinite(Number(params?.limit)) ? Number(params.limit) : 200;
+    values.push(limitValue);
+    const stmt = this.db.prepare(`
+      SELECT i.*, bm25(interactions_fts) as fts_rank
+      FROM interactions_fts
+      INNER JOIN interactions i ON i.id = interactions_fts.rowid
+      WHERE interactions_fts MATCH ?
+      ${filtersSql}
+      ORDER BY fts_rank ASC, datetime(i.created_at) DESC, i.id DESC
+      LIMIT ?
+    `);
+    return stmt.all(...values);
+  }
+
+  /**
+   * Return recent interactions used for fuzzy fallback scoring.
+   * @param {{limit: number, filters: object}} params
+   * @returns {Array<object>}
+   */
+  getRecentInteractionCandidatesForSearch(params) {
+    const values = [];
+    const filtersSql = this.buildInteractionFilterSql(params?.filters || {}, values);
+    const limitValue = Number.isFinite(Number(params?.limit)) ? Number(params.limit) : 200;
+    values.push(limitValue);
+    const stmt = this.db.prepare(`
+      SELECT *
+      FROM interactions
+      WHERE 1 = 1
+      ${filtersSql}
+      ORDER BY datetime(created_at) DESC, id DESC
+      LIMIT ?
+    `);
+    return stmt.all(...values);
+  }
+
+  /**
+   * Return interactions for multiple conversation ids in deterministic order.
+   * @param {Array<string>} conversationIds
+   * @returns {Array<object>}
+   */
+  getInteractionsByConversationIds(conversationIds) {
+    if (!Array.isArray(conversationIds) || conversationIds.length === 0) return [];
+    const normalizedIds = [...new Set(
+      conversationIds
+        .map((value) => (typeof value === 'string' ? value.trim() : ''))
+        .filter((value) => value.length > 0)
+    )];
+    if (normalizedIds.length === 0) return [];
+
+    const placeholders = normalizedIds.map(() => '?').join(', ');
+    const stmt = this.db.prepare(`
+      SELECT *
+      FROM interactions
+      WHERE conversation_id IN (${placeholders})
+      ORDER BY
+        datetime(created_at) DESC,
+        id DESC
+    `);
+    return stmt.all(...normalizedIds);
+  }
+
+  /**
    * Return all turns for one conversation in deterministic order.
    * @param {string} conversationId
    * @returns {Array<object>}
@@ -349,6 +419,35 @@ class TemplateDatabase {
     const stmt = this.db.prepare('DELETE FROM interactions WHERE conversation_id = ?');
     const info = stmt.run(conversationId);
     return info.changes > 0;
+  }
+
+  /**
+   * Build SQL predicate fragment for optional interaction filters.
+   * @param {object} filters
+   * @param {Array<any>} values
+   * @param {string} alias
+   * @returns {string}
+   */
+  buildInteractionFilterSql(filters, values, alias = '') {
+    const prefix = alias ? `${alias}.` : '';
+    let sql = '';
+    if (typeof filters?.status === 'string' && filters.status.trim()) {
+      sql += ` AND ${prefix}status = ?`;
+      values.push(filters.status.trim());
+    }
+    if (typeof filters?.model === 'string' && filters.model.trim()) {
+      sql += ` AND ${prefix}model = ?`;
+      values.push(filters.model.trim());
+    }
+    if (typeof filters?.dateFrom === 'string' && filters.dateFrom.trim()) {
+      sql += ` AND datetime(${prefix}created_at) >= datetime(?)`;
+      values.push(filters.dateFrom.trim());
+    }
+    if (typeof filters?.dateTo === 'string' && filters.dateTo.trim()) {
+      sql += ` AND datetime(${prefix}created_at) <= datetime(?)`;
+      values.push(filters.dateTo.trim());
+    }
+    return sql;
   }
 
   ensureTemplateFeatureColumns() {
@@ -643,6 +742,92 @@ class TemplateDatabase {
       CREATE INDEX IF NOT EXISTS idx_interactions_conversation_id
       ON interactions(conversation_id)
     `);
+  }
+
+  /**
+   * Ensure FTS search table, sync triggers, and index rebuild.
+   * @returns {void}
+   */
+  ensureInteractionSearchSupport() {
+    this.ensureInteractionSearchTable();
+    this.ensureInteractionSearchInsertTrigger();
+    this.ensureInteractionSearchDeleteTrigger();
+    this.ensureInteractionSearchUpdateTrigger();
+    this.rebuildInteractionSearchIndex();
+  }
+
+  /**
+   * Ensure interactions FTS5 virtual table exists.
+   * @returns {void}
+   */
+  ensureInteractionSearchTable() {
+    this.db.exec(`
+      CREATE VIRTUAL TABLE IF NOT EXISTS interactions_fts
+      USING fts5(
+        prompt_text,
+        response_text,
+        template_name UNINDEXED,
+        model UNINDEXED,
+        content='interactions',
+        content_rowid='id',
+        tokenize='unicode61'
+      )
+    `);
+  }
+
+  /**
+   * Ensure insert trigger syncs interactions into FTS.
+   * @returns {void}
+   */
+  ensureInteractionSearchInsertTrigger() {
+    this.db.exec(`
+      CREATE TRIGGER IF NOT EXISTS interactions_fts_ai
+      AFTER INSERT ON interactions
+      BEGIN
+        INSERT INTO interactions_fts(rowid, prompt_text, response_text, template_name, model)
+        VALUES (NEW.id, COALESCE(NEW.prompt_text, ''), COALESCE(NEW.response_text, ''), COALESCE(NEW.template_name, ''), COALESCE(NEW.model, ''));
+      END
+    `);
+  }
+
+  /**
+   * Ensure delete trigger removes deleted interactions from FTS.
+   * @returns {void}
+   */
+  ensureInteractionSearchDeleteTrigger() {
+    this.db.exec(`
+      CREATE TRIGGER IF NOT EXISTS interactions_fts_ad
+      AFTER DELETE ON interactions
+      BEGIN
+        INSERT INTO interactions_fts(interactions_fts, rowid, prompt_text, response_text, template_name, model)
+        VALUES('delete', OLD.id, COALESCE(OLD.prompt_text, ''), COALESCE(OLD.response_text, ''), COALESCE(OLD.template_name, ''), COALESCE(OLD.model, ''));
+      END
+    `);
+  }
+
+  /**
+   * Ensure update trigger refreshes changed interactions in FTS.
+   * @returns {void}
+   */
+  ensureInteractionSearchUpdateTrigger() {
+    this.db.exec(`
+      CREATE TRIGGER IF NOT EXISTS interactions_fts_au
+      AFTER UPDATE ON interactions
+      BEGIN
+        INSERT INTO interactions_fts(interactions_fts, rowid, prompt_text, response_text, template_name, model)
+        VALUES('delete', OLD.id, COALESCE(OLD.prompt_text, ''), COALESCE(OLD.response_text, ''), COALESCE(OLD.template_name, ''), COALESCE(OLD.model, ''));
+        INSERT INTO interactions_fts(rowid, prompt_text, response_text, template_name, model)
+        VALUES (NEW.id, COALESCE(NEW.prompt_text, ''), COALESCE(NEW.response_text, ''), COALESCE(NEW.template_name, ''), COALESCE(NEW.model, ''));
+      END
+    `);
+  }
+
+  /**
+   * Rebuild the FTS table from interactions content.
+   * @returns {void}
+   */
+  rebuildInteractionSearchIndex() {
+    this.db.exec(`INSERT INTO interactions_fts(interactions_fts) VALUES('rebuild')`);
   }
 }
 

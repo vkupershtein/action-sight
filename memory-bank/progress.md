@@ -83,6 +83,11 @@ Functional and stable on the OpenRouter API flow.
 - Added startup hydration of persisted free probe winner so pre-probe requests can route to last known healthy free model.
 - Added startup invalidation of cached free winner when latest OpenRouter model catalog no longer includes it.
 - Added persistence of newly selected probe winner (`best_free_model_id`) after successful free probe runs.
+- Added hybrid history search implementation with dedicated `electron/history-search.js` service combining FTS5 primary ranking and fuzzy fallback scoring.
+- Added SQLite migration support for `interactions_fts` plus sync triggers for interaction insert/update/delete.
+- Added main/renderer IPC bridge for history search (`search-interactions`) and debounced history search input in the main window.
+- Added build-time SQLite FTS verification script (`scripts/verify-sqlite-fts-build.js`) and release workflow gate to fail packaging when FTS5 prerequisites are missing.
+- Pinned `better-sqlite3` to exact version `9.6.0` to keep release dependency resolution deterministic.
 
 ### February 2026
 
