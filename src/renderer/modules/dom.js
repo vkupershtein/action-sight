@@ -16,6 +16,7 @@ export function getDomElements() {
       catalogTemplateBtn: document.getElementById('catalogTemplateBtn'),
       modelSelect: document.getElementById('modelSelect'),
       parameterContainer: document.getElementById('parameterContainer'),
+      historySearchInput: document.getElementById('historySearchInput'),
       historyList: document.getElementById('historyList'),
       historyDetail: document.getElementById('historyDetail'),
       

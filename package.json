@@ -6,6 +6,7 @@
   "main": "electron/main.js",
   "scripts": {
     "prepare:shared-openrouter-key": "node scripts/embed-openrouter-shared-key.js",
+    "verify:sqlite-fts-build": "node scripts/verify-sqlite-fts-build.js",
     "prestart": "npm run prepare:shared-openrouter-key",
     "prepackage": "npm run prepare:shared-openrouter-key",
     "premake": "npm run prepare:shared-openrouter-key",
@@ -35,7 +36,7 @@
     "electron-rebuild": "^3.2.9"
   },
   "dependencies": {
-    "better-sqlite3": "^9.2.2",
+    "better-sqlite3": "9.6.0",
     "dompurify": "^3.3.3",
     "electron-log": "^5.4.3",
     "electron-squirrel-startup": "^1.0.1",

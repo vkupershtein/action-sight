@@ -219,6 +219,31 @@ body {
   overflow: hidden;
 }
 
+.history-list-column {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.history-search-row {
+  margin-bottom: 10px;
+}
+
+.history-search-input {
+  width: 100%;
+  padding: 8px 10px;
+  background-color: #2d2d30;
+  border: 1px solid #3e3e42;
+  border-radius: 6px;
+  color: #e0e0e0;
+  font-size: 13px;
+}
+
+.history-search-input:focus {
+  outline: none;
+  border-color: #007acc;
+}
+
 .history-list {
   display: flex;
   flex-direction: column;

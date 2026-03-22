@@ -89,6 +89,11 @@ Template hotkey implementation and centralized global shortcut orchestration.
 - Response review Read mode now intercepts markdown link clicks and routes them through the secure external URL IPC bridge.
 - Response review attachment controls are now always available across all chats (including templates without pre-send input, resumed chats, and missing-template fallback), while pre-send input rules continue to control only deferred initial-send behavior.
 - Response review composer now supports drag-and-drop file attachments (images/PDFs) with active drop-zone visual feedback, reusing the same attachment normalization path as file-picker uploads.
+- Added hybrid history search (FTS5 primary + fuzzy fallback) through a dedicated main-process service module (`electron/history-search.js`) and new IPC endpoint `search-interactions`.
+- Added interactions FTS infrastructure (`interactions_fts`) with sync triggers for insert/update/delete and DB helpers for FTS candidate search, recent fuzzy candidates, and multi-conversation hydration.
+- Main-window history now includes a debounced search input; non-empty queries call `search-interactions` while empty query keeps the existing recent-history feed.
+- Added build-time SQLite/FTS guard script (`scripts/verify-sqlite-fts-build.js`) and workflow gate in `.github/workflows/build-installer.yml` before packaging.
+- Pinned `better-sqlite3` to an exact version (`9.6.0`) to prevent dependency drift in release builds.
 - Added background-only free-model health probing in main process (`electron/openrouter-free-probe.js`) with a default probe cap of 10 models and first-token latency ranking.
 - Free automatic routing (`openrouter/free` without free override) now prefers fresh probe winner results, then falls back to prewarm largest-context picks, then `openrouter/free`.
 - Added event-driven free-probe triggers: startup probe and reprobe on free-request failure/cancellation (no stale-age trigger).

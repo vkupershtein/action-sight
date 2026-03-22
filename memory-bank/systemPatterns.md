@@ -81,6 +81,11 @@ interactions:
 
 - Assigns default template hotkeys from `CommandOrControl+1` to `CommandOrControl+5` when templates are saved without explicit hotkeys.
 - Backfills missing default numeric template hotkeys on startup in DB order while reserving already-used template hotkeys and the main global hotkey if it overlaps.
+- Maintains an `interactions_fts` virtual table (FTS5) with insert/update/delete triggers that mirror `interactions` rows for prompt/response search.
+- Exposes dedicated search-oriented DB methods:
+  - `searchInteractionsFts` for ranked FTS candidates
+  - `getRecentInteractionCandidatesForSearch` for bounded fuzzy fallback candidate pools
+  - `getInteractionsByConversationIds` for conversation hydration after ranking
 
 ### 4. Clipboard Manager (`electron/clipboard.js`)
 
@@ -136,6 +141,13 @@ interactions:
 - Settings modal (hotkey, API key, LLM params).
 - Template catalog modal (local file and optional remote cache).
 - Response review markdown Read mode intercepts anchor clicks and forwards URLs to main-process external opener IPC.
+- History module now supports debounced live query input and uses `search-interactions` IPC for non-empty query search.
+
+### 8. History Search Service (`electron/history-search.js`)
+
+- Owns history search orchestration as a dedicated module.
+- Performs query normalization/tokenization, FTS query building, fuzzy fallback scoring, and score-based merge/ranking.
+- Produces conversation-ranked matches and conversation-id-based hydration payloads for renderer consumption.
 
 ## Workflow Flow
 
@@ -161,6 +173,7 @@ If a chat is reopened from history, workflow opens response review with resume f
 - Workflow: `template-selected`, `response-update`, `response-complete`, `replace-text-and-close`, `open-main-window`.
 - LLM requests: `llm-request`, `get-openrouter-key-status`, `set-openrouter-api-key`.
 - History: `get-interactions`, `get-interaction-conversation`, `resume-interaction-conversation`, `delete-interaction`, `delete-interaction-conversation`, plus update events.
+- History search: `search-interactions` returns `{ query, interactions, matches }` where `matches` carries per-conversation score/snippet metadata.
 
 ## Critical Design Decisions
 

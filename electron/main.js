@@ -4,6 +4,7 @@ const fs = require('fs');
 const { randomUUID } = require('crypto');
 const log = require('electron-log');
 const Database = require('./database');
+const HistorySearchService = require('./history-search');
 const ClipboardManager = require('./clipboard');
 const WorkflowManager = require('./workflow-manager');
 const HotkeyManager = require('./hotkey-manager');
@@ -46,6 +47,7 @@ if (!gotSingleInstanceLock) {
 
 let mainWindow;
 let db;
+let historySearch;
 let clipboardManager;
 let workflowManager;
 let hotkeyManager;
@@ -1071,6 +1073,7 @@ app.whenReady().then(() => {
 
   // Initialize database
   db = new Database(path.join(app.getPath('userData'), 'prompts.db'));
+  historySearch = new HistorySearchService({ db });
   hydrateCachedFreeProbeWinner();
   syncLaunchAtLoginFromSettings();
   
@@ -1642,6 +1645,13 @@ ipcMain.handle('llm-request', async (_event, payload) => {
 // Interaction history
 ipcMain.handle('get-interactions', async (_event, limit) => {
   return db.getInteractions(limit || 50);
+});
+
+ipcMain.handle('search-interactions', async (_event, payload) => {
+  if (!historySearch) {
+    return { query: '', interactions: [], matches: [] };
+  }
+  return historySearch.searchInteractions(payload || {});
 });
 
 ipcMain.handle('get-interaction-conversation', async (_event, conversationId) => {
