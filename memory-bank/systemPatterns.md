@@ -86,6 +86,9 @@ interactions:
   - `searchInteractionsFts` for ranked FTS candidates
   - `getRecentInteractionCandidatesForSearch` for bounded fuzzy fallback candidate pools
   - `getInteractionsByConversationIds` for conversation hydration after ranking
+- Exposes history-cleanup helpers for period-based bulk delete:
+  - `getConversationIdsByLastActivityRange` (conversation match by latest turn timestamp)
+  - `executeConversationBulkDelete` (transactional count + delete by conversation id set)
 
 ### 4. Clipboard Manager (`electron/clipboard.js`)
 
@@ -138,7 +141,7 @@ interactions:
 
 - Template CRUD and parameter handling.
 - Model selector and history UI.
-- Settings modal (hotkey, API key, LLM params).
+- Settings modal (hotkey, API key, LLM params, history cleanup by time range).
 - Template catalog modal (local file and optional remote cache).
 - Response review markdown Read mode intercepts anchor clicks and forwards URLs to main-process external opener IPC.
 - History module now supports debounced live query input and uses `search-interactions` IPC for non-empty query search.
@@ -173,6 +176,7 @@ If a chat is reopened from history, workflow opens response review with resume f
 - Workflow: `template-selected`, `response-update`, `response-complete`, `replace-text-and-close`, `open-main-window`.
 - LLM requests: `llm-request`, `get-openrouter-key-status`, `set-openrouter-api-key`.
 - History: `get-interactions`, `get-interaction-conversation`, `resume-interaction-conversation`, `delete-interaction`, `delete-interaction-conversation`, plus update events.
+- History bulk delete: `preview-delete-interactions-by-period`, `delete-interactions-by-period` for time-range chat cleanup using conversation last-activity timestamps.
 - History search: `search-interactions` returns `{ query, interactions, matches }` where `matches` carries per-conversation score/snippet metadata.
 
 ## Critical Design Decisions

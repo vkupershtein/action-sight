@@ -1215,6 +1215,47 @@ body {
   flex-wrap: wrap;
 }
 
+.settings-history-bulk-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 130px 130px auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.settings-history-bulk-select,
+.settings-history-bulk-date {
+  width: 100%;
+  padding: 8px 10px;
+  background-color: #2d2d30;
+  border: 1px solid #3e3e42;
+  border-radius: 4px;
+  color: #e0e0e0;
+  font-size: 13px;
+  font-family: inherit;
+}
+
+.settings-history-bulk-select:focus,
+.settings-history-bulk-date:focus {
+  outline: none;
+  border-color: #007acc;
+}
+
+.settings-history-bulk-date:disabled {
+  opacity: 0.5;
+}
+
+.settings-history-bulk-preview-btn {
+  white-space: nowrap;
+}
+
+.settings-history-bulk-confirm-btn {
+  background-color: #8f3434;
+}
+
+.settings-history-bulk-confirm-btn:hover {
+  background-color: #ad4545;
+}
+
 .provider-overrides-container {
   display: flex;
   flex-direction: column;
@@ -1322,6 +1363,10 @@ body {
 @media (max-width: 860px) {
   .provider-override-row {
     grid-template-columns: 1fr;
+  }
+
+  .settings-history-bulk-controls {
+    grid-template-columns: minmax(0, 1fr) 1fr;
   }
 
   .provider-model-popover {

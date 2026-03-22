@@ -186,6 +186,26 @@
             <button id="saveLlmParamsBtn" class="btn btn-primary">Save LLM Settings</button>
           </div>
         </div>
+        <div class="settings-section">
+          <h4>History Cleanup</h4>
+          <p class="settings-description">Delete chats by last activity time period.</p>
+          <div class="settings-history-bulk-controls">
+            <select id="settingsHistoryBulkPreset" class="settings-history-bulk-select" aria-label="History cleanup time period">
+              <option value="7d">Last 7 days</option>
+              <option value="30d" selected>Last 30 days</option>
+              <option value="90d">Last 90 days</option>
+              <option value="custom">Custom range</option>
+            </select>
+            <input id="settingsHistoryBulkFromDate" class="settings-history-bulk-date" type="date" aria-label="History cleanup from date" disabled>
+            <input id="settingsHistoryBulkToDate" class="settings-history-bulk-date" type="date" aria-label="History cleanup to date" disabled>
+            <button id="settingsHistoryBulkPreviewBtn" class="btn btn-secondary settings-history-bulk-preview-btn" type="button">Preview</button>
+          </div>
+          <div id="settingsHistoryBulkPreviewStatus" class="settings-status settings-status-info" style="display:none;"></div>
+          <div id="settingsHistoryBulkConfirmRow" class="form-actions" style="display:none;">
+            <button id="settingsHistoryBulkCancelBtn" type="button" class="btn btn-secondary">Cancel</button>
+            <button id="settingsHistoryBulkConfirmBtn" type="button" class="btn btn-primary settings-history-bulk-confirm-btn">Delete Chats</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>

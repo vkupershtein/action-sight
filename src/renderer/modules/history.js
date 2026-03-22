@@ -88,6 +88,7 @@ function toSortableTime(value) {
   return Number.isNaN(timestamp) ? 0 : timestamp;
 }
 
+
 /**
  * Convert interactions into grouped conversation objects.
  * @param {Array<object>} rows - Interaction rows.
@@ -517,5 +518,9 @@ export async function initHistory() {
 
   window.electronAPI.onInteractionUpdated((interaction) => {
     handleInteractionUpdated(interaction);
+  });
+
+  window.addEventListener('history-bulk-deleted', () => {
+    void refreshHistoryByCurrentQuery();
   });
 }
