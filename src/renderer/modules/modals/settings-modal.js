@@ -19,6 +19,7 @@ let providerModelOverrides = {};
 let providerModelCatalog = { providers: {}, free: [] };
 let providerModelCatalogSource = 'not-started';
 let openProviderModelPopoverKey = null;
+let pendingHistoryBulkDeleteRange = null;
 
 const PROVIDER_OVERRIDE_ROWS = PROVIDER_CATALOG.map((provider) => ({
   key: provider.key,
@@ -38,11 +39,17 @@ export async function openSettingsModal() {
     setRecordedHotkey(currentHotkey);
     dom.settingsModal.classList.add('active');
     clearHotkeyStatus();
+    syncSettingsHistoryCleanupDateInputsState();
+    resetSettingsHistoryCleanupConfirmationState();
+    setSettingsHistoryCleanupStatus('', 'info');
     await loadLlmSettings();
   } catch (error) {
     console.error('Error loading hotkey:', error);
     const dom = getDomElements();
     dom.settingsModal.classList.add('active');
+    syncSettingsHistoryCleanupDateInputsState();
+    resetSettingsHistoryCleanupConfirmationState();
+    setSettingsHistoryCleanupStatus('', 'info');
     await loadLlmSettings();
   }
 }
@@ -60,6 +67,8 @@ export function closeSettingsModal() {
   setRecordedHotkey(null);
   clearHotkeyStatus();
   closeProviderModelPopover();
+  resetSettingsHistoryCleanupConfirmationState();
+  setSettingsHistoryCleanupStatus('', 'info');
 }
 
 /**
@@ -293,6 +302,239 @@ async function handleSaveLlmParams() {
     showNotification('LLM settings updated.', 'info');
   } else {
     showNotification(result?.error || 'Failed to update LLM settings.', 'error');
+  }
+}
+
+/**
+ * Convert one date input value to ISO start-of-day timestamp.
+ * @param {string} value - Date input value.
+ * @returns {string|null}
+ */
+function toIsoStartOfDay(value) {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  const parsed = Date.parse(`${value.trim()}T00:00:00.000`);
+  if (Number.isNaN(parsed)) return null;
+  return new Date(parsed).toISOString();
+}
+
+/**
+ * Convert one date input value to ISO end-of-day timestamp.
+ * @param {string} value - Date input value.
+ * @returns {string|null}
+ */
+function toIsoEndOfDay(value) {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  const parsed = Date.parse(`${value.trim()}T23:59:59.999`);
+  if (Number.isNaN(parsed)) return null;
+  return new Date(parsed).toISOString();
+}
+
+/**
+ * Format date input value for user-facing labels.
+ * @param {string} value - Raw date input value.
+ * @returns {string}
+ */
+function formatDateInputLabel(value) {
+  if (typeof value !== 'string' || !value.trim()) return '';
+  const parsed = Date.parse(`${value.trim()}T00:00:00.000`);
+  if (Number.isNaN(parsed)) return value;
+  return new Date(parsed).toLocaleDateString();
+}
+
+/**
+ * Apply custom-range enablement state for settings cleanup controls.
+ * @returns {void}
+ */
+function syncSettingsHistoryCleanupDateInputsState() {
+  const dom = getDomElements();
+  const isCustom = String(dom.settingsHistoryBulkPreset?.value || '') === 'custom';
+  if (dom.settingsHistoryBulkFromDate) {
+    dom.settingsHistoryBulkFromDate.disabled = !isCustom;
+  }
+  if (dom.settingsHistoryBulkToDate) {
+    dom.settingsHistoryBulkToDate.disabled = !isCustom;
+  }
+}
+
+/**
+ * Reset pending settings cleanup confirmation state.
+ * @returns {void}
+ */
+function resetSettingsHistoryCleanupConfirmationState() {
+  const dom = getDomElements();
+  pendingHistoryBulkDeleteRange = null;
+  if (dom.settingsHistoryBulkConfirmRow) {
+    dom.settingsHistoryBulkConfirmRow.style.display = 'none';
+  }
+}
+
+/**
+ * Set settings history cleanup status message visibility and style.
+ * @param {string} message - Status message.
+ * @param {string} type - Status type class suffix.
+ * @returns {void}
+ */
+function setSettingsHistoryCleanupStatus(message, type) {
+  const dom = getDomElements();
+  if (!dom.settingsHistoryBulkPreviewStatus) return;
+  if (!message) {
+    dom.settingsHistoryBulkPreviewStatus.style.display = 'none';
+    dom.settingsHistoryBulkPreviewStatus.textContent = '';
+    return;
+  }
+  dom.settingsHistoryBulkPreviewStatus.style.display = 'block';
+  dom.settingsHistoryBulkPreviewStatus.textContent = message;
+  dom.settingsHistoryBulkPreviewStatus.className = `settings-status settings-status-${type}`;
+}
+
+/**
+ * Build the selected history cleanup range payload from settings controls.
+ * @returns {{success: boolean, range?: {dateFrom: string|null, dateTo: string|null, label: string}, error?: string}}
+ */
+function buildSettingsHistoryCleanupRange() {
+  const dom = getDomElements();
+  const preset = String(dom.settingsHistoryBulkPreset?.value || '').trim();
+  const now = Date.now();
+
+  if (preset === '7d' || preset === '30d' || preset === '90d') {
+    const days = Number(preset.replace('d', ''));
+    return {
+      success: true,
+      range: {
+        dateFrom: new Date(now - (days * 24 * 60 * 60 * 1000)).toISOString(),
+        dateTo: new Date(now).toISOString(),
+        label: `Last ${days} days`
+      }
+    };
+  }
+
+  if (preset !== 'custom') {
+    return { success: false, error: 'Please select a valid cleanup range.' };
+  }
+
+  const fromValue = String(dom.settingsHistoryBulkFromDate?.value || '').trim();
+  const toValue = String(dom.settingsHistoryBulkToDate?.value || '').trim();
+  const dateFrom = toIsoStartOfDay(fromValue);
+  const dateTo = toIsoEndOfDay(toValue);
+
+  if (!dateFrom && !dateTo) {
+    return { success: false, error: 'Choose a custom from date, to date, or both.' };
+  }
+  if (fromValue && !dateFrom) {
+    return { success: false, error: 'Invalid custom "from" date.' };
+  }
+  if (toValue && !dateTo) {
+    return { success: false, error: 'Invalid custom "to" date.' };
+  }
+  if (dateFrom && dateTo && Date.parse(dateFrom) > Date.parse(dateTo)) {
+    return { success: false, error: '"From" date must be earlier than or equal to "To" date.' };
+  }
+
+  const fromLabel = formatDateInputLabel(fromValue);
+  const toLabel = formatDateInputLabel(toValue);
+  const label = fromLabel && toLabel
+    ? `${fromLabel} to ${toLabel}`
+    : fromLabel
+      ? `From ${fromLabel}`
+      : `Until ${toLabel}`;
+
+  return {
+    success: true,
+    range: { dateFrom, dateTo, label }
+  };
+}
+
+/**
+ * Preview cleanup scope and require explicit confirmation in settings.
+ * @returns {Promise<void>}
+ */
+async function handlePreviewSettingsHistoryCleanup() {
+  const rangeResult = buildSettingsHistoryCleanupRange();
+  if (!rangeResult.success) {
+    resetSettingsHistoryCleanupConfirmationState();
+    setSettingsHistoryCleanupStatus(rangeResult.error || 'Invalid cleanup range.', 'error');
+    return;
+  }
+
+  try {
+    const preview = await window.electronAPI.previewDeleteInteractionsByPeriod({
+      dateFrom: rangeResult.range.dateFrom,
+      dateTo: rangeResult.range.dateTo
+    });
+    if (!preview?.success) {
+      resetSettingsHistoryCleanupConfirmationState();
+      setSettingsHistoryCleanupStatus(preview?.error || 'Failed to preview cleanup scope.', 'error');
+      return;
+    }
+
+    const conversationCount = Number(preview?.conversationCount || 0);
+    if (conversationCount <= 0) {
+      resetSettingsHistoryCleanupConfirmationState();
+      setSettingsHistoryCleanupStatus(`No chats matched "${rangeResult.range.label}".`, 'info');
+      return;
+    }
+
+    pendingHistoryBulkDeleteRange = {
+      ...rangeResult.range,
+      conversationCount
+    };
+
+    setSettingsHistoryCleanupStatus(
+      `Found ${conversationCount} chat${conversationCount === 1 ? '' : 's'} in "${rangeResult.range.label}". Click "Delete Chats" to confirm.`,
+      'info'
+    );
+
+    const dom = getDomElements();
+    if (dom.settingsHistoryBulkConfirmRow) {
+      dom.settingsHistoryBulkConfirmRow.style.display = 'flex';
+    }
+  } catch (error) {
+    resetSettingsHistoryCleanupConfirmationState();
+    setSettingsHistoryCleanupStatus(`Cleanup preview failed: ${error?.message || error}`, 'error');
+  }
+}
+
+/**
+ * Cancel pending settings cleanup confirmation.
+ * @returns {void}
+ */
+function handleCancelSettingsHistoryCleanup() {
+  resetSettingsHistoryCleanupConfirmationState();
+  setSettingsHistoryCleanupStatus('', 'info');
+}
+
+/**
+ * Execute confirmed history cleanup from settings.
+ * @returns {Promise<void>}
+ */
+async function handleConfirmSettingsHistoryCleanup() {
+  if (!pendingHistoryBulkDeleteRange) {
+    resetSettingsHistoryCleanupConfirmationState();
+    setSettingsHistoryCleanupStatus('', 'info');
+    return;
+  }
+
+  try {
+    const result = await window.electronAPI.deleteInteractionsByPeriod({
+      dateFrom: pendingHistoryBulkDeleteRange.dateFrom,
+      dateTo: pendingHistoryBulkDeleteRange.dateTo
+    });
+    if (!result?.success) {
+      setSettingsHistoryCleanupStatus(result?.error || 'Failed to delete chats by time period.', 'error');
+      return;
+    }
+
+    const deletedConversationCount = Number(result?.deletedConversationCount || 0);
+    const deletedInteractionCount = Number(result?.deletedInteractionCount || 0);
+    resetSettingsHistoryCleanupConfirmationState();
+    setSettingsHistoryCleanupStatus(
+      `Deleted ${deletedConversationCount} chat${deletedConversationCount === 1 ? '' : 's'} and ${deletedInteractionCount} message${deletedInteractionCount === 1 ? '' : 's'}.`,
+      'success'
+    );
+    window.dispatchEvent(new CustomEvent('history-bulk-deleted'));
+    showNotification('History cleanup completed.', 'success');
+  } catch (error) {
+    setSettingsHistoryCleanupStatus(`History cleanup failed: ${error?.message || error}`, 'error');
   }
 }
 
@@ -680,4 +922,15 @@ export function setupSettingsModalListeners() {
   }
 
   dom.saveLlmParamsBtn?.addEventListener('click', handleSaveLlmParams);
+  dom.settingsHistoryBulkPreset?.addEventListener('change', () => {
+    syncSettingsHistoryCleanupDateInputsState();
+    handleCancelSettingsHistoryCleanup();
+  });
+  dom.settingsHistoryBulkPreviewBtn?.addEventListener('click', () => {
+    void handlePreviewSettingsHistoryCleanup();
+  });
+  dom.settingsHistoryBulkCancelBtn?.addEventListener('click', handleCancelSettingsHistoryCleanup);
+  dom.settingsHistoryBulkConfirmBtn?.addEventListener('click', () => {
+    void handleConfirmSettingsHistoryCleanup();
+  });
 }

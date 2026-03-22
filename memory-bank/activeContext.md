@@ -92,6 +92,10 @@ Template hotkey implementation and centralized global shortcut orchestration.
 - Added hybrid history search (FTS5 primary + fuzzy fallback) through a dedicated main-process service module (`electron/history-search.js`) and new IPC endpoint `search-interactions`.
 - Added interactions FTS infrastructure (`interactions_fts`) with sync triggers for insert/update/delete and DB helpers for FTS candidate search, recent fuzzy candidates, and multi-conversation hydration.
 - Main-window history now includes a debounced search input; non-empty queries call `search-interactions` while empty query keeps the existing recent-history feed.
+- Added history bulk delete controls in the Settings modal (`History Cleanup`) with presets (`7/30/90 days`) plus custom date range (`from`/`to`) support.
+- Added mandatory bulk-delete preview + confirmation flow that shows matched chat count before destructive action.
+- Added time-range history deletion IPC endpoints (`preview-delete-interactions-by-period`, `delete-interactions-by-period`).
+- Added DB bulk-delete helpers that select conversations by latest activity timestamp and execute conversation-set deletion transactionally.
 - Added build-time SQLite/FTS guard script (`scripts/verify-sqlite-fts-build.js`) and workflow gate in `.github/workflows/build-installer.yml` before packaging.
 - Pinned `better-sqlite3` to an exact version (`9.6.0`) to prevent dependency drift in release builds.
 - Added background-only free-model health probing in main process (`electron/openrouter-free-probe.js`) with a default probe cap of 10 models and first-token latency ranking.

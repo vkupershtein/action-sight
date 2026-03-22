@@ -422,6 +422,112 @@ class TemplateDatabase {
   }
 
   /**
+   * Return conversation ids whose latest turn timestamp falls within the requested range.
+   * @param {{dateFrom: string|null, dateTo: string|null}} range
+   * @returns {string[]}
+   */
+  getConversationIdsByLastActivityRange(range = {}) {
+    const values = [];
+    let whereSql = '';
+
+    if (typeof range?.dateFrom === 'string' && range.dateFrom.trim()) {
+      whereSql += ' AND datetime(created_at) >= datetime(?)';
+      values.push(range.dateFrom.trim());
+    }
+    if (typeof range?.dateTo === 'string' && range.dateTo.trim()) {
+      whereSql += ' AND datetime(created_at) <= datetime(?)';
+      values.push(range.dateTo.trim());
+    }
+
+    const stmt = this.db.prepare(`
+      SELECT conversation_id
+      FROM (
+        SELECT
+          conversation_id,
+          MAX(datetime(created_at)) as latest_created_at
+        FROM interactions
+        GROUP BY conversation_id
+      )
+      WHERE 1 = 1
+      ${whereSql.replace(/created_at/g, 'latest_created_at')}
+      ORDER BY datetime(latest_created_at) DESC
+    `);
+
+    return stmt.all(...values)
+      .map((row) => (typeof row?.conversation_id === 'string' ? row.conversation_id.trim() : ''))
+      .filter((value) => value.length > 0);
+  }
+
+  /**
+   * Return interaction-row count for one conversation-id set.
+   * @param {Array<string>} conversationIds
+   * @returns {number}
+   */
+  getInteractionDeleteCountForConversationIds(conversationIds) {
+    const normalizedIds = this.normalizeConversationIds(conversationIds);
+    if (normalizedIds.length === 0) return 0;
+    const placeholders = normalizedIds.map(() => '?').join(', ');
+    const stmt = this.db.prepare(`
+      SELECT COUNT(*) as count
+      FROM interactions
+      WHERE conversation_id IN (${placeholders})
+    `);
+    const row = stmt.get(...normalizedIds);
+    return Number(row?.count || 0);
+  }
+
+  /**
+   * Delete interactions by conversation-id set.
+   * @param {Array<string>} conversationIds
+   * @returns {number}
+   */
+  deleteInteractionsByConversationIds(conversationIds) {
+    const normalizedIds = this.normalizeConversationIds(conversationIds);
+    if (normalizedIds.length === 0) return 0;
+    const placeholders = normalizedIds.map(() => '?').join(', ');
+    const stmt = this.db.prepare(`DELETE FROM interactions WHERE conversation_id IN (${placeholders})`);
+    const info = stmt.run(...normalizedIds);
+    return Number(info?.changes || 0);
+  }
+
+  /**
+   * Delete conversation interactions in one transaction and return deletion counts.
+   * @param {Array<string>} conversationIds
+   * @returns {{deletedConversationCount: number, deletedInteractionCount: number}}
+   */
+  executeConversationBulkDelete(conversationIds) {
+    const normalizedIds = this.normalizeConversationIds(conversationIds);
+    if (normalizedIds.length === 0) {
+      return { deletedConversationCount: 0, deletedInteractionCount: 0 };
+    }
+
+    const transaction = this.db.transaction((ids) => {
+      const deleteCount = this.getInteractionDeleteCountForConversationIds(ids);
+      const removedCount = this.deleteInteractionsByConversationIds(ids);
+      return {
+        deletedConversationCount: ids.length,
+        deletedInteractionCount: removedCount > 0 ? removedCount : deleteCount
+      };
+    });
+
+    return transaction(normalizedIds);
+  }
+
+  /**
+   * Normalize and deduplicate conversation identifiers.
+   * @param {Array<string>} conversationIds
+   * @returns {Array<string>}
+   */
+  normalizeConversationIds(conversationIds) {
+    if (!Array.isArray(conversationIds)) return [];
+    return [...new Set(
+      conversationIds
+        .map((value) => (typeof value === 'string' ? value.trim() : ''))
+        .filter((value) => value.length > 0)
+    )];
+  }
+
+  /**
    * Build SQL predicate fragment for optional interaction filters.
    * @param {object} filters
    * @param {Array<any>} values

@@ -292,6 +292,48 @@ function normalizeLegacyModelId(modelId) {
 }
 
 /**
+ * Normalize an optional ISO-like timestamp string.
+ * @param {unknown} value - Raw timestamp value.
+ * @returns {string|null}
+ */
+function normalizeOptionalTimestamp(value) {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const parsed = Date.parse(trimmed);
+  if (Number.isNaN(parsed)) return null;
+  return new Date(parsed).toISOString();
+}
+
+/**
+ * Parse and validate bulk-delete period payload from renderer.
+ * @param {object} payload - Raw payload.
+ * @returns {{success: boolean, range?: {dateFrom: string|null, dateTo: string|null}, error?: string}}
+ */
+function parseBulkDeleteRangePayload(payload = {}) {
+  const dateFrom = normalizeOptionalTimestamp(payload?.dateFrom);
+  const dateTo = normalizeOptionalTimestamp(payload?.dateTo);
+
+  if (typeof payload?.dateFrom === 'string' && payload.dateFrom.trim() && !dateFrom) {
+    return { success: false, error: 'Invalid dateFrom value.' };
+  }
+  if (typeof payload?.dateTo === 'string' && payload.dateTo.trim() && !dateTo) {
+    return { success: false, error: 'Invalid dateTo value.' };
+  }
+  if (dateFrom && dateTo && Date.parse(dateFrom) > Date.parse(dateTo)) {
+    return { success: false, error: 'dateFrom must be earlier than or equal to dateTo.' };
+  }
+  if (!dateFrom && !dateTo) {
+    return { success: false, error: 'A dateFrom or dateTo value is required.' };
+  }
+
+  return {
+    success: true,
+    range: { dateFrom, dateTo }
+  };
+}
+
+/**
  * Refresh in-memory provider model routing table.
  * @returns {Promise<Object>}
  */
@@ -1692,4 +1734,45 @@ ipcMain.handle('delete-interaction-conversation', async (_event, conversationId)
 
   const ok = db.deleteInteractionsByConversationId(conversationId);
   return ok ? { success: true } : { success: false, error: 'Conversation not found' };
+});
+
+ipcMain.handle('preview-delete-interactions-by-period', async (_event, payload) => {
+  const parsed = parseBulkDeleteRangePayload(payload || {});
+  if (!parsed.success) {
+    return { success: false, error: parsed.error || 'Invalid bulk delete range.', conversationCount: 0 };
+  }
+
+  const conversationIds = db.getConversationIdsByLastActivityRange(parsed.range);
+  return {
+    success: true,
+    conversationCount: conversationIds.length
+  };
+});
+
+ipcMain.handle('delete-interactions-by-period', async (_event, payload) => {
+  const parsed = parseBulkDeleteRangePayload(payload || {});
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: parsed.error || 'Invalid bulk delete range.',
+      deletedConversationCount: 0,
+      deletedInteractionCount: 0
+    };
+  }
+
+  const conversationIds = db.getConversationIdsByLastActivityRange(parsed.range);
+  if (conversationIds.length === 0) {
+    return {
+      success: true,
+      deletedConversationCount: 0,
+      deletedInteractionCount: 0
+    };
+  }
+
+  const result = db.executeConversationBulkDelete(conversationIds);
+  return {
+    success: true,
+    deletedConversationCount: Number(result?.deletedConversationCount || 0),
+    deletedInteractionCount: Number(result?.deletedInteractionCount || 0)
+  };
 });

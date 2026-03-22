@@ -69,7 +69,15 @@ export function getDomElements() {
       closeProviderModelPopoverBtn: document.getElementById('closeProviderModelPopoverBtn'),
       temperatureInput: document.getElementById('temperatureInput'),
       maxTokensInput: document.getElementById('maxTokensInput'),
-      saveLlmParamsBtn: document.getElementById('saveLlmParamsBtn')
+      saveLlmParamsBtn: document.getElementById('saveLlmParamsBtn'),
+      settingsHistoryBulkPreset: document.getElementById('settingsHistoryBulkPreset'),
+      settingsHistoryBulkFromDate: document.getElementById('settingsHistoryBulkFromDate'),
+      settingsHistoryBulkToDate: document.getElementById('settingsHistoryBulkToDate'),
+      settingsHistoryBulkPreviewBtn: document.getElementById('settingsHistoryBulkPreviewBtn'),
+      settingsHistoryBulkPreviewStatus: document.getElementById('settingsHistoryBulkPreviewStatus'),
+      settingsHistoryBulkConfirmRow: document.getElementById('settingsHistoryBulkConfirmRow'),
+      settingsHistoryBulkCancelBtn: document.getElementById('settingsHistoryBulkCancelBtn'),
+      settingsHistoryBulkConfirmBtn: document.getElementById('settingsHistoryBulkConfirmBtn')
     };
   }
   

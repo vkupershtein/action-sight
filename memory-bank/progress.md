@@ -86,6 +86,10 @@ Functional and stable on the OpenRouter API flow.
 - Added hybrid history search implementation with dedicated `electron/history-search.js` service combining FTS5 primary ranking and fuzzy fallback scoring.
 - Added SQLite migration support for `interactions_fts` plus sync triggers for interaction insert/update/delete.
 - Added main/renderer IPC bridge for history search (`search-interactions`) and debounced history search input in the main window.
+- Added Settings modal `History Cleanup` controls with preset ranges (`7/30/90 days`) and a custom date-range mode (`from`/`to`).
+- Added mandatory preview/confirmation flow for history bulk delete showing matched chat count before deletion.
+- Added new main/preload IPC endpoints for period cleanup: `preview-delete-interactions-by-period` and `delete-interactions-by-period`.
+- Added DB helpers to resolve chats by latest-activity timestamp and perform transactional conversation-set deletion with returned interaction/chat counts.
 - Added build-time SQLite FTS verification script (`scripts/verify-sqlite-fts-build.js`) and release workflow gate to fail packaging when FTS5 prerequisites are missing.
 - Pinned `better-sqlite3` to exact version `9.6.0` to keep release dependency resolution deterministic.
 
