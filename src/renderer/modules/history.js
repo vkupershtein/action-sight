@@ -523,4 +523,8 @@ export async function initHistory() {
   window.addEventListener('history-bulk-deleted', () => {
     void refreshHistoryByCurrentQuery();
   });
+
+  window.addEventListener('history-imported', () => {
+    void refreshHistoryByCurrentQuery();
+  });
 }

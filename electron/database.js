@@ -321,6 +321,173 @@ class TemplateDatabase {
   }
 
   /**
+   * Query template rows for export payload generation.
+   * @returns {Array<object>}
+   */
+  getTemplatesForExport() {
+    const stmt = this.db.prepare(`
+      SELECT
+        id,
+        name,
+        prompt,
+        template_hotkey,
+        allow_pre_send_input,
+        allow_image_input,
+        allow_pdf_input,
+        enable_web_search,
+        created_at,
+        updated_at
+      FROM templates
+      ORDER BY datetime(created_at) ASC, id ASC
+    `);
+    return stmt.all().map((row) => this.normalizeTemplateRow(row));
+  }
+
+  /**
+   * Query interaction rows for export payload generation.
+   * @returns {Array<object>}
+   */
+  getInteractionsForExport() {
+    const stmt = this.db.prepare(`
+      SELECT
+        id,
+        conversation_id,
+        turn_index,
+        template_id,
+        template_name,
+        model,
+        prompt_text,
+        input_text,
+        response_text,
+        status,
+        error,
+        created_at,
+        updated_at
+      FROM interactions
+      ORDER BY datetime(created_at) ASC, id ASC
+    `);
+    return stmt.all();
+  }
+
+  /**
+   * Query template identity rows used for import dedupe checks.
+   * @returns {Array<{name: string, prompt: string}>}
+   */
+  getTemplateIdentityRowsForImport() {
+    const stmt = this.db.prepare(`
+      SELECT name, prompt
+      FROM templates
+    `);
+    return stmt.all();
+  }
+
+  /**
+   * Query existing interaction rows used for import duplicate/collision checks.
+   * @returns {Array<object>}
+   */
+  getInteractionRowsForImportIndex() {
+    const stmt = this.db.prepare(`
+      SELECT
+        conversation_id,
+        turn_index,
+        template_id,
+        template_name,
+        model,
+        prompt_text,
+        input_text,
+        response_text,
+        status,
+        error
+      FROM interactions
+      WHERE conversation_id IS NOT NULL AND TRIM(conversation_id) != ''
+    `);
+    return stmt.all();
+  }
+
+  /**
+   * Insert one normalized imported template row.
+   * @param {object} template
+   * @returns {void}
+   */
+  insertImportedTemplate(template) {
+    const stmt = this.db.prepare(`
+      INSERT INTO templates (
+        name,
+        prompt,
+        template_hotkey,
+        allow_pre_send_input,
+        allow_image_input,
+        allow_pdf_input,
+        enable_web_search,
+        created_at,
+        updated_at
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    stmt.run(
+      template.name,
+      template.prompt,
+      template.template_hotkey,
+      template.allow_pre_send_input,
+      template.allow_image_input,
+      template.allow_pdf_input,
+      template.enable_web_search,
+      template.created_at,
+      template.updated_at
+    );
+  }
+
+  /**
+   * Insert one normalized imported interaction row.
+   * @param {object} interaction
+   * @returns {void}
+   */
+  insertImportedInteraction(interaction) {
+    const stmt = this.db.prepare(`
+      INSERT INTO interactions (
+        conversation_id,
+        turn_index,
+        template_id,
+        template_name,
+        model,
+        prompt_text,
+        input_text,
+        response_text,
+        status,
+        error,
+        created_at,
+        updated_at
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    stmt.run(
+      interaction.conversation_id,
+      interaction.turn_index,
+      interaction.template_id,
+      interaction.template_name,
+      interaction.model,
+      interaction.prompt_text,
+      interaction.input_text,
+      interaction.response_text,
+      interaction.status,
+      interaction.error,
+      interaction.created_at,
+      interaction.updated_at
+    );
+  }
+
+  /**
+   * Run one callback inside a single SQLite transaction.
+   * @param {Function} handler
+   * @param {...any} args
+   * @returns {any}
+   */
+  executeTransaction(handler, ...args) {
+    const txn = this.db.transaction(handler);
+    return txn(...args);
+  }
+
+  /**
    * Search interactions with SQLite FTS5 ranking and optional filters.
    * @param {{query: string, limit: number, filters: object}} params
    * @returns {Array<object>}

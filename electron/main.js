@@ -1,9 +1,10 @@
-const { app, BrowserWindow, ipcMain, Tray, Menu, clipboard } = require('electron');
+const { app, BrowserWindow, ipcMain, Tray, Menu, clipboard, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { randomUUID } = require('crypto');
 const log = require('electron-log');
 const Database = require('./database');
+const { AppDataTransferService } = require('./app-data-transfer');
 const HistorySearchService = require('./history-search');
 const ClipboardManager = require('./clipboard');
 const WorkflowManager = require('./workflow-manager');
@@ -47,6 +48,7 @@ if (!gotSingleInstanceLock) {
 
 let mainWindow;
 let db;
+let appDataTransfer;
 let historySearch;
 let clipboardManager;
 let workflowManager;
@@ -87,6 +89,7 @@ const FREE_PROBE_TIMEOUT_MS = Number.isFinite(Number(process.env.FREE_PROBE_TIME
   : 7000;
 const FREE_PROBE_VERBOSE_LOGS = String(process.env.FREE_PROBE_VERBOSE_LOGS || '').trim().toLowerCase() === 'true';
 const FREE_PROBE_EXCLUDED_MODEL_IDS = new Set(['openrouter/free', 'openrouter/auto']);
+const APP_SYNC_FILE_SUFFIX = '.pcsync.json';
 
 const SETTINGS_KEYS = {
   ONBOARDING_SEEN: 'onboarding_seen',
@@ -303,6 +306,59 @@ function normalizeOptionalTimestamp(value) {
   const parsed = Date.parse(trimmed);
   if (Number.isNaN(parsed)) return null;
   return new Date(parsed).toISOString();
+}
+
+/**
+ * Parse import/export scope flags from renderer payload.
+ * @param {object} payload
+ * @returns {{includeTemplates: boolean, includeHistory: boolean}}
+ */
+function parseAppDataScope(payload = {}) {
+  const scopeValue = typeof payload?.scope === 'string' ? payload.scope.trim().toLowerCase() : '';
+  if (scopeValue === 'templates') {
+    return { includeTemplates: true, includeHistory: false };
+  }
+  if (scopeValue === 'history') {
+    return { includeTemplates: false, includeHistory: true };
+  }
+  if (scopeValue === 'both') {
+    return { includeTemplates: true, includeHistory: true };
+  }
+
+  const includeTemplates = payload?.includeTemplates !== false;
+  const includeHistory = payload?.includeHistory !== false;
+  return { includeTemplates, includeHistory };
+}
+
+/**
+ * Build default sync-file basename for one selected scope.
+ * @param {{includeTemplates: boolean, includeHistory: boolean}} scope
+ * @returns {string}
+ */
+function buildDefaultSyncFilename(scope) {
+  const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+  if (scope.includeTemplates && scope.includeHistory) {
+    return `promptcatcher-data-${timestamp}${APP_SYNC_FILE_SUFFIX}`;
+  }
+  if (scope.includeTemplates) {
+    return `promptcatcher-templates-${timestamp}${APP_SYNC_FILE_SUFFIX}`;
+  }
+  return `promptcatcher-history-${timestamp}${APP_SYNC_FILE_SUFFIX}`;
+}
+
+/**
+ * Ensure exported file path ends with the preferred sync suffix.
+ * @param {string} filePath
+ * @returns {string}
+ */
+function ensureSyncFileSuffix(filePath) {
+  if (typeof filePath !== 'string') return '';
+  const trimmed = filePath.trim();
+  if (!trimmed) return '';
+  if (trimmed.toLowerCase().endsWith(APP_SYNC_FILE_SUFFIX)) {
+    return trimmed;
+  }
+  return `${trimmed}${APP_SYNC_FILE_SUFFIX}`;
 }
 
 /**
@@ -1115,6 +1171,7 @@ app.whenReady().then(() => {
 
   // Initialize database
   db = new Database(path.join(app.getPath('userData'), 'prompts.db'));
+  appDataTransfer = new AppDataTransferService({ db });
   historySearch = new HistorySearchService({ db });
   hydrateCachedFreeProbeWinner();
   syncLaunchAtLoginFromSettings();
@@ -1235,6 +1292,146 @@ ipcMain.handle('get-templates', async () => {
 
 ipcMain.handle('get-prompt-template-catalog', async () => {
   return getPromptTemplateCatalog();
+});
+
+ipcMain.handle('pick-export-file', async (_event, payload) => {
+  try {
+    const scope = parseAppDataScope(payload || {});
+    if (!scope.includeTemplates && !scope.includeHistory) {
+      return { success: false, cancelled: false, error: 'Select templates, history, or both.' };
+    }
+
+    const defaultPath = path.join(app.getPath('documents'), buildDefaultSyncFilename(scope));
+    const result = await dialog.showSaveDialog(mainWindow || undefined, {
+      title: 'Export PromptCatcher Data',
+      defaultPath,
+      filters: [
+        { name: 'PromptCatcher Sync Files', extensions: ['json'] }
+      ]
+    });
+
+    if (result.canceled || !result.filePath) {
+      return { success: false, cancelled: true };
+    }
+
+    return {
+      success: true,
+      cancelled: false,
+      filePath: ensureSyncFileSuffix(result.filePath)
+    };
+  } catch (error) {
+    return {
+      success: false,
+      cancelled: false,
+      error: error?.message || 'Failed to choose export destination.'
+    };
+  }
+});
+
+ipcMain.handle('pick-import-file', async () => {
+  try {
+    const result = await dialog.showOpenDialog(mainWindow || undefined, {
+      title: 'Import PromptCatcher Data',
+      properties: ['openFile'],
+      filters: [
+        { name: 'PromptCatcher Sync Files', extensions: ['json'] }
+      ]
+    });
+
+    if (result.canceled || !Array.isArray(result.filePaths) || result.filePaths.length === 0) {
+      return { success: false, cancelled: true };
+    }
+
+    return {
+      success: true,
+      cancelled: false,
+      filePath: String(result.filePaths[0] || '')
+    };
+  } catch (error) {
+    return {
+      success: false,
+      cancelled: false,
+      error: error?.message || 'Failed to choose import file.'
+    };
+  }
+});
+
+ipcMain.handle('export-app-data', async (_event, payload) => {
+  try {
+    const scope = parseAppDataScope(payload || {});
+    if (!scope.includeTemplates && !scope.includeHistory) {
+      return { success: false, error: 'Select templates, history, or both.' };
+    }
+
+    const filePath = ensureSyncFileSuffix(payload?.filePath);
+    if (!filePath) {
+      return { success: false, error: 'Missing export file path.' };
+    }
+
+    const exported = appDataTransfer.exportData({
+      includeTemplates: scope.includeTemplates,
+      includeHistory: scope.includeHistory,
+      appVersion: app.getVersion(),
+      metadata: {
+        source: 'desktop-local-file-v1'
+      }
+    });
+
+    fs.writeFileSync(filePath, JSON.stringify(exported, null, 2), 'utf-8');
+
+    return {
+      success: true,
+      filePath,
+      summary: exported.summary,
+      durationMs: exported.durationMs
+    };
+  } catch (error) {
+    return {
+      success: false,
+      error: error?.message || 'Failed to export data.'
+    };
+  }
+});
+
+ipcMain.handle('import-app-data', async (_event, payload) => {
+  try {
+    const scope = parseAppDataScope(payload || {});
+    if (!scope.includeTemplates && !scope.includeHistory) {
+      return { success: false, error: 'Select templates, history, or both.' };
+    }
+
+    const filePath = typeof payload?.filePath === 'string' ? payload.filePath.trim() : '';
+    if (!filePath) {
+      return { success: false, error: 'Missing import file path.' };
+    }
+
+    const raw = fs.readFileSync(filePath, 'utf-8');
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch (_parseError) {
+      return { success: false, error: 'Invalid import file: malformed JSON.' };
+    }
+
+    const imported = appDataTransfer.importData(parsed, {
+      includeTemplates: scope.includeTemplates,
+      includeHistory: scope.includeHistory,
+      dryRun: false
+    });
+
+    return {
+      success: true,
+      summary: imported.summary,
+      collisions: imported.collisions,
+      errors: imported.errors,
+      durationMs: imported.durationMs
+    };
+  } catch (error) {
+    return {
+      success: false,
+      error: error?.message || 'Failed to import data.'
+    };
+  }
 });
 
 ipcMain.handle('add-template', async (event, template) => {

@@ -89,6 +89,10 @@ interactions:
 - Exposes history-cleanup helpers for period-based bulk delete:
   - `getConversationIdsByLastActivityRange` (conversation match by latest turn timestamp)
   - `executeConversationBulkDelete` (transactional count + delete by conversation id set)
+- Exposes SQL-focused app-data transfer primitives consumed by a dedicated transfer service:
+  - export row queries for templates/interactions
+  - import index queries for template and interaction dedupe/collision checks
+  - import insert statements for templates/interactions
 
 ### 4. Clipboard Manager (`electron/clipboard.js`)
 
@@ -152,6 +156,12 @@ interactions:
 - Performs query normalization/tokenization, FTS query building, fuzzy fallback scoring, and score-based merge/ranking.
 - Produces conversation-ranked matches and conversation-id-based hydration payloads for renderer consumption.
 
+### 9. App Data Transfer Service (`electron/app-data-transfer.js`)
+
+- Owns app-data export/import envelope logic, validation, and merge behavior.
+- Uses `TemplateDatabase` query/insert methods for persistence.
+- Enforces duplicate/collision handling rules during history import (`conversation_id` + `turn_index` key).
+
 ## Workflow Flow
 
 ```
@@ -178,6 +188,7 @@ If a chat is reopened from history, workflow opens response review with resume f
 - History: `get-interactions`, `get-interaction-conversation`, `resume-interaction-conversation`, `delete-interaction`, `delete-interaction-conversation`, plus update events.
 - History bulk delete: `preview-delete-interactions-by-period`, `delete-interactions-by-period` for time-range chat cleanup using conversation last-activity timestamps.
 - History search: `search-interactions` returns `{ query, interactions, matches }` where `matches` carries per-conversation score/snippet metadata.
+- App data transfer: `pick-export-file`, `pick-import-file`, `export-app-data`, `import-app-data`.
 
 ## Critical Design Decisions
 
