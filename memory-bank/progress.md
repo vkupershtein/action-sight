@@ -90,6 +90,16 @@ Functional and stable on the OpenRouter API flow.
 - Added mandatory preview/confirmation flow for history bulk delete showing matched chat count before deletion.
 - Added new main/preload IPC endpoints for period cleanup: `preview-delete-interactions-by-period` and `delete-interactions-by-period`.
 - Added DB helpers to resolve chats by latest-activity timestamp and perform transactional conversation-set deletion with returned interaction/chat counts.
+- Added Settings `Import / Export` controls with scope selection (`Templates`, `History`, `Templates + History`) and progress/result feedback.
+- Added local file picker/export/import IPC endpoints: `pick-export-file`, `pick-import-file`, `export-app-data`, `import-app-data`.
+- Added versioned local sync format export (`promptcatcher.sync`, version `1`) with envelope fields `format`, `version`, `exportedAt`, `appVersion`, `metadata`, and `data`.
+- Added transactional import engine with strict payload validation and selective scope handling.
+- Added template import dedupe by `name + prompt`.
+- Added history import duplicate/collision handling keyed by `conversation_id + turn_index`:
+  - same normalized content -> duplicate skipped
+  - different normalized content -> collision skipped and reported
+- Added `history-imported` refresh event so history UI rehydrates immediately after successful history imports.
+- Refactored import/export orchestration into dedicated module `electron/app-data-transfer.js` so `electron/database.js` remains SQL-focused.
 - Added build-time SQLite FTS verification script (`scripts/verify-sqlite-fts-build.js`) and release workflow gate to fail packaging when FTS5 prerequisites are missing.
 - Pinned `better-sqlite3` to exact version `9.6.0` to keep release dependency resolution deterministic.
 
@@ -125,14 +135,12 @@ Functional and stable on the OpenRouter API flow.
 ## Known Gaps
 
 - No automated tests yet (manual testing only).
-- Import/export for templates not implemented.
 - No hosted backend routing tier yet.
 
 ## Next Steps
 
-1. Template import/export.
-2. Optional backend routing for free/paid tiers.
-3. Cross-platform automation research.
+1. Optional backend routing for free/paid tiers.
+2. Cross-platform automation research.
 
 ## Historical Note
 

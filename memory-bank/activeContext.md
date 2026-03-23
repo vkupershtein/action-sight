@@ -96,6 +96,10 @@ Template hotkey implementation and centralized global shortcut orchestration.
 - Added mandatory bulk-delete preview + confirmation flow that shows matched chat count before destructive action.
 - Added time-range history deletion IPC endpoints (`preview-delete-interactions-by-period`, `delete-interactions-by-period`).
 - Added DB bulk-delete helpers that select conversations by latest activity timestamp and execute conversation-set deletion transactionally.
+- Added local file-based app data import/export in Settings with selective scope (`templates`, `history`, `both`) and a single versioned JSON sync envelope (`format`, `version`, `metadata`, `data`).
+- Added collision-aware history import (`conversation_id` + `turn_index`) with duplicate skipping, conflicting-turn detection, and collision summaries returned to UI.
+- Added import/export IPC and native file dialog bridge (`pick-export-file`, `pick-import-file`, `export-app-data`, `import-app-data`) plus renderer history refresh event emission after successful history imports.
+- Refactored app data transfer logic out of `electron/database.js` into dedicated `electron/app-data-transfer.js`; database now exposes SQL-focused query/insert primitives consumed by the transfer service.
 - Added build-time SQLite/FTS guard script (`scripts/verify-sqlite-fts-build.js`) and workflow gate in `.github/workflows/build-installer.yml` before packaging.
 - Pinned `better-sqlite3` to an exact version (`9.6.0`) to prevent dependency drift in release builds.
 - Added background-only free-model health probing in main process (`electron/openrouter-free-probe.js`) with a default probe cap of 10 models and first-token latency ranking.

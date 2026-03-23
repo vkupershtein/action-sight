@@ -107,5 +107,4 @@ interactions:
 ## Future Technical Considerations
 
 - Optional hosted backend for free/paid tier routing.
-- Template import/export and shortcuts.
 - Cross-platform automation abstraction.

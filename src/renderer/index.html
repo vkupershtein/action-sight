@@ -187,6 +187,21 @@
           </div>
         </div>
         <div class="settings-section">
+          <h4>Import / Export</h4>
+          <p class="settings-description">Export templates and chat history to one local file, or import from a previously exported file.</p>
+          <div class="settings-data-transfer-controls">
+            <select id="settingsDataTransferScope" class="settings-data-transfer-select" aria-label="Import/export scope">
+              <option value="both" selected>Templates + History</option>
+              <option value="templates">Templates only</option>
+              <option value="history">History only</option>
+            </select>
+            <button id="settingsExportDataBtn" class="btn btn-secondary" type="button">Export...</button>
+            <button id="settingsImportDataBtn" class="btn btn-secondary" type="button">Import...</button>
+          </div>
+          <div id="settingsDataTransferStatus" class="settings-status settings-status-info" style="display:none;"></div>
+          <pre id="settingsDataTransferResult" class="settings-data-transfer-result" style="display:none;"></pre>
+        </div>
+        <div class="settings-section">
           <h4>History Cleanup</h4>
           <p class="settings-description">Delete chats by last activity time period.</p>
           <div class="settings-history-bulk-controls">

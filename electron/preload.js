@@ -129,6 +129,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('llm-request-error', (_event, payload) => callback(payload));
   },
 
+  // App data import/export
+  pickExportFile: (options) => ipcRenderer.invoke('pick-export-file', options),
+  pickImportFile: () => ipcRenderer.invoke('pick-import-file'),
+  exportAppData: (payload) => ipcRenderer.invoke('export-app-data', payload),
+  importAppData: (payload) => ipcRenderer.invoke('import-app-data', payload),
+
   // Interaction history
   getInteractions: (limit) => ipcRenderer.invoke('get-interactions', limit),
   searchInteractions: (payload) => ipcRenderer.invoke('search-interactions', payload),

@@ -20,6 +20,7 @@ let providerModelCatalog = { providers: {}, free: [] };
 let providerModelCatalogSource = 'not-started';
 let openProviderModelPopoverKey = null;
 let pendingHistoryBulkDeleteRange = null;
+let dataTransferInProgress = false;
 
 const PROVIDER_OVERRIDE_ROWS = PROVIDER_CATALOG.map((provider) => ({
   key: provider.key,
@@ -39,6 +40,8 @@ export async function openSettingsModal() {
     setRecordedHotkey(currentHotkey);
     dom.settingsModal.classList.add('active');
     clearHotkeyStatus();
+    setSettingsDataTransferBusy(false);
+    resetSettingsDataTransferFeedback();
     syncSettingsHistoryCleanupDateInputsState();
     resetSettingsHistoryCleanupConfirmationState();
     setSettingsHistoryCleanupStatus('', 'info');
@@ -47,6 +50,8 @@ export async function openSettingsModal() {
     console.error('Error loading hotkey:', error);
     const dom = getDomElements();
     dom.settingsModal.classList.add('active');
+    setSettingsDataTransferBusy(false);
+    resetSettingsDataTransferFeedback();
     syncSettingsHistoryCleanupDateInputsState();
     resetSettingsHistoryCleanupConfirmationState();
     setSettingsHistoryCleanupStatus('', 'info');
@@ -67,6 +72,8 @@ export function closeSettingsModal() {
   setRecordedHotkey(null);
   clearHotkeyStatus();
   closeProviderModelPopover();
+  setSettingsDataTransferBusy(false);
+  resetSettingsDataTransferFeedback();
   resetSettingsHistoryCleanupConfirmationState();
   setSettingsHistoryCleanupStatus('', 'info');
 }
@@ -302,6 +309,225 @@ async function handleSaveLlmParams() {
     showNotification('LLM settings updated.', 'info');
   } else {
     showNotification(result?.error || 'Failed to update LLM settings.', 'error');
+  }
+}
+
+/**
+ * Resolve selected app-data scope from settings controls.
+ * @returns {'templates'|'history'|'both'}
+ */
+function getSettingsDataTransferScope() {
+  const dom = getDomElements();
+  const scope = String(dom.settingsDataTransferScope?.value || 'both').trim().toLowerCase();
+  if (scope === 'templates' || scope === 'history') {
+    return scope;
+  }
+  return 'both';
+}
+
+/**
+ * Build import/export payload scope flags.
+ * @returns {{scope: 'templates'|'history'|'both', includeTemplates: boolean, includeHistory: boolean}}
+ */
+function buildSettingsDataTransferScopePayload() {
+  const scope = getSettingsDataTransferScope();
+  if (scope === 'templates') {
+    return { scope, includeTemplates: true, includeHistory: false };
+  }
+  if (scope === 'history') {
+    return { scope, includeTemplates: false, includeHistory: true };
+  }
+  return { scope: 'both', includeTemplates: true, includeHistory: true };
+}
+
+/**
+ * Show or hide app-data transfer status message.
+ * @param {string} message
+ * @param {'info'|'success'|'error'} type
+ * @returns {void}
+ */
+function setSettingsDataTransferStatus(message, type) {
+  const dom = getDomElements();
+  if (!dom.settingsDataTransferStatus) return;
+  if (!message) {
+    dom.settingsDataTransferStatus.style.display = 'none';
+    dom.settingsDataTransferStatus.textContent = '';
+    return;
+  }
+  dom.settingsDataTransferStatus.style.display = 'block';
+  dom.settingsDataTransferStatus.textContent = message;
+  dom.settingsDataTransferStatus.className = `settings-status settings-status-${type}`;
+}
+
+/**
+ * Show or hide app-data transfer result panel.
+ * @param {string} message
+ * @returns {void}
+ */
+function setSettingsDataTransferResult(message) {
+  const dom = getDomElements();
+  if (!dom.settingsDataTransferResult) return;
+  if (!message) {
+    dom.settingsDataTransferResult.style.display = 'none';
+    dom.settingsDataTransferResult.textContent = '';
+    return;
+  }
+  dom.settingsDataTransferResult.style.display = 'block';
+  dom.settingsDataTransferResult.textContent = message;
+}
+
+/**
+ * Reset app-data transfer status and result UI.
+ * @returns {void}
+ */
+function resetSettingsDataTransferFeedback() {
+  setSettingsDataTransferStatus('', 'info');
+  setSettingsDataTransferResult('');
+}
+
+/**
+ * Toggle app-data transfer controls between idle and busy states.
+ * @param {boolean} isBusy
+ * @returns {void}
+ */
+function setSettingsDataTransferBusy(isBusy) {
+  const dom = getDomElements();
+  dataTransferInProgress = Boolean(isBusy);
+  if (dom.settingsDataTransferScope) {
+    dom.settingsDataTransferScope.disabled = dataTransferInProgress;
+  }
+  if (dom.settingsExportDataBtn) {
+    dom.settingsExportDataBtn.disabled = dataTransferInProgress;
+  }
+  if (dom.settingsImportDataBtn) {
+    dom.settingsImportDataBtn.disabled = dataTransferInProgress;
+  }
+}
+
+/**
+ * Build one multiline import summary string for settings display.
+ * @param {object} result
+ * @returns {string}
+ */
+function formatSettingsImportSummary(result) {
+  const summary = result?.summary || {};
+  const collisions = Array.isArray(result?.collisions) ? result.collisions : [];
+  const lines = [
+    `Templates inserted: ${Number(summary.templatesInserted || 0)}`,
+    `Templates skipped: ${Number(summary.templatesSkipped || 0)}`,
+    `History inserted: ${Number(summary.historyInserted || 0)}`,
+    `History duplicates skipped: ${Number(summary.historyDuplicatesSkipped || 0)}`,
+    `History collisions: ${Number(summary.historyCollisions || 0)}`
+  ];
+
+  if (collisions.length > 0) {
+    lines.push('');
+    lines.push('Collision details:');
+    collisions.slice(0, 10).forEach((collision) => {
+      const conversationId = String(collision?.conversationId || '');
+      const turnIndex = Number(collision?.turnIndex || 0);
+      const reason = String(collision?.reason || 'Content mismatch');
+      lines.push(`- ${conversationId} / turn ${turnIndex}: ${reason}`);
+    });
+    if (collisions.length > 10) {
+      lines.push(`- ...and ${collisions.length - 10} more`);
+    }
+  }
+
+  return lines.join('\n');
+}
+
+/**
+ * Handle settings export flow.
+ * @returns {Promise<void>}
+ */
+async function handleSettingsExportData() {
+  if (dataTransferInProgress) return;
+  const scopePayload = buildSettingsDataTransferScopePayload();
+  setSettingsDataTransferBusy(true);
+  resetSettingsDataTransferFeedback();
+  setSettingsDataTransferStatus('Choose where to save the export file.', 'info');
+
+  try {
+    const pickResult = await window.electronAPI.pickExportFile(scopePayload);
+    if (!pickResult?.success) {
+      if (pickResult?.cancelled) {
+        setSettingsDataTransferStatus('Export cancelled.', 'info');
+      } else {
+        setSettingsDataTransferStatus(pickResult?.error || 'Failed to choose export file.', 'error');
+      }
+      return;
+    }
+
+    setSettingsDataTransferStatus('Exporting data...', 'info');
+    const result = await window.electronAPI.exportAppData({
+      filePath: pickResult.filePath,
+      ...scopePayload
+    });
+
+    if (!result?.success) {
+      setSettingsDataTransferStatus(result?.error || 'Export failed.', 'error');
+      return;
+    }
+
+    const templateCount = Number(result?.summary?.templateCount || 0);
+    const interactionCount = Number(result?.summary?.interactionCount || 0);
+    const durationMs = Number(result?.durationMs || 0);
+    setSettingsDataTransferStatus(`Export completed in ${durationMs}ms.`, 'success');
+    setSettingsDataTransferResult(
+      `File: ${result.filePath}\nTemplates exported: ${templateCount}\nHistory rows exported: ${interactionCount}`
+    );
+    showNotification('Data export completed.', 'success');
+  } catch (error) {
+    setSettingsDataTransferStatus(`Export failed: ${error?.message || error}`, 'error');
+  } finally {
+    setSettingsDataTransferBusy(false);
+  }
+}
+
+/**
+ * Handle settings import flow.
+ * @returns {Promise<void>}
+ */
+async function handleSettingsImportData() {
+  if (dataTransferInProgress) return;
+  const scopePayload = buildSettingsDataTransferScopePayload();
+  setSettingsDataTransferBusy(true);
+  resetSettingsDataTransferFeedback();
+  setSettingsDataTransferStatus('Choose an import file.', 'info');
+
+  try {
+    const pickResult = await window.electronAPI.pickImportFile();
+    if (!pickResult?.success) {
+      if (pickResult?.cancelled) {
+        setSettingsDataTransferStatus('Import cancelled.', 'info');
+      } else {
+        setSettingsDataTransferStatus(pickResult?.error || 'Failed to choose import file.', 'error');
+      }
+      return;
+    }
+
+    setSettingsDataTransferStatus('Importing data...', 'info');
+    const result = await window.electronAPI.importAppData({
+      filePath: pickResult.filePath,
+      ...scopePayload
+    });
+
+    if (!result?.success) {
+      setSettingsDataTransferStatus(result?.error || 'Import failed.', 'error');
+      return;
+    }
+
+    setSettingsDataTransferStatus('Import completed.', 'success');
+    setSettingsDataTransferResult(formatSettingsImportSummary(result));
+    if (scopePayload.includeHistory) {
+      window.dispatchEvent(new CustomEvent('history-imported'));
+    }
+    showNotification('Data import completed.', 'success');
+  } catch (error) {
+    setSettingsDataTransferStatus(`Import failed: ${error?.message || error}`, 'error');
+  } finally {
+    setSettingsDataTransferBusy(false);
   }
 }
 
@@ -922,6 +1148,15 @@ export function setupSettingsModalListeners() {
   }
 
   dom.saveLlmParamsBtn?.addEventListener('click', handleSaveLlmParams);
+  dom.settingsExportDataBtn?.addEventListener('click', () => {
+    void handleSettingsExportData();
+  });
+  dom.settingsImportDataBtn?.addEventListener('click', () => {
+    void handleSettingsImportData();
+  });
+  dom.settingsDataTransferScope?.addEventListener('change', () => {
+    resetSettingsDataTransferFeedback();
+  });
   dom.settingsHistoryBulkPreset?.addEventListener('change', () => {
     syncSettingsHistoryCleanupDateInputsState();
     handleCancelSettingsHistoryCleanup();
