@@ -88,6 +88,7 @@ Template hotkey implementation and centralized global shortcut orchestration.
 - Added centralized external-link guards for all Electron webContents so in-app link navigations/popups are denied and trusted `http/https` URLs open in the system browser.
 - Response review Read mode now intercepts markdown link clicks and routes them through the secure external URL IPC bridge.
 - Response review attachment controls are now always available across all chats (including templates without pre-send input, resumed chats, and missing-template fallback), while pre-send input rules continue to control only deferred initial-send behavior.
+- Response review composer now includes a session-level web-search toggle button near model/parameter controls; it initializes from template `enable_web_search` when available, falls back to off when template context is missing, and can be changed at any time for upcoming sends without persisting template changes.
 - Response review composer now supports drag-and-drop file attachments (images/PDFs) with active drop-zone visual feedback, reusing the same attachment normalization path as file-picker uploads.
 - Added hybrid history search (FTS5 primary + fuzzy fallback) through a dedicated main-process service module (`electron/history-search.js`) and new IPC endpoint `search-interactions`.
 - Added interactions FTS infrastructure (`interactions_fts`) with sync triggers for insert/update/delete and DB helpers for FTS candidate search, recent fuzzy candidates, and multi-conversation hydration.
