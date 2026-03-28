@@ -10,10 +10,11 @@
 const { randomUUID } = require('crypto');
 
 class WorkflowManager {
-  constructor(mainWindow, db, clipboardManager) {
+  constructor(mainWindow, db, clipboardManager, screenshotCaptureService = null) {
     this.mainWindow = mainWindow;
     this.db = db;
     this.clipboardManager = clipboardManager;
+    this.screenshotCaptureService = screenshotCaptureService;
     this.currentSourceHwnd = null; // Add source window handle tracking
     
     // Modal windows
@@ -38,6 +39,9 @@ class WorkflowManager {
     this.deferInitialLlmStart = false;
     this.currentAllowReplace = true;
     this.keepMainWindowVisibleOnClose = false;
+    this.currentInitialSelectedAttachments = [];
+    this.currentInitialAttachmentParts = [];
+    this.responseReviewBootstrap = {};
     
     // Window state preservation
     this.originalBounds = null;
@@ -124,25 +128,53 @@ class WorkflowManager {
    * @param {string} capturedText - Captured text
    */
   onTemplateSelected(template, capturedText) {
+    void this.onTemplateSelectedAsync(template, capturedText);
+  }
+
+  /**
+   * Handle template selection and optional screenshot capture asynchronously.
+   * @param {Object} template - Selected template
+   * @param {string} capturedText - Captured text
+   * @returns {Promise<void>}
+   */
+  async onTemplateSelectedAsync(template, capturedText) {
     console.log('[Workflow] Template selected:', template.name);
-    
+
     this.currentTemplate = template;
     this.currentCapturedText = capturedText;
-    this.deferInitialLlmStart = this.shouldDeferInitialLlmStart(template, capturedText);
+    this.deferInitialLlmStart = false;
     this.currentAllowReplace = true;
     this.keepMainWindowVisibleOnClose = false;
-    
-    // Close template selector and other modals
-    this.closeAllModals();
+    this.currentInitialSelectedAttachments = [];
+    this.currentInitialAttachmentParts = [];
 
-    if (this.deferInitialLlmStart) {
-      console.log('[Workflow] Template requires pre-send input, opening review before request.');
-      this.showResponseReview('', template.name, { deferInitialLlmStart: true });
+    this.closeAllModals();
+    const screenshotResult = await this.captureInitialScreenshotForTemplate(template);
+    if (screenshotResult.cancelled) {
+      this.resetWorkflowState();
       return;
     }
 
-    // Send processing request to main window (in background)
-    this.processInBackground(template, capturedText);
+    this.currentInitialSelectedAttachments = screenshotResult.selectedAttachments;
+    this.currentInitialAttachmentParts = screenshotResult.attachmentParts;
+    this.deferInitialLlmStart = this.shouldDeferInitialLlmStartWithAttachments(
+      template,
+      capturedText,
+      this.currentInitialAttachmentParts
+    );
+
+    if (this.deferInitialLlmStart) {
+      console.log('[Workflow] Template requires pre-send input, opening review before request.');
+      this.showResponseReview('', template.name, {
+        deferInitialLlmStart: true,
+        initialSelectedAttachments: this.currentInitialSelectedAttachments
+      });
+      return;
+    }
+
+    this.processInBackground(template, capturedText, {
+      initialAttachments: this.currentInitialAttachmentParts
+    });
   }
 
   /**
@@ -150,6 +182,15 @@ class WorkflowManager {
    * @param {Object} template - Template to run
    */
   startTemplateFromMain(template) {
+    void this.startTemplateFromMainAsync(template);
+  }
+
+  /**
+   * Start workflow from main window template card play action.
+   * @param {Object} template - Template to run
+   * @returns {Promise<void>}
+   */
+  async startTemplateFromMainAsync(template) {
     if (!template) return;
 
     this.abortCurrentRequest('cancelled');
@@ -163,9 +204,19 @@ class WorkflowManager {
     this.keepMainWindowVisibleOnClose = true;
     this.currentSourceHwnd = null;
 
+    const screenshotResult = await this.captureInitialScreenshotForTemplate(template);
+    if (screenshotResult.cancelled) {
+      this.resetWorkflowState();
+      return;
+    }
+
+    this.currentInitialSelectedAttachments = screenshotResult.selectedAttachments;
+    this.currentInitialAttachmentParts = screenshotResult.attachmentParts;
+
     this.showResponseReview('', template.name, {
       deferInitialLlmStart: true,
-      allowReplace: false
+      allowReplace: false,
+      initialSelectedAttachments: this.currentInitialSelectedAttachments
     });
   }
 
@@ -267,13 +318,14 @@ class WorkflowManager {
    * @param {Object} template - Template to process
    * @param {string} capturedText - Text to process
    */
-  processInBackground(template, capturedText) {
+  processInBackground(template, capturedText, options = {}) {
     console.log('[Workflow] Processing in background...');
     
     // Send message to main window to process the template
     this.mainWindow.webContents.send('process-template-background', {
       template,
-      capturedText
+      capturedText,
+      initialAttachments: Array.isArray(options?.initialAttachments) ? options.initialAttachments : []
     });
   }
   
@@ -348,6 +400,12 @@ class WorkflowManager {
     const deferInitialLlmStart = !!(options.deferInitialLlmStart ?? this.deferInitialLlmStart);
     const allowReplace = !!(options.allowReplace ?? this.currentAllowReplace);
     const resumeConversation = !!options.resumeConversation;
+    const initialSelectedAttachments = Array.isArray(options.initialSelectedAttachments)
+      ? options.initialSelectedAttachments
+      : this.currentInitialSelectedAttachments;
+    this.responseReviewBootstrap = {
+      initialSelectedAttachments
+    };
     
     if (this.responseReviewWindow) {
       this.responseReviewWindow.focus();
@@ -551,6 +609,9 @@ class WorkflowManager {
     this.currentAllowReplace = true;
     this.keepMainWindowVisibleOnClose = false;
     this.currentSourceHwnd = null;
+    this.currentInitialSelectedAttachments = [];
+    this.currentInitialAttachmentParts = [];
+    this.responseReviewBootstrap = {};
   }
   
   /**
@@ -575,6 +636,18 @@ class WorkflowManager {
         console.warn('[Workflow] Could not send completion signal after cancellation:', error?.message || error);
       }
     }
+  }
+
+  /**
+   * Return bootstrap payload for response review renderer initialization.
+   * @returns {{initialSelectedAttachments: Array<object>}}
+   */
+  getResponseReviewBootstrap() {
+    return {
+      initialSelectedAttachments: Array.isArray(this.responseReviewBootstrap?.initialSelectedAttachments)
+        ? this.responseReviewBootstrap.initialSelectedAttachments
+        : []
+    };
   }
 
   normalizeMessages(messages) {
@@ -825,6 +898,24 @@ class WorkflowManager {
     );
   }
 
+  /**
+   * Capture screenshot selection for templates with screenshot mode enabled.
+   * @param {Object} template
+   * @returns {Promise<{cancelled: boolean, selectedAttachments: Array<object>, attachmentParts: Array<object>}>}
+   */
+  async captureInitialScreenshotForTemplate(template) {
+    if (!this.screenshotCaptureService) {
+      return { cancelled: false, selectedAttachments: [], attachmentParts: [] };
+    }
+
+    try {
+      return await this.screenshotCaptureService.captureForTemplate(template);
+    } catch (error) {
+      console.warn('[Workflow] Screenshot capture failed:', error?.message || error);
+      return { cancelled: true, selectedAttachments: [], attachmentParts: [] };
+    }
+  }
+
   hasCapturedInput(capturedText) {
     return typeof capturedText === 'string' && capturedText.trim().length > 0;
   }
@@ -835,6 +926,29 @@ class WorkflowManager {
     }
 
     return !this.hasCapturedInput(capturedText);
+  }
+
+  /**
+   * Resolve defer behavior when attachments are captured before first send.
+   * @param {Object} template
+   * @param {string} capturedText
+   * @param {Array<object>} attachmentParts
+   * @returns {boolean}
+   */
+  shouldDeferInitialLlmStartWithAttachments(template, capturedText, attachmentParts) {
+    if (this.templateRequiresPreSendInput(template)) {
+      return true;
+    }
+
+    if (this.hasCapturedInput(capturedText)) {
+      return false;
+    }
+
+    if (Array.isArray(attachmentParts) && attachmentParts.length > 0) {
+      return false;
+    }
+
+    return true;
   }
 
   resolveConversationId(conversationId) {

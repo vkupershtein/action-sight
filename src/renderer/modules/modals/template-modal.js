@@ -17,6 +17,7 @@ export function openAddModal() {
   dom.templateModalTitle.textContent = 'Add Template';
   dom.templateForm.reset();
   if (dom.templateAllowPreSendInputCheckbox) dom.templateAllowPreSendInputCheckbox.checked = false;
+  if (dom.templateAllowScreenshotInputCheckbox) dom.templateAllowScreenshotInputCheckbox.checked = false;
   if (dom.templateEnableWebSearchCheckbox) dom.templateEnableWebSearchCheckbox.checked = false;
   setTemplateHotkeyValue(null);
   if (isRecordingTemplateHotkey) {
@@ -47,6 +48,12 @@ export function openEditModal(template) {
       template.allow_pdf_input
     );
   }
+  if (dom.templateAllowScreenshotInputCheckbox) {
+    dom.templateAllowScreenshotInputCheckbox.checked = !!(
+      template.allowScreenshotInput ??
+      template.allow_screenshot_input
+    );
+  }
   if (dom.templateEnableWebSearchCheckbox) {
     dom.templateEnableWebSearchCheckbox.checked = !!(template.enableWebSearch ?? template.enable_web_search);
   }
@@ -67,6 +74,7 @@ export function closeModal() {
   dom.templateModal.classList.remove('active');
   dom.templateForm.reset();
   if (dom.templateAllowPreSendInputCheckbox) dom.templateAllowPreSendInputCheckbox.checked = false;
+  if (dom.templateAllowScreenshotInputCheckbox) dom.templateAllowScreenshotInputCheckbox.checked = false;
   if (dom.templateEnableWebSearchCheckbox) dom.templateEnableWebSearchCheckbox.checked = false;
   setTemplateHotkeyValue(null);
   if (isRecordingTemplateHotkey) {
@@ -204,6 +212,7 @@ export async function handleTemplateFormSubmit(e) {
     prompt: dom.templatePromptInput.value,
     templateHotkey: recordedTemplateHotkey,
     allowPreSendInput: !!dom.templateAllowPreSendInputCheckbox?.checked,
+    allowScreenshotInput: !!dom.templateAllowScreenshotInputCheckbox?.checked,
     enableWebSearch: !!dom.templateEnableWebSearchCheckbox?.checked
   };  
   

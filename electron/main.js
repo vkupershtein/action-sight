@@ -9,6 +9,7 @@ const HistorySearchService = require('./history-search');
 const ClipboardManager = require('./clipboard');
 const WorkflowManager = require('./workflow-manager');
 const HotkeyManager = require('./hotkey-manager');
+const ScreenshotCaptureService = require('./screenshot-capture');
 const { initPromptTemplateCatalogManager, getPromptTemplateCatalog } = require('./prompt-template-config');
 const {
   getOpenRouterApiKey,
@@ -53,6 +54,7 @@ let historySearch;
 let clipboardManager;
 let workflowManager;
 let hotkeyManager;
+let screenshotCaptureService;
 let tray = null;
 let originalBounds = null;
 let openRouterOAuthSession = null;
@@ -1178,11 +1180,15 @@ app.whenReady().then(() => {
   
   // Initialize clipboard manager
   clipboardManager = new ClipboardManager();
+  screenshotCaptureService = new ScreenshotCaptureService({
+    preloadPath: path.join(__dirname, 'preload.js'),
+    iconPath: path.join(__dirname, '../assets/icon.ico')
+  });
 
   createWindow({ show: !shouldStartWindowHiddenAtLaunch() });
   
   // Initialize workflow manager
-  workflowManager = new WorkflowManager(mainWindow, db, clipboardManager);
+  workflowManager = new WorkflowManager(mainWindow, db, clipboardManager, screenshotCaptureService);
   hotkeyManager = new HotkeyManager({
     db,
     onGlobalHotkeyTriggered: () => {
@@ -1680,6 +1686,13 @@ ipcMain.handle('cancel-response-streaming', async () => {
     });
   }
   return true;
+});
+
+ipcMain.handle('get-response-review-bootstrap', async () => {
+  if (!workflowManager) {
+    return {};
+  }
+  return workflowManager.getResponseReviewBootstrap();
 });
 
 ipcMain.handle('prompt-send-failed', async (event, error) => {

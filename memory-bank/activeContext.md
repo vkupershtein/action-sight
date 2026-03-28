@@ -110,6 +110,15 @@ Template hotkey implementation and centralized global shortcut orchestration.
 - Free auto routing now hydrates the last persisted probe winner at startup so early requests can use it before the new probe completes.
 - Startup catalog refresh now invalidates cached free winners that no longer exist in OpenRouter `/v1/models`.
 - Successful free probes now persist their winner model ID for reuse on the next app launch.
+- Added per-template Screenshot mode persistence (`allow_screenshot_input`) and template modal wiring so Screenshot and Chat modes can be enabled independently.
+- Added Windows snipping overlay flow (`electron/screenshot-capture.js` and `src/renderer/snip-overlay.*`) with adjustable rectangle selection (draw/move/resize), Enter-confirm, and Escape-cancel.
+- Workflow template execution now runs screenshot capture before first send for screenshot-enabled templates, auto-attaches confirmed captures, and cancels run on snip cancel.
+- Added response-review bootstrap IPC (`get-response-review-bootstrap`) so workflow-injected screenshots are hydrated into the same attachment chip UI used by file-picker uploads.
+- Prompt template catalog loading now sanitizes template entries (required `id`/`name`/`prompt`, normalized booleans including `allowScreenshotInput`) before use/cache, preventing malformed remote/library entries from propagating.
+- Catalog add-template flow now validates/normalizes library entries before invoking `add-template`, so invalid catalog records are safely rejected with user-visible feedback.
+- Snipping overlay toolbar interactions are now isolated from canvas drag handlers (`.toolbar` click/mousedown propagation stopped + z-index layering), fixing non-clickable Confirm/Cancel buttons.
+- Initial-send defer logic now treats captured screenshot attachments as sufficient input for non-chat templates, allowing immediate first send after snip confirmation when no text is captured.
+- Response review deferred initial-send validation now allows `{{input}}` prompts to send when at least one attachment is present, so screenshot-only prompts no longer require typed text to enable Send.
 
 ## Near-Term Notes
 

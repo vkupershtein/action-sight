@@ -31,6 +31,14 @@ Functional and stable on the OpenRouter API flow.
 - Added conversation-level history deletion.
 - Updated response review modal close labeling (`Cancel` -> `Close`) and close behavior so completed responses remain `completed` in history when review is closed.
 - Added unified pre-send input template mode (`allow_pre_send_input`) with DB backfill from legacy image/PDF flags.
+- Added per-template Screenshot mode (`allow_screenshot_input`) with template modal checkbox and DB persistence.
+- Added Windows snipping overlay (`electron/screenshot-capture.js`, `src/renderer/snip-overlay.*`) with adjustable area selection and confirm/cancel controls.
+- Hotkey/template runs for screenshot-enabled templates now execute snipping first, attach the screenshot automatically, and then either send immediately or defer to chat/pre-send flow based on existing rules.
+- Added response-review bootstrap attachment hydration so workflow-injected screenshots appear as standard attachment chips before first send.
+- Added catalog safety hardening: prompt-library loader now sanitizes template entries and normalizes `allowScreenshotInput` before merge/cache, and catalog add flow rejects invalid entries.
+- Extended bundled prompt library metadata so every template now declares `allowScreenshotInput` explicitly (default false, screenshot bug-report template true).
+- Fixed snipping overlay action controls: Confirm/Cancel buttons are now reliably clickable (toolbar event isolation + z-order corrections).
+- Updated initial-send gating so screenshot-only runs can send without typed text: non-chat flows no longer defer when a screenshot attachment exists, and deferred `{{input}}` validation accepts attachment presence.
 - Initial prompt composition now uses selected text + typed input and supports `{{input}}` replacement or append-at-end behavior.
 - Follow-up sends now allow optional image/PDF attachments while requiring explicit follow-up text.
 - Added sidebar template-card play button for direct per-template execution from the main window.

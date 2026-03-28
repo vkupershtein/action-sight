@@ -276,7 +276,7 @@ async function init() {
   // Listen for background template processing (new workflow)
   window.electronAPI.onProcessTemplateBackground(async (data) => {
     console.log('[App] Processing template in background:', data.template.name);
-    const { template, capturedText } = data;
+    const { template, capturedText, initialAttachments } = data;
     
     try {
       // Update main window's selected template to match the modal selection
@@ -305,6 +305,7 @@ async function init() {
         promptText,
         inputText: capturedText,
         model,
+        attachments: Array.isArray(initialAttachments) ? initialAttachments : [],
         enableWebSearch: templateHasWebSearch(template),
         temperature: settings?.temperature,
         maxTokens: settings?.maxTokens

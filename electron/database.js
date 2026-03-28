@@ -26,6 +26,7 @@ class TemplateDatabase {
         prompt TEXT NOT NULL,
         template_hotkey TEXT DEFAULT NULL,
         allow_pre_send_input INTEGER NOT NULL DEFAULT 0,
+        allow_screenshot_input INTEGER NOT NULL DEFAULT 0,
         allow_image_input INTEGER NOT NULL DEFAULT 0,
         allow_pdf_input INTEGER NOT NULL DEFAULT 0,
         enable_web_search INTEGER NOT NULL DEFAULT 0,
@@ -50,6 +51,7 @@ class TemplateDatabase {
           prompt TEXT NOT NULL,
           template_hotkey TEXT DEFAULT NULL,
           allow_pre_send_input INTEGER NOT NULL DEFAULT 0,
+          allow_screenshot_input INTEGER NOT NULL DEFAULT 0,
           allow_image_input INTEGER NOT NULL DEFAULT 0,
           allow_pdf_input INTEGER NOT NULL DEFAULT 0,
           enable_web_search INTEGER NOT NULL DEFAULT 0,
@@ -168,11 +170,12 @@ class TemplateDatabase {
         prompt,
         template_hotkey,
         allow_pre_send_input,
+        allow_screenshot_input,
         allow_image_input,
         allow_pdf_input,
         enable_web_search
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `);
     
     const normalized = this.normalizeTemplateInput(template);
@@ -184,6 +187,7 @@ class TemplateDatabase {
       template.prompt,
       normalized.template_hotkey,
       normalized.allow_pre_send_input,
+      normalized.allow_screenshot_input,
       normalized.allow_image_input,
       normalized.allow_pdf_input,
       normalized.enable_web_search
@@ -195,7 +199,7 @@ class TemplateDatabase {
   updateTemplate(id, template) {
     const stmt = this.db.prepare(`
       UPDATE templates 
-      SET name = ?, prompt = ?, template_hotkey = ?, allow_pre_send_input = ?, allow_image_input = ?, allow_pdf_input = ?, enable_web_search = ?
+      SET name = ?, prompt = ?, template_hotkey = ?, allow_pre_send_input = ?, allow_screenshot_input = ?, allow_image_input = ?, allow_pdf_input = ?, enable_web_search = ?
       WHERE id = ?
     `);
     
@@ -205,6 +209,7 @@ class TemplateDatabase {
       template.prompt,
       normalized.template_hotkey,
       normalized.allow_pre_send_input,
+      normalized.allow_screenshot_input,
       normalized.allow_image_input,
       normalized.allow_pdf_input,
       normalized.enable_web_search,
@@ -332,6 +337,7 @@ class TemplateDatabase {
         prompt,
         template_hotkey,
         allow_pre_send_input,
+        allow_screenshot_input,
         allow_image_input,
         allow_pdf_input,
         enable_web_search,
@@ -416,19 +422,21 @@ class TemplateDatabase {
         prompt,
         template_hotkey,
         allow_pre_send_input,
+        allow_screenshot_input,
         allow_image_input,
         allow_pdf_input,
         enable_web_search,
         created_at,
         updated_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     stmt.run(
       template.name,
       template.prompt,
       template.template_hotkey,
       template.allow_pre_send_input,
+      template.allow_screenshot_input,
       template.allow_image_input,
       template.allow_pdf_input,
       template.enable_web_search,
@@ -729,6 +737,7 @@ class TemplateDatabase {
     const additions = [
       'template_hotkey',
       'allow_pre_send_input',
+      'allow_screenshot_input',
       'allow_image_input',
       'allow_pdf_input',
       'enable_web_search'
@@ -816,6 +825,7 @@ class TemplateDatabase {
       prompt: item.prompt,
       templateHotkey: item.templateHotkey ?? item.template_hotkey ?? null,
       allowPreSendInput: item.allowPreSendInput ?? item.allow_pre_send_input ?? false,
+      allowScreenshotInput: item.allowScreenshotInput ?? item.allow_screenshot_input ?? false,
       allowImageInput: item.allowImageInput ?? item.allow_image_input ?? false,
       allowPdfInput: item.allowPdfInput ?? item.allow_pdf_input ?? false,
       enableWebSearch: item.enableWebSearch ?? item.enable_web_search ?? false
@@ -931,6 +941,7 @@ class TemplateDatabase {
     return {
       template_hotkey: this.normalizeTemplateHotkey(template?.templateHotkey ?? template?.template_hotkey),
       allow_pre_send_input: this.toDbBool(allowPreSendInput),
+      allow_screenshot_input: this.toDbBool(template?.allowScreenshotInput ?? template?.allow_screenshot_input),
       allow_image_input: this.toDbBool(template?.allowImageInput ?? template?.allow_image_input),
       allow_pdf_input: this.toDbBool(template?.allowPdfInput ?? template?.allow_pdf_input),
       enable_web_search: this.toDbBool(template?.enableWebSearch ?? template?.enable_web_search)
@@ -942,11 +953,13 @@ class TemplateDatabase {
     return {
       ...template,
       allow_pre_send_input: this.fromDbBool(template.allow_pre_send_input),
+      allow_screenshot_input: this.fromDbBool(template.allow_screenshot_input),
       allow_image_input: this.fromDbBool(template.allow_image_input),
       allow_pdf_input: this.fromDbBool(template.allow_pdf_input),
       enable_web_search: this.fromDbBool(template.enable_web_search),
       templateHotkey: this.normalizeTemplateHotkey(template.template_hotkey),
       allowPreSendInput: this.fromDbBool(template.allow_pre_send_input),
+      allowScreenshotInput: this.fromDbBool(template.allow_screenshot_input),
       allowImageInput: this.fromDbBool(template.allow_image_input),
       allowPdfInput: this.fromDbBool(template.allow_pdf_input),
       enableWebSearch: this.fromDbBool(template.enable_web_search)

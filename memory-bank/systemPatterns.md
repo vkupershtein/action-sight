@@ -100,6 +100,13 @@ interactions:
 - Restores clipboard contents after capture.
 - Pastes edited responses back into the source application.
 
+### 4a. Screenshot Capture Service (`electron/screenshot-capture.js`)
+
+- Uses Electron `desktopCapturer` for full-screen capture and opens a dedicated snipping overlay window.
+- Snipping overlay supports draw, move, and corner-resize region adjustments before confirmation.
+- Confirmed selections are normalized into image attachment payloads used by the existing OpenRouter attachment path.
+- Cancellation short-circuits workflow execution for screenshot-enabled templates.
+
 ### 5. OpenRouter Client (`electron/openrouter-client.js`)
 
 - Sends streaming chat completions to OpenRouter.
@@ -177,6 +184,8 @@ Select text -> hotkey
 If a template enables pre-send input, the response review window opens first so typed input and optional attachments can be added before the initial request is sent.
 
 If a chat is reopened from history, workflow opens response review with resume flags and the renderer hydrates prior turn messages from persisted interactions so follow-up sends continue the same chat thread.
+
+If a template enables screenshot mode, workflow performs screenshot selection before initial send/deferred-input evaluation and injects the confirmed image into initial attachment state.
 
 ## IPC Surface (high level)
 

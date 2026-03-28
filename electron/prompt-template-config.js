@@ -52,7 +52,68 @@ class PromptTemplateConfigManager {
   validateCatalog(catalog) {
     if (!catalog || typeof catalog !== 'object') return false;
     if (!Array.isArray(catalog.templates)) return false;
-    return true;
+    const sanitized = this.sanitizeCatalog(catalog);
+    return sanitized.templates.length > 0;
+  }
+
+  /**
+   * Normalize one catalog payload to a safe shape.
+   * @param {object} catalog
+   * @returns {{version: number, updatedAt: string, categories: string[], templates: object[]}}
+   */
+  sanitizeCatalog(catalog) {
+    const rawTemplates = Array.isArray(catalog?.templates) ? catalog.templates : [];
+    const templates = rawTemplates
+      .map((item, index) => this.normalizeCatalogTemplate(item, index))
+      .filter((item) => item !== null);
+    const categories = [...new Set(
+      (Array.isArray(catalog?.categories) ? catalog.categories : [])
+        .filter((value) => typeof value === 'string' && value.trim().length > 0)
+        .map((value) => value.trim())
+        .concat(templates.map((item) => item.category).filter(Boolean))
+    )];
+
+    return {
+      version: Number.isFinite(Number(catalog?.version)) ? Number(catalog.version) : 1,
+      updatedAt: typeof catalog?.updatedAt === 'string' ? catalog.updatedAt : new Date().toISOString(),
+      categories,
+      templates
+    };
+  }
+
+  /**
+   * Normalize one template entry from catalog payload.
+   * @param {object} template
+   * @param {number} index
+   * @returns {object|null}
+   */
+  normalizeCatalogTemplate(template, index) {
+    if (!template || typeof template !== 'object' || Array.isArray(template)) return null;
+
+    const id = typeof template.id === 'string' ? template.id.trim() : '';
+    const name = typeof template.name === 'string' ? template.name.trim() : '';
+    const prompt = typeof template.prompt === 'string' ? template.prompt.trim() : '';
+    if (!id || !name || !prompt) {
+      console.warn('[PromptTemplateCatalog] Skipping invalid template entry at index', index);
+      return null;
+    }
+
+    const category = typeof template.category === 'string' ? template.category.trim() : '';
+    const description = typeof template.description === 'string' ? template.description.trim() : '';
+    return {
+      id,
+      name,
+      category,
+      description,
+      prompt,
+      allowPreSendInput: Boolean(template.allowPreSendInput ?? template.allow_pre_send_input),
+      allowScreenshotInput: Boolean(template.allowScreenshotInput ?? template.allow_screenshot_input),
+      enableWebSearch: Boolean(template.enableWebSearch ?? template.enable_web_search),
+      seedOnFirstLaunch: Boolean(template.seedOnFirstLaunch),
+      templateHotkey: typeof template.templateHotkey === 'string'
+        ? template.templateHotkey.trim()
+        : (typeof template.template_hotkey === 'string' ? template.template_hotkey.trim() : '')
+    };
   }
 
   mergeCatalog(baseCatalog, overrideCatalog) {
@@ -67,12 +128,12 @@ class PromptTemplateConfigManager {
       ? override.categories
       : (Array.isArray(base.categories) ? base.categories : []);
 
-    return {
+    return this.sanitizeCatalog({
       ...base,
       ...override,
       templates,
       categories
-    };
+    });
   }
 
   loadJsonFile(filePath) {
@@ -102,7 +163,7 @@ class PromptTemplateConfigManager {
       this.defaultCatalog = { version: 0, templates: [], categories: [] };
       return;
     }
-    this.defaultCatalog = loaded;
+    this.defaultCatalog = this.sanitizeCatalog(loaded);
   }
 
   loadCachedCatalog() {
@@ -112,7 +173,7 @@ class PromptTemplateConfigManager {
       this.cachedCatalog = null;
       return;
     }
-    this.cachedCatalog = loaded;
+    this.cachedCatalog = this.sanitizeCatalog(loaded);
   }
 
   updateActiveCatalog(source = 'default') {
@@ -140,8 +201,9 @@ class PromptTemplateConfigManager {
         throw new Error('Invalid catalog schema');
       }
 
-      this.cachedCatalog = payload;
-      fs.writeFileSync(this.getCachePath(), JSON.stringify(payload, null, 2), 'utf-8');
+      const sanitized = this.sanitizeCatalog(payload);
+      this.cachedCatalog = sanitized;
+      fs.writeFileSync(this.getCachePath(), JSON.stringify(sanitized, null, 2), 'utf-8');
       this.updateActiveCatalog('remote');
       console.log('[PromptTemplateCatalog] Remote catalog updated from', this.remoteUrl);
       return { success: true };

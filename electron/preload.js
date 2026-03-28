@@ -71,6 +71,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   openMainWindow: () => ipcRenderer.invoke('open-main-window'),
   closeResponseReview: () => ipcRenderer.invoke('close-response-review'),
   cancelResponseStreaming: () => ipcRenderer.invoke('cancel-response-streaming'),
+  getResponseReviewBootstrap: () => ipcRenderer.invoke('get-response-review-bootstrap'),
 
   promptSendFailed: (error) => ipcRenderer.invoke('prompt-send-failed', error),
 
@@ -155,6 +156,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getPromptTemplateCatalog: () => ipcRenderer.invoke('get-prompt-template-catalog'),
   onPromptTemplateCatalogUpdated: (callback) => {
     ipcRenderer.on('prompt-template-catalog-updated', (_event, payload) => callback(payload));
-  }
+  },
+
+  onSnipOverlaySource: (callback) => {
+    ipcRenderer.on('snip-overlay-source', (_event, payload) => callback(payload));
+  },
+  snipOverlayConfirm: (payload) => ipcRenderer.send('snip-overlay-confirm', payload),
+  snipOverlayCancel: (payload) => ipcRenderer.send('snip-overlay-cancel', payload)
 
 });
