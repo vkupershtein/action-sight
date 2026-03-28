@@ -663,7 +663,7 @@ function updateWebSearchToggleUi() {
  * @returns {void}
  */
 function initializeRuntimeWebSearchState(template) {
-  runtimeWebSearchEnabled = template ? templateHasWebSearch(template) : false;
+  runtimeWebSearchEnabled = !hasStartedInitialRequest && template ? templateHasWebSearch(template) : false;
   updateWebSearchToggleUi();
 }
 
@@ -673,6 +673,16 @@ function initializeRuntimeWebSearchState(template) {
  */
 function handleWebSearchToggle() {
   runtimeWebSearchEnabled = !runtimeWebSearchEnabled;
+  updateWebSearchToggleUi();
+}
+
+/**
+ * Reset web-search toggle after a completed turn so follow-ups default to off.
+ * @returns {void}
+ */
+function resetWebSearchForFollowups() {
+  if (!hasStartedInitialRequest) return;
+  runtimeWebSearchEnabled = false;
   updateWebSearchToggleUi();
 }
 
@@ -1442,6 +1452,7 @@ function setupEventListeners() {
     window.electronAPI.onResponseComplete(() => {
       stopStreamingMode();
       finalizeActiveConversation();
+      resetWebSearchForFollowups();
     });
   }
 }
