@@ -203,9 +203,11 @@ class WorkflowManager {
     this.currentAllowReplace = false;
     this.keepMainWindowVisibleOnClose = true;
     this.currentSourceHwnd = null;
+    this.hideMainWindowToTray();
 
     const screenshotResult = await this.captureInitialScreenshotForTemplate(template);
     if (screenshotResult.cancelled) {
+      this.showMainWindowFromTray();
       this.resetWorkflowState();
       return;
     }
@@ -983,6 +985,35 @@ class WorkflowManager {
     }
 
     return 1;
+  }
+
+  /**
+   * Hide main window into tray.
+   * @returns {void}
+   */
+  hideMainWindowToTray() {
+    if (!this.mainWindow || this.mainWindow.isDestroyed()) {
+      return;
+    }
+
+    this.mainWindow.hide();
+  }
+
+  /**
+   * Restore main window from tray and focus it.
+   * @returns {void}
+   */
+  showMainWindowFromTray() {
+    if (!this.mainWindow || this.mainWindow.isDestroyed()) {
+      return;
+    }
+
+    if (this.mainWindow.isMinimized()) {
+      this.mainWindow.restore();
+    }
+    this.mainWindow.show();
+    this.mainWindow.setSkipTaskbar(false);
+    this.mainWindow.focus();
   }
 }
 
