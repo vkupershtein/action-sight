@@ -268,6 +268,7 @@ class AppDataTransferService {
     const name = this.requireNonEmptyString(item.name, `template[${index}].name`);
     const prompt = this.requireNonEmptyString(item.prompt, `template[${index}].prompt`);
     const allowPreSendInput = this.toDbBool(item.allowPreSendInput ?? item.allow_pre_send_input);
+    const allowScreenshotInput = this.toDbBool(item.allowScreenshotInput ?? item.allow_screenshot_input);
     const allowImageInput = this.toDbBool(item.allowImageInput ?? item.allow_image_input);
     const allowPdfInput = this.toDbBool(item.allowPdfInput ?? item.allow_pdf_input);
     const enableWebSearch = this.toDbBool(item.enableWebSearch ?? item.enable_web_search);
@@ -278,6 +279,7 @@ class AppDataTransferService {
       prompt,
       template_hotkey: this.normalizeOptionalHotkey(item.templateHotkey ?? item.template_hotkey),
       allow_pre_send_input: allowPreSendInput,
+      allow_screenshot_input: allowScreenshotInput,
       allow_image_input: allowImageInput,
       allow_pdf_input: allowPdfInput,
       enable_web_search: enableWebSearch,

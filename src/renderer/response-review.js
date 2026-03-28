@@ -302,6 +302,7 @@ async function init() {
   
   // Setup event listeners
   setupEventListeners();
+  await hydrateInitialSelectedAttachmentsFromBootstrap();
 
   if (!allowReplaceAction) {
     replaceBtn.disabled = true;
@@ -347,6 +348,44 @@ async function init() {
     } else {
       responseReadView?.focus();
     }
+  }
+}
+
+/**
+ * Validate and normalize one bootstrap attachment item.
+ * @param {unknown} item
+ * @returns {{name: string, type: 'image'|'pdf', dataUrl: string}|null}
+ */
+function normalizeBootstrapAttachmentItem(item) {
+  if (!item || typeof item !== 'object') return null;
+  const name = typeof item.name === 'string' && item.name.trim() ? item.name.trim() : 'attachment';
+  const type = item.type === 'image' ? 'image' : item.type === 'pdf' ? 'pdf' : null;
+  const dataUrl = typeof item.dataUrl === 'string' ? item.dataUrl : '';
+  if (!type || !dataUrl.startsWith('data:')) return null;
+  return { name, type, dataUrl };
+}
+
+/**
+ * Hydrate initial screenshot attachments from main-process bootstrap payload.
+ * @returns {Promise<void>}
+ */
+async function hydrateInitialSelectedAttachmentsFromBootstrap() {
+  if (!window.electronAPI?.getResponseReviewBootstrap) return;
+
+  try {
+    const payload = await window.electronAPI.getResponseReviewBootstrap();
+    const initialAttachments = Array.isArray(payload?.initialSelectedAttachments)
+      ? payload.initialSelectedAttachments
+      : [];
+    const normalized = initialAttachments
+      .map((item) => normalizeBootstrapAttachmentItem(item))
+      .filter((item) => !!item);
+
+    if (!normalized.length) return;
+    selectedAttachments = [...selectedAttachments, ...normalized];
+    renderAttachmentList();
+  } catch (error) {
+    console.warn('[ResponseReview] Failed to load bootstrap attachments:', error?.message || error);
   }
 }
 
@@ -657,9 +696,10 @@ function canSendInitialPrompt() {
   const promptWithParams = replaceParameters(currentTemplate?.prompt || '', getTemplateParams(currentTemplate?.id));
   const hasInputPlaceholder = containsInputPlaceholder(promptWithParams);
   const composedInputText = buildComposedInputText();
+  const hasAttachmentInput = Array.isArray(selectedAttachments) && selectedAttachments.length > 0;
 
   if (hasInputPlaceholder) {
-    return composedInputText.length > 0;
+    return composedInputText.length > 0 || hasAttachmentInput;
   }
 
   return true;

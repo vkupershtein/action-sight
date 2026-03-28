@@ -113,19 +113,11 @@ function escapeHtml(text) {
 
 async function addCatalogTemplate(item) {
   try {
-    const templateData = {
-      name: item.name,
-      prompt: item.prompt,
-      allowPreSendInput: !!(
-        item.allowPreSendInput ??
-        item.allow_pre_send_input ??
-        item.allowImageInput ??
-        item.allow_image_input ??
-        item.allowPdfInput ??
-        item.allow_pdf_input
-      ),
-      enableWebSearch: !!(item.enableWebSearch ?? item.enable_web_search)
-    };
+    const templateData = normalizeCatalogTemplateForAdd(item);
+    if (!templateData) {
+      showNotification('Template entry is invalid and cannot be added.', 'error');
+      return;
+    }
 
     await window.electronAPI.addTemplate(templateData);
     await loadTemplates();
@@ -134,6 +126,38 @@ async function addCatalogTemplate(item) {
     console.error('[Catalog] Failed to add template:', error);
     showNotification('Failed to add template from catalog', 'error');
   }
+}
+
+/**
+ * Normalize one catalog template entry for safe add-template IPC calls.
+ * @param {object} item
+ * @returns {object|null}
+ */
+function normalizeCatalogTemplateForAdd(item) {
+  if (!item || typeof item !== 'object' || Array.isArray(item)) {
+    return null;
+  }
+
+  const name = typeof item.name === 'string' ? item.name.trim() : '';
+  const prompt = typeof item.prompt === 'string' ? item.prompt.trim() : '';
+  if (!name || !prompt) {
+    return null;
+  }
+
+  return {
+    name,
+    prompt,
+    allowPreSendInput: !!(
+      item.allowPreSendInput ??
+      item.allow_pre_send_input ??
+      item.allowImageInput ??
+      item.allow_image_input ??
+      item.allowPdfInput ??
+      item.allow_pdf_input
+    ),
+    allowScreenshotInput: !!(item.allowScreenshotInput ?? item.allow_screenshot_input),
+    enableWebSearch: !!(item.enableWebSearch ?? item.enable_web_search)
+  };
 }
 
 function setCatalogData(nextCatalog) {

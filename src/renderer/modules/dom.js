@@ -38,6 +38,7 @@ export function getDomElements() {
       insertInputPlaceholderBtn: document.getElementById('insertInputPlaceholderBtn'),
       insertParameterPlaceholderBtn: document.getElementById('insertParameterPlaceholderBtn'),
       templateAllowPreSendInputCheckbox: document.getElementById('templateAllowPreSendInput'),
+      templateAllowScreenshotInputCheckbox: document.getElementById('templateAllowScreenshotInput'),
       templateEnableWebSearchCheckbox: document.getElementById('templateEnableWebSearch'),
       templateHotkeyInput: document.getElementById('templateHotkeyInput'),
       recordTemplateHotkeyBtn: document.getElementById('recordTemplateHotkeyBtn'),
