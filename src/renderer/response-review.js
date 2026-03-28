@@ -30,6 +30,7 @@ const attachmentInput = document.getElementById('attachmentInput');
 const attachmentList = document.getElementById('attachmentList');
 const composerShell = document.querySelector('.composer-shell');
 const parameterToggleBtn = document.getElementById('parameterToggleBtn');
+const webSearchToggleBtn = document.getElementById('webSearchToggleBtn');
 const parameterPopover = document.getElementById('parameterPopover');
 
 let currentResponseText = '';
@@ -59,6 +60,7 @@ let currentViewMode = 'edit';
 let copySuccessTimeout = null;
 let resumeConversationMode = false;
 let resumeHydrationFailed = false;
+let runtimeWebSearchEnabled = false;
 
 const markdownRenderer = new marked.Renderer();
 markdownRenderer.html = (html) => {
@@ -322,17 +324,20 @@ async function init() {
     if (currentTemplate) {
       const templatePreSendInputEnabled = templateAllowsPreSendInput(currentTemplate);
       supportsPreSendInput = templatePreSendInputEnabled || shouldUseForcedInitialInputMode(currentTemplate);
+      initializeRuntimeWebSearchState(currentTemplate);
       setupAttachmentUi();
       renderParameters(currentTemplate);
       initializeChatContext();
     } else {
       supportsPreSendInput = false;
+      initializeRuntimeWebSearchState(null);
       setupAttachmentUi();
       renderParameters(null);
       initializeChatContext();
       console.warn('Template object not found for:', templateName);
     }
   } catch (err) {
+    initializeRuntimeWebSearchState(null);
     console.error('Failed to load templates:', err);
   }
 
@@ -636,6 +641,39 @@ function templateAllowsPreSendInput(template) {
 
 function templateHasWebSearch(template) {
   return !!(template?.enableWebSearch ?? template?.enable_web_search);
+}
+
+/**
+ * Synchronize visual and accessibility state for runtime web-search toggle.
+ * @returns {void}
+ */
+function updateWebSearchToggleUi() {
+  if (!webSearchToggleBtn) return;
+  const isEnabled = !!runtimeWebSearchEnabled;
+  const label = `Web search: ${isEnabled ? 'On' : 'Off'}`;
+  webSearchToggleBtn.classList.toggle('is-active', isEnabled);
+  webSearchToggleBtn.title = label;
+  webSearchToggleBtn.setAttribute('aria-label', label);
+  webSearchToggleBtn.setAttribute('aria-pressed', String(isEnabled));
+}
+
+/**
+ * Initialize session-level web-search state from template defaults.
+ * @param {Object|null} template - Active template object
+ * @returns {void}
+ */
+function initializeRuntimeWebSearchState(template) {
+  runtimeWebSearchEnabled = template ? templateHasWebSearch(template) : false;
+  updateWebSearchToggleUi();
+}
+
+/**
+ * Handle runtime web-search toggle interaction.
+ * @returns {void}
+ */
+function handleWebSearchToggle() {
+  runtimeWebSearchEnabled = !runtimeWebSearchEnabled;
+  updateWebSearchToggleUi();
 }
 
 function getAttachmentAcceptValue() {
@@ -1065,7 +1103,7 @@ async function rerunPromptWithCurrentTemplate(modelId) {
     conversationId: nextTurn.conversationId,
     turnIndex: nextTurn.turnIndex,
     attachments,
-    enableWebSearch: templateHasWebSearch(currentTemplate),
+    enableWebSearch: runtimeWebSearchEnabled,
     temperature: settings?.temperature,
     maxTokens: settings?.maxTokens
   });
@@ -1339,6 +1377,10 @@ function setupEventListeners() {
     });
   }
 
+  if (webSearchToggleBtn) {
+    webSearchToggleBtn.addEventListener('click', handleWebSearchToggle);
+  }
+
   if (followupTextArea) {
     followupTextArea.addEventListener('input', updateFollowupAvailability);
     followupTextArea.addEventListener('keydown', (e) => {
@@ -1454,7 +1496,7 @@ async function handleRunPrompt() {
     conversationId: nextTurn.conversationId,
     turnIndex: nextTurn.turnIndex,
     attachments: buildAttachmentParts(),
-    enableWebSearch: templateHasWebSearch(currentTemplate),
+    enableWebSearch: runtimeWebSearchEnabled,
     temperature: settings?.temperature,
     maxTokens: settings?.maxTokens
   });
@@ -1514,7 +1556,7 @@ async function handleSendFollowup() {
       conversationId: nextTurn.conversationId,
       turnIndex: nextTurn.turnIndex,
       attachments: buildAttachmentParts(),
-      enableWebSearch: templateHasWebSearch(currentTemplate),
+      enableWebSearch: runtimeWebSearchEnabled,
       temperature: settings?.temperature,
       maxTokens: settings?.maxTokens
     });
