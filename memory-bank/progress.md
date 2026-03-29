@@ -112,6 +112,10 @@ Functional and stable on the OpenRouter API flow.
 - Refactored import/export orchestration into dedicated module `electron/app-data-transfer.js` so `electron/database.js` remains SQL-focused.
 - Added build-time SQLite FTS verification script (`scripts/verify-sqlite-fts-build.js`) and release workflow gate to fail packaging when FTS5 prerequisites are missing.
 - Pinned `better-sqlite3` to exact version `9.6.0` to keep release dependency resolution deterministic.
+- Added app-wide light/dark theming with persisted `ui_theme` setting and default migration to `light` for all users.
+- Added Settings `Appearance` section with immediate theme switching (`Light`/`Dark`) and main-process IPC broadcast for live cross-window updates.
+- Refactored `src/renderer/styles.css`, `src/renderer/template-selector.css`, and `src/renderer/response-review.css` to token-based theme variables with light defaults and dark overrides.
+- Added renderer theme utilities and startup theme hydration/subscription in main window, template selector, and response review windows.
 
 ### February 2026
 

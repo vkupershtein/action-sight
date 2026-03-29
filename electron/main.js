@@ -39,6 +39,11 @@ const {
   openUrlInDefaultBrowser,
   attachExternalNavigationGuards
 } = require('./external-link-handler');
+const {
+  getAppTheme,
+  setAppTheme,
+  initializeAppThemeSetting
+} = require('./ui-theme-settings');
 
 if (require('electron-squirrel-startup')) app.quit();
 
@@ -209,6 +214,19 @@ function broadcastProviderModelCatalogChanged() {
   for (const window of BrowserWindow.getAllWindows()) {
     if (!window.isDestroyed()) {
       window.webContents.send('provider-model-catalog-changed', payload);
+    }
+  }
+}
+
+/**
+ * Broadcast app theme changes to every renderer window.
+ * @param {'light'|'dark'} theme - Effective app theme.
+ * @returns {void}
+ */
+function broadcastAppThemeChanged(theme) {
+  for (const window of BrowserWindow.getAllWindows()) {
+    if (!window.isDestroyed()) {
+      window.webContents.send('app-theme-changed', theme);
     }
   }
 }
@@ -1200,6 +1218,7 @@ app.whenReady().then(() => {
 
   // Initialize database
   db = new Database(path.join(app.getPath('userData'), 'prompts.db'));
+  initializeAppThemeSetting(db);
   appDataTransfer = new AppDataTransferService({ db });
   historySearch = new HistorySearchService({ db });
   hydrateCachedFreeProbeWinner();
@@ -1520,6 +1539,18 @@ ipcMain.handle('delete-template', async (event, id) => {
 // Settings handlers
 ipcMain.handle('get-hotkey', async () => {
   return db.getSetting('global_hotkey') || 'CommandOrControl+Space';
+});
+
+ipcMain.handle('get-app-theme', async () => {
+  return getAppTheme(db);
+});
+
+ipcMain.handle('set-app-theme', async (_event, theme) => {
+  const result = setAppTheme(db, theme);
+  if (result?.success && result.theme) {
+    broadcastAppThemeChanged(result.theme);
+  }
+  return result;
 });
 
 ipcMain.handle('get-launch-at-login', async () => {

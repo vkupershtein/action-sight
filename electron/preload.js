@@ -42,6 +42,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   enableHotkey: () => ipcRenderer.invoke('enable-hotkey'),
   getLaunchAtLogin: () => ipcRenderer.invoke('get-launch-at-login'),
   setLaunchAtLogin: (enabled) => ipcRenderer.invoke('set-launch-at-login', enabled),
+  getAppTheme: () => ipcRenderer.invoke('get-app-theme'),
+  setAppTheme: (theme) => ipcRenderer.invoke('set-app-theme', theme),
+  onAppThemeChanged: (callback) => {
+    ipcRenderer.on('app-theme-changed', (_event, theme) => callback(theme));
+  },
 
   // Onboarding
   onShowOnboarding: (callback) => {

@@ -121,6 +121,10 @@ Template hotkey implementation and centralized global shortcut orchestration.
 - Snipping overlay toolbar interactions are now isolated from canvas drag handlers (`.toolbar` click/mousedown propagation stopped + z-index layering), fixing non-clickable Confirm/Cancel buttons.
 - Initial-send defer logic now treats captured screenshot attachments as sufficient input for non-chat templates, allowing immediate first send after snip confirmation when no text is captured.
 - Response review deferred initial-send validation now allows `{{input}}` prompts to send when at least one attachment is present, so screenshot-only prompts no longer require typed text to enable Send.
+- Added app-wide theme management with persisted `ui_theme` (`light`/`dark`), defaulting to `light` for both new and existing users.
+- Added Settings `Appearance` control for theme switching and live renderer updates via IPC broadcast (`app-theme-changed`).
+- Main window, template selector, and response review now load persisted theme at startup and react to runtime theme changes.
+- Refactored main renderer, template selector, and response review stylesheets to theme-token CSS variables with light defaults and dark overrides.
 
 ## Near-Term Notes
 
