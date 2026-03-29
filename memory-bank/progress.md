@@ -84,7 +84,7 @@ Functional and stable on the OpenRouter API flow.
 - Updated response review composer so image/PDF attachment controls are always available for every chat turn, independent of template pre-send input mode.
 - Added a response review session-level web-search toggle button near model/parameter controls, with template-default initialization only for first deferred sends and follow-up-default-off behavior (including reset to off after each completed turn) while still allowing manual per-send overrides.
 - Added response review composer drag-and-drop support for image/PDF attachments with shared file-processing logic across drag-drop and file-picker flows, plus active drop-zone UI highlighting.
-- Added main-process free-model health probe service (`electron/openrouter-free-probe.js`) that runs outside workflow/history and measures first-token latency per free model.
+- Added main-process free-model health probe service (`electron/openrouter-free-probe.js`) that runs outside workflow/history and measures free-model health with context-first winner ranking.
 - Added free probe candidate cap configuration with default `FREE_PROBE_MAX_MODELS=10`, plus `FREE_PROBE_TIMEOUT_MS` and optional `FREE_PROBE_VERBOSE_LOGS`.
 - Updated `openrouter/free` automatic routing precedence: fresh probe winner -> prewarm largest-context primary/fallback -> `openrouter/free` router fallback.
 - Added event-driven free probe triggers (startup, failure/cancellation reprobe) with structured correlation-aware logs and no prompt/response payload logging.
@@ -92,6 +92,7 @@ Functional and stable on the OpenRouter API flow.
 - Added startup hydration of persisted free probe winner so pre-probe requests can route to last known healthy free model.
 - Added startup invalidation of cached free winner when latest OpenRouter model catalog no longer includes it.
 - Added persistence of newly selected probe winner (`best_free_model_id`) after successful free probe runs.
+- Updated healthy free-model probe ranking precedence to `context_length` desc, then latency asc, then `created` desc, then `id` asc.
 - Added hybrid history search implementation with dedicated `electron/history-search.js` service combining FTS5 primary ranking and fuzzy fallback scoring.
 - Added SQLite migration support for `interactions_fts` plus sync triggers for interaction insert/update/delete.
 - Added main/renderer IPC bridge for history search (`search-interactions`) and debounced history search input in the main window.
@@ -143,7 +144,7 @@ Functional and stable on the OpenRouter API flow.
 
 ## Known Gaps
 
-- No automated tests yet (manual testing only).
+- Automated coverage is still limited; free-model probe ranking now has dedicated unit tests.
 - No hosted backend routing tier yet.
 
 ## Next Steps
