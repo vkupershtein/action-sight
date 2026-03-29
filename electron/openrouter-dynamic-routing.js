@@ -252,17 +252,19 @@ function pickFreePrimaryFallback(rankedModels) {
 /**
  * Normalize a model entry for settings-catalog display.
  * @param {Object} model - OpenRouter model entry.
- * @returns {{id: string, name: string, created: number|null}}
+ * @returns {{id: string, name: string, created: number|null, contextLength: number|null}}
  */
 function toCatalogEntry(model) {
   const id = String(model?.id || '').trim();
   const name = String(model?.name || '').trim() || id;
   const created = Number(model?.created);
+  const contextLength = Number(model?.context_length);
 
   return {
     id,
     name,
-    created: Number.isFinite(created) ? created : null
+    created: Number.isFinite(created) ? created : null,
+    contextLength: Number.isFinite(contextLength) ? contextLength : null
   };
 }
 
@@ -270,7 +272,7 @@ function toCatalogEntry(model) {
  * Build a provider model catalog with newest-first ordering.
  * @param {Object[]} models - OpenRouter model list.
  * @param {number} limit - Max number of rows.
- * @returns {Record<string, Array<{id: string, name: string, created: number|null}>>}
+ * @returns {Record<string, Array<{id: string, name: string, created: number|null, contextLength: number|null}>>}
  */
 function buildProviderModelCatalog(models, limit = CATALOG_LIMIT) {
   const grouped = groupByProvider(models);
@@ -289,7 +291,7 @@ function buildProviderModelCatalog(models, limit = CATALOG_LIMIT) {
  * Build free-model catalog list with newest-first ordering.
  * @param {Object[]} models - OpenRouter model list.
  * @param {number} limit - Max number of rows.
- * @returns {Array<{id: string, name: string, created: number|null}>}
+ * @returns {Array<{id: string, name: string, created: number|null, contextLength: number|null}>}
  */
 function buildFreeModelCatalog(models, limit = CATALOG_LIMIT) {
   const freeCandidates = (Array.isArray(models) ? models : []).filter((model) => isFreeByCompletion(model));

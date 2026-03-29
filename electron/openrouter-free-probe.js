@@ -1,6 +1,108 @@
 const OPENROUTER_API_URL = 'https://openrouter.ai/api/v1/chat/completions';
 
 /**
+ * Parse finite numeric values with null fallback.
+ * @param {unknown} value - Raw numeric-like value.
+ * @returns {number|null}
+ */
+function parseFiniteNumber(value) {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+/**
+ * Normalize per-model metadata map used for ranking.
+ * @param {Object<string, {contextLength?: number, created?: number}>|null|undefined} modelMetadata - Raw metadata map.
+ * @returns {Record<string, {contextLength: number|null, created: number|null}>}
+ */
+function normalizeModelMetadata(modelMetadata) {
+  const normalized = {};
+  if (!modelMetadata || typeof modelMetadata !== 'object') {
+    return normalized;
+  }
+
+  for (const [modelId, entry] of Object.entries(modelMetadata)) {
+    const normalizedModelId = String(modelId || '').trim();
+    if (!normalizedModelId) continue;
+
+    normalized[normalizedModelId] = {
+      contextLength: parseFiniteNumber(entry?.contextLength),
+      created: parseFiniteNumber(entry?.created)
+    };
+  }
+
+  return normalized;
+}
+
+/**
+ * Compare two healthy probe entries using context-first precedence.
+ * @param {Object} a - Healthy probe entry.
+ * @param {Object} b - Healthy probe entry.
+ * @returns {number}
+ */
+function compareHealthyModels(a, b) {
+  const contextA = parseFiniteNumber(a?.contextLength);
+  const contextB = parseFiniteNumber(b?.contextLength);
+  const hasContextA = contextA != null;
+  const hasContextB = contextB != null;
+
+  if (hasContextA && hasContextB && contextA !== contextB) {
+    return contextB - contextA;
+  }
+  if (hasContextA && !hasContextB) return -1;
+  if (!hasContextA && hasContextB) return 1;
+
+  const latencyA = parseFiniteNumber(a?.latencyMs);
+  const latencyB = parseFiniteNumber(b?.latencyMs);
+  const hasLatencyA = latencyA != null;
+  const hasLatencyB = latencyB != null;
+
+  if (hasLatencyA && hasLatencyB && latencyA !== latencyB) {
+    return latencyA - latencyB;
+  }
+  if (hasLatencyA && !hasLatencyB) return -1;
+  if (!hasLatencyA && hasLatencyB) return 1;
+
+  const createdA = parseFiniteNumber(a?.created);
+  const createdB = parseFiniteNumber(b?.created);
+  const hasCreatedA = createdA != null;
+  const hasCreatedB = createdB != null;
+
+  if (hasCreatedA && hasCreatedB && createdA !== createdB) {
+    return createdB - createdA;
+  }
+  if (hasCreatedA && !hasCreatedB) return -1;
+  if (!hasCreatedA && hasCreatedB) return 1;
+
+  return String(a?.model || '').localeCompare(String(b?.model || ''));
+}
+
+/**
+ * Build ranked healthy-model entries from probe results.
+ * @param {Object[]} results - Probe results.
+ * @param {Record<string, {contextLength: number|null, created: number|null}>} metadataByModel - Metadata map.
+ * @returns {Array<{model: string, latencyMs: number, contextLength: number|null, created: number|null}>}
+ */
+function rankHealthyModels(results, metadataByModel = {}) {
+  const list = Array.isArray(results) ? results : [];
+
+  return list
+    .filter((entry) => entry?.success && Number.isFinite(Number(entry?.latencyMs)))
+    .map((entry) => {
+      const model = String(entry?.model || '').trim();
+      const metadata = metadataByModel[model] || {};
+      return {
+        model,
+        latencyMs: Number(entry.latencyMs),
+        contextLength: parseFiniteNumber(metadata.contextLength),
+        created: parseFiniteNumber(metadata.created)
+      };
+    })
+    .filter((entry) => entry.model.length > 0)
+    .sort(compareHealthyModels);
+}
+
+/**
  * Build OpenRouter request headers.
  * @param {string} apiKey - OpenRouter API key.
  * @returns {Object}
@@ -160,14 +262,15 @@ async function probeSingleModel({ apiKey, model, timeoutMs }) {
 }
 
 /**
- * Probe multiple models concurrently and rank successful models by latency.
+ * Probe multiple models concurrently and rank healthy models by context and latency.
  * @param {Object} params - Probe params.
  * @param {string} params.apiKey - OpenRouter API key.
  * @param {string[]} params.modelIds - Candidate model ids.
+ * @param {Object<string, {contextLength?: number, created?: number}>} [params.modelMetadata] - Optional per-model metadata.
  * @param {number} params.timeoutMs - Timeout in milliseconds.
- * @returns {Promise<{results: Array<Object>, healthyModels: Array<{model: string, latencyMs: number}>, winnerModel: string|null, durationMs: number}>}
+ * @returns {Promise<{results: Array<Object>, healthyModels: Array<{model: string, latencyMs: number, contextLength: number|null, created: number|null}>, winnerModel: string|null, durationMs: number}>}
  */
-async function probeFreeModels({ apiKey, modelIds, timeoutMs }) {
+async function probeFreeModels({ apiKey, modelIds, modelMetadata, timeoutMs }) {
   const startedAt = Date.now();
   const normalizedIds = Array.isArray(modelIds)
     ? modelIds
@@ -180,10 +283,8 @@ async function probeFreeModels({ apiKey, modelIds, timeoutMs }) {
     uniqueIds.map((model) => probeSingleModel({ apiKey, model, timeoutMs }))
   );
 
-  const healthyModels = results
-    .filter((entry) => entry.success && Number.isFinite(entry.latencyMs))
-    .map((entry) => ({ model: entry.model, latencyMs: Number(entry.latencyMs) }))
-    .sort((a, b) => a.latencyMs - b.latencyMs);
+  const metadataByModel = normalizeModelMetadata(modelMetadata);
+  const healthyModels = rankHealthyModels(results, metadataByModel);
 
   return {
     results,
@@ -194,5 +295,6 @@ async function probeFreeModels({ apiKey, modelIds, timeoutMs }) {
 }
 
 module.exports = {
-  probeFreeModels
+  probeFreeModels,
+  rankHealthyModels
 };

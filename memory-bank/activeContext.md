@@ -103,8 +103,9 @@ Template hotkey implementation and centralized global shortcut orchestration.
 - Refactored app data transfer logic out of `electron/database.js` into dedicated `electron/app-data-transfer.js`; database now exposes SQL-focused query/insert primitives consumed by the transfer service.
 - Added build-time SQLite/FTS guard script (`scripts/verify-sqlite-fts-build.js`) and workflow gate in `.github/workflows/build-installer.yml` before packaging.
 - Pinned `better-sqlite3` to an exact version (`9.6.0`) to prevent dependency drift in release builds.
-- Added background-only free-model health probing in main process (`electron/openrouter-free-probe.js`) with a default probe cap of 10 models and first-token latency ranking.
+- Added background-only free-model health probing in main process (`electron/openrouter-free-probe.js`) with a default probe cap of 10 models and context-first healthy-model ranking.
 - Free automatic routing (`openrouter/free` without free override) now prefers fresh probe winner results, then falls back to prewarm largest-context picks, then `openrouter/free`.
+- Healthy free-model probe ranking now uses deterministic precedence: `context_length` desc, then latency asc, then `created` desc, then `id` asc.
 - Added event-driven free-probe triggers: startup probe and reprobe on free-request failure/cancellation (no stale-age trigger).
 - Added structured probe/routing logs with correlation IDs (`probe.start`, `probe.candidate.result` in debug, `probe.complete`, `probe.fallback`, `routing.free.selected`) while avoiding prompt/response content logging.
 - Free probe candidate filtering now explicitly excludes OpenRouter router aliases (`openrouter/free`, `openrouter/auto`) so only concrete free model IDs are health-checked.

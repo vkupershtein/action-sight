@@ -434,6 +434,32 @@ function getFreeProbeCandidateModelIds() {
 }
 
 /**
+ * Build metadata lookup for free probe ranking.
+ * @returns {Record<string, {contextLength: number|null, created: number|null}>}
+ */
+function getFreeProbeModelMetadata() {
+  const metadata = {};
+  const catalogFree = Array.isArray(openRouterDynamicRoutingState?.modelCatalog?.free)
+    ? openRouterDynamicRoutingState.modelCatalog.free
+    : [];
+
+  for (const entry of catalogFree) {
+    const modelId = String(entry?.id || '').trim();
+    if (!modelId) continue;
+
+    const contextLength = Number(entry?.contextLength);
+    const created = Number(entry?.created);
+
+    metadata[modelId] = {
+      contextLength: Number.isFinite(contextLength) ? contextLength : null,
+      created: Number.isFinite(created) ? created : null
+    };
+  }
+
+  return metadata;
+}
+
+/**
  * Determine whether a probe winner exists for free routing.
  * @returns {boolean}
  */
@@ -560,6 +586,7 @@ async function runFreeModelHealthProbe({ reason, refreshCandidates = false, corr
     const probeResult = await probeFreeModels({
       apiKey,
       modelIds: candidates,
+      modelMetadata: getFreeProbeModelMetadata(),
       timeoutMs: FREE_PROBE_TIMEOUT_MS
     });
 

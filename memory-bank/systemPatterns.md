@@ -137,11 +137,12 @@ interactions:
 - Provider override settings (`provider_model_overrides`) can pin direct model IDs per route (`free` or provider id); when set, direct override routing takes precedence over automatic prewarm.
 - Startup validation checks stored override IDs against latest `/v1/models`; missing IDs are cleared to automatic mode and propagated to renderer via IPC.
 - Startup prewarm also builds a settings model catalog (`providers` + `free`), capped at 30 newest entries per group, and broadcasts catalog updates for Settings UI consumption.
-- Main process now includes a background free-model health probe service (`electron/openrouter-free-probe.js`) that probes up to 10 free models by default using lightweight streaming checks and first-token latency ranking.
+- Main process now includes a background free-model health probe service (`electron/openrouter-free-probe.js`) that probes up to 10 free models by default using lightweight streaming checks and context-first healthy-model ranking.
 - Free automatic routing (`openrouter/free` with no free override) now uses probe-aware precedence:
   - fresh probe winner model id
   - prewarm free primary/fallback (largest context)
   - `openrouter/free` router fallback
+- Probe winner ranking across healthy models uses: `context_length` desc, then latency asc, then `created` desc, then `id` asc.
 - Free probe winner cache (`best_free_model_id`) is hydrated into in-memory probe state at startup so requests can route immediately before fresh probing finishes.
 - When startup `/v1/models` prewarm is available, cached free winners are validated against current model IDs and invalid winners are discarded.
 - Successful probe winners are persisted back into settings storage for reuse on the next launch.
