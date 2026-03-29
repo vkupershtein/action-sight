@@ -1,4 +1,5 @@
 import { getDomElements } from './dom.js';
+import { renderMarkdownToSafeHtml } from './markdown.js';
 
 const SEARCH_DEBOUNCE_MS = 250;
 const DEFAULT_HISTORY_LIMIT = 200;
@@ -177,6 +178,30 @@ function getConversationSnippet(conversation) {
 }
 
 /**
+ * Open a clicked markdown link in the system browser and block in-window navigation.
+ * @param {MouseEvent} event - Click event.
+ * @returns {Promise<void>}
+ */
+async function handleHistoryLinkClick(event) {
+  const anchor = event?.target?.closest?.('a[href]');
+  if (!anchor) return;
+
+  event.preventDefault();
+  event.stopPropagation();
+
+  const href = anchor.getAttribute('href') || '';
+  if (!href || !window.electronAPI?.openExternalUrl) {
+    return;
+  }
+
+  try {
+    await window.electronAPI.openExternalUrl(href);
+  } catch (error) {
+    console.warn('[History] Failed to open external link:', error?.message || error);
+  }
+}
+
+/**
  * Render one selected conversation detail view.
  * @param {object|null} conversation - Conversation object.
  * @returns {void}
@@ -195,7 +220,7 @@ function renderDetail(conversation) {
   const statusLabel = escapeHtml(status);
   const turnsMarkup = conversation.turns.map((turn) => {
     const promptText = escapeHtml(turn.prompt_text || '');
-    const responseText = escapeHtml(turn.response_text || '');
+    const responseText = renderMarkdownToSafeHtml(turn.response_text || '');
     const errorMarkup = turn.error
       ? `<div class="history-message history-message-error"><pre class="history-message-body history-error">${escapeHtml(turn.error)}</pre></div>`
       : '';
@@ -205,7 +230,7 @@ function renderDetail(conversation) {
         <pre class="history-message-body">${promptText}</pre>
       </div>
       <div class="history-message history-message-ai">
-        <pre class="history-message-body">${responseText}</pre>
+        <div class="history-message-body history-markdown-body">${responseText || '<p class="history-markdown-placeholder">No response.</p>'}</div>
       </div>
       ${errorMarkup}
     `;
@@ -236,6 +261,10 @@ function renderDetail(conversation) {
       void resumeConversation(conversation.id);
     });
   }
+
+  dom.historyDetail.onclick = (event) => {
+    void handleHistoryLinkClick(event);
+  };
 }
 
 /**
