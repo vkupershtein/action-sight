@@ -285,7 +285,8 @@ async function init() {
   
   // Set the response text
   responseTextArea.value = currentResponseText;
-  setResponseViewMode('edit');
+  const initialMode = allowReplaceAction ? 'edit' : 'read';
+  setResponseViewMode(initialMode);
   
   // Check if we're in streaming mode (empty initial response)
   if (!resumeConversationMode && !deferInitialLlmStart && (!currentResponseText || currentResponseText.trim() === '')) {
