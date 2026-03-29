@@ -3,8 +3,7 @@ import { containsInputPlaceholder, extractParameters, replaceInputPlaceholder, r
 import { getTemplateParams, setTemplateParams } from './modules/state.js';
 import { setupDebugLogging } from './modules/debug-logging.js';
 import { MODEL_OPTIONS } from './config/model-options.js';
-import { marked } from '../../node_modules/marked/lib/marked.esm.js';
-import DOMPurify from '../../node_modules/dompurify/dist/purify.es.mjs';
+import { renderMarkdownToSafeHtml } from './modules/markdown.js';
 import { loadAndApplyTheme, subscribeToThemeChanges } from './modules/theme.js';
 
 // Response Review Window Logic
@@ -63,13 +62,6 @@ let resumeConversationMode = false;
 let resumeHydrationFailed = false;
 let runtimeWebSearchEnabled = false;
 
-const markdownRenderer = new marked.Renderer();
-markdownRenderer.html = (html) => {
-  const span = document.createElement('span');
-  span.textContent = html;
-  return span.innerHTML;
-};
-
 /**
  * Determine whether this launch should use deferred input composition behavior.
  * @param {Object} template - Active template
@@ -101,12 +93,7 @@ function renderReadModeContent(sourceText) {
     return;
   }
 
-  const rendered = marked.parse(markdownText, {
-    gfm: true,
-    breaks: true,
-    renderer: markdownRenderer
-  });
-  responseReadView.innerHTML = DOMPurify.sanitize(rendered);
+  responseReadView.innerHTML = renderMarkdownToSafeHtml(markdownText);
 }
 
 /**
