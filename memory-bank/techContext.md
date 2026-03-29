@@ -75,6 +75,7 @@ templates:
 
 - `global_hotkey`
 - `default_template_id`
+- `ui_theme` (`light` or `dark`, default `light`)
 - `openrouter_api_key` (encrypted)
 - `selected_model`
 - `provider_model_overrides`

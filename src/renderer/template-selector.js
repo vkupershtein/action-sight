@@ -1,6 +1,7 @@
 import { extractParameters } from './modules/utils.js';
 import { getTemplateParams, setTemplateParams } from './modules/state.js';
 import { setupDebugLogging } from './modules/debug-logging.js';
+import { loadAndApplyTheme, subscribeToThemeChanges } from './modules/theme.js';
 
 let allTemplates = [];
 let filteredTemplates = [];
@@ -22,6 +23,8 @@ const templateSearchInput = document.getElementById('templateSearchInput');
  */
 async function init() {
   setupDebugLogging({ label: 'Template Selector' });
+  await loadAndApplyTheme();
+  subscribeToThemeChanges();
 
   const urlParams = new URLSearchParams(window.location.search);
   const encodedText = urlParams.get('text') || '';

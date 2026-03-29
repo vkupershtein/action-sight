@@ -5,6 +5,7 @@ import { setupDebugLogging } from './modules/debug-logging.js';
 import { MODEL_OPTIONS } from './config/model-options.js';
 import { marked } from '../../node_modules/marked/lib/marked.esm.js';
 import DOMPurify from '../../node_modules/dompurify/dist/purify.es.mjs';
+import { loadAndApplyTheme, subscribeToThemeChanges } from './modules/theme.js';
 
 // Response Review Window Logic
 
@@ -266,6 +267,8 @@ function setResponseViewMode(mode) {
  */
 async function init() {
   setupDebugLogging({ label: 'ResponseReview' });
+  await loadAndApplyTheme();
+  subscribeToThemeChanges();
 
   // Get data from URL parameters
   const urlParams = new URLSearchParams(window.location.search);

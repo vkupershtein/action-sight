@@ -11,6 +11,7 @@ import {
 import { showNotification } from '../notifications.js';
 import { setCurrentSavedHotkey, setRecordedHotkey, setTemperature, setMaxTokens } from '../state.js';
 import { PROVIDER_CATALOG } from '../../config/providers.js';
+import { applyThemeToDocument, normalizeTheme } from '../theme.js';
 
 let authStatusListenerAttached = false;
 let launchAtLoginUpdateInProgress = false;
@@ -111,8 +112,44 @@ async function loadLlmSettings() {
   }
 
   await refreshLaunchAtLoginSetting();
+  await refreshAppThemeSetting();
   await refreshOpenRouterAuthStatus();
   await refreshProviderModelOverridesSection();
+}
+
+/**
+ * Refresh app theme setting from main process and sync settings control.
+ * @returns {Promise<void>}
+ */
+async function refreshAppThemeSetting() {
+  const dom = getDomElements();
+  if (!dom.appThemeSelect) return;
+
+  try {
+    const theme = await window.electronAPI.getAppTheme();
+    dom.appThemeSelect.value = normalizeTheme(theme);
+  } catch (_error) {
+    dom.appThemeSelect.value = 'light';
+  }
+}
+
+/**
+ * Persist and apply selected app theme from settings.
+ * @returns {Promise<void>}
+ */
+async function handleAppThemeChange() {
+  const dom = getDomElements();
+  if (!dom.appThemeSelect) return;
+
+  const nextTheme = normalizeTheme(dom.appThemeSelect.value);
+  const result = await window.electronAPI.setAppTheme(nextTheme);
+  if (!result?.success) {
+    showNotification(result?.error || 'Failed to update app theme.', 'error');
+    await refreshAppThemeSetting();
+    return;
+  }
+
+  applyThemeToDocument(result.theme || nextTheme);
 }
 
 /**
@@ -1135,6 +1172,9 @@ export function setupSettingsModalListeners() {
   dom.hotkeyInput.addEventListener('keydown', handleHotkeyInput);
 
   dom.launchAtLoginCheckbox?.addEventListener('change', handleLaunchAtLoginToggle);
+  dom.appThemeSelect?.addEventListener('change', () => {
+    void handleAppThemeChange();
+  });
 
   dom.connectOpenrouterOAuthBtn?.addEventListener('click', handleConnectOpenRouterOAuth);
   dom.cancelOpenrouterOAuthBtn?.addEventListener('click', handleCancelOpenRouterOAuth);

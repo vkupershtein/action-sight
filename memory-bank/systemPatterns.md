@@ -192,6 +192,7 @@ If a template enables screenshot mode, workflow performs screenshot selection be
 
 - Templates: `get-templates`, `add-template`, `update-template`, `delete-template`.
 - Settings: `get-hotkey`, `update-hotkey`, `get-llm-settings`, `set-llm-params`, `set-selected-model`, `get-provider-model-overrides`, `set-provider-model-override`, `get-provider-model-catalog`.
+- Appearance: `get-app-theme`, `set-app-theme`, plus renderer broadcast event `app-theme-changed`.
 - Provider override settings UI uses one popover picker per provider row; selecting `Automatic` clears the stored override (`null` IPC payload), and selecting a model persists that model id.
 - Workflow: `template-selected`, `response-update`, `response-complete`, `replace-text-and-close`, `open-main-window`.
 - LLM requests: `llm-request`, `get-openrouter-key-status`, `set-openrouter-api-key`.
@@ -199,6 +200,13 @@ If a template enables screenshot mode, workflow performs screenshot selection be
 - History bulk delete: `preview-delete-interactions-by-period`, `delete-interactions-by-period` for time-range chat cleanup using conversation last-activity timestamps.
 - History search: `search-interactions` returns `{ query, interactions, matches }` where `matches` carries per-conversation score/snippet metadata.
 - App data transfer: `pick-export-file`, `pick-import-file`, `export-app-data`, `import-app-data`.
+
+## Theme Pattern
+
+- Main process owns persisted app theme state (`ui_theme`) through a dedicated theme settings adapter (`electron/ui-theme-settings.js`).
+- Startup initializes missing theme setting to `light`, ensuring both fresh installs and upgraded existing users converge to the same default.
+- Renderer windows apply theme by setting `document.documentElement.dataset.theme` to `light` or `dark`.
+- Theme changes are event-driven: `set-app-theme` persists then broadcasts `app-theme-changed` to all open windows for live updates.
 
 ## Critical Design Decisions
 

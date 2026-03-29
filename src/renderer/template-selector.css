@@ -4,6 +4,46 @@
   box-sizing: border-box;
 }
 
+:root {
+  color-scheme: light;
+  --ts-bg-gradient-start: #eef3f9;
+  --ts-bg-gradient-end: #e4ebf5;
+  --ts-surface: #ffffff;
+  --ts-card-bg: rgba(255, 255, 255, 0.72);
+  --ts-card-border: rgba(30, 45, 70, 0.14);
+  --ts-card-side-bg: rgba(255, 255, 255, 0.6);
+  --ts-text: #1e2632;
+  --ts-muted: #617186;
+  --ts-search-bg: rgba(255, 255, 255, 0.92);
+  --ts-search-border: rgba(30, 45, 70, 0.22);
+  --ts-search-placeholder: #7a879b;
+  --ts-overlay-btn-bg: rgba(255, 255, 255, 0.8);
+  --ts-overlay-btn-border: rgba(30, 45, 70, 0.2);
+  --ts-overlay-btn-text: #1e2632;
+  --ts-accent: #0a67c2;
+  --ts-accent-soft: rgba(10, 103, 194, 0.16);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ts-bg-gradient-start: #1e1e1e;
+  --ts-bg-gradient-end: #2d2d2d;
+  --ts-surface: #252526;
+  --ts-card-bg: rgba(255, 255, 255, 0.05);
+  --ts-card-border: rgba(255, 255, 255, 0.1);
+  --ts-card-side-bg: rgba(255, 255, 255, 0.05);
+  --ts-text: #ffffff;
+  --ts-muted: #888888;
+  --ts-search-bg: rgba(0, 0, 0, 0.35);
+  --ts-search-border: rgba(255, 255, 255, 0.2);
+  --ts-search-placeholder: #8e8e8e;
+  --ts-overlay-btn-bg: rgba(255, 255, 255, 0.1);
+  --ts-overlay-btn-border: rgba(255, 255, 255, 0.2);
+  --ts-overlay-btn-text: #ffffff;
+  --ts-accent: #4a90e2;
+  --ts-accent-soft: rgba(74, 144, 226, 0.22);
+}
+
 body {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
   background: transparent;
@@ -11,15 +51,10 @@ body {
   -webkit-app-region: drag;   
 }
 
-/* Ensure native select popup uses a dark theme where supported */
-:root {
-  color-scheme: dark;
-}
-
 .selector-container {
-  background: linear-gradient(135deg, #1e1e1e 0%, #2d2d2d 100%);
+  background: linear-gradient(135deg, var(--ts-bg-gradient-start) 0%, var(--ts-bg-gradient-end) 100%);
   border-radius: 12px;
-  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.24);
   padding: 12px;
   width: 100%;
   max-width: 700px;
@@ -39,25 +74,25 @@ body {
   height: 44px;
   padding: 0 14px;
   border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  background: rgba(0, 0, 0, 0.35);
-  color: #ffffff;
+  border: 1px solid var(--ts-search-border);
+  background: var(--ts-search-bg);
+  color: var(--ts-text);
   font-size: 15px;
   outline: none;
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .template-search-input::placeholder {
-  color: #8e8e8e;
+  color: var(--ts-search-placeholder);
 }
 
 .template-search-input:focus {
-  border-color: #4a90e2;
-  box-shadow: 0 0 0 2px rgba(74, 144, 226, 0.25);
+  border-color: var(--ts-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ts-accent) 25%, transparent);
 }
 
 .selector-hint {
-  color: #888;
+  color: var(--ts-muted);
   font-size: 13px;
   margin-top: 10px;
 }
@@ -73,9 +108,9 @@ body {
 }
 
 .carousel-btn {
-  background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  color: #fff;
+  background: var(--ts-overlay-btn-bg);
+  border: 1px solid var(--ts-overlay-btn-border);
+  color: var(--ts-overlay-btn-text);
   font-size: 36px;
   width: 50px;
   height: 50px;
@@ -92,7 +127,7 @@ body {
 }
 
 .carousel-btn:hover {
-  background: rgba(255, 255, 255, 0.2);
+  background: var(--ts-overlay-btn-border);
   transform: scale(1.1);
 }
 
@@ -115,8 +150,8 @@ body {
 }
 
 .template-card {
-  background: rgba(255, 255, 255, 0.05);
-  border: 2px solid rgba(255, 255, 255, 0.1);
+  background: var(--ts-card-side-bg);
+  border: 2px solid var(--ts-overlay-btn-bg);
   border-radius: 8px;
   padding: 20px;
   width: 180px;
@@ -141,7 +176,7 @@ body {
   border-radius: 6px;
   border: 1px solid rgba(255, 255, 255, 0.18);
   background: rgba(255, 255, 255, 0.08);
-  color: #fff;
+  color: var(--ts-overlay-btn-text);
   cursor: pointer;
   transition: all 0.15s ease;
 }
@@ -152,17 +187,17 @@ body {
 }
 
 .default-btn:hover {
-  background: rgba(255, 255, 255, 0.14);
+  background: color-mix(in srgb, var(--ts-overlay-btn-bg) 75%, var(--ts-text) 25%);
 }
 
 .template-card:hover {
   border-color: rgba(74, 144, 226, 0.5);
   transform: translateY(-5px);
-  box-shadow: 0 5px 20px rgba(74, 144, 226, 0.2);
+  box-shadow: 0 5px 20px var(--ts-accent-soft);
 }
 
 .template-card.selected {
-  border-color: #4a90e2;
+  border-color: var(--ts-accent);
   background: rgba(74, 144, 226, 0.15);
   transform: scale(1.05);
   box-shadow: 0 5px 30px rgba(74, 144, 226, 0.4);
@@ -178,7 +213,7 @@ body {
 }
 
 .template-card-name {
-  color: #ffffff;
+  color: var(--ts-text);
   font-size: 16px;
   font-weight: 600;
   margin-bottom: 8px;
@@ -189,8 +224,8 @@ body {
 
 .template-card-chatbot {
   display: inline-block;
-  background: rgba(74, 144, 226, 0.2);
-  color: #4a90e2;
+  background: var(--ts-accent-soft);
+  color: var(--ts-accent);
   padding: 4px 10px;
   border-radius: 12px;
   font-size: 11px;
@@ -199,7 +234,7 @@ body {
 }
 
 .template-card-preview {
-  color: #aaa;
+  color: color-mix(in srgb, var(--ts-muted) 70%, var(--ts-text) 30%);
   font-size: 13px;
   line-height: 1.5;
   overflow: hidden;
@@ -227,7 +262,7 @@ body {
   background: rgba(0, 0, 0, 0.35);
   border: 1px solid rgba(255, 255, 255, 0.22);
   border-radius: 6px;
-  color: #fff;
+  color: var(--ts-overlay-btn-text);
   font-size: 13px;
   line-height: 20px;
   min-height: 30px;
@@ -235,7 +270,7 @@ body {
 }
 
 .card-parameter-select:focus {
-  border-color: #4a90e2;
+  border-color: var(--ts-accent);
   outline: none;
 }
 
@@ -258,12 +293,12 @@ body {
 }
 
 .btn-primary {
-  background: #4a90e2;
+  background: var(--ts-accent);
   color: white;
 }
 
 .btn-primary:hover {
-  background: #357abd;
+  background: color-mix(in srgb, var(--ts-accent) 78%, black 22%);
   transform: translateY(-2px);
   box-shadow: 0 4px 12px rgba(74, 144, 226, 0.4);
 }
@@ -280,18 +315,18 @@ body {
 }
 
 .btn-secondary {
-  background: rgba(255, 255, 255, 0.1);
-  color: white;
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: var(--ts-overlay-btn-bg);
+  color: var(--ts-overlay-btn-text);
+  border: 1px solid var(--ts-overlay-btn-border);
 }
 
 .btn-secondary:hover {
-  background: rgba(255, 255, 255, 0.15);
+  background: color-mix(in srgb, var(--ts-overlay-btn-bg) 70%, var(--ts-text) 30%);
 }
 
 .no-templates {
   text-align: center;
-  color: #888;
+  color: var(--ts-muted);
   padding: 40px;
   font-size: 14px;
 }
@@ -303,7 +338,7 @@ body {
   right: 14px;
   background: transparent;
   border: none;
-  color: #ffffff;
+  color: var(--ts-text);
   font-size: 24px;
   cursor: pointer;
   width: 34px;
@@ -318,7 +353,7 @@ body {
 }
 
 .close-btn:hover {
-  color: #007acc;
+  color: var(--ts-accent);
   background: transparent;
   opacity: 1;
   transform: none;

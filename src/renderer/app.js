@@ -13,6 +13,7 @@ import { openSettingsModal } from './modules/modals/settings-modal.js';
 import { setupDebugLogging } from './modules/debug-logging.js';
 import { initModelSelector } from './modules/models.js';
 import { initHistory } from './modules/history.js';
+import { loadAndApplyTheme, subscribeToThemeChanges } from './modules/theme.js';
 
 async function getOpenRouterAuthStatus() {
   return window.electronAPI.getOpenRouterAuthStatus();
@@ -209,6 +210,8 @@ async function handleConnectForPremiumModels() {
  */
 async function init() {  
   setupDebugLogging({ label: 'MainWindow' });
+  await loadAndApplyTheme();
+  subscribeToThemeChanges();
 
   // Register onboarding listeners early to avoid missing startup IPC events.
   window.electronAPI.onShowOnboarding(async (payload) => {
