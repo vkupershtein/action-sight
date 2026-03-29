@@ -657,13 +657,13 @@ body {
 }
 
 .btn-tertiary {
-  background: rgba(255, 255, 255, 0.1);
-  color: white;
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: color-mix(in srgb, var(--rr-field-bg) 82%, transparent);
+  color: var(--rr-text);
+  border: 1px solid var(--rr-field-border);
 }
 
 .btn-tertiary:hover {
-  background: rgba(255, 255, 255, 0.15);
+  background: color-mix(in srgb, var(--rr-text) 12%, transparent);
 }
 
 .btn-tertiary:disabled {
