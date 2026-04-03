@@ -28,6 +28,7 @@ Template hotkey implementation and centralized global shortcut orchestration.
 ## Recent Changes (March 2026)
 
 - Applied a targeted `src/renderer/styles.css` rollback for modal-layer UI (Settings/Template/Catalog/onboarding/notification) by restoring HEAD-equivalent modal selectors and missing theme tokens, while preserving the new tools-first main workspace layout (`.app-shell`, rail, tools/detail screens).
+- Added a follow-up modal parity fix in `src/renderer/styles.css`: forced opaque white light-theme modal surfaces (instead of translucent gray) and reset checkbox input styles inside `.form-group` so Settings/Template checkbox rows render inline correctly again.
 - Updated catalog prompt wording to use `Reply with:` guidance instead of `Output format:` for better weak-model compliance.
 - Updated `Reply with:` guidance to remove numbered response instructions (`1)`, `2)`, etc.) and use non-numbered structure cues to reduce numbered outputs in model replies.
 - Rewrote `Reply with:` bullet blocks into single sentence-style instructions across templates so prompts no longer nudge list formatting by default.
