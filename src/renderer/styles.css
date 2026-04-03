@@ -1734,3 +1734,31 @@ body {
   }
 }
 /* End Modal Rollback Overrides */
+
+/* Modal visual parity fixes */
+:root:not([data-theme="dark"]) .modal-content,
+:root:not([data-theme="dark"]) .catalog-modal-content .modal-header,
+:root:not([data-theme="dark"]) .onboarding-card,
+:root:not([data-theme="dark"]) .provider-model-popover,
+:root:not([data-theme="dark"]) .notification {
+  background-color: #ffffff;
+}
+
+:root:not([data-theme="dark"]) .modal-body,
+:root:not([data-theme="dark"]) .onboarding-body {
+  background-color: #ffffff;
+}
+
+.form-group input[type="checkbox"] {
+  width: auto;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  appearance: auto;
+}
+
+.checkbox-label {
+  justify-content: flex-start;
+  gap: 0;
+}

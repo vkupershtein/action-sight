@@ -12,6 +12,7 @@ Functional and stable on the OpenRouter API flow.
 ### March 2026
 
 - Applied a targeted rollback in `src/renderer/styles.css` to restore pre-redesign modal visuals (`Settings`, `Template`, `Catalog`, onboarding overlay, notifications) using HEAD-equivalent modal/form/settings/catalog selectors while keeping the new tools-first main-window layout unchanged.
+- Added a parity hotfix for modal visuals in `src/renderer/styles.css`: light-theme modal containers are now opaque white again and checkbox rows in modal forms were fixed by resetting `.form-group input[type="checkbox"]` away from full-width input styling.
 - Updated bundled prompt templates to replace `Output format:` clauses with `Reply with:` instructions for clearer model behavior.
 - Removed numbered output scaffolding from `Reply with:` prompt instructions across the catalog so templates no longer bias model responses toward numbered lists.
 - Replaced `Reply with:` bullet lists with sentence-form guidance across templates to reduce response list formatting and keep instructions conversational.
