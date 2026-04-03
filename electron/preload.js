@@ -102,6 +102,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
   onResponseComplete: (callback) => {
     ipcRenderer.on('response-complete', () => callback());
   },
+  onMainResponseUpdate: (callback) => {
+    ipcRenderer.on('main-response-update', (_event, payload) => callback(payload));
+  },
+  onMainResponseComplete: (callback) => {
+    ipcRenderer.on('main-response-complete', (_event, payload) => callback(payload));
+  },
   // ============= OPENROUTER SETTINGS API =============
 
   getOpenRouterKeyStatus: () => ipcRenderer.invoke('get-openrouter-key-status'),

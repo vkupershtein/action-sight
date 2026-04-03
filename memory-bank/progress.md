@@ -11,6 +11,7 @@ Functional and stable on the OpenRouter API flow.
 
 ### March 2026
 
+- Applied a targeted rollback in `src/renderer/styles.css` to restore pre-redesign modal visuals (`Settings`, `Template`, `Catalog`, onboarding overlay, notifications) using HEAD-equivalent modal/form/settings/catalog selectors while keeping the new tools-first main-window layout unchanged.
 - Updated bundled prompt templates to replace `Output format:` clauses with `Reply with:` instructions for clearer model behavior.
 - Removed numbered output scaffolding from `Reply with:` prompt instructions across the catalog so templates no longer bias model responses toward numbered lists.
 - Replaced `Reply with:` bullet lists with sentence-form guidance across templates to reduce response list formatting and keep instructions conversational.
@@ -116,6 +117,39 @@ Functional and stable on the OpenRouter API flow.
 - Added Settings `Appearance` section with immediate theme switching (`Light`/`Dark`) and main-process IPC broadcast for live cross-window updates.
 - Refactored `src/renderer/styles.css`, `src/renderer/template-selector.css`, and `src/renderer/response-review.css` to token-based theme variables with light defaults and dark overrides.
 - Added renderer theme utilities and startup theme hydration/subscription in main window, template selector, and response review windows.
+- Refactored main window into a tools-first workspace layout with a collapsible left rail (`Tools` / `History`) and tools palette default landing view.
+- Replaced tile run/edit controls with detail-first behavior: clicking a tile opens tool detail, where chat can start immediately and edits are handled in a side drawer.
+- Added left-rail history list + search rendering and inline conversation continuation from history into tool-detail chat surface.
+- Added inline main-window chat streaming flow backed by existing LLM orchestration/history persistence, with new targeted stream events (`main-response-update`, `main-response-complete`).
+- Added stream-target metadata (`streamTarget`) to request routing so the same backend flow can stream either to response-review modal or main-window inline chat.
+- Added settings deep-link support (`openSettingsModal({ section })`) and wired top-level Connect Status to open the OpenRouter settings section directly.
+- Updated response-review footer wording from `Open History` to `To App` while preserving existing behavior.
+- Stabilized post-redesign main-window UI after regression testing:
+  - restored visible deterministic icons for rail toggle/settings/pin controls (removed placeholder `?` glyphs),
+  - replaced tool-detail side edit drawer with inline description-area edit mode (`Save`/`Cancel`) to avoid stuck drawer behavior,
+  - reintroduced conversation delete action in left-rail history list using existing conversation-delete IPC,
+  - fixed tools grid responsiveness and overflow clipping so all tools remain reachable on common window sizes,
+  - restored main-window tile/composer typography and input styling toward previous baseline while keeping tools-first IA.
+- Simplified tool-detail editing model and summary view:
+  - removed inline detail edit/delete controls and routed detail `Edit` to the shared template modal (`openEditModal`),
+  - replaced disabled mode toggles with read-only metadata badges in detail summary,
+  - clamped prompt preview to a 2-line excerpt in detail summary before first message,
+  - hardened detail layout rows so composer remains visible in expanded and collapsed rail states.
+- Fixed post-redesign detail/rail visibility regressions:
+  - added explicit `[hidden]` CSS enforcement so `Tools` tab no longer shows the `History` panel content,
+  - removed summary-pane scrollbar gutter artifact on the right side by disabling container scroll there,
+  - preserved overflow handling by enabling scroll on detail chat messages and detail view container fallback.
+- Improved history-mode usability in tools-first workspace:
+  - `History` tab now keeps/opens detail view so prompt composer remains visible while browsing history,
+  - history conversation open flow now preserves `History` rail selection,
+  - rail history list scrolling was hardened with explicit bounded container overflow rules.
+- Simplified left-rail behavior to history-only:
+  - replaced dual rail tabs (`Tools`/`History`) with one `Tools` navigation button plus always-visible history list,
+  - removed renderer rail-mode switching paths and history-tab orchestration logic,
+  - retained `Tools` navigation entry point while keeping tool cards out of the rail.
+- Fixed follow-up layout regressions from history-only rail:
+  - restored independent rail history scrolling using bounded flex containers,
+  - restored pinned prompt composer visibility in detail workspace by moving overflow back to the content pane above composer.
 
 ### February 2026
 

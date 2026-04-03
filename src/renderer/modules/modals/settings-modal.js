@@ -32,7 +32,7 @@ const PROVIDER_OVERRIDE_ROWS = PROVIDER_CATALOG.map((provider) => ({
  * Open settings modal.
  * @returns {Promise<void>}
  */
-export async function openSettingsModal() {
+export async function openSettingsModal(options = {}) {
   try {
     const currentHotkey = await window.electronAPI.getHotkey();
     const dom = getDomElements();
@@ -47,6 +47,7 @@ export async function openSettingsModal() {
     resetSettingsHistoryCleanupConfirmationState();
     setSettingsHistoryCleanupStatus('', 'info');
     await loadLlmSettings();
+    focusSettingsSection(options?.section);
   } catch (error) {
     console.error('Error loading hotkey:', error);
     const dom = getDomElements();
@@ -57,7 +58,24 @@ export async function openSettingsModal() {
     resetSettingsHistoryCleanupConfirmationState();
     setSettingsHistoryCleanupStatus('', 'info');
     await loadLlmSettings();
+    focusSettingsSection(options?.section);
   }
+}
+
+/**
+ * Focus one settings section by id.
+ * @param {string|undefined|null} section
+ * @returns {void}
+ */
+function focusSettingsSection(section) {
+  const normalized = typeof section === 'string' ? section.trim().toLowerCase() : '';
+  if (!normalized) return;
+
+  const root = getDomElements().settingsModal;
+  if (!root) return;
+  const target = root.querySelector(`[data-settings-section="${normalized}"]`);
+  if (!(target instanceof HTMLElement)) return;
+  target.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 /**

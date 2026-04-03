@@ -11,6 +11,17 @@ export function getDomElements() {
   if (!domElements) {
     domElements = {
       // Main UI elements
+      leftRail: document.getElementById('leftRail'),
+      railToggleBtn: document.getElementById('railToggleBtn'),
+      railToolsTab: document.getElementById('railToolsTab'),
+      railHistoryTab: document.getElementById('railHistoryTab'),
+      railHistoryPanel: document.getElementById('railHistoryPanel'),
+      railHistorySearchInput: document.getElementById('railHistorySearchInput'),
+      railHistoryList: document.getElementById('railHistoryList'),
+      toolsPaletteView: document.getElementById('toolsPaletteView'),
+      toolDetailView: document.getElementById('toolDetailView'),
+      toolsGrid: document.getElementById('toolsGrid'),
+      connectStatusBtn: document.getElementById('connectStatusBtn'),
       templateList: document.getElementById('templateList'),
       addTemplateBtn: document.getElementById('addTemplateBtn'),
       catalogTemplateBtn: document.getElementById('catalogTemplateBtn'),
