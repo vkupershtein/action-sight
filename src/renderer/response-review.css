@@ -6,36 +6,54 @@
 
 :root {
   color-scheme: light;
-  --rr-bg-start: #eff4fb;
-  --rr-bg-end: #e4ebf6;
+  --rr-bg-start: #eff3f9;
+  --rr-bg-end: #e5ebf3;
   --rr-text: #1e2632;
-  --rr-text-soft: #5f7086;
+  --rr-text-soft: #617186;
   --rr-accent: #0a67c2;
-  --rr-accent-soft: rgba(10, 103, 194, 0.18);
-  --rr-border: rgba(30, 45, 70, 0.18);
-  --rr-field-bg: rgba(255, 255, 255, 0.84);
-  --rr-field-border: rgba(30, 45, 70, 0.16);
+  --rr-accent-soft: rgba(10, 103, 194, 0.14);
+  --rr-border: rgba(30, 45, 70, 0.14);
+  --rr-field-bg: rgba(255, 255, 255, 0.88);
+  --rr-field-border: rgba(30, 45, 70, 0.14);
   --rr-field-text: #1e2632;
-  --rr-read-code-bg: rgba(10, 30, 56, 0.08);
+  --rr-read-code-bg: rgba(10, 30, 56, 0.06);
   --rr-positive: #2f8b43;
-  --rr-positive-soft: rgba(47, 139, 67, 0.2);
+  --rr-positive-soft: rgba(47, 139, 67, 0.18);
+
+  /* Shared shadow system */
+  --rr-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
+  --rr-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08), 0 2px 6px rgba(0, 0, 0, 0.04);
+  --rr-shadow-lg: 0 10px 30px rgba(0, 0, 0, 0.12), 0 4px 12px rgba(0, 0, 0, 0.06);
+  --rr-shadow-focus: 0 0 0 2px color-mix(in srgb, var(--rr-accent) 25%, transparent);
+
+  /* Shared radius system */
+  --rr-radius-sm: 6px;
+  --rr-radius-md: 10px;
+  --rr-radius-lg: 12px;
+  --rr-radius-full: 9999px;
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --rr-bg-start: #1e1e1e;
-  --rr-bg-end: #2d2d2d;
+  --rr-bg-start: #1a1a1a;
+  --rr-bg-end: #252525;
   --rr-text: #ffffff;
   --rr-text-soft: #97a2b3;
   --rr-accent: #4a90e2;
-  --rr-accent-soft: rgba(74, 144, 226, 0.2);
-  --rr-border: rgba(255, 255, 255, 0.16);
+  --rr-accent-soft: rgba(74, 144, 226, 0.18);
+  --rr-border: rgba(255, 255, 255, 0.1);
   --rr-field-bg: rgba(0, 0, 0, 0.3);
   --rr-field-border: rgba(255, 255, 255, 0.1);
   --rr-field-text: #ffffff;
   --rr-read-code-bg: rgba(0, 0, 0, 0.48);
   --rr-positive: #4caf50;
-  --rr-positive-soft: rgba(76, 175, 80, 0.3);
+  --rr-positive-soft: rgba(76, 175, 80, 0.25);
+
+  /* Dark mode shadows */
+  --rr-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.2), 0 1px 2px rgba(0, 0, 0, 0.15);
+  --rr-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.25), 0 2px 6px rgba(0, 0, 0, 0.15);
+  --rr-shadow-lg: 0 10px 30px rgba(0, 0, 0, 0.35), 0 4px 12px rgba(0, 0, 0, 0.2);
+  --rr-shadow-focus: 0 0 0 2px color-mix(in srgb, var(--rr-accent) 30%, transparent);
 }
 
 body {
@@ -60,21 +78,22 @@ body {
 
 .parameter-select {
   width: 100%;
-  padding: 6px 10px;
+  padding: 7px 12px;
   background-color: var(--rr-field-bg);
   border: 1px solid var(--rr-field-border);
-  border-radius: 6px;
+  border-radius: var(--rr-radius-sm);
   color: var(--rr-field-text);
   font-size: 13px;
   line-height: 20px;
-  min-height: 30px;
+  min-height: 32px;
   outline: none;
   cursor: pointer;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .parameter-select:focus {
   border-color: var(--rr-accent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--rr-accent) 20%, transparent);
+  box-shadow: var(--rr-shadow-focus);
 }
 
 .parameter-select option {
@@ -84,8 +103,8 @@ body {
 
 .review-container {
   background: linear-gradient(135deg, var(--rr-bg-start) 0%, var(--rr-bg-end) 100%);
-  border-radius: 12px;
-  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.24);
+  border-radius: var(--rr-radius-lg);
+  box-shadow: var(--rr-shadow-lg);
   padding: 18px 20px 16px;
   width: 700px;
   max-height: 90vh;
@@ -173,9 +192,10 @@ body {
 
 .review-content textarea {
   flex: 0 0 auto;
+  min-height: 140px;
   background: var(--rr-field-bg);
   border: 1px solid var(--rr-field-border);
-  border-radius: 6px;
+  border-radius: var(--rr-radius-md);
   color: var(--rr-field-text);
   font-family: 'Consolas', 'Monaco', monospace;
   font-size: 14px;
@@ -183,7 +203,12 @@ body {
   padding: 15px;
   resize: none;
   outline: none;
-  transition: border-color 0.2s ease;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.review-content textarea:focus {
+  border-color: var(--rr-accent);
+  box-shadow: var(--rr-shadow-focus);
 }
 
 .response-mode-toggle {
@@ -191,7 +216,7 @@ body {
   align-items: center;
   gap: 6px;
   padding: 4px;
-  border-radius: 999px;
+  border-radius: var(--rr-radius-full);
   border: 1px solid var(--rr-border);
   background: color-mix(in srgb, var(--rr-field-bg) 85%, transparent);
   width: fit-content;
@@ -207,7 +232,7 @@ body {
 
 .mode-toggle-btn {
   border: none;
-  border-radius: 999px;
+  border-radius: var(--rr-radius-full);
   background: transparent;
   color: var(--rr-text-soft);
   font-size: 13px;
@@ -218,7 +243,7 @@ body {
   min-height: 30px;
   padding: 6px 12px;
   cursor: pointer;
-  transition: background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+  transition: all 0.2s ease;
 }
 
 .mode-toggle-btn:hover {
@@ -228,7 +253,7 @@ body {
 
 .mode-toggle-btn:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--rr-accent) 45%, transparent);
+  box-shadow: var(--rr-shadow-focus);
 }
 
 .mode-toggle-btn.is-active {
@@ -247,7 +272,7 @@ body {
   overflow: auto;
   background: var(--rr-field-bg);
   border: 1px solid var(--rr-field-border);
-  border-radius: 6px;
+  border-radius: var(--rr-radius-md);
   color: var(--rr-text);
   font-family: 'Segoe UI', Roboto, sans-serif;
   font-size: 14px;
@@ -258,7 +283,7 @@ body {
 .response-read-view:focus-visible {
   outline: none;
   border-color: var(--rr-accent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--rr-accent) 20%, transparent);
+  box-shadow: var(--rr-shadow-focus);
 }
 
 .response-read-view h1,
@@ -406,23 +431,24 @@ body {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 10px;
-  border-radius: 18px;
+  padding: 12px;
+  border-radius: var(--rr-radius-lg);
   border: 1px solid var(--rr-border);
   background: color-mix(in srgb, var(--rr-field-bg) 84%, transparent);
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
   position: relative;
   z-index: 10;
+  box-shadow: var(--rr-shadow-sm);
 }
 
 .composer-shell:focus-within {
   border-color: color-mix(in srgb, var(--rr-accent) 85%, transparent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--rr-accent) 12%, transparent);
+  box-shadow: var(--rr-shadow-md), 0 0 0 2px color-mix(in srgb, var(--rr-accent) 12%, transparent);
 }
 
 .composer-shell.is-drag-active {
   border-color: color-mix(in srgb, var(--rr-accent) 95%, transparent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--rr-accent) 25%, transparent);
+  box-shadow: var(--rr-shadow-md), 0 0 0 2px color-mix(in srgb, var(--rr-accent) 25%, transparent);
   background: color-mix(in srgb, var(--rr-accent) 18%, var(--rr-field-bg) 82%);
 }
 
@@ -503,14 +529,15 @@ body {
 .btn {
   padding: 12px 24px;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--rr-radius-md);
   font-size: 14px;
   font-weight: 500;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all 0.15s ease;
   display: flex;
   align-items: center;
   gap: 8px;
+  box-shadow: var(--rr-shadow-sm);
 }
 
 .btn-icon {
@@ -525,8 +552,8 @@ body {
 
 .btn-primary:hover {
   background: color-mix(in srgb, var(--rr-positive) 78%, black 22%);
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(76, 175, 80, 0.4);
+  box-shadow: var(--rr-shadow-lg);
+  transform: translateY(-1px);
 }
 
 .btn-primary:disabled {
@@ -545,8 +572,8 @@ body {
 
 .btn-secondary:hover {
   background: color-mix(in srgb, var(--rr-accent) 78%, black 22%);
-  transform: translateY(-2px);
-  box-shadow: 0 4px 12px rgba(74, 144, 226, 0.4);
+  box-shadow: var(--rr-shadow-lg);
+  transform: translateY(-1px);
 }
 
 .btn-secondary:disabled {
