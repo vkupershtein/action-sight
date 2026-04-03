@@ -79,6 +79,8 @@ export async function loadTemplates() {
       // Select the template (skip persistence since we're restoring from storage or doing initial selection)
       selectTemplate(templateToSelect, true);
     }
+
+    window.dispatchEvent(new CustomEvent('templates-changed'));
   } catch (error) {
     console.error('Error loading templates:', error);
   }
@@ -89,6 +91,7 @@ export async function loadTemplates() {
  */
 export function renderTemplates() {
   const dom = getDomElements();
+  if (!dom.templateList) return;
   const templates = getTemplates();
   const selectedTemplate = getSelectedTemplate();
   
@@ -240,6 +243,7 @@ export function selectTemplate(template, skipPersistence = false) {
 function renderParameters(template) {
   const dom = getDomElements();
   if (!dom.parameterContainer) return;
+  if (!template) return;
   
   dom.parameterContainer.innerHTML = '';
   

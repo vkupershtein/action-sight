@@ -42,6 +42,7 @@ class WorkflowManager {
     this.currentInitialSelectedAttachments = [];
     this.currentInitialAttachmentParts = [];
     this.responseReviewBootstrap = {};
+    this.currentStreamTarget = 'review';
     
     // Window state preservation
     this.originalBounds = null;
@@ -336,13 +337,16 @@ class WorkflowManager {
    * @param {string} responseText - Response from chatbot
    */
   onResponseReady(responseText) {
-    console.log('[Workflow] Response ready, showing review modal');
+    console.log('[Workflow] Response ready');
     
     this.currentResponse = responseText;
     this.flushInteraction(true);
-    
-    // Show response review modal
-    this.showResponseReview(responseText, this.currentTemplate?.name || 'Unknown Template'); 
+    if (this.currentStreamTarget === 'main') {
+      this.emitMainStreamUpdate(responseText);
+      return;
+    }
+
+    this.showResponseReview(responseText, this.currentTemplate?.name || 'Unknown Template');
     
   }
   
@@ -354,6 +358,11 @@ class WorkflowManager {
     this.currentResponse = responseText;
     this.currentResponseCompleted = false;
     this.flushInteraction(false);
+
+    if (this.currentStreamTarget === 'main') {
+      this.emitMainStreamUpdate(responseText);
+      return;
+    }
     
     // If response review window doesn't exist yet, create it in streaming mode
     if (!this.responseReviewWindow) {      
@@ -379,6 +388,11 @@ class WorkflowManager {
     console.log('[Workflow] Response completed');
     this.currentResponseCompleted = true;
     this.flushInteraction(true);
+
+    if (this.currentStreamTarget === 'main') {
+      this.emitMainStreamComplete();
+      return;
+    }
     
     // Send completion signal to response review window
     if (this.responseReviewWindow && this.responseReviewWindow.webContents) {
@@ -614,6 +628,7 @@ class WorkflowManager {
     this.currentInitialSelectedAttachments = [];
     this.currentInitialAttachmentParts = [];
     this.responseReviewBootstrap = {};
+    this.currentStreamTarget = 'review';
   }
   
   /**
@@ -630,6 +645,11 @@ class WorkflowManager {
   onCancelResponseStreaming() {
     console.log('[Workflow] Cancel response streaming (keep review open)');
     this.abortCurrentRequest('cancelled');
+
+    if (this.currentStreamTarget === 'main') {
+      this.emitMainStreamComplete();
+      return;
+    }
 
     if (this.responseReviewWindow && this.responseReviewWindow.webContents) {
       try {
@@ -692,6 +712,7 @@ class WorkflowManager {
     turnIndex,
     temperature,
     maxTokens,
+    streamTarget,
     apiKey,
     onError
   }) {
@@ -728,6 +749,7 @@ class WorkflowManager {
     this.currentResponse = '';
     this.currentAbortController = new AbortController();
     this.currentResponseCompleted = false;
+    this.currentStreamTarget = streamTarget === 'main' ? 'main' : 'review';
     this.lastInteractionFlush = 0;
     this.lastInteractionLength = 0;
 
@@ -758,7 +780,7 @@ class WorkflowManager {
 
     this.currentInteractionId = interaction?.id || null;
     this.broadcastInteraction('interaction-created', interaction);
-    if (!this.responseReviewWindow) {
+    if (this.currentStreamTarget === 'review' && !this.responseReviewWindow) {
       this.showResponseReview('', templateName || this.currentTemplate?.name || 'Unknown Template');
     }
 
@@ -777,7 +799,9 @@ class WorkflowManager {
 
       if (i > 0) {
         this.currentResponse = '';
-        if (this.responseReviewWindow?.webContents) {
+        if (this.currentStreamTarget === 'main') {
+          this.emitMainStreamUpdate('');
+        } else if (this.responseReviewWindow?.webContents) {
           try {
             this.responseReviewWindow.webContents.send('response-update', '');
           } catch (error) {
@@ -916,6 +940,35 @@ class WorkflowManager {
       console.warn('[Workflow] Screenshot capture failed:', error?.message || error);
       return { cancelled: true, selectedAttachments: [], attachmentParts: [] };
     }
+  }
+
+  /**
+   * Emit streaming update payload to main-window inline chat surface.
+   * @param {string} responseText - Current assistant response.
+   * @returns {void}
+   */
+  emitMainStreamUpdate(responseText) {
+    if (!this.mainWindow || this.mainWindow.isDestroyed()) return;
+    this.mainWindow.webContents.send('main-response-update', {
+      responseText: typeof responseText === 'string' ? responseText : this.currentResponse || '',
+      conversationId: this.currentConversationId || '',
+      turnIndex: Number.isInteger(this.currentTurnIndex) ? this.currentTurnIndex : 0,
+      templateId: this.currentTemplate?.id ?? null
+    });
+  }
+
+  /**
+   * Emit stream completion payload to main-window inline chat surface.
+   * @returns {void}
+   */
+  emitMainStreamComplete() {
+    if (!this.mainWindow || this.mainWindow.isDestroyed()) return;
+    this.mainWindow.webContents.send('main-response-complete', {
+      responseText: this.currentResponse || '',
+      conversationId: this.currentConversationId || '',
+      turnIndex: Number.isInteger(this.currentTurnIndex) ? this.currentTurnIndex : 0,
+      templateId: this.currentTemplate?.id ?? null
+    });
   }
 
   hasCapturedInput(capturedText) {

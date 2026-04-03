@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
@@ -8,63 +8,101 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <div class="container">
-    <!-- Left sidebar with templates -->
-    <aside class="sidebar">
-      <div class="sidebar-header">
-        <h2>Templates</h2>
-        <div class="sidebar-header-actions">
-          <button id="addTemplateBtn" class="btn btn-primary" title="Add new template">+ New</button>
-          <button id="catalogTemplateBtn" class="btn btn-secondary" title="Add from catalog">Catalog</button>
+  <div class="app-shell">
+    <aside class="left-rail" id="leftRail" data-collapsed="false">
+      <div class="left-rail-top">
+        <button id="railToggleBtn" class="icon-btn" title="Collapse rail" aria-label="Collapse rail">&#9776;</button>
+        <div class="rail-tabs">
+          <button id="railToolsBtn" class="rail-tab is-active" type="button">Tools</button>
         </div>
       </div>
-      <div id="templateList" class="template-list">
-        <!-- Templates will be loaded here -->
+      <div class="left-rail-content">
+        <div class="rail-history" id="railHistoryPanel">
+          <input id="railHistorySearchInput" class="rail-history-search" type="search" placeholder="Search chats..." aria-label="Search chats">
+          <div id="railHistoryList" class="rail-history-list"></div>
+        </div>
       </div>
-      <div class="sidebar-footer">
-        <button id="settingsBtn" class="btn btn-secondary btn-settings" title="Settings">
-          <span class="settings-icon">⚙</span>
-          <span class="settings-text">Settings</span>
-        </button>
+      <div class="left-rail-bottom">
+        <button id="settingsBtn" class="icon-btn settings-btn" title="Settings" aria-label="Settings">&#9881;</button>
       </div>
     </aside>
 
-    <!-- Main content area -->
-    <main class="main-content">
-      <!-- Top bar -->
-      <div class="top-bar">
-        <div class="model-bar">
-          <div class="model-label">Model</div>
-          <select id="modelSelect" class="model-select"></select>
-          <div id="parameterContainer" class="parameter-container"></div>
+    <main class="workspace">
+      <header class="workspace-header">
+        <div class="workspace-header-left">
+          <button id="catalogTemplateBtn" class="btn btn-secondary" type="button">Library</button>
         </div>
-      </div>
-
-      <!-- History -->
-      <div class="history-container">
-        <div class="history-list-column">
-          <div class="history-search-row">
-            <input id="historySearchInput" class="history-search-input" type="search" placeholder="Search chats..." aria-label="Search chats">
+        <div class="workspace-header-right">
+          <div class="model-row">
+            <label for="modelSelect" class="model-label">Model Select</label>
+            <select id="modelSelect" class="model-select"></select>
           </div>
-          <div id="historyList" class="history-list"></div>
+          <button id="connectStatusBtn" class="btn btn-secondary" type="button">Connect Status</button>
         </div>
-        <div id="historyDetail" class="history-detail"></div>
-      </div>
+      </header>
 
-      <!-- Status bar -->
-      <div class="status-bar" id="statusBar">
-        <div class="status-bar-left">
-          <span class="status-label">Hotkey:</span>
-          <span class="status-value" id="statusHotkey">…</span>
-          <span class="status-sep">•</span>
-          <span class="status-hint">Select text anywhere → press hotkey</span>
+      <section id="toolsPaletteView" class="workspace-view is-active" aria-label="Tools palette">
+        <div class="view-header">
+          <h2>Tools</h2>
+          <button id="addTemplateBtn" class="btn btn-primary" type="button">+ New Tool</button>
         </div>
-        <button class="status-action" id="statusChangeHotkeyBtn" title="Open Settings">Change…</button>
-      </div>
+        <div id="toolsGrid" class="tools-grid"></div>
+      </section>
+
+      <section id="toolDetailView" class="workspace-view" aria-label="Tool detail" hidden>
+        <div class="view-header">
+          <button id="backToToolsBtn" class="btn btn-secondary" type="button">Tools</button>
+          <div class="tool-detail-title-wrap">
+            <h2 id="detailToolName">Tool</h2>
+            <span id="detailToolHotkey" class="pill" hidden></span>
+            <button id="detailPinBtn" class="icon-btn" title="Pin as default" aria-label="Pin as default">&#9734;</button>
+          </div>
+          <button id="detailEditBtn" class="btn btn-secondary detail-edit-btn" type="button" aria-label="Edit tool">
+            <span aria-hidden="true">&#9998;</span>
+            <span>Edit</span>
+          </button>
+        </div>
+
+        <div class="detail-body">
+          <div class="detail-description" id="detailDescriptionPane">
+            <div id="detailDescriptionReadView">
+              <h3>Prompt</h3>
+              <div id="detailPromptPreview" class="detail-prompt-excerpt"></div>
+              <div class="detail-flags">
+                <span id="detailChatModeBadge" class="mode-badge">Chat</span>
+                <span id="detailScreenshotModeBadge" class="mode-badge">Screenshot</span>
+                <span id="detailWebSearchModeBadge" class="mode-badge">Web Search</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="detail-chat" id="detailChatPane" hidden>
+            <div id="detailChatMessages" class="detail-chat-messages"></div>
+          </div>
+
+          <div class="detail-composer-wrap">
+            <div id="detailAttachmentList" class="attachment-list"></div>
+            <div class="detail-composer">
+              <button id="detailAddAttachmentBtn" class="icon-btn" type="button" title="Add files" aria-label="Add files">+</button>
+              <textarea id="detailComposerInput" rows="2" placeholder="Message..."></textarea>
+              <button id="detailSendBtn" class="btn btn-primary detail-send-btn" type="button" aria-label="Send">
+                <span aria-hidden="true">&#8593;</span>
+              </button>
+            </div>
+            <input id="detailAttachmentInput" type="file" multiple hidden>
+          </div>
+        </div>
+      </section>
+
     </main>
   </div>
 
-  <!-- Onboarding overlay (first run) -->
+  <div id="templateList" hidden></div>
+  <div id="historyList" hidden></div>
+  <div id="historyDetail" hidden></div>
+  <input id="historySearchInput" hidden>
+  <div id="parameterContainer" hidden></div>
+
   <div id="onboardingOverlay" class="onboarding-overlay" aria-hidden="true">
     <div class="onboarding-card" role="dialog" aria-modal="true" aria-labelledby="onboardingTitle">
       <div class="onboarding-header">
@@ -74,30 +112,21 @@
       <div class="onboarding-body">
         <p class="onboarding-subtitle">Quick start:</p>
         <ol class="onboarding-steps">
-          <li>
-            <strong>Create or adjust templates</strong> (you already have a couple of defaults).
-          </li>
-          <li>
-            In any app: <strong>select text</strong> -> press <strong id="onboardingHotkey">your hotkey</strong>.
-          </li>
-          <li>
-            Closing the window keeps PromptCatcher running in the <strong>system tray</strong>.
-          </li>
+          <li><strong>Create or adjust templates</strong> (you already have a couple of defaults).</li>
+          <li>In any app: <strong>select text</strong> -> press <strong id="onboardingHotkey">your hotkey</strong>.</li>
+          <li>Closing the window keeps PromptCatcher running in the <strong>system tray</strong>.</li>
           <li>
             <strong>Optional: connect OpenRouter for more model choices</strong>.
             <div class="onboarding-auth-actions">
               <button id="onboardingConnectOpenRouterBtn" class="btn btn-primary btn-small">Connect OpenRouter (optional)</button>
             </div>
-            <div id="onboardingAuthHint" class="onboarding-note">You can start now with free models. OpenRouter connection lets you use additional paid models (token billing is handled by OpenRouter, separate from your PromptCatcher license).</div>
-            <div class="onboarding-note">Tip: pick a model in the main window once, and it will stay selected.</div>
+            <div id="onboardingAuthHint" class="onboarding-note">You can start now with free models. OpenRouter connection lets you use additional paid models.</div>
           </li>
         </ol>
-
         <label class="checkbox-label onboarding-checkbox">
           <input type="checkbox" id="dontShowOnboardingAgain" />
           Don’t show again
         </label>
-
         <div class="onboarding-actions">
           <button id="onboardingOpenSettingsBtn" class="btn btn-secondary">Open Settings</button>
           <button id="onboardingGotItBtn" class="btn btn-primary">Got it</button>
@@ -106,7 +135,6 @@
     </div>
   </div>
 
-  <!-- Settings modal -->
   <div id="settingsModal" class="modal">
     <div class="modal-content">
       <div class="modal-header">
@@ -114,10 +142,9 @@
         <button class="close-btn" id="closeSettingsModal">&times;</button>
       </div>
       <div class="modal-body">
-        <div class="settings-section">
+        <div class="settings-section" data-settings-section="hotkey">
           <h4>Global Hotkey</h4>
           <p class="settings-description">Press the keys you want to use as your global hotkey:</p>
-          
           <div class="form-group">
             <label for="hotkeyInput">Current Hotkey:</label>
             <div class="hotkey-input-container">
@@ -126,24 +153,21 @@
             </div>
             <small id="hotkeyHint" class="hotkey-hint">Default: Ctrl+Space</small>
           </div>
-          
           <div id="hotkeyStatus" class="hotkey-status"></div>
-          
           <div class="form-actions">
             <button id="saveHotkeyBtn" class="btn btn-primary" disabled>Save Hotkey</button>
             <button id="resetHotkeyBtn" class="btn btn-secondary">Reset to Default</button>
           </div>
         </div>
-        <div class="settings-section">
+        <div class="settings-section" data-settings-section="startup">
           <h4>Startup</h4>
           <p class="settings-description">Launch PromptCatcher automatically when you sign in to Windows/macOS.</p>
           <label class="checkbox-label">
-            <input type="checkbox" id="launchAtLoginCheckbox">
-            Launch at login (start hidden in tray)
+            <input type="checkbox" id="launchAtLoginCheckbox"> Launch at login (start hidden in tray)
           </label>
           <div id="launchAtLoginStatus" class="settings-status settings-status-info">Checking startup setting...</div>
         </div>
-        <div class="settings-section">
+        <div class="settings-section" data-settings-section="appearance">
           <h4>Appearance</h4>
           <p class="settings-description">Choose the app theme for all windows.</p>
           <div class="form-group">
@@ -154,7 +178,7 @@
             </select>
           </div>
         </div>
-        <div class="settings-section">
+        <div class="settings-section" data-settings-section="openrouter">
           <h4>OpenRouter Connection</h4>
           <p class="settings-description">Use OAuth login. Your key stays local and encrypted with Windows DPAPI.</p>
           <div class="form-group">
@@ -169,9 +193,9 @@
             <button id="clearOpenrouterKeyBtn" class="btn btn-secondary">Clear Saved Key</button>
           </div>
         </div>
-        <div class="settings-section">
+        <div class="settings-section" data-settings-section="provider-models">
           <h4>Provider Model Overrides</h4>
-          <p class="settings-description">Select a model for each provider route. Keep Automatic to use startup prewarm behavior.</p>
+          <p class="settings-description">Select a model for each provider route.</p>
           <div id="providerModelOverridesContainer" class="provider-overrides-container"></div>
           <div id="providerModelCatalogStatus" class="settings-status settings-status-info">Loading provider model catalog...</div>
           <div id="providerModelPickerPopover" class="provider-model-popover" style="display: none;">
@@ -182,22 +206,14 @@
             <div id="providerModelPopoverGrid" class="provider-model-popover-grid"></div>
           </div>
         </div>
-        <div class="settings-section">
+        <div class="settings-section" data-settings-section="llm">
           <h4>LLM Parameters</h4>
           <p class="settings-description">These apply to every request until you change them.</p>
-          <div class="form-group">
-            <label for="temperatureInput">Temperature</label>
-            <input type="text" id="temperatureInput" placeholder="0.7">
-          </div>
-          <div class="form-group">
-            <label for="maxTokensInput">Max Tokens</label>
-            <input type="text" id="maxTokensInput" placeholder="1024">
-          </div>
-          <div class="form-actions">
-            <button id="saveLlmParamsBtn" class="btn btn-primary">Save LLM Settings</button>
-          </div>
+          <div class="form-group"><label for="temperatureInput">Temperature</label><input type="text" id="temperatureInput" placeholder="0.7"></div>
+          <div class="form-group"><label for="maxTokensInput">Max Tokens</label><input type="text" id="maxTokensInput" placeholder="1024"></div>
+          <div class="form-actions"><button id="saveLlmParamsBtn" class="btn btn-primary">Save LLM Settings</button></div>
         </div>
-        <div class="settings-section">
+        <div class="settings-section" data-settings-section="data-transfer">
           <h4>Import / Export</h4>
           <p class="settings-description">Export templates and chat history to one local file, or import from a previously exported file.</p>
           <div class="settings-data-transfer-controls">
@@ -212,7 +228,7 @@
           <div id="settingsDataTransferStatus" class="settings-status settings-status-info" style="display:none;"></div>
           <pre id="settingsDataTransferResult" class="settings-data-transfer-result" style="display:none;"></pre>
         </div>
-        <div class="settings-section">
+        <div class="settings-section" data-settings-section="history-cleanup">
           <h4>History Cleanup</h4>
           <p class="settings-description">Delete chats by last activity time period.</p>
           <div class="settings-history-bulk-controls">
@@ -236,7 +252,6 @@
     </div>
   </div>
 
-  <!-- Template modal -->
   <div id="templateModal" class="modal">
     <div class="modal-content">
       <div class="modal-header">
@@ -249,25 +264,17 @@
             <label for="templateName">Template Name:</label>
             <input type="text" id="templateName" required placeholder="e.g., Improve Text">
           </div>
-          
           <div class="form-group">
             <div class="template-prompt-header">
               <label for="templatePrompt">Prompt Template:</label>
               <div class="template-prompt-button-group">
-                <button type="button" id="insertInputPlaceholderBtn" class="btn btn-secondary btn-insert-placeholder" title="Insert {{input}}">
-                  <span class="btn-insert-placeholder-icon">+</span>
-                  <span class="btn-insert-placeholder-text">Placeholder</span>
-                </button>
-                <button type="button" id="insertParameterPlaceholderBtn" class="btn btn-secondary btn-insert-placeholder" title="Insert {{Param: Option1, Option2}}">
-                  <span class="btn-insert-placeholder-icon">+</span>
-                  <span class="btn-insert-placeholder-text">Parameter</span>
-                </button>
+                <button type="button" id="insertInputPlaceholderBtn" class="btn btn-secondary btn-insert-placeholder" title="Insert {{input}}"><span class="btn-insert-placeholder-icon">+</span><span class="btn-insert-placeholder-text">Placeholder</span></button>
+                <button type="button" id="insertParameterPlaceholderBtn" class="btn btn-secondary btn-insert-placeholder" title="Insert {{Param: Option1, Option2}}"><span class="btn-insert-placeholder-icon">+</span><span class="btn-insert-placeholder-text">Parameter</span></button>
               </div>
             </div>
             <textarea id="templatePrompt" rows="6" required placeholder="Enter your prompt. Use {{input}} where selected text should be inserted."></textarea>
             <small>Tip: Use {{input}} to inject composed input (selected text + typed input when provided).</small>
           </div>
-
           <div class="form-group">
             <label>Advanced Features:</label>
             <div class="hotkey-input-container template-hotkey-input-container">
@@ -276,21 +283,10 @@
               <button type="button" id="clearTemplateHotkeyBtn" class="btn btn-secondary">Clear</button>
             </div>
             <div id="templateHotkeyStatus" class="hotkey-status"></div>
-            <label class="checkbox-label">
-              <input type="checkbox" id="templateAllowPreSendInput">
-              Chat mode
-            </label>
-            <label class="checkbox-label">
-              <input type="checkbox" id="templateAllowScreenshotInput">
-              Screenshot mode
-            </label>
-            <label class="checkbox-label">
-              <input type="checkbox" id="templateEnableWebSearch">
-              Web search mode
-            </label>
-            <small>When enabled, the review window opens first so you can type input and optionally attach image/PDF files.</small>
+            <label class="checkbox-label"><input type="checkbox" id="templateAllowPreSendInput"> Chat mode</label>
+            <label class="checkbox-label"><input type="checkbox" id="templateAllowScreenshotInput"> Screenshot mode</label>
+            <label class="checkbox-label"><input type="checkbox" id="templateEnableWebSearch"> Web search mode</label>
           </div>
-          
           <div class="form-actions">
             <button type="submit" class="btn btn-primary">Save</button>
             <button type="button" class="btn btn-secondary" id="cancelModal">Cancel</button>
@@ -300,7 +296,6 @@
     </div>
   </div>
 
-  <!-- Template catalog modal -->
   <div id="catalogModal" class="modal">
     <div class="modal-content catalog-modal-content">
       <div class="modal-header">

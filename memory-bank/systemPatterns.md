@@ -157,6 +157,11 @@ interactions:
 - Template catalog modal (local file and optional remote cache).
 - Response review markdown Read mode intercepts anchor clicks and forwards URLs to main-process external opener IPC.
 - History module now supports debounced live query input and uses `search-interactions` IPC for non-empty query search.
+- Main-window shell now follows a tools-first workspace pattern:
+  - left rail with one `Tools` navigation button and persistent history list/search (no rail mode switching)
+  - tools palette grid as default landing surface
+  - tool detail workspace with inline chat + read-only summary metadata before first send
+  - detail `Edit` action delegates to the shared template modal flow (`openEditModal`) instead of inline editing
 
 ### 8. History Search Service (`electron/history-search.js`)
 
@@ -196,6 +201,9 @@ If a template enables screenshot mode, workflow performs screenshot selection be
 - Provider override settings UI uses one popover picker per provider row; selecting `Automatic` clears the stored override (`null` IPC payload), and selecting a model persists that model id.
 - Workflow: `template-selected`, `response-update`, `response-complete`, `replace-text-and-close`, `open-main-window`.
 - LLM requests: `llm-request`, `get-openrouter-key-status`, `set-openrouter-api-key`.
+- LLM requests now support stream targeting metadata (`streamTarget`) so streaming updates can be routed to:
+  - response-review modal events (`response-update`, `response-complete`)
+  - main-window inline chat events (`main-response-update`, `main-response-complete`)
 - History: `get-interactions`, `get-interaction-conversation`, `resume-interaction-conversation`, `delete-interaction`, `delete-interaction-conversation`, plus update events.
 - History bulk delete: `preview-delete-interactions-by-period`, `delete-interactions-by-period` for time-range chat cleanup using conversation last-activity timestamps.
 - History search: `search-interactions` returns `{ query, interactions, matches }` where `matches` carries per-conversation score/snippet metadata.
@@ -207,6 +215,11 @@ If a template enables screenshot mode, workflow performs screenshot selection be
 - Startup initializes missing theme setting to `light`, ensuring both fresh installs and upgraded existing users converge to the same default.
 - Renderer windows apply theme by setting `document.documentElement.dataset.theme` to `light` or `dark`.
 - Theme changes are event-driven: `set-app-theme` persists then broadcasts `app-theme-changed` to all open windows for live updates.
+
+## Settings Deep-Link Pattern
+
+- Settings modal opener now accepts an optional section identifier (`openSettingsModal({ section })`).
+- Section focus uses declarative `data-settings-section` markers in settings markup and scrolls to the relevant section on open.
 
 ## Critical Design Decisions
 
