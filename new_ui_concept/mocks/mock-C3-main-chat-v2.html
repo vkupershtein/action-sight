@@ -288,7 +288,6 @@
 
     /* === Template Context — collapsible, single unified panel === */
     .template-context-wrap {
-      border-bottom: 1px solid var(--border);
       background: var(--bg);
       flex-shrink: 0;
       position: sticky;
@@ -299,8 +298,7 @@
     /* Expanded */
     .template-context {
       padding: 0 20px;
-      overflow: hidden;
-      max-height: 200px;
+      max-height: 400px;
       transition: max-height 0.25s ease, padding 0.25s ease;
     }
     .template-context.is-collapsed {
@@ -397,9 +395,8 @@
       border-radius: 0 8px 8px 0;
       background: var(--bg-active);
       margin-bottom: 4px;
-      overflow: hidden;
       transition: opacity 0.2s ease, max-height 0.25s ease;
-      max-height: 160px;
+      max-height: 500px;
       opacity: 1;
     }
     .template-context.is-collapsed .template-context-block {
@@ -416,6 +413,9 @@
       color: var(--text-muted);
       white-space: pre-wrap;
       margin-bottom: 8px;
+      /* max 10 lines — overflow hidden, no scroll */
+      max-height: calc(1.6em * 8);
+      overflow: hidden;
     }
     .template-context-meta {
       display: flex;
