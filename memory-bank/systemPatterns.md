@@ -155,6 +155,7 @@ interactions:
 - Model selector and history UI.
 - Settings modal (hotkey, API key, LLM params, history cleanup by time range).
 - Template catalog modal (local file and optional remote cache).
+- Main renderer boot now loads modal partial HTML blocks (`src/renderer/modals/*.html`) into a dedicated `#modalRoot` container before modal listeners initialize.
 - Response review markdown Read mode intercepts anchor clicks and forwards URLs to main-process external opener IPC.
 - History module now supports debounced live query input and uses `search-interactions` IPC for non-empty query search.
 - Main-window shell now follows a tools-first workspace pattern:
@@ -196,6 +197,7 @@ If a template enables screenshot mode, workflow performs screenshot selection be
 ## IPC Surface (high level)
 
 - Templates: `get-templates`, `add-template`, `update-template`, `delete-template`.
+- Renderer partial loading: `get-renderer-partial` (whitelisted modal partial HTML retrieval for main-window overlay composition).
 - Settings: `get-hotkey`, `update-hotkey`, `get-llm-settings`, `set-llm-params`, `set-selected-model`, `get-provider-model-overrides`, `set-provider-model-override`, `get-provider-model-catalog`.
 - Appearance: `get-app-theme`, `set-app-theme`, plus renderer broadcast event `app-theme-changed`.
 - Provider override settings UI uses one popover picker per provider row; selecting `Automatic` clears the stored override (`null` IPC payload), and selecting a model persists that model id.

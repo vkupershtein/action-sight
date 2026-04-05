@@ -1,0 +1,116 @@
+<div id="settingsModal" class="modal">
+  <div class="modal-content">
+    <div class="modal-header">
+      <h3>Settings</h3>
+      <button class="close-btn" id="closeSettingsModal">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="settings-section" data-settings-section="hotkey">
+        <h4>Global Hotkey</h4>
+        <p class="settings-description">Press the keys you want to use as your global hotkey:</p>
+        <div class="form-group">
+          <label for="hotkeyInput">Current Hotkey:</label>
+          <div class="hotkey-input-container">
+            <input type="text" id="hotkeyInput" readonly placeholder="Press keys...">
+            <button id="recordHotkeyBtn" class="btn btn-primary">Record</button>
+          </div>
+          <small id="hotkeyHint" class="hotkey-hint">Default: Ctrl+Space</small>
+        </div>
+        <div id="hotkeyStatus" class="hotkey-status"></div>
+        <div class="form-actions">
+          <button id="saveHotkeyBtn" class="btn btn-primary" disabled>Save Hotkey</button>
+          <button id="resetHotkeyBtn" class="btn btn-secondary">Reset to Default</button>
+        </div>
+      </div>
+      <div class="settings-section" data-settings-section="startup">
+        <h4>Startup</h4>
+        <p class="settings-description">Launch PromptCatcher automatically when you sign in to Windows/macOS.</p>
+        <label class="checkbox-label">
+          <input type="checkbox" id="launchAtLoginCheckbox"> Launch at login (start hidden in tray)
+        </label>
+        <div id="launchAtLoginStatus" class="settings-status settings-status-info">Checking startup setting...</div>
+      </div>
+      <div class="settings-section" data-settings-section="appearance">
+        <h4>Appearance</h4>
+        <p class="settings-description">Choose the app theme for all windows.</p>
+        <div class="form-group">
+          <label for="appThemeSelect">Theme</label>
+          <select id="appThemeSelect">
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </div>
+      </div>
+      <div class="settings-section" data-settings-section="openrouter">
+        <h4>OpenRouter Connection</h4>
+        <p class="settings-description">Use OAuth login. Your key stays local and encrypted with Windows DPAPI.</p>
+        <div class="form-group">
+          <div class="oauth-connect-row">
+            <button id="connectOpenrouterOAuthBtn" class="btn btn-primary">Connect with OpenRouter</button>
+            <button id="cancelOpenrouterOAuthBtn" class="btn btn-secondary">Cancel Login</button>
+          </div>
+          <small>OAuth opens your browser and returns to this app automatically.</small>
+        </div>
+        <div id="openrouterKeyStatus" class="settings-status settings-status-info">Checking key status...</div>
+        <div class="form-actions">
+          <button id="clearOpenrouterKeyBtn" class="btn btn-secondary">Clear Saved Key</button>
+        </div>
+      </div>
+      <div class="settings-section" data-settings-section="provider-models">
+        <h4>Provider Model Overrides</h4>
+        <p class="settings-description">Select a model for each provider route.</p>
+        <div id="providerModelOverridesContainer" class="provider-overrides-container"></div>
+        <div id="providerModelCatalogStatus" class="settings-status settings-status-info">Loading provider model catalog...</div>
+        <div id="providerModelPickerPopover" class="provider-model-popover" style="display: none;">
+          <div class="provider-model-popover-header">
+            <span id="providerModelPopoverTitle">Select model</span>
+            <button id="closeProviderModelPopoverBtn" class="close-btn provider-model-popover-close" title="Close">&times;</button>
+          </div>
+          <div id="providerModelPopoverGrid" class="provider-model-popover-grid"></div>
+        </div>
+      </div>
+      <div class="settings-section" data-settings-section="llm">
+        <h4>LLM Parameters</h4>
+        <p class="settings-description">These apply to every request until you change them.</p>
+        <div class="form-group"><label for="temperatureInput">Temperature</label><input type="text" id="temperatureInput" placeholder="0.7"></div>
+        <div class="form-group"><label for="maxTokensInput">Max Tokens</label><input type="text" id="maxTokensInput" placeholder="1024"></div>
+        <div class="form-actions"><button id="saveLlmParamsBtn" class="btn btn-primary">Save LLM Settings</button></div>
+      </div>
+      <div class="settings-section" data-settings-section="data-transfer">
+        <h4>Import / Export</h4>
+        <p class="settings-description">Export templates and chat history to one local file, or import from a previously exported file.</p>
+        <div class="settings-data-transfer-controls">
+          <select id="settingsDataTransferScope" class="settings-data-transfer-select" aria-label="Import/export scope">
+            <option value="both" selected>Templates + History</option>
+            <option value="templates">Templates only</option>
+            <option value="history">History only</option>
+          </select>
+          <button id="settingsExportDataBtn" class="btn btn-secondary" type="button">Export...</button>
+          <button id="settingsImportDataBtn" class="btn btn-secondary" type="button">Import...</button>
+        </div>
+        <div id="settingsDataTransferStatus" class="settings-status settings-status-info" style="display:none;"></div>
+        <pre id="settingsDataTransferResult" class="settings-data-transfer-result" style="display:none;"></pre>
+      </div>
+      <div class="settings-section" data-settings-section="history-cleanup">
+        <h4>History Cleanup</h4>
+        <p class="settings-description">Delete chats by last activity time period.</p>
+        <div class="settings-history-bulk-controls">
+          <select id="settingsHistoryBulkPreset" class="settings-history-bulk-select" aria-label="History cleanup time period">
+            <option value="7d">Last 7 days</option>
+            <option value="30d" selected>Last 30 days</option>
+            <option value="90d">Last 90 days</option>
+            <option value="custom">Custom range</option>
+          </select>
+          <input id="settingsHistoryBulkFromDate" class="settings-history-bulk-date" type="date" aria-label="History cleanup from date" disabled>
+          <input id="settingsHistoryBulkToDate" class="settings-history-bulk-date" type="date" aria-label="History cleanup to date" disabled>
+          <button id="settingsHistoryBulkPreviewBtn" class="btn btn-secondary settings-history-bulk-preview-btn" type="button">Preview</button>
+        </div>
+        <div id="settingsHistoryBulkPreviewStatus" class="settings-status settings-status-info" style="display:none;"></div>
+        <div id="settingsHistoryBulkConfirmRow" class="form-actions" style="display:none;">
+          <button id="settingsHistoryBulkCancelBtn" type="button" class="btn btn-secondary">Cancel</button>
+          <button id="settingsHistoryBulkConfirmBtn" type="button" class="btn btn-primary settings-history-bulk-confirm-btn">Delete Chats</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

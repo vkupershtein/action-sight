@@ -21,6 +21,21 @@ let pendingRequestMessages = [];
 let pendingAssistantText = '';
 let detailAttachments = [];
 let isMainStreaming = false;
+const MODAL_PARTIAL_NAMES = ['onboarding', 'settings-modal', 'template-modal', 'catalog-modal'];
+
+/**
+ * Load and inject modal partial HTML blocks.
+ * @returns {Promise<void>}
+ */
+async function loadModalPartials() {
+  const modalRoot = document.getElementById('modalRoot');
+  if (!modalRoot || !window.electronAPI?.getRendererPartial) return;
+
+  const fragments = await Promise.all(
+    MODAL_PARTIAL_NAMES.map((name) => window.electronAPI.getRendererPartial(name))
+  );
+  modalRoot.innerHTML = fragments.join('\n');
+}
 
 /**
  * Resolve one template id to a number.
@@ -890,6 +905,7 @@ async function init() {
   setupDebugLogging({ label: 'MainWindow' });
   await loadAndApplyTheme();
   subscribeToThemeChanges();
+  await loadModalPartials();
 
   setupTemplateModalListeners();
   setupSettingsModalListeners();
