@@ -158,7 +158,7 @@
     .panel-composer {
       border-top: 1px solid var(--border); padding: 10px 16px; background: var(--bg); flex-shrink: 0;
     }
-    .panel-composer-wrap { display: flex; align-items: center; gap: 8px; position: relative; }
+    .panel-composer-wrap { display: flex; align-items: end; gap: 8px; position: relative; }
     .panel-composer-input-box {
       flex: 1; border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px;
       background: var(--input-bg); transition: border-color 0.15s ease;
@@ -166,20 +166,21 @@
     .panel-composer-input-box:focus-within { border-color: var(--accent); }
     .panel-composer-input {
       width: 100%; border: none; background: transparent; font-family: inherit;
-      font-size: 12px; line-height: 1.5; color: var(--text); resize: none; outline: none; min-height: 20px;
+      font-size: 12px; line-height: 1.5; color: var(--text); resize: none; outline: none;
+      min-height: calc(1.5em * 2); max-height: calc(1.5em * 10); overflow-y: auto;
     }
     .panel-composer-input::placeholder { color: var(--text-muted); }
     .panel-composer-actions { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; }
     .panel-composer-left { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
     .panel-composer-btn {
       background: none; border: 1px solid var(--border); border-radius: 4px; color: var(--text-muted);
-      font-size: 11px; padding: 3px 8px; cursor: pointer; font-family: inherit;
+      font-size: 11px; padding: 6px 8px; cursor: pointer; font-family: inherit;
       display: inline-flex; align-items: center; gap: 3px;
     }
     .panel-composer-btn:hover { border-color: var(--accent); color: var(--accent); }
     .panel-composer-btn.active { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
     .panel-composer-send {
-      width: 34px; height: 34px; border: 1px solid var(--accent); border-radius: 8px;
+      width: 32px; height: 32px; border: 1px solid var(--accent); border-radius: 8px;
       background: var(--accent-soft); color: var(--accent); font-size: 16px;
       cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
     }
@@ -187,7 +188,7 @@
 
     /* Model selector in composer */
     .composer-model-select {
-      padding: 3px 8px; border: 1px solid var(--border); border-radius: 4px;
+      padding: 6px 8px; border: 1px solid var(--border); border-radius: 4px;
       background: var(--bg-surface); color: var(--text-subtle); font-family: inherit;
       font-size: 10px; cursor: pointer;
     }
@@ -317,9 +318,8 @@ The new feature is really good and I think it will help users a lot because it m
     <div class="panel-composer">
       <div class="panel-composer-wrap">
         <div class="panel-composer-input-box">
-          <textarea class="panel-composer-input" rows="1" placeholder="Reply…"></textarea>
+          <textarea class="panel-composer-input" rows="2" placeholder="Reply…" id="composerInput"></textarea>
         </div>
-        <button class="panel-composer-send">&#8593;</button>
       </div>
       <div class="panel-composer-actions">
         <div class="panel-composer-left">
@@ -331,6 +331,9 @@ The new feature is really good and I think it will help users a lot because it m
           </select>
           <button class="panel-composer-btn" id="paramsBtn" title="Parameters">&#9776; Params</button>
           <button class="panel-composer-btn active" title="Web search">&#127760; Web</button>
+        </div>
+        <div class="panel-composer-right">
+          <button class="panel-composer-send">&#8593;</button>
         </div>
       </div>
       <div class="param-popover" id="paramPopover">
@@ -382,6 +385,24 @@ The new feature is really good and I think it will help users a lot because it m
         btn.closest('.chat-msg').classList.toggle('is-editing');
       });
     });
+
+    // Auto-expand composer textarea (2-10 lines)
+    const composerInput = document.getElementById('composerInput');
+    const MIN_ROWS = 2;
+    const MAX_ROWS = 10;
+    const LINE_HEIGHT = parseFloat(getComputedStyle(composerInput).lineHeight) || 18;
+
+    function autoResize() {
+      composerInput.style.height = 'auto';
+      const scrollHeight = composerInput.scrollHeight;
+      const minHeight = LINE_HEIGHT * MIN_ROWS;
+      const maxHeight = LINE_HEIGHT * MAX_ROWS;
+      const newHeight = Math.min(Math.max(scrollHeight, minHeight), maxHeight);
+      composerInput.style.height = newHeight + 'px';
+    }
+
+    composerInput.addEventListener('input', autoResize);
+    autoResize();
   </script>
 </body>
 </html>
