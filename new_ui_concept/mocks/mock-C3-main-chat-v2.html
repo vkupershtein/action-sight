@@ -28,9 +28,11 @@
 
     /* Menu Bar */
     .menubar { display: flex; align-items: center; justify-content: space-between; padding: 0 16px; height: 36px; background: var(--bg-sidebar); border-bottom: 1px solid var(--border); flex-shrink: 0; }
-    .menubar-title { font-size: 12px; font-weight: 600; color: var(--text-subtle); }
-    .menubar-right { display: flex; align-items: center; gap: 8px; }
+    .menubar-right { display: flex; align-items: center; gap: 8px; margin-left: auto; }
     .status-pill { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 999px; font-size: 10px; font-weight: 600; background: var(--green-soft); color: var(--green); }
+    .status-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--green); }
+    .shortcut-chip { display: inline-flex; align-items: center; gap: 3px; padding: 3px 8px; border: 1px solid var(--border); border-radius: 999px; font-size: 10px; color: var(--text-subtle); background: var(--bg-surface); }
+    .shortcut-chip kbd { font-family: 'JetBrains Mono', monospace; font-size: 9px; font-weight: 600; padding: 0 3px; color: var(--text-muted); }
     .status-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--green); }
     .model-pill { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border: 1px solid var(--border); border-radius: 999px; font-size: 10px; color: var(--text-subtle); background: var(--bg-surface); cursor: pointer; position: relative; }
     .model-pill:hover { border-color: var(--accent); color: var(--accent); }
@@ -73,9 +75,53 @@
     .split { display: flex; flex: 1; min-height: 0; }
 
     /* === Sidebar === */
-    .sidebar { width: 240px; background: var(--bg-sidebar); border-right: 1px solid var(--border); display: flex; flex-direction: column; flex-shrink: 0; }
+    .sidebar {
+      width: 240px; background: var(--bg-sidebar);
+      display: flex; flex-direction: column; flex-shrink: 0; position: relative;
+      transition: width 0.25s ease; overflow: hidden;
+    }
+    .sidebar.is-collapsed { width: 48px; }
+    .sidebar.is-collapsed .sidebar-content,
+    .sidebar.is-collapsed .sidebar-tabs { opacity: 0; pointer-events: none; }
+
+    /* Sidebar header with title */
+    .sidebar.is-collapsed .sidebar-header { justify-content: center; }
+    .sidebar-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 10px; height: 36px; border-bottom: 1px solid var(--border); flex-shrink: 0;
+      min-width: 0;
+    }
+    .sidebar-title {
+      font-size: 13px; font-weight: 700; color: var(--text-subtle);
+      white-space: nowrap; overflow: hidden;
+    }
+    .sidebar-title-full, .sidebar-title-short { transition: opacity 0.15s ease; }
+    .sidebar-title-short { display: none; }
+    .sidebar.is-collapsed .sidebar-title-full { display: none; }
+    .sidebar.is-collapsed .sidebar-title-short { display: inline; }
+
+    /* Sidebar collapse/expand toggle — vertical grip on right edge */
+    .sidebar-collapse-toggle {
+      position: absolute; top: 0; right: 0; bottom: 0;
+      width: 16px; cursor: pointer; z-index: 5;
+      display: flex; align-items: center; justify-content: center;
+      transition: background 0.15s ease;
+    }
+    .sidebar-collapse-toggle:hover { background: var(--bg-hover); }
+    .sidebar-collapse-toggle .grip {
+      display: flex; flex-direction: column; gap: 3px; align-items: center;
+    }
+    .sidebar-collapse-toggle .grip-line {
+      width: 2px; height: 10px; border-radius: 1px; background: var(--text-muted);
+      transition: background 0.15s ease, transform 0.25s ease;
+    }
+    .sidebar-collapse-toggle .grip-line:nth-child(1) { transform: translateX(-3px); }
+    .sidebar-collapse-toggle .grip-line:nth-child(2) { transform: translateX(3px); }
+    .sidebar-collapse-toggle:hover .grip-line { background: var(--accent); }
+    .sidebar.is-collapsed .sidebar-collapse-toggle .grip-line:nth-child(1) { transform: translateX(1px); }
+    .sidebar.is-collapsed .sidebar-collapse-toggle .grip-line:nth-child(2) { transform: translateX(-1px); }
     .sidebar-tabs { display: flex; border-bottom: 1px solid var(--border); flex-shrink: 0; }
-    .sidebar-tab { flex: 1; padding: 8px 0; text-align: center; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); border: none; background: transparent; cursor: pointer; border-bottom: 2px solid transparent; transition: all 0.15s ease; }
+    .sidebar-tab { flex: 1; padding: 12px 0; text-align: center; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); border: none; background: transparent; cursor: pointer; border-bottom: 2px solid transparent; transition: all 0.15s ease; }
     .sidebar-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
     .sidebar-tab:hover:not(.active) { color: var(--text-subtle); }
     .sidebar-search-wrap { padding: 8px; flex-shrink: 0; }
@@ -221,9 +267,21 @@
     .history-item.active { background: var(--bg-active); border-left-color: var(--accent); }
     .history-item-title { font-size: 12px; font-weight: 500; margin-bottom: 2px; }
     .history-item-meta { font-size: 10px; color: var(--text-muted); }
-    .sidebar-bottom { padding: 8px; border-top: 1px solid var(--border); flex-shrink: 0; }
-    .settings-btn { width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-surface); color: var(--text-subtle); font-family: inherit; font-size: 11px; cursor: pointer; text-align: center; }
+    .sidebar-bottom {
+      padding: 8px; flex-shrink: 0;
+      transition: opacity 0.25s ease;
+    }
+    .settings-btn {
+      width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 6px;
+      background: var(--bg-surface); color: var(--text-subtle); font-family: inherit;
+      font-size: 11px; cursor: pointer; text-align: center; white-space: nowrap; overflow: hidden;
+    }
     .settings-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .settings-btn-text { transition: opacity 0.15s ease; }
+    .settings-btn-icon { display: none; font-size: 14px; }
+    .sidebar.is-collapsed .settings-btn { width: 28px; height: 28px; padding: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto; }
+    .sidebar.is-collapsed .settings-btn-text { display: none; }
+    .sidebar.is-collapsed .settings-btn-icon { display: inline; }
 
     /* === Panel === */
     .panel { flex: 1; display: flex; flex-direction: column; min-width: 0; }
@@ -495,7 +553,7 @@
     .chat-turn-separator { height: 1px; background: var(--border); margin: 14px 0; opacity: 0.5; }
 
     /* Composer */
-    .panel-composer { border-top: 1px solid var(--border); padding: 12px 24px; background: var(--bg-surface); flex-shrink: 0; }
+    .panel-composer { padding: 12px 24px; background: var(--bg-surface); flex-shrink: 0; }
     .panel-composer-wrap { display: flex; align-items: end; gap: 8px; position: relative; }
     .panel-composer-input-box { flex: 1; border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; background: var(--input-bg); transition: border-color 0.15s ease; }
     .panel-composer-input-box:focus-within { border-color: var(--accent); }
@@ -535,25 +593,14 @@
 </head>
 <body>
   <div class="shell">
-    <div class="menubar">
-      <div class="menubar-left"><span class="menubar-title">PromptCatcher</span></div>
-      <div class="menubar-right">
-        <div class="model-dropdown-wrap">
-          <div class="model-pill" id="modelSelector">gpt-4o <svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg></div>
-          <div class="model-dropdown" id="modelDropdown">
-            <div class="model-dropdown-item active" data-model="gpt-4o"><span class="check">✓</span> gpt-4o</div>
-            <div class="model-dropdown-item" data-model="claude-sonnet-4"><span class="check"></span> claude-sonnet-4</div>
-            <div class="model-dropdown-item" data-model="gemini-2.5-pro"><span class="check"></span> gemini-2.5-pro</div>
-            <div class="model-dropdown-item" data-model="gpt-4o-mini"><span class="check"></span> gpt-4o-mini</div>
-          </div>
-        </div>
-        <div class="status-pill"><span class="status-dot"></span> Connected</div>
-        <button class="theme-toggle" id="themeToggle">◐</button>
-      </div>
-    </div>
-
     <div class="split">
-      <aside class="sidebar">
+      <aside class="sidebar" id="sidebar">
+        <div class="sidebar-header">
+          <span class="sidebar-title">
+            <span class="sidebar-title-full">PromptCatcher</span>
+            <span class="sidebar-title-short">PCr</span>
+          </span>
+        </div>
         <div class="sidebar-tabs">
           <button class="sidebar-tab active" data-tab="tools">Tools</button>
           <button class="sidebar-tab" data-tab="history">History</button>
@@ -637,11 +684,39 @@
             </div>
           </div>
         </div>
-        <div class="sidebar-bottom"><button class="settings-btn">⚙ Settings</button></div>
+        <div class="sidebar-bottom">
+          <button class="settings-btn">
+            <span class="settings-btn-text">⚙ Settings</span>
+            <span class="settings-btn-icon">⚙</span>
+          </button>
+        </div>
+        <div class="sidebar-collapse-toggle" id="sidebarToggle" title="Collapse sidebar">
+          <div class="grip">
+            <div class="grip-line"></div>
+            <div class="grip-line"></div>
+          </div>
+        </div>
       </aside>
 
       <!-- Panel -->
       <div class="panel">
+        <!-- Menubar -->
+        <div class="menubar">
+          <div class="menubar-right">
+            <div class="model-dropdown-wrap">
+              <div class="model-pill" id="modelSelector">gpt-4o <svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg></div>
+              <div class="model-dropdown" id="modelDropdown">
+                <div class="model-dropdown-item active" data-model="gpt-4o"><span class="check">✓</span> gpt-4o</div>
+                <div class="model-dropdown-item" data-model="claude-sonnet-4"><span class="check"></span> claude-sonnet-4</div>
+                <div class="model-dropdown-item" data-model="gemini-2.5-pro"><span class="check"></span> gemini-2.5-pro</div>
+                <div class="model-dropdown-item" data-model="gpt-4o-mini"><span class="check"></span> gpt-4o-mini</div>
+              </div>
+            </div>
+            <span class="shortcut-chip"><kbd>Ctrl</kbd>+<kbd>Space</kbd></span>
+            <div class="status-pill"><span class="status-dot"></span> Connected</div>            
+            <button class="theme-toggle" id="themeToggle">◐</button>
+          </div>
+        </div>        
         <!-- Template Context — unified panel, same background -->
         <div class="template-context-wrap" id="templateContextWrap">
           <!-- Expanded -->
@@ -906,6 +981,16 @@ The new feature is really good and I think it will help users a lot because it m
     composerInput.addEventListener('input', autoResize);
     // Initialize on load
     autoResize();
+
+    // Sidebar collapse/expand toggle
+    const sidebar = document.getElementById('sidebar');
+    const sidebarToggle = document.getElementById('sidebarToggle');
+
+    sidebarToggle.addEventListener('click', () => {
+      sidebar.classList.toggle('is-collapsed');
+      const isCollapsed = sidebar.classList.contains('is-collapsed');
+      sidebarToggle.title = isCollapsed ? 'Expand sidebar' : 'Collapse sidebar';
+    });
   </script>
 </body>
 </html>
