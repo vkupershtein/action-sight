@@ -496,17 +496,17 @@
 
     /* Composer */
     .panel-composer { border-top: 1px solid var(--border); padding: 12px 24px; background: var(--bg-surface); flex-shrink: 0; }
-    .panel-composer-wrap { display: flex; align-items: center; gap: 8px; position: relative; }
+    .panel-composer-wrap { display: flex; align-items: end; gap: 8px; position: relative; }
     .panel-composer-input-box { flex: 1; border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; background: var(--input-bg); transition: border-color 0.15s ease; }
     .panel-composer-input-box:focus-within { border-color: var(--accent); }
-    .panel-composer-input { width: 100%; border: none; background: transparent; font-family: inherit; font-size: 12px; line-height: 1.5; color: var(--text); resize: none; outline: none; min-height: 20px; }
+    .panel-composer-input { width: 100%; border: none; background: transparent; font-family: inherit; font-size: 12px; line-height: 1.5; color: var(--text); resize: none; outline: none; min-height: calc(1.5em * 2); max-height: calc(1.5em * 10); overflow-y: auto; }
     .panel-composer-input::placeholder { color: var(--text-muted); }
     .panel-composer-actions { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; }
     .panel-composer-left { display: flex; align-items: center; gap: 4px; }
-    .panel-composer-btn { background: none; border: 1px solid var(--border); border-radius: 4px; color: var(--text-muted); font-size: 12px; padding: 3px 8px; cursor: pointer; font-family: inherit; display: inline-flex; align-items: center; gap: 3px; }
+    .panel-composer-btn { background: none; border: 1px solid var(--border); border-radius: 4px; color: var(--text-muted); font-size: 12px; padding: 6px 8px; cursor: pointer; font-family: inherit; display: inline-flex; align-items: center; gap: 3px; }
     .panel-composer-btn:hover { border-color: var(--accent); color: var(--accent); }
     .panel-composer-btn.active { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
-    .panel-composer-send { width: 36px; height: 36px; border: 1px solid var(--accent); border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-size: 16px; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .panel-composer-send { width: 32px; height: 32px; border: 1px solid var(--accent); border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-size: 16px; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
     .panel-composer-send:hover { background: var(--accent); color: var(--bg-sidebar); }
 
     /* Param Popover */
@@ -732,15 +732,17 @@ The new feature is really good and I think it will help users a lot because it m
         <div class="panel-composer">
           <div class="panel-composer-wrap">
             <div class="panel-composer-input-box">
-              <textarea class="panel-composer-input" rows="1" placeholder="Reply…"></textarea>
-            </div>
-            <button class="panel-composer-send">&#8593;</button>
+              <textarea class="panel-composer-input" rows="2" placeholder="Reply…" id="composerInput"></textarea>
+            </div>            
           </div>
           <div class="panel-composer-actions">
             <div class="panel-composer-left">
               <button class="panel-composer-btn" title="Attach files">+ Attach</button>
               <button class="panel-composer-btn" id="paramsBtn" title="Parameters">&#9776; Params</button>
               <button class="panel-composer-btn active" title="Web search">&#127760; Web</button>
+            </div>
+            <div class="panel-composer-right">
+              <button class="panel-composer-send">&#8593;</button>
             </div>
           </div>
           <div class="param-popover" id="paramPopover">
@@ -884,6 +886,26 @@ The new feature is really good and I think it will help users a lot because it m
         modelDropdown.classList.remove('visible');
       }
     });
+
+    // Auto-expand composer textarea (2-10 lines)
+    const composerInput = document.getElementById('composerInput');
+    const MIN_ROWS = 2;
+    const MAX_ROWS = 10;
+    const LINE_HEIGHT = parseFloat(getComputedStyle(composerInput).lineHeight) || 18;
+
+    function autoResize() {
+      // Reset to measure actual content
+      composerInput.style.height = 'auto';
+      const scrollHeight = composerInput.scrollHeight;
+      const minHeight = LINE_HEIGHT * MIN_ROWS;
+      const maxHeight = LINE_HEIGHT * MAX_ROWS;
+      const newHeight = Math.min(Math.max(scrollHeight, minHeight), maxHeight);
+      composerInput.style.height = newHeight + 'px';
+    }
+
+    composerInput.addEventListener('input', autoResize);
+    // Initialize on load
+    autoResize();
   </script>
 </body>
 </html>
