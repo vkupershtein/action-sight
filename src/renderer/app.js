@@ -1,12 +1,27 @@
-import { setCurrentSelectedText, getSelectedModel, setSelectedModel, setTemperature, setMaxTokens, getTemplateParams } from './modules/state.js';
+
+import {
+  setCurrentSelectedText,
+  getSelectedModel,
+  setSelectedModel,
+  setTemperature,
+  setMaxTokens,
+  getTemplateParams,
+  setTemplateParams
+} from './modules/state.js';
 import { showNotification, hideNotification } from './modules/notifications.js';
 import { setupTemplateModalListeners } from './modules/modals/template-modal.js';
 import { setupSettingsModalListeners, openSettingsModal } from './modules/modals/settings-modal.js';
 import { initCatalogModal } from './modules/modals/catalog-modal.js';
-import { formatHotkeyForDisplay, replaceInputPlaceholder, replaceParameters } from './modules/utils.js';
+import {
+  formatHotkeyForDisplay,
+  replaceInputPlaceholder,
+  replaceParameters,
+  extractParameters
+} from './modules/utils.js';
 import { setupDebugLogging } from './modules/debug-logging.js';
 import { initModelSelector } from './modules/models.js';
 import { loadAndApplyTheme, subscribeToThemeChanges } from './modules/theme.js';
+import { renderMarkdownToSafeHtml } from './modules/markdown.js';
 
 let templates = [];
 let historyConversations = [];
@@ -14,6 +29,7 @@ let activeHistoryQuery = '';
 let selectedToolId = null;
 let defaultTemplateId = null;
 let selectedHistoryConversationId = null;
+let selectedSidebarTab = 'tools';
 let detailConversationId = '';
 let detailTurnIndex = 0;
 let detailMessages = [];
@@ -21,7 +37,15 @@ let pendingRequestMessages = [];
 let pendingAssistantText = '';
 let detailAttachments = [];
 let isMainStreaming = false;
+let chatWebSearchEnabled = false;
+let hasManualContextOverride = false;
+let contextCollapsed = false;
+let activeMessageEditId = '';
+
 const MODAL_PARTIAL_NAMES = ['onboarding', 'settings-modal', 'template-modal', 'catalog-modal'];
+const SESSION_KEY_SIDEBAR_COLLAPSED = 'main.sidebarCollapsed';
+const SESSION_KEY_CONTEXT_COLLAPSED = 'main.contextCollapsed';
+const SESSION_KEY_CONTEXT_MANUAL = 'main.contextManual';
 
 /**
  * Load and inject modal partial HTML blocks.
@@ -49,7 +73,7 @@ function toTemplateId(value) {
 }
 
 /**
- * Return active selected tool.
+ * Get active selected tool object.
  * @returns {object|null}
  */
 function getSelectedTool() {
@@ -59,7 +83,7 @@ function getSelectedTool() {
 }
 
 /**
- * Normalize one conversation id from interaction rows.
+ * Normalize one conversation id from interaction row.
  * @param {object} interaction
  * @returns {string}
  */
@@ -111,7 +135,7 @@ function buildConversations(rows) {
 }
 
 /**
- * Format one history list snippet.
+ * Build short snippet text for one conversation.
  * @param {object} conversation
  * @returns {string}
  */
@@ -124,241 +148,7 @@ function getConversationSnippet(conversation) {
 }
 
 /**
- * Render history items in the rail.
- * @returns {void}
- */
-function renderHistoryRail() {
-  const listEl = document.getElementById('railHistoryList');
-  if (!listEl) return;
-
-  if (!historyConversations.length) {
-    listEl.innerHTML = '<div class="rail-history-item-meta">No chats found.</div>';
-    return;
-  }
-
-  listEl.innerHTML = '';
-  historyConversations.forEach((conversation) => {
-    const item = document.createElement('div');
-    item.className = 'rail-history-item';
-    if (conversation.id === selectedHistoryConversationId) item.classList.add('is-active');
-
-    const title = String(conversation?.latest?.template_name || 'Untitled Chat');
-    const date = conversation?.latest?.updated_at || conversation?.latest?.created_at || '';
-    const dateText = date ? new Date(date).toLocaleString() : '';
-    const header = document.createElement('div');
-    header.className = 'rail-history-item-header';
-    const titleEl = document.createElement('div');
-    titleEl.className = 'rail-history-item-title';
-    titleEl.textContent = title;
-    const deleteBtn = document.createElement('button');
-    deleteBtn.className = 'rail-history-delete-btn';
-    deleteBtn.type = 'button';
-    deleteBtn.title = 'Delete chat';
-    deleteBtn.setAttribute('aria-label', 'Delete chat');
-    deleteBtn.textContent = '×';
-    deleteBtn.addEventListener('click', (event) => {
-      event.stopPropagation();
-      void handleDeleteHistoryConversation(conversation.id, title);
-    });
-    header.appendChild(titleEl);
-    header.appendChild(deleteBtn);
-
-    const dateEl = document.createElement('div');
-    dateEl.className = 'rail-history-item-meta';
-    dateEl.textContent = dateText;
-    const snippetEl = document.createElement('div');
-    snippetEl.className = 'rail-history-item-meta';
-    snippetEl.textContent = getConversationSnippet(conversation);
-    item.appendChild(header);
-    item.appendChild(dateEl);
-    item.appendChild(snippetEl);
-
-    item.addEventListener('click', () => {
-      void openHistoryConversation(conversation.id);
-    });
-
-    listEl.appendChild(item);
-  });
-}
-
-/**
- * Delete one history conversation from the rail list.
- * @param {string} conversationId
- * @param {string} title
- * @returns {Promise<void>}
- */
-async function handleDeleteHistoryConversation(conversationId, title) {
-  if (!conversationId) return;
-  if (!confirm(`Delete chat "${title}"?`)) return;
-
-  const result = await window.electronAPI.deleteInteractionConversation(conversationId);
-  if (!result?.success) {
-    showNotification(result?.error || 'Failed to delete chat.', 'error');
-    return;
-  }
-
-  if (selectedHistoryConversationId === conversationId) {
-    selectedHistoryConversationId = null;
-    detailConversationId = '';
-    detailTurnIndex = 0;
-    detailMessages = [];
-    pendingRequestMessages = [];
-    pendingAssistantText = '';
-    isMainStreaming = false;
-    renderDetailChat();
-  }
-
-  await refreshHistoryList(activeHistoryQuery);
-  showNotification('Chat deleted.', 'info');
-}
-
-/**
- * Toggle active workspace view.
- * @param {'tools'|'detail'} view
- * @returns {void}
- */
-function setWorkspaceView(view) {
-  const palette = document.getElementById('toolsPaletteView');
-  const detail = document.getElementById('toolDetailView');
-  const toolsBtn = document.getElementById('railToolsBtn');
-  if (!palette || !detail) return;
-
-  const isTools = view === 'tools';
-  palette.hidden = !isTools;
-  detail.hidden = isTools;
-  palette.classList.toggle('is-active', isTools);
-  detail.classList.toggle('is-active', !isTools);
-  if (toolsBtn) toolsBtn.classList.toggle('is-active', isTools);
-}
-
-/**
- * Render tool tiles.
- * @returns {void}
- */
-function renderToolsGrid() {
-  const grid = document.getElementById('toolsGrid');
-  if (!grid) return;
-
-  if (!templates.length) {
-    grid.innerHTML = '<div class="rail-history-item-meta">No tools yet. Use + New Tool.</div>';
-    return;
-  }
-
-  grid.innerHTML = '';
-  templates.forEach((tool) => {
-    const tile = document.createElement('button');
-    tile.className = 'tool-tile';
-    tile.type = 'button';
-
-    const toolId = Number(tool.id);
-    const isPinned = defaultTemplateId && toolId === defaultTemplateId;
-    const hotkey = String(tool?.templateHotkey ?? tool?.template_hotkey ?? '').trim();
-
-    tile.innerHTML = `
-      <div class="tool-tile-header">
-        <div class="tool-tile-name">${tool.name}</div>
-        <button class="icon-btn tile-pin-btn" data-tool-id="${toolId}" title="${isPinned ? 'Unpin default' : 'Pin as default'}" aria-label="${isPinned ? 'Unpin default' : 'Pin as default'}">${isPinned ? '★' : '☆'}</button>
-      </div>
-      <div class="tool-tile-footer">
-        ${hotkey ? `<span class="pill">${formatHotkeyForDisplay(hotkey)}</span>` : '<span class="pill">No hotkey</span>'}
-        ${isPinned ? '<span class="pill">Default</span>' : ''}
-      </div>
-    `;
-
-    tile.addEventListener('click', (event) => {
-      const target = event.target;
-      if (target instanceof HTMLElement && target.closest('.tile-pin-btn')) return;
-      openToolDetail(toolId, { resetConversation: true });
-    });
-
-    const pinBtn = tile.querySelector('.tile-pin-btn');
-    if (pinBtn instanceof HTMLElement) {
-      pinBtn.addEventListener('click', (event) => {
-        event.stopPropagation();
-        void toggleDefaultTemplate(toolId);
-      });
-    }
-
-    grid.appendChild(tile);
-  });
-}
-
-/**
- * Render selected tool metadata in detail screen.
- * @returns {void}
- */
-function renderToolDetailMetadata() {
-  const tool = getSelectedTool();
-  const nameEl = document.getElementById('detailToolName');
-  const hotkeyEl = document.getElementById('detailToolHotkey');
-  const promptEl = document.getElementById('detailPromptPreview');
-  const pinBtn = document.getElementById('detailPinBtn');
-  const chatModeBadge = document.getElementById('detailChatModeBadge');
-  const screenshotModeBadge = document.getElementById('detailScreenshotModeBadge');
-  const webSearchModeBadge = document.getElementById('detailWebSearchModeBadge');
-
-  if (!tool || !nameEl || !promptEl || !pinBtn) return;
-
-  nameEl.textContent = tool.name;
-  promptEl.textContent = tool.prompt || '';
-
-  const hotkey = String(tool?.templateHotkey ?? tool?.template_hotkey ?? '').trim();
-  if (hotkeyEl) {
-    hotkeyEl.hidden = !hotkey;
-    hotkeyEl.textContent = hotkey ? formatHotkeyForDisplay(hotkey) : '';
-  }
-
-  const isPinned = defaultTemplateId && Number(tool.id) === Number(defaultTemplateId);
-  pinBtn.textContent = isPinned ? '★' : '☆';
-  pinBtn.title = isPinned ? 'Unpin default' : 'Pin as default';
-  pinBtn.setAttribute('aria-label', isPinned ? 'Unpin default' : 'Pin as default');
-
-  if (chatModeBadge) chatModeBadge.classList.toggle('is-active', Boolean(tool?.allowPreSendInput ?? tool?.allow_pre_send_input));
-  if (screenshotModeBadge) screenshotModeBadge.classList.toggle('is-active', Boolean(tool?.allowScreenshotInput ?? tool?.allow_screenshot_input));
-  if (webSearchModeBadge) webSearchModeBadge.classList.toggle('is-active', Boolean(tool?.enableWebSearch ?? tool?.enable_web_search));
-}
-
-/**
- * Render detail chat transcript.
- * @returns {void}
- */
-function renderDetailChat() {
-  const chatPane = document.getElementById('detailChatPane');
-  const descriptionPane = document.getElementById('detailDescriptionPane');
-  const messagesEl = document.getElementById('detailChatMessages');
-  if (!chatPane || !descriptionPane || !messagesEl) return;
-
-  const shouldShowChat = detailMessages.length > 0 || isMainStreaming;
-  chatPane.hidden = !shouldShowChat;
-  descriptionPane.hidden = shouldShowChat;
-
-  if (!shouldShowChat) {
-    messagesEl.innerHTML = '';
-    return;
-  }
-
-  const renderMessages = [...detailMessages];
-  if (isMainStreaming && pendingRequestMessages.length > 0) {
-    const hasPendingUser = renderMessages.length === 0 || renderMessages[renderMessages.length - 1].role !== 'user';
-    if (hasPendingUser) {
-      const pendingUser = pendingRequestMessages[pendingRequestMessages.length - 1];
-      if (pendingUser?.role === 'user') renderMessages.push({ role: 'user', content: pendingUser.content });
-    }
-  }
-  if (isMainStreaming) renderMessages.push({ role: 'assistant', content: pendingAssistantText || '...' });
-
-  messagesEl.innerHTML = '';
-  renderMessages.forEach((message) => {
-    const bubble = document.createElement('div');
-    bubble.className = `chat-message ${message.role === 'user' ? 'user' : 'assistant'}`;
-    bubble.textContent = message.content || '';
-    messagesEl.appendChild(bubble);
-  });
-  messagesEl.scrollTop = messagesEl.scrollHeight;
-}
-
-/**
- * Normalize template from IPC.
+ * Normalize one template object from IPC.
  * @param {object} template
  * @returns {object}
  */
@@ -373,66 +163,31 @@ function normalizeTemplate(template) {
 }
 
 /**
- * Refresh tools and default pin data.
- * @returns {Promise<void>}
+ * Create one local message model.
+ * @param {string} role
+ * @param {string} content
+ * @param {string} [timestampIso]
+ * @returns {{id: string, role: string, content: string, timestampIso: string}}
  */
-async function refreshTemplates() {
-  const rawTemplates = await window.electronAPI.getTemplates();
-  templates = (Array.isArray(rawTemplates) ? rawTemplates : []).map(normalizeTemplate);
-  const rawDefault = await window.electronAPI.getDefaultTemplateId();
-  defaultTemplateId = rawDefault ? Number(rawDefault) : null;
-  renderToolsGrid();
-
-  if (selectedToolId && !templates.some((tool) => Number(tool.id) === Number(selectedToolId))) {
-    selectedToolId = null;
-    setWorkspaceView('tools');
-  }
-  if (selectedToolId) renderToolDetailMetadata();
+function createChatMessage(role, content, timestampIso = '') {
+  return {
+    id: `msg-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+    role: role === 'assistant' ? 'assistant' : 'user',
+    content: typeof content === 'string' ? content : '',
+    timestampIso: timestampIso || new Date().toISOString()
+  };
 }
 
 /**
- * Toggle default template pin.
- * @param {number} toolId
- * @returns {Promise<void>}
+ * Convert message models into LLM request messages.
+ * @param {Array<{role: string, content: string}>} messages
+ * @returns {Array<{role: string, content: string}>}
  */
-async function toggleDefaultTemplate(toolId) {
-  const nextId = Number(defaultTemplateId) === Number(toolId) ? '' : String(toolId);
-  const result = await window.electronAPI.setDefaultTemplateId(nextId);
-  if (!result?.success) {
-    showNotification(result?.error || 'Failed to update default tool.', 'error');
-    return;
-  }
-  defaultTemplateId = result.id ? Number(result.id) : null;
-  renderToolsGrid();
-  renderToolDetailMetadata();
-}
-
-/**
- * Open tool detail view.
- * @param {number} toolId
- * @param {{resetConversation?: boolean}} options
- * @returns {void}
- */
-function openToolDetail(toolId, options = {}) {
-  const targetTool = templates.find((tool) => Number(tool.id) === Number(toolId));
-  if (!targetTool) return;
-
-  selectedToolId = Number(toolId);
-  if (options.resetConversation) {
-    detailConversationId = '';
-    detailTurnIndex = 0;
-    detailMessages = [];
-    pendingAssistantText = '';
-    pendingRequestMessages = [];
-    detailAttachments = [];
-    isMainStreaming = false;
-    selectedHistoryConversationId = null;
-    renderAttachmentList();
-  }
-
-  setWorkspaceView('detail');
-  renderToolDetailMetadata();
-  renderDetailChat();
+function toRequestMessages(messages) {
+  return (Array.isArray(messages) ? messages : []).map((item) => ({
+    role: item?.role === 'assistant' ? 'assistant' : 'user',
+    content: String(item?.content || '')
+  }));
 }
 
 /**
@@ -442,14 +197,6 @@ function openToolDetail(toolId, options = {}) {
 function createConversationId() {
   if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
   return `conversation-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-}
-
-/**
- * Build request attachments.
- * @returns {Array<object>}
- */
-function buildAttachmentParts() {
-  return detailAttachments.map((item) => ({ type: item.type, dataUrl: item.dataUrl, name: item.name }));
 }
 
 /**
@@ -465,7 +212,15 @@ function buildInitialPrompt(tool, inputText) {
 }
 
 /**
- * Convert one file to attachment payload.
+ * Build request attachments payload.
+ * @returns {Array<object>}
+ */
+function buildAttachmentParts() {
+  return detailAttachments.map((item) => ({ type: item.type, dataUrl: item.dataUrl, name: item.name }));
+}
+
+/**
+ * Convert one selected file to attachment payload.
  * @param {File} file
  * @returns {Promise<object|null>}
  */
@@ -493,7 +248,163 @@ function readAttachmentFile(file) {
 }
 
 /**
- * Render detail attachment chips.
+ * Format one timestamp into short time label.
+ * @param {string} iso
+ * @returns {string}
+ */
+function formatTimeLabel(iso) {
+  const date = iso ? new Date(iso) : new Date();
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+/**
+ * Read one session-storage boolean.
+ * @param {string} key
+ * @returns {boolean}
+ */
+function getSessionBool(key) {
+  return sessionStorage.getItem(key) === 'true';
+}
+
+/**
+ * Persist one session-storage boolean.
+ * @param {string} key
+ * @param {boolean} value
+ * @returns {void}
+ */
+function setSessionBool(key, value) {
+  sessionStorage.setItem(key, value ? 'true' : 'false');
+}
+
+/**
+ * Apply sidebar collapsed state and persist in session.
+ * @param {boolean} collapsed
+ * @returns {void}
+ */
+function setSidebarCollapsed(collapsed) {
+  const sidebar = document.getElementById('leftRail');
+  if (!sidebar) return;
+  sidebar.dataset.collapsed = collapsed ? 'true' : 'false';
+  setSessionBool(SESSION_KEY_SIDEBAR_COLLAPSED, collapsed);
+  const toggleBtn = document.getElementById('railToggleBtn');
+  if (toggleBtn) {
+    toggleBtn.title = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
+    toggleBtn.setAttribute('aria-label', collapsed ? 'Expand sidebar' : 'Collapse sidebar');
+  }
+}
+
+/**
+ * Apply one sidebar tab selection state.
+ * @param {'tools'|'history'} tab
+ * @returns {void}
+ */
+function setSidebarTab(tab) {
+  selectedSidebarTab = tab === 'history' ? 'history' : 'tools';
+
+  const toolsBtn = document.getElementById('railToolsBtn');
+  const historyBtn = document.getElementById('railHistoryBtn');
+  const toolsPanel = document.getElementById('toolsTabPanel');
+  const historyPanel = document.getElementById('historyTabPanel');
+
+  toolsBtn?.classList.toggle('is-active', selectedSidebarTab === 'tools');
+  historyBtn?.classList.toggle('is-active', selectedSidebarTab === 'history');
+  if (toolsPanel) toolsPanel.hidden = selectedSidebarTab !== 'tools';
+  if (historyPanel) historyPanel.hidden = selectedSidebarTab !== 'history';
+}
+
+/**
+ * Apply context panel collapsed state.
+ * @param {boolean} collapsed
+ * @returns {void}
+ */
+function setContextCollapsed(collapsed) {
+  contextCollapsed = Boolean(collapsed);
+  const panel = document.getElementById('templateContextPanel');
+  if (!panel) return;
+  panel.dataset.collapsed = contextCollapsed ? 'true' : 'false';
+  const toggleBtn = document.getElementById('templateContextToggleBtn');
+  if (toggleBtn) {
+    toggleBtn.textContent = contextCollapsed ? '▸' : '▾';
+    toggleBtn.title = contextCollapsed ? 'Expand context' : 'Collapse context';
+    toggleBtn.setAttribute('aria-label', contextCollapsed ? 'Expand context' : 'Collapse context');
+  }
+}
+
+/**
+ * Toggle context panel collapsed state.
+ * @param {boolean} manual
+ * @returns {void}
+ */
+function toggleContextPanel(manual) {
+  const next = !contextCollapsed;
+  setContextCollapsed(next);
+  if (manual) {
+    hasManualContextOverride = true;
+    setSessionBool(SESSION_KEY_CONTEXT_MANUAL, true);
+    setSessionBool(SESSION_KEY_CONTEXT_COLLAPSED, next);
+  }
+}
+
+/**
+ * Auto-collapse context panel after first message when no manual override exists.
+ * @returns {void}
+ */
+function maybeAutoCollapseContextPanel() {
+  if (hasManualContextOverride) return;
+  setContextCollapsed(true);
+  setSessionBool(SESSION_KEY_CONTEXT_COLLAPSED, true);
+}
+
+/**
+ * Load persisted UI session states.
+ * @returns {void}
+ */
+function loadSessionUiState() {
+  const sidebarCollapsed = getSessionBool(SESSION_KEY_SIDEBAR_COLLAPSED);
+  hasManualContextOverride = getSessionBool(SESSION_KEY_CONTEXT_MANUAL);
+  const storedContextCollapsed = getSessionBool(SESSION_KEY_CONTEXT_COLLAPSED);
+  setSidebarCollapsed(sidebarCollapsed);
+  setContextCollapsed(hasManualContextOverride ? storedContextCollapsed : false);
+}
+
+/**
+ * Render context panel metadata from current tool.
+ * @returns {void}
+ */
+function renderContextPanel() {
+  const tool = getSelectedTool();
+  const nameEl = document.getElementById('contextToolName');
+  const promptEl = document.getElementById('contextPromptPreview');
+  const tagsEl = document.getElementById('contextMetaTags');
+  const chipsEl = document.getElementById('contextCollapsedChips');
+  if (!nameEl || !promptEl || !tagsEl || !chipsEl) return;
+
+  if (!tool) {
+    nameEl.textContent = 'Tool';
+    promptEl.textContent = '';
+    tagsEl.innerHTML = '';
+    chipsEl.innerHTML = '';
+    return;
+  }
+
+  nameEl.textContent = tool.name;
+  promptEl.textContent = String(tool.prompt || '').trim();
+
+  const hotkey = String(tool?.templateHotkey ?? tool?.template_hotkey ?? '').trim();
+  const tags = [
+    { label: 'Chat', active: Boolean(tool.allowPreSendInput) },
+    { label: 'Screenshot', active: Boolean(tool.allowScreenshotInput) },
+    { label: 'Web Search', active: Boolean(tool.enableWebSearch) },
+    ...(hotkey ? [{ label: formatHotkeyForDisplay(hotkey), active: false }] : [])
+  ];
+
+  const renderTag = (tag) => `<span class="template-tag${tag.active ? ' is-active' : ''}">${tag.label}</span>`;
+  tagsEl.innerHTML = tags.map(renderTag).join('');
+  chipsEl.innerHTML = tags.map(renderTag).join('');
+}
+
+/**
+ * Render attachment chips.
  * @returns {void}
  */
 function renderAttachmentList() {
@@ -515,7 +426,540 @@ function renderAttachmentList() {
 }
 
 /**
- * Send one inline chat message from tool detail screen.
+ * Render tools list in sidebar tools tab.
+ * @returns {void}
+ */
+function renderToolsList() {
+  const listEl = document.getElementById('toolsList');
+  if (!listEl) return;
+
+  if (!templates.length) {
+    listEl.innerHTML = '<div class="history-item-meta" style="padding:10px 12px;">No tools yet.</div>';
+    return;
+  }
+
+  listEl.innerHTML = '';
+  templates.forEach((tool) => {
+    const toolId = Number(tool.id);
+    const isPinned = defaultTemplateId && toolId === defaultTemplateId;
+    const isActive = Number(selectedToolId) === toolId;
+    const hotkey = String(tool?.templateHotkey ?? tool?.template_hotkey ?? '').trim();
+
+    const item = document.createElement('div');
+    item.className = `tool-item${isActive ? ' is-active' : ''}`;
+    item.innerHTML = `
+      <div class="tool-item-left">
+        <div class="tool-item-name">${tool.name}</div>
+        <div class="tool-item-meta">${hotkey ? formatHotkeyForDisplay(hotkey) : 'No hotkey'}</div>
+      </div>
+      <div class="tool-item-actions">
+        <button class="tool-item-icon-btn tool-pin-btn ${isPinned ? 'is-pinned' : ''}" type="button" title="${isPinned ? 'Unpin default' : 'Pin as default'}" aria-label="${isPinned ? 'Unpin default' : 'Pin as default'}">★</button>
+        <button class="tool-item-icon-btn tool-edit-btn" type="button" title="Edit tool" aria-label="Edit tool">✎</button>
+      </div>
+    `;
+
+    item.addEventListener('click', () => {
+      openToolAsNewChat(toolId);
+    });
+
+    const pinBtn = item.querySelector('.tool-pin-btn');
+    pinBtn?.addEventListener('click', (event) => {
+      event.stopPropagation();
+      void toggleDefaultTemplate(toolId);
+    });
+
+    const editBtn = item.querySelector('.tool-edit-btn');
+    editBtn?.addEventListener('click', (event) => {
+      event.stopPropagation();
+      window.dispatchEvent(new CustomEvent('openEditModal', { detail: tool }));
+    });
+
+    listEl.appendChild(item);
+  });
+}
+/**
+ * Render history list in sidebar history tab.
+ * @returns {void}
+ */
+function renderHistoryRail() {
+  const listEl = document.getElementById('railHistoryList');
+  if (!listEl) return;
+
+  if (!historyConversations.length) {
+    listEl.innerHTML = '<div class="history-item-meta" style="padding:10px 12px;">No chats found.</div>';
+    return;
+  }
+
+  listEl.innerHTML = '';
+  historyConversations.forEach((conversation) => {
+    const item = document.createElement('div');
+    item.className = `history-item${conversation.id === selectedHistoryConversationId ? ' is-active' : ''}`;
+
+    const title = String(conversation?.latest?.template_name || 'Untitled Chat');
+    const date = conversation?.latest?.updated_at || conversation?.latest?.created_at || '';
+    const dateText = date ? new Date(date).toLocaleString() : '';
+
+    item.innerHTML = `
+      <div class="history-item-left">
+        <div class="history-item-title">${title}</div>
+        <div class="history-item-meta">${dateText}</div>
+        <div class="history-item-meta">${getConversationSnippet(conversation)}</div>
+      </div>
+      <div class="history-item-actions">
+        <button class="history-item-icon-btn history-delete-btn" type="button" title="Delete chat" aria-label="Delete chat">×</button>
+      </div>
+    `;
+
+    item.addEventListener('click', () => {
+      void openHistoryConversation(conversation.id);
+    });
+
+    const deleteBtn = item.querySelector('.history-delete-btn');
+    deleteBtn?.addEventListener('click', (event) => {
+      event.stopPropagation();
+      void handleDeleteHistoryConversation(conversation.id, title);
+    });
+
+    listEl.appendChild(item);
+  });
+}
+
+/**
+ * Render web-search toggle state.
+ * @returns {void}
+ */
+function renderWebSearchToggle() {
+  const webBtn = document.getElementById('webSearchToggleBtn');
+  if (!webBtn) return;
+  webBtn.classList.toggle('is-active', chatWebSearchEnabled);
+}
+
+/**
+ * Render message stream or empty state.
+ * @returns {void}
+ */
+function renderChatView() {
+  const emptyEl = document.getElementById('emptyState');
+  const messagesEl = document.getElementById('chatMessages');
+  if (!emptyEl || !messagesEl) return;
+
+  const renderMessages = [...detailMessages];
+  if (isMainStreaming && pendingRequestMessages.length > 0) {
+    const lastRequest = pendingRequestMessages[pendingRequestMessages.length - 1];
+    const lastExisting = renderMessages[renderMessages.length - 1];
+    if (!lastExisting || lastExisting.content !== lastRequest.content || lastExisting.role !== 'user') {
+      renderMessages.push(createChatMessage('user', lastRequest.content));
+    }
+    renderMessages.push(createChatMessage('assistant', pendingAssistantText || '...'));
+  }
+
+  const hasMessages = renderMessages.length > 0;
+  emptyEl.hidden = hasMessages;
+  messagesEl.hidden = !hasMessages;
+
+  if (!hasMessages) {
+    messagesEl.innerHTML = '';
+    return;
+  }
+
+  messagesEl.innerHTML = '';
+  renderMessages.forEach((message) => {
+    const isEditing = activeMessageEditId === message.id;
+    const wrapper = document.createElement('div');
+    wrapper.className = `chat-msg ${message.role === 'assistant' ? 'assistant' : 'user'}`;
+
+    const body = document.createElement('div');
+    body.className = 'chat-msg-body';
+    if (isEditing) {
+      const editor = document.createElement('textarea');
+      editor.className = 'chat-msg-editor';
+      editor.value = message.content;
+      editor.rows = 3;
+      editor.dataset.messageId = message.id;
+      body.appendChild(editor);
+    } else {
+      const content = document.createElement('div');
+      content.className = 'chat-msg-content';
+      content.innerHTML = renderMarkdownToSafeHtml(message.content || '');
+      body.appendChild(content);
+    }
+
+    const toolbar = document.createElement('div');
+    toolbar.className = 'chat-msg-toolbar';
+    toolbar.innerHTML = `
+      <button class="msg-toolbar-btn msg-edit-btn" type="button" data-message-id="${message.id}" title="${isEditing ? 'Read mode' : 'Edit mode'}" aria-label="${isEditing ? 'Read mode' : 'Edit mode'}">${isEditing ? '✓' : '✎'}</button>
+      <button class="msg-toolbar-btn msg-copy-btn" type="button" data-message-id="${message.id}" title="Copy message" aria-label="Copy message">⧉</button>
+      <span class="msg-toolbar-time">${formatTimeLabel(message.timestampIso)}</span>
+    `;
+
+    wrapper.appendChild(body);
+    wrapper.appendChild(toolbar);
+    messagesEl.appendChild(wrapper);
+  });
+
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+}
+
+/**
+ * Save one edited message and switch it back to read mode.
+ * @param {string} messageId
+ * @returns {void}
+ */
+function commitMessageEdit(messageId) {
+  if (!messageId) return;
+  const editor = document.querySelector(`.chat-msg-editor[data-message-id="${messageId}"]`);
+  const nextContent = editor instanceof HTMLTextAreaElement ? editor.value : '';
+  detailMessages = detailMessages.map((item) => {
+    if (item.id !== messageId) return item;
+    return { ...item, content: nextContent };
+  });
+  activeMessageEditId = '';
+  renderChatView();
+}
+
+/**
+ * Toggle message edit mode for one message.
+ * @param {string} messageId
+ * @returns {void}
+ */
+function toggleMessageEdit(messageId) {
+  if (!messageId) return;
+  if (activeMessageEditId === messageId) {
+    commitMessageEdit(messageId);
+    return;
+  }
+  activeMessageEditId = messageId;
+  renderChatView();
+  const editor = document.querySelector(`.chat-msg-editor[data-message-id="${messageId}"]`);
+  if (editor instanceof HTMLTextAreaElement) {
+    editor.focus();
+    editor.setSelectionRange(editor.value.length, editor.value.length);
+  }
+}
+
+/**
+ * Copy one message content into clipboard.
+ * @param {string} messageId
+ * @returns {Promise<void>}
+ */
+async function copyMessage(messageId) {
+  const message = detailMessages.find((item) => item.id === messageId);
+  if (!message) return;
+
+  const text = String(message.content || '');
+  const result = await window.electronAPI.copyTextToClipboard(text);
+  if (!result?.success) {
+    showNotification(result?.error || 'Failed to copy message.', 'error');
+    return;
+  }
+  showNotification('Message copied.', 'info');
+}
+
+/**
+ * Render params popover content for active tool.
+ * @returns {void}
+ */
+function renderParamsPopover() {
+  const popover = document.getElementById('paramsPopover');
+  const tool = getSelectedTool();
+  if (!popover) return;
+
+  const params = tool ? extractParameters(tool.prompt || '') : [];
+  if (!tool || params.length === 0) {
+    popover.innerHTML = '<div class="param-label">No parameters for this tool.</div>';
+    return;
+  }
+
+  const currentValues = getTemplateParams(tool.id);
+  popover.innerHTML = '';
+
+  params.forEach((param) => {
+    const row = document.createElement('div');
+    row.className = 'param-row';
+
+    const label = document.createElement('span');
+    label.className = 'param-label';
+    label.textContent = param.name;
+
+    const select = document.createElement('select');
+    select.className = 'param-select';
+
+    param.options.forEach((option) => {
+      const opt = document.createElement('option');
+      opt.value = option;
+      opt.textContent = option;
+      select.appendChild(opt);
+    });
+
+    const existingValue = currentValues[param.name];
+    if (existingValue && param.options.includes(existingValue)) {
+      select.value = existingValue;
+    } else {
+      select.value = param.options[0];
+      currentValues[param.name] = param.options[0];
+      setTemplateParams(tool.id, currentValues);
+    }
+
+    select.addEventListener('change', () => {
+      const next = getTemplateParams(tool.id);
+      next[param.name] = select.value;
+      setTemplateParams(tool.id, next);
+    });
+
+    row.appendChild(label);
+    row.appendChild(select);
+    popover.appendChild(row);
+  });
+}
+
+/**
+ * Toggle params popover visibility.
+ * @returns {void}
+ */
+function toggleParamsPopover() {
+  const button = document.getElementById('paramsBtn');
+  const popover = document.getElementById('paramsPopover');
+  if (!button || !popover) return;
+
+  const visible = popover.classList.contains('is-visible');
+  if (visible) {
+    popover.classList.remove('is-visible');
+    return;
+  }
+
+  renderParamsPopover();
+  const rect = button.getBoundingClientRect();
+  popover.style.left = `${rect.left}px`;
+  popover.style.bottom = `${window.innerHeight - rect.top + 8}px`;
+  popover.classList.add('is-visible');
+}
+
+/**
+ * Close params popover when open.
+ * @returns {void}
+ */
+function closeParamsPopover() {
+  const popover = document.getElementById('paramsPopover');
+  if (!popover) return;
+  popover.classList.remove('is-visible');
+}
+/**
+ * Build messages from persisted turns.
+ * @param {Array<object>} turns
+ * @returns {Array<object>}
+ */
+function buildMessagesFromTurns(turns) {
+  const output = [];
+  for (const turn of Array.isArray(turns) ? turns : []) {
+    const prompt = String(turn?.prompt_text || '').trim();
+    const response = String(turn?.response_text || '').trim();
+    const timestampIso = String(turn?.updated_at || turn?.created_at || '').trim();
+    if (prompt) output.push(createChatMessage('user', prompt, timestampIso));
+    if (response) output.push(createChatMessage('assistant', response, timestampIso));
+  }
+  return output;
+}
+
+/**
+ * Reset active chat to new empty state for one tool.
+ * @param {number} toolId
+ * @returns {void}
+ */
+function openToolAsNewChat(toolId) {
+  const targetTool = templates.find((tool) => Number(tool.id) === Number(toolId));
+  if (!targetTool) return;
+
+  selectedToolId = Number(toolId);
+  selectedHistoryConversationId = null;
+  detailConversationId = '';
+  detailTurnIndex = 0;
+  detailMessages = [];
+  pendingRequestMessages = [];
+  pendingAssistantText = '';
+  detailAttachments = [];
+  isMainStreaming = false;
+  activeMessageEditId = '';
+  chatWebSearchEnabled = Boolean(targetTool.enableWebSearch);
+  closeParamsPopover();
+
+  if (!hasManualContextOverride) {
+    setContextCollapsed(false);
+    setSessionBool(SESSION_KEY_CONTEXT_COLLAPSED, false);
+  }
+
+  setSidebarTab('tools');
+  renderToolsList();
+  renderHistoryRail();
+  renderContextPanel();
+  renderAttachmentList();
+  renderWebSearchToggle();
+  renderChatView();
+}
+
+/**
+ * Open one conversation from history list.
+ * @param {string} conversationId
+ * @returns {Promise<void>}
+ */
+async function openHistoryConversation(conversationId) {
+  if (!conversationId) return;
+
+  const result = await window.electronAPI.getInteractionConversation(conversationId);
+  const turns = Array.isArray(result?.interactions) ? result.interactions : [];
+  if (!result?.success || turns.length === 0) {
+    showNotification('Unable to open selected chat.', 'error');
+    return;
+  }
+
+  const latest = turns[turns.length - 1];
+  const templateId = Number(latest?.template_id);
+  const tool = templates.find((item) => Number(item.id) === templateId);
+  if (!tool) {
+    showNotification('The original tool no longer exists for this chat.', 'error');
+    return;
+  }
+
+  selectedToolId = templateId;
+  selectedHistoryConversationId = conversationId;
+  detailConversationId = conversationId;
+  detailTurnIndex = Number.isInteger(latest?.turn_index) && latest.turn_index > 0 ? latest.turn_index : turns.length;
+  detailMessages = buildMessagesFromTurns(turns);
+  pendingRequestMessages = [];
+  pendingAssistantText = '';
+  detailAttachments = [];
+  isMainStreaming = false;
+  activeMessageEditId = '';
+  chatWebSearchEnabled = Boolean(tool.enableWebSearch);
+
+  maybeAutoCollapseContextPanel();
+  setSidebarTab('history');
+  renderToolsList();
+  renderHistoryRail();
+  renderContextPanel();
+  renderAttachmentList();
+  renderWebSearchToggle();
+  renderChatView();
+}
+
+/**
+ * Delete one history conversation.
+ * @param {string} conversationId
+ * @param {string} title
+ * @returns {Promise<void>}
+ */
+async function handleDeleteHistoryConversation(conversationId, title) {
+  if (!conversationId) return;
+  if (!confirm(`Delete chat "${title}"?`)) return;
+
+  const result = await window.electronAPI.deleteInteractionConversation(conversationId);
+  if (!result?.success) {
+    showNotification(result?.error || 'Failed to delete chat.', 'error');
+    return;
+  }
+
+  if (selectedHistoryConversationId === conversationId) {
+    const fallbackToolId = toTemplateId(selectedToolId) || toTemplateId(templates[0]?.id);
+    if (fallbackToolId) {
+      openToolAsNewChat(fallbackToolId);
+    }
+  }
+
+  await refreshHistoryList(activeHistoryQuery);
+  showNotification('Chat deleted.', 'info');
+}
+
+/**
+ * Refresh templates and default pin status.
+ * @returns {Promise<void>}
+ */
+async function refreshTemplates() {
+  const rawTemplates = await window.electronAPI.getTemplates();
+  templates = (Array.isArray(rawTemplates) ? rawTemplates : []).map(normalizeTemplate);
+  const rawDefault = await window.electronAPI.getDefaultTemplateId();
+  defaultTemplateId = rawDefault ? Number(rawDefault) : null;
+
+  const currentStillExists = selectedToolId && templates.some((tool) => Number(tool.id) === Number(selectedToolId));
+  if (!currentStillExists) {
+    selectedToolId = toTemplateId(templates[0]?.id);
+  }
+
+  if (!currentStillExists && selectedToolId) {
+    openToolAsNewChat(selectedToolId);
+  } else {
+    renderToolsList();
+    renderContextPanel();
+  }
+}
+
+/**
+ * Toggle default template pin state.
+ * @param {number} toolId
+ * @returns {Promise<void>}
+ */
+async function toggleDefaultTemplate(toolId) {
+  const nextId = Number(defaultTemplateId) === Number(toolId) ? '' : String(toolId);
+  const result = await window.electronAPI.setDefaultTemplateId(nextId);
+  if (!result?.success) {
+    showNotification(result?.error || 'Failed to update default tool.', 'error');
+    return;
+  }
+  defaultTemplateId = result.id ? Number(result.id) : null;
+  renderToolsList();
+}
+
+/**
+ * Refresh history list from recent or search source.
+ * @param {string} query
+ * @returns {Promise<void>}
+ */
+async function refreshHistoryList(query = '') {
+  activeHistoryQuery = query;
+  const normalized = String(query || '').trim();
+
+  if (normalized) {
+    const result = await window.electronAPI.searchInteractions({ query: normalized, limit: 80, offset: 0 });
+    historyConversations = buildConversations(Array.isArray(result?.interactions) ? result.interactions : []);
+  } else {
+    const rows = await window.electronAPI.getInteractions(220);
+    historyConversations = buildConversations(rows);
+  }
+
+  renderHistoryRail();
+}
+
+/**
+ * Refresh connect status indicator text.
+ * @returns {Promise<void>}
+ */
+async function refreshConnectStatus() {
+  const button = document.getElementById('connectStatusBtn');
+  if (!button) return;
+  try {
+    const status = await window.electronAPI.getOpenRouterAuthStatus();
+    button.textContent = status?.hasKey ? 'Connected' : 'Not Connected';
+  } catch (_error) {
+    button.textContent = 'Connect Status';
+  }
+}
+
+/**
+ * Refresh global hotkey badge text.
+ * @returns {Promise<void>}
+ */
+async function refreshHotkeyChip() {
+  const chip = document.getElementById('hotkeyChip');
+  if (!chip) return;
+
+  try {
+    const hotkey = await window.electronAPI.getHotkey();
+    chip.textContent = hotkey ? formatHotkeyForDisplay(hotkey) : '';
+    chip.hidden = !hotkey;
+  } catch (_error) {
+    chip.hidden = true;
+  }
+}
+/**
+ * Send one message from main chat composer.
  * @returns {Promise<void>}
  */
 async function sendDetailMessage() {
@@ -537,11 +981,12 @@ async function sendDetailMessage() {
 
   let promptText = userText;
   let requestMessages = [];
+
   if (!detailMessages.length) {
     promptText = buildInitialPrompt(tool, userText);
     requestMessages = [{ role: 'user', content: promptText }];
   } else {
-    requestMessages = [...detailMessages, { role: 'user', content: userText }];
+    requestMessages = [...toRequestMessages(detailMessages), { role: 'user', content: userText }];
   }
 
   if (!detailConversationId) {
@@ -553,7 +998,9 @@ async function sendDetailMessage() {
   pendingAssistantText = '';
   isMainStreaming = true;
   inputEl.value = '';
-  renderDetailChat();
+  closeParamsPopover();
+  maybeAutoCollapseContextPanel();
+  renderChatView();
 
   try {
     await window.electronAPI.requestLlmResponse({
@@ -566,7 +1013,7 @@ async function sendDetailMessage() {
       conversationId: detailConversationId,
       turnIndex: detailTurnIndex > 0 ? detailTurnIndex + 1 : 1,
       attachments: buildAttachmentParts(),
-      enableWebSearch: Boolean(tool.enableWebSearch),
+      enableWebSearch: Boolean(chatWebSearchEnabled),
       temperature: settings?.temperature,
       maxTokens: settings?.maxTokens,
       streamTarget: 'main'
@@ -575,13 +1022,13 @@ async function sendDetailMessage() {
     isMainStreaming = false;
     pendingRequestMessages = [];
     pendingAssistantText = '';
-    renderDetailChat();
+    renderChatView();
     showNotification(error?.message || 'Failed to send message.', 'error');
   }
 }
 
 /**
- * Handle main-target stream updates.
+ * Handle main-target stream update event.
  * @param {{responseText: string, conversationId: string, turnIndex: number}} payload
  * @returns {void}
  */
@@ -589,19 +1036,20 @@ function handleMainStreamUpdate(payload) {
   pendingAssistantText = typeof payload?.responseText === 'string' ? payload.responseText : '';
   if (typeof payload?.conversationId === 'string' && payload.conversationId.trim()) detailConversationId = payload.conversationId;
   if (Number.isInteger(payload?.turnIndex) && payload.turnIndex > 0) detailTurnIndex = payload.turnIndex;
-  renderDetailChat();
+  renderChatView();
 }
 
 /**
- * Handle main-target stream completion.
+ * Handle main-target stream completion event.
  * @param {{responseText: string, conversationId: string, turnIndex: number}} payload
  * @returns {void}
  */
 function handleMainStreamComplete(payload) {
   const responseText = typeof payload?.responseText === 'string' ? payload.responseText : pendingAssistantText;
-  if (pendingRequestMessages.length > 0) {
-    detailMessages = [...pendingRequestMessages, { role: 'assistant', content: responseText || '' }];
-  }
+  const timestampIso = new Date().toISOString();
+
+  detailMessages = pendingRequestMessages.map((item) => createChatMessage(item.role, item.content, timestampIso));
+  detailMessages.push(createChatMessage('assistant', responseText || '', timestampIso));
 
   if (typeof payload?.conversationId === 'string' && payload.conversationId.trim()) detailConversationId = payload.conversationId;
   if (Number.isInteger(payload?.turnIndex) && payload.turnIndex > 0) detailTurnIndex = payload.turnIndex;
@@ -610,114 +1058,16 @@ function handleMainStreamComplete(payload) {
   pendingAssistantText = '';
   pendingRequestMessages = [];
   detailAttachments = [];
+  activeMessageEditId = '';
+  maybeAutoCollapseContextPanel();
+
   renderAttachmentList();
-  renderDetailChat();
+  renderChatView();
   void refreshHistoryList(activeHistoryQuery);
 }
 
 /**
- * Refresh rail history list/search result.
- * @param {string} query
- * @returns {Promise<void>}
- */
-async function refreshHistoryList(query = '') {
-  activeHistoryQuery = query;
-  const normalized = String(query || '').trim();
-  if (normalized) {
-    const result = await window.electronAPI.searchInteractions({ query: normalized, limit: 80, offset: 0 });
-    historyConversations = buildConversations(Array.isArray(result?.interactions) ? result.interactions : []);
-  } else {
-    const rows = await window.electronAPI.getInteractions(220);
-    historyConversations = buildConversations(rows);
-  }
-  renderHistoryRail();
-}
-
-/**
- * Build transcript messages from stored turns.
- * @param {Array<object>} turns
- * @returns {Array<{role: string, content: string}>}
- */
-function buildMessagesFromTurns(turns) {
-  const output = [];
-  for (const turn of Array.isArray(turns) ? turns : []) {
-    const prompt = String(turn?.prompt_text || '').trim();
-    const response = String(turn?.response_text || '').trim();
-    if (prompt) output.push({ role: 'user', content: prompt });
-    if (response) output.push({ role: 'assistant', content: response });
-  }
-  return output;
-}
-
-/**
- * Open one history conversation in detail view.
- * @param {string} conversationId
- * @returns {Promise<void>}
- */
-async function openHistoryConversation(conversationId) {
-  if (!conversationId) return;
-  const result = await window.electronAPI.getInteractionConversation(conversationId);
-  const turns = Array.isArray(result?.interactions) ? result.interactions : [];
-  if (!result?.success || turns.length === 0) {
-    showNotification('Unable to open selected chat.', 'error');
-    return;
-  }
-
-  const latest = turns[turns.length - 1];
-  const templateId = Number(latest?.template_id);
-  if (!Number.isFinite(templateId) || !templates.some((tool) => Number(tool.id) === templateId)) {
-    showNotification('The original tool no longer exists for this chat.', 'error');
-    return;
-  }
-
-  selectedHistoryConversationId = conversationId;
-  detailConversationId = conversationId;
-  detailTurnIndex = Number.isInteger(latest?.turn_index) && latest.turn_index > 0 ? latest.turn_index : turns.length;
-  detailMessages = buildMessagesFromTurns(turns);
-  pendingRequestMessages = [];
-  pendingAssistantText = '';
-  isMainStreaming = false;
-
-  openToolDetail(templateId, { resetConversation: false });
-  renderDetailChat();
-  renderHistoryRail();
-}
-
-/**
- * Toggle left rail collapsed state icon and tooltip.
- * @param {boolean} collapsed
- * @returns {void}
- */
-function updateRailToggleState(collapsed) {
-  const button = document.getElementById('railToggleBtn');
-  const appShell = document.querySelector('.app-shell');
-  if (!button) return;
-  button.textContent = collapsed ? '>' : '<';
-  button.title = collapsed ? 'Expand rail' : 'Collapse rail';
-  button.setAttribute('aria-label', collapsed ? 'Expand rail' : 'Collapse rail');
-  if (appShell instanceof HTMLElement) {
-    appShell.dataset.railCollapsed = collapsed ? 'true' : 'false';
-    appShell.style.gridTemplateColumns = collapsed ? '84px minmax(0, 1fr)' : '330px minmax(0, 1fr)';
-  }
-}
-
-/**
- * Refresh connect-status text.
- * @returns {Promise<void>}
- */
-async function refreshConnectStatus() {
-  const button = document.getElementById('connectStatusBtn');
-  if (!button) return;
-  try {
-    const status = await window.electronAPI.getOpenRouterAuthStatus();
-    button.textContent = status?.hasKey ? 'Connected' : 'Not Connected';
-  } catch (_error) {
-    button.textContent = 'Connect Status';
-  }
-}
-
-/**
- * Build prompt text for workflow background execution.
+ * Build prompt text for background workflow execution.
  * @param {object} template
  * @param {string} capturedText
  * @returns {string}
@@ -729,7 +1079,7 @@ function buildPromptText(template, capturedText) {
 }
 
 /**
- * Process workflow background event.
+ * Process one background template-run event.
  * @param {object} data
  * @returns {Promise<void>}
  */
@@ -762,70 +1112,32 @@ async function handleProcessTemplateBackground(data) {
 }
 
 /**
- * Setup UI event listeners.
+ * Setup composer button and input listeners.
  * @returns {void}
  */
-function setupWorkspaceListeners() {
-  const railToggleBtn = document.getElementById('railToggleBtn');
-  const leftRail = document.getElementById('leftRail');
-  const railToolsBtn = document.getElementById('railToolsBtn');
-  const railHistorySearchInput = document.getElementById('railHistorySearchInput');
-  const backToToolsBtn = document.getElementById('backToToolsBtn');
-  const detailPinBtn = document.getElementById('detailPinBtn');
-  const detailEditBtn = document.getElementById('detailEditBtn');
-  const detailSendBtn = document.getElementById('detailSendBtn');
-  const detailComposerInput = document.getElementById('detailComposerInput');
-  const detailAddAttachmentBtn = document.getElementById('detailAddAttachmentBtn');
-  const detailAttachmentInput = document.getElementById('detailAttachmentInput');
-  const connectStatusBtn = document.getElementById('connectStatusBtn');
+function setupComposerListeners() {
+  const sendBtn = document.getElementById('detailSendBtn');
+  const inputEl = document.getElementById('detailComposerInput');
+  const addAttachmentBtn = document.getElementById('detailAddAttachmentBtn');
+  const attachmentInput = document.getElementById('detailAttachmentInput');
+  const webBtn = document.getElementById('webSearchToggleBtn');
+  const paramsBtn = document.getElementById('paramsBtn');
 
-  railToggleBtn?.addEventListener('click', () => {
-    if (!leftRail) return;
-    const collapsed = leftRail.dataset.collapsed === 'true';
-    leftRail.dataset.collapsed = collapsed ? 'false' : 'true';
-    updateRailToggleState(!collapsed);
-  });
-
-  railToolsBtn?.addEventListener('click', () => {
-    setWorkspaceView('tools');
-  });
-
-  railHistorySearchInput?.addEventListener('input', (event) => {
-    const value = event.target instanceof HTMLInputElement ? event.target.value : '';
-    void refreshHistoryList(value);
-  });
-
-  backToToolsBtn?.addEventListener('click', () => {
-    setWorkspaceView('tools');
-  });
-
-  detailPinBtn?.addEventListener('click', () => {
-    const tool = getSelectedTool();
-    if (!tool) return;
-    void toggleDefaultTemplate(tool.id);
-  });
-
-  detailEditBtn?.addEventListener('click', () => {
-    const tool = getSelectedTool();
-    if (!tool) return;
-    window.dispatchEvent(new CustomEvent('openEditModal', { detail: tool }));
-  });
-
-  detailSendBtn?.addEventListener('click', () => {
+  sendBtn?.addEventListener('click', () => {
     void sendDetailMessage();
   });
 
-  detailComposerInput?.addEventListener('keydown', (event) => {
+  inputEl?.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
     event.preventDefault();
     void sendDetailMessage();
   });
 
-  detailAddAttachmentBtn?.addEventListener('click', () => {
-    if (detailAttachmentInput instanceof HTMLInputElement) detailAttachmentInput.click();
+  addAttachmentBtn?.addEventListener('click', () => {
+    if (attachmentInput instanceof HTMLInputElement) attachmentInput.click();
   });
 
-  detailAttachmentInput?.addEventListener('change', async (event) => {
+  attachmentInput?.addEventListener('change', async (event) => {
     const input = event.target;
     if (!(input instanceof HTMLInputElement)) return;
 
@@ -839,15 +1151,97 @@ function setupWorkspaceListeners() {
     renderAttachmentList();
   });
 
+  webBtn?.addEventListener('click', () => {
+    chatWebSearchEnabled = !chatWebSearchEnabled;
+    renderWebSearchToggle();
+  });
+
+  paramsBtn?.addEventListener('click', () => {
+    toggleParamsPopover();
+  });
+}
+
+/**
+ * Setup sidebar and header listeners.
+ * @returns {void}
+ */
+function setupNavigationListeners() {
+  const railToggleBtn = document.getElementById('railToggleBtn');
+  const railToolsBtn = document.getElementById('railToolsBtn');
+  const railHistoryBtn = document.getElementById('railHistoryBtn');
+  const historySearchInput = document.getElementById('railHistorySearchInput');
+  const connectStatusBtn = document.getElementById('connectStatusBtn');
+  const settingsBtn = document.getElementById('settingsBtn');
+  const contextToggleBtn = document.getElementById('templateContextToggleBtn');
+
+  railToggleBtn?.addEventListener('click', () => {
+    const sidebar = document.getElementById('leftRail');
+    if (!sidebar) return;
+    const collapsed = sidebar.dataset.collapsed === 'true';
+    setSidebarCollapsed(!collapsed);
+  });
+
+  railToolsBtn?.addEventListener('click', () => {
+    setSidebarTab('tools');
+  });
+
+  railHistoryBtn?.addEventListener('click', () => {
+    setSidebarTab('history');
+  });
+
+  historySearchInput?.addEventListener('input', (event) => {
+    const value = event.target instanceof HTMLInputElement ? event.target.value : '';
+    void refreshHistoryList(value);
+  });
+
   connectStatusBtn?.addEventListener('click', () => {
     void openSettingsModal({ section: 'openrouter' });
   });
 
-  updateRailToggleState(leftRail?.dataset.collapsed === 'true');
+  settingsBtn?.addEventListener('click', () => {
+    void openSettingsModal();
+  });
+
+  contextToggleBtn?.addEventListener('click', () => {
+    toggleContextPanel(true);
+  });
+
+  document.addEventListener('click', (event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    if (target.closest('#paramsPopover') || target.closest('#paramsBtn')) return;
+    closeParamsPopover();
+  });
+}
+/**
+ * Setup chat message action listeners via event delegation.
+ * @returns {void}
+ */
+function setupChatActionListeners() {
+  const chatMessages = document.getElementById('chatMessages');
+  if (!chatMessages) return;
+
+  chatMessages.addEventListener('click', (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) return;
+
+    const editBtn = target.closest('.msg-edit-btn');
+    if (editBtn instanceof HTMLElement) {
+      const messageId = String(editBtn.dataset.messageId || '').trim();
+      toggleMessageEdit(messageId);
+      return;
+    }
+
+    const copyBtn = target.closest('.msg-copy-btn');
+    if (copyBtn instanceof HTMLElement) {
+      const messageId = String(copyBtn.dataset.messageId || '').trim();
+      void copyMessage(messageId);
+    }
+  });
 }
 
 /**
- * Setup onboarding handlers.
+ * Setup onboarding listeners.
  * @returns {void}
  */
 function setupOnboardingListeners() {
@@ -898,36 +1292,10 @@ function setupOnboardingListeners() {
 }
 
 /**
- * Initialize app runtime.
- * @returns {Promise<void>}
+ * Setup external events from main process and shared modules.
+ * @returns {void}
  */
-async function init() {
-  setupDebugLogging({ label: 'MainWindow' });
-  await loadAndApplyTheme();
-  subscribeToThemeChanges();
-  await loadModalPartials();
-
-  setupTemplateModalListeners();
-  setupSettingsModalListeners();
-  initCatalogModal();
-  setupWorkspaceListeners();
-  setupOnboardingListeners();
-
-  try {
-    const settings = await window.electronAPI.getLlmSettings();
-    if (settings?.selectedModel) setSelectedModel(settings.selectedModel);
-    if (typeof settings?.temperature === 'number') setTemperature(settings.temperature);
-    if (typeof settings?.maxTokens === 'number') setMaxTokens(settings.maxTokens);
-  } catch (_error) {
-  }
-
-  await refreshTemplates();
-  await refreshHistoryList('');
-  await refreshConnectStatus();
-
-  initModelSelector();
-  setWorkspaceView('tools');
-
+function setupRuntimeEvents() {
   window.electronAPI.onSelectedTextCaptured((text) => {
     setCurrentSelectedText(text);
     hideNotification();
@@ -954,7 +1322,7 @@ async function init() {
       isMainStreaming = false;
       pendingRequestMessages = [];
       pendingAssistantText = '';
-      renderDetailChat();
+      renderChatView();
     }
     showNotification(payload?.message || 'OpenRouter request failed.', 'error');
   });
@@ -966,12 +1334,59 @@ async function init() {
   window.addEventListener('history-bulk-deleted', () => {
     void refreshHistoryList(activeHistoryQuery);
   });
+
   window.addEventListener('history-imported', () => {
     void refreshHistoryList(activeHistoryQuery);
   });
+
   window.addEventListener('templates-changed', () => {
     void refreshTemplates();
   });
+}
+
+/**
+ * Initialize app runtime.
+ * @returns {Promise<void>}
+ */
+async function init() {
+  setupDebugLogging({ label: 'MainWindow' });
+  await loadAndApplyTheme();
+  subscribeToThemeChanges();
+  await loadModalPartials();
+
+  setupTemplateModalListeners();
+  setupSettingsModalListeners();
+  initCatalogModal();
+  setupNavigationListeners();
+  setupComposerListeners();
+  setupChatActionListeners();
+  setupOnboardingListeners();
+
+  try {
+    const settings = await window.electronAPI.getLlmSettings();
+    if (settings?.selectedModel) setSelectedModel(settings.selectedModel);
+    if (typeof settings?.temperature === 'number') setTemperature(settings.temperature);
+    if (typeof settings?.maxTokens === 'number') setMaxTokens(settings.maxTokens);
+  } catch (_error) {
+  }
+
+  loadSessionUiState();
+  await refreshTemplates();
+  await refreshHistoryList('');
+  await refreshConnectStatus();
+  await refreshHotkeyChip();
+
+  initModelSelector();
+  renderAttachmentList();
+  renderWebSearchToggle();
+  renderChatView();
+  setSidebarTab('tools');
+
+  if (selectedToolId) {
+    openToolAsNewChat(selectedToolId);
+  }
+
+  setupRuntimeEvents();
 }
 
 if (document.readyState === 'loading') {
@@ -981,4 +1396,3 @@ if (document.readyState === 'loading') {
 } else {
   void init();
 }
-

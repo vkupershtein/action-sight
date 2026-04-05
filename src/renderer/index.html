@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
@@ -10,99 +10,106 @@
 </head>
 <body>
   <div id="mainRoot" class="main-root">
-    <div class="app-shell">
-      <aside class="left-rail" id="leftRail" data-collapsed="false">
-        <div class="left-rail-top">
-          <button id="railToggleBtn" class="icon-btn" title="Collapse rail" aria-label="Collapse rail">&#9776;</button>
-          <div class="rail-tabs">
-            <button id="railToolsBtn" class="rail-tab is-active" type="button">Tools</button>
+    <div class="shell">
+      <div class="main-split">
+        <aside class="sidebar" id="leftRail" data-collapsed="false">
+          <div class="sidebar-header">
+            <span class="sidebar-title" id="sidebarTitle">PromptCatcher</span>
+            <button id="railToggleBtn" class="icon-btn sidebar-toggle-btn" type="button" title="Collapse sidebar" aria-label="Collapse sidebar">≡</button>
           </div>
-        </div>
-        <div class="left-rail-content">
-          <div class="rail-history" id="railHistoryPanel">
-            <input id="railHistorySearchInput" class="rail-history-search" type="search" placeholder="Search chats..." aria-label="Search chats">
-            <div id="railHistoryList" class="rail-history-list"></div>
-          </div>
-        </div>
-        <div class="left-rail-bottom">
-          <button id="settingsBtn" class="icon-btn settings-btn" title="Settings" aria-label="Settings">&#9881;</button>
-        </div>
-      </aside>
 
-      <main class="workspace">
-        <header class="workspace-header">
-          <div class="workspace-header-left">
-            <button id="catalogTemplateBtn" class="btn btn-secondary" type="button">Library</button>
+          <div class="sidebar-tabs" id="sidebarTabs">
+            <button id="railToolsBtn" class="sidebar-tab is-active" data-tab="tools" type="button">Tools</button>
+            <button id="railHistoryBtn" class="sidebar-tab" data-tab="history" type="button">History</button>
           </div>
-          <div class="workspace-header-right">
-            <div class="model-row">
-              <label for="modelSelect" class="model-label">Model Select</label>
-              <select id="modelSelect" class="model-select"></select>
+
+          <div class="sidebar-content" id="sidebarContent">
+            <div id="toolsTabPanel" class="sidebar-panel is-active" data-tab-panel="tools">
+              <div id="toolsList" class="sidebar-list"></div>
+              <div class="tools-footer-row">
+                <button id="addTemplateBtn" class="btn btn-secondary tools-new-btn" type="button">+ New Tool</button>
+                <button id="catalogTemplateBtn" class="btn btn-secondary tools-library-btn" type="button">Library</button>
+              </div>
             </div>
-            <button id="connectStatusBtn" class="btn btn-secondary" type="button">Connect Status</button>
-          </div>
-        </header>
 
-        <section id="toolsPaletteView" class="workspace-view is-active" aria-label="Tools palette">
-          <div class="view-header">
-            <h2>Tools</h2>
-            <button id="addTemplateBtn" class="btn btn-primary" type="button">+ New Tool</button>
-          </div>
-          <div id="toolsGrid" class="tools-grid"></div>
-        </section>
-
-        <section id="toolDetailView" class="workspace-view" aria-label="Tool detail" hidden>
-          <div class="view-header">          
-            <div class="tool-detail-title-wrap">
-              <h2 id="detailToolName">Tool</h2>
-              <span id="detailToolHotkey" class="pill" hidden></span>
-              <button id="detailPinBtn" class="icon-btn" title="Pin as default" aria-label="Pin as default">&#9734;</button>
+            <div id="historyTabPanel" class="sidebar-panel" data-tab-panel="history" hidden>
+              <div class="sidebar-search-wrap">
+                <input id="railHistorySearchInput" class="sidebar-search" type="search" placeholder="Search chats..." aria-label="Search chats">
+              </div>
+              <div id="railHistoryList" class="sidebar-list"></div>
             </div>
-            <button id="detailEditBtn" class="btn btn-secondary detail-edit-btn" type="button" aria-label="Edit tool">
-              <span aria-hidden="true">&#9998;</span>
-              <span>Edit</span>
-            </button>
           </div>
 
-          <div class="detail-body">
-            <div class="detail-description" id="detailDescriptionPane">
-              <div id="detailDescriptionReadView">
-                <h3>Prompt</h3>
-                <div id="detailPromptPreview" class="detail-prompt-excerpt"></div>
-                <div class="detail-flags">
-                  <span id="detailChatModeBadge" class="mode-badge">Chat</span>
-                  <span id="detailScreenshotModeBadge" class="mode-badge">Screenshot</span>
-                  <span id="detailWebSearchModeBadge" class="mode-badge">Web Search</span>
+          <div class="sidebar-bottom">
+            <button id="settingsBtn" class="btn btn-secondary settings-btn" type="button">⚙ Settings</button>
+          </div>
+        </aside>
+
+        <main class="panel">
+          <header class="menubar">
+            <div class="menubar-right">
+              <div class="model-row">
+                <label for="modelSelect" class="model-label">Model</label>
+                <select id="modelSelect" class="model-select"></select>
+              </div>
+              <span id="hotkeyChip" class="shortcut-chip"></span>
+              <button id="connectStatusBtn" class="btn btn-secondary" type="button">Connect Status</button>
+            </div>
+          </header>
+
+          <section class="template-context-wrap" id="templateContextWrap">
+            <div class="template-context" id="templateContextPanel">
+              <div class="template-context-header">
+                <div class="template-context-name-wrap">
+                  <span id="contextToolName" class="template-context-name">Tool</span>
+                  <div id="contextCollapsedChips" class="template-context-collapsed-chips"></div>
                 </div>
+                <button id="templateContextToggleBtn" class="icon-btn context-toggle-btn" type="button" title="Collapse or expand context" aria-label="Collapse or expand context">▾</button>
+              </div>
+              <div id="templateContextBody" class="template-context-body">
+                <div id="contextPromptPreview" class="template-context-prompt"></div>
+                <div id="contextMetaTags" class="template-context-tags"></div>
               </div>
             </div>
+          </section>
 
-            <div class="detail-chat" id="detailChatPane" hidden>
-              <div id="detailChatMessages" class="detail-chat-messages"></div>
+          <section id="chatContainer" class="chat-container" aria-label="Chat messages">
+            <div id="emptyState" class="empty-state">
+              <div class="empty-state-title">Run a tool from anywhere</div>
+              <div class="empty-state-desc">Press <kbd>Ctrl</kbd>+<kbd>Space</kbd> to open tools globally, or pick a tool from the sidebar to begin here.</div>
             </div>
+            <div id="chatMessages" class="chat-messages" hidden></div>
+          </section>
 
-            <div class="detail-composer-wrap">
-              <div id="detailAttachmentList" class="attachment-list"></div>
-              <div class="detail-composer">
-                <button id="detailAddAttachmentBtn" class="icon-btn" type="button" title="Add files" aria-label="Add files">+</button>
-                <textarea id="detailComposerInput" rows="2" placeholder="Message..."></textarea>
-                <button id="detailSendBtn" class="btn btn-primary detail-send-btn" type="button" aria-label="Send">
-                  <span aria-hidden="true">&#8593;</span>
-                </button>
+          <footer class="panel-composer">
+            <div id="detailAttachmentList" class="attachment-list"></div>
+            <div class="panel-composer-wrap">
+              <div class="panel-composer-input-box">
+                <textarea id="detailComposerInput" class="panel-composer-input" rows="2" placeholder="Reply..."></textarea>
               </div>
-              <input id="detailAttachmentInput" type="file" multiple hidden>
             </div>
-          </div>
-        </section>
+            <div class="panel-composer-actions">
+              <div class="panel-composer-left">
+                <button id="detailAddAttachmentBtn" class="panel-composer-btn" type="button" title="Attach files">+ Attach</button>
+                <button id="paramsBtn" class="panel-composer-btn" type="button" title="Parameters">☰ Params</button>
+                <button id="webSearchToggleBtn" class="panel-composer-btn" type="button" title="Web search">🌐 Web</button>
+              </div>
+              <div class="panel-composer-right">
+                <button id="detailSendBtn" class="panel-composer-send" type="button" aria-label="Send">↑</button>
+              </div>
+            </div>
+            <div id="paramsPopover" class="param-popover"></div>
+            <input id="detailAttachmentInput" type="file" multiple hidden>
+          </footer>
+        </main>
+      </div>
 
-      </main>
+      <div id="templateList" hidden></div>
+      <div id="historyList" hidden></div>
+      <div id="historyDetail" hidden></div>
+      <input id="historySearchInput" hidden>
+      <div id="parameterContainer" hidden></div>
     </div>
-
-    <div id="templateList" hidden></div>
-    <div id="historyList" hidden></div>
-    <div id="historyDetail" hidden></div>
-    <input id="historySearchInput" hidden>
-    <div id="parameterContainer" hidden></div>
   </div>
 
   <div id="modalRoot" class="modal-root"></div>
@@ -110,4 +117,3 @@
   <script type="module" src="app.js"></script>
 </body>
 </html>
-
