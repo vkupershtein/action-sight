@@ -1,4 +1,4 @@
-﻿# Progress: PromptCatcher
+# Progress: PromptCatcher
 
 ## Current Status
 
@@ -10,6 +10,31 @@ Functional and stable on the OpenRouter API flow.
 ## Recent Milestones
 
 ### March 2026
+
+- Implemented Direction C C3 main-window redesign as a unified chat-centric shell:
+  - removed renderer split workspace (`tools palette` + separate detail pane) in favor of one persistent chat view,
+  - app now defaults to first tool context on launch and opens in empty-chat state,
+  - deprecated tile-view entry paths in main-window markup/state logic.
+- Reworked sidebar IA to match mock behavior:
+  - added `Tools`/`History` tabs in sidebar,
+  - added tool-row inline actions (`pin default`, `edit`),
+  - added tools footer actions (`+ New Tool`, `Library`),
+  - persisted sidebar collapsed state across session.
+- Added unified template context panel behavior in main chat:
+  - displays prompt template preview + mode/shortcut tags,
+  - default expanded in empty chat,
+  - auto-collapses after first send/receive,
+  - manual toggle state overrides auto behavior and persists for session.
+- Added empty-state guidance caption between context panel and composer, auto-replaced by message transcript on first message.
+- Added in-place transcript controls in main chat:
+  - default message rendering is sanitized markdown read mode,
+  - per-message edit/read toggle switches one message at a time to raw markdown textarea,
+  - per-message copy action via clipboard IPC.
+- Added in-place composer controls to match mock:
+  - attachment button and chip list,
+  - parameters popover using prompt parameter parsing with per-template persistence,
+  - per-session web-search toggle override without mutating template settings.
+- Updated `src/renderer/index.html`, `src/renderer/styles.css`, `src/renderer/app.js`, and `src/renderer/modules/dom.js` to support the redesigned structure and interactions.
 
 - Refactored main renderer composition to decouple overlays from the main shell:
   - moved onboarding/settings/template/catalog modal markup out of `src/renderer/index.html` into dedicated partial files under `src/renderer/modals/`,

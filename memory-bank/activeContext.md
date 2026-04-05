@@ -1,4 +1,4 @@
-﻿# Active Context: PromptCatcher
+# Active Context: PromptCatcher
 
 ## Current Work Focus
 
@@ -26,6 +26,16 @@ Template hotkey implementation and centralized global shortcut orchestration.
 - Added attachment handling for image/PDF templates.
 
 ## Recent Changes (March 2026)
+
+- Replaced the main-window tools-first split layout (tiles + detail) with a unified chat-centric interface aligned to Direction C mock C3 states (`empty` and `main chat`).
+- Main window now launches directly into a single chat surface using the first available tool context by default; tile grid view paths were removed from renderer layout/state flow.
+- Left sidebar now supports `Tools` and `History` tabs with session-persisted collapse state, tool-row inline actions (`pin`, `edit`), and footer actions (`New Tool`, `Library`).
+- History tab now opens conversations directly in the unified chat surface while preserving per-conversation continuation metadata.
+- Added a dynamic template context panel above chat with tool prompt preview + mode/shortcut tags, default-expanded empty state behavior, auto-collapse on first send/receive, and manual toggle override persisted for session.
+- Added empty-state instructional caption in the chat area that is replaced immediately when messages exist.
+- Main chat message rendering now defaults to sanitized markdown read mode for all messages, with per-message inline edit/read toggle and copy action in the transcript toolbar.
+- Main composer now includes in-place controls for attachments, parameter popover (`{{Parameter: ...}}` parsing with per-template persistence), and per-session web-search toggle override.
+- Sidebar/context/chat/composer styling in `src/renderer/styles.css` was rewritten to follow the mock layout and control placement model.
 
 - Refactored main-window modal composition: removed onboarding/settings/template/catalog markup from `src/renderer/index.html`, moved each overlay into `src/renderer/modals/*.html` partial files, and added startup partial injection in `src/renderer/app.js` before modal listener initialization.
 - Added a new main-process/preload bridge (`get-renderer-partial`) so the renderer loads whitelisted modal partial files through IPC instead of embedding modal HTML inline.

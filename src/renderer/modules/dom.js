@@ -1,28 +1,20 @@
-// DOM element references
-
 let domElements = null;
 
 /**
- * Initialize and get all DOM element references
- * @returns {Object} - Object containing all DOM elements
+ * Initialize and return cached DOM element references.
+ * @returns {Object}
  */
 export function getDomElements() {
-  // Lazy initialization - only get elements once
   if (!domElements) {
     domElements = {
-      // Main UI elements
       leftRail: document.getElementById('leftRail'),
       railToggleBtn: document.getElementById('railToggleBtn'),
-      railToolsTab: document.getElementById('railToolsTab'),
-      railHistoryTab: document.getElementById('railHistoryTab'),
-      railHistoryPanel: document.getElementById('railHistoryPanel'),
+      railToolsBtn: document.getElementById('railToolsBtn'),
+      railHistoryBtn: document.getElementById('railHistoryBtn'),
       railHistorySearchInput: document.getElementById('railHistorySearchInput'),
       railHistoryList: document.getElementById('railHistoryList'),
-      toolsPaletteView: document.getElementById('toolsPaletteView'),
-      toolDetailView: document.getElementById('toolDetailView'),
-      toolsGrid: document.getElementById('toolsGrid'),
+      toolsList: document.getElementById('toolsList'),
       connectStatusBtn: document.getElementById('connectStatusBtn'),
-      templateList: document.getElementById('templateList'),
       addTemplateBtn: document.getElementById('addTemplateBtn'),
       catalogTemplateBtn: document.getElementById('catalogTemplateBtn'),
       modelSelect: document.getElementById('modelSelect'),
@@ -30,15 +22,15 @@ export function getDomElements() {
       historySearchInput: document.getElementById('historySearchInput'),
       historyList: document.getElementById('historyList'),
       historyDetail: document.getElementById('historyDetail'),
-      
-      // Catalog modal elements
+      templateList: document.getElementById('templateList'),
+      settingsBtn: document.getElementById('settingsBtn'),
+
       catalogModal: document.getElementById('catalogModal'),
       closeCatalogModalBtn: document.getElementById('closeCatalogModal'),
       catalogSearchInput: document.getElementById('catalogSearchInput'),
       catalogCategorySelect: document.getElementById('catalogCategorySelect'),
       catalogList: document.getElementById('catalogList'),
-      
-      // Template modal elements
+
       templateModal: document.getElementById('templateModal'),
       templateModalTitle: document.getElementById('modalTitle'),
       templateForm: document.getElementById('templateForm'),
@@ -55,12 +47,9 @@ export function getDomElements() {
       recordTemplateHotkeyBtn: document.getElementById('recordTemplateHotkeyBtn'),
       clearTemplateHotkeyBtn: document.getElementById('clearTemplateHotkeyBtn'),
       templateHotkeyStatus: document.getElementById('templateHotkeyStatus'),
-      // legacy (auto_replace removed from schema)
       templateAutoReplaceCheckbox: document.getElementById('templateAutoReplace'),
-      
-      // Settings modal elements
+
       settingsModal: document.getElementById('settingsModal'),
-      settingsBtn: document.getElementById('settingsBtn'),
       closeSettingsModalBtn: document.getElementById('closeSettingsModal'),
       hotkeyInput: document.getElementById('hotkeyInput'),
       recordHotkeyBtn: document.getElementById('recordHotkeyBtn'),
@@ -98,16 +87,16 @@ export function getDomElements() {
       settingsHistoryBulkConfirmBtn: document.getElementById('settingsHistoryBulkConfirmBtn')
     };
   }
-  
+
   return domElements;
 }
 
 /**
- * Get a specific DOM element by key
- * @param {string} key - Element key
- * @returns {HTMLElement} - DOM element
+ * Return one DOM element by cached key.
+ * @param {string} key
+ * @returns {HTMLElement|null}
  */
 export function getElement(key) {
   const elements = getDomElements();
-  return elements[key];
+  return elements[key] || null;
 }
