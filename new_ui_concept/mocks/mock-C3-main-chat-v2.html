@@ -32,7 +32,40 @@
     .menubar-right { display: flex; align-items: center; gap: 8px; }
     .status-pill { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 999px; font-size: 10px; font-weight: 600; background: var(--green-soft); color: var(--green); }
     .status-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--green); }
-    .model-pill { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border: 1px solid var(--border); border-radius: 999px; font-size: 10px; color: var(--text-subtle); background: var(--bg-surface); cursor: pointer; }
+    .model-pill { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border: 1px solid var(--border); border-radius: 999px; font-size: 10px; color: var(--text-subtle); background: var(--bg-surface); cursor: pointer; position: relative; }
+    .model-pill:hover { border-color: var(--accent); color: var(--accent); }
+    .model-pill svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+
+    /* Model Dropdown */
+    .model-dropdown-wrap { position: relative; }
+    .model-dropdown {
+      position: absolute;
+      top: calc(100% + 6px);
+      right: 0;
+      min-width: 200px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      box-shadow: 0 12px 40px rgba(0,0,0,0.3);
+      padding: 6px;
+      z-index: 1000;
+      display: none;
+    }
+    .model-dropdown.visible { display: block; }
+    .model-dropdown-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 10px;
+      border-radius: 5px;
+      font-size: 11px;
+      color: var(--text-subtle);
+      cursor: pointer;
+      transition: all 0.1s ease;
+    }
+    .model-dropdown-item:hover { background: var(--bg-hover); color: var(--text); }
+    .model-dropdown-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+    .model-dropdown-item .check { width: 14px; text-align: center; font-size: 12px; }
     .theme-toggle { width: 28px; height: 28px; border: 1px solid var(--border); border-radius: 50%; background: var(--bg-surface); color: var(--text-subtle); font-size: 13px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
     .theme-toggle:hover { border-color: var(--accent); color: var(--accent); }
 
@@ -55,10 +88,18 @@
     .tool-item.active { background: var(--bg-active); }
     .tool-item-name { font-size: 12px; font-weight: 500; }
 
-    /* Edit button on hover */
-    .tool-item-edit {
+    /* Edit and Pin buttons on hover */
+    .tool-item-actions {
+      display: flex;
+      align-items: center;
+      gap: 2px;
       opacity: 0;
       transition: opacity 0.15s ease;
+      flex-shrink: 0;
+    }
+    .tool-item:hover .tool-item-actions { opacity: 1; }
+    .tool-item-pin,
+    .tool-item-edit {
       width: 20px;
       height: 20px;
       border: none;
@@ -70,10 +111,65 @@
       align-items: center;
       justify-content: center;
       border-radius: 4px;
+      transition: all 0.1s ease;
+    }
+    .tool-item-pin:hover,
+    .tool-item-edit:hover { background: var(--bg-surface); color: var(--accent); }
+    .tool-item-pin.pinned { color: var(--yellow); opacity: 1; }
+    .tool-item-pin.pinned svg { fill: var(--yellow); stroke: var(--yellow); }
+    .tool-item-pin svg {
+      width: 13px;
+      height: 13px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .tool-item-edit svg {
+      width: 12px;
+      height: 12px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    /* History item dismiss button */
+    .history-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 12px;
+      cursor: pointer;
+      transition: background 0.1s ease;
+      border-left: 2px solid transparent;
+      position: relative;
+    }
+    .history-item:hover { background: var(--bg-hover); }
+    .history-item.active { background: var(--bg-active); border-left-color: var(--accent); }
+    .history-item-info { flex: 1; min-width: 0; }
+    .history-item-title { font-size: 12px; font-weight: 500; margin-bottom: 2px; }
+    .history-item-meta { font-size: 10px; color: var(--text-muted); }
+    .history-item-dismiss {
+      opacity: 0;
+      width: 20px;
+      height: 20px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 13px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 4px;
+      transition: all 0.1s ease;
       flex-shrink: 0;
     }
-    .tool-item:hover .tool-item-edit { opacity: 1; }
-    .tool-item-edit:hover { background: var(--bg-surface); color: var(--accent); }
+    .history-item:hover .history-item-dismiss { opacity: 1; }
+    .history-item-dismiss:hover { background: rgba(243,139,168,0.12); color: var(--red); }
 
     /* Footer row: New Tool + Library */
     .tool-item-footer {
@@ -442,7 +538,15 @@
     <div class="menubar">
       <div class="menubar-left"><span class="menubar-title">PromptCatcher</span></div>
       <div class="menubar-right">
-        <div class="model-pill">gpt-4o</div>
+        <div class="model-dropdown-wrap">
+          <div class="model-pill" id="modelSelector">gpt-4o <svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg></div>
+          <div class="model-dropdown" id="modelDropdown">
+            <div class="model-dropdown-item active" data-model="gpt-4o"><span class="check">✓</span> gpt-4o</div>
+            <div class="model-dropdown-item" data-model="claude-sonnet-4"><span class="check"></span> claude-sonnet-4</div>
+            <div class="model-dropdown-item" data-model="gemini-2.5-pro"><span class="check"></span> gemini-2.5-pro</div>
+            <div class="model-dropdown-item" data-model="gpt-4o-mini"><span class="check"></span> gpt-4o-mini</div>
+          </div>
+        </div>
         <div class="status-pill"><span class="status-dot"></span> Connected</div>
         <button class="theme-toggle" id="themeToggle">◐</button>
       </div>
@@ -456,11 +560,41 @@
         </div>
         <div class="sidebar-content">
           <div id="tabTools">
-            <div class="tool-item active"><span class="tool-item-name">Improve Text</span><span style="display:flex;align-items:center;gap:4px;"><button class="tool-item-edit" title="Edit">&#9998;</button><span class="tool-item-hotkey">⌘⇧I</span></span></div>
-            <div class="tool-item"><span class="tool-item-name">Summarize</span><span style="display:flex;align-items:center;gap:4px;"><button class="tool-item-edit" title="Edit">&#9998;</button><span class="tool-item-hotkey">⌘⇧S</span></span></div>
-            <div class="tool-item"><span class="tool-item-name">Translate to German</span><button class="tool-item-edit" title="Edit">&#9998;</button></div>
-            <div class="tool-item"><span class="tool-item-name">Code Review</span><button class="tool-item-edit" title="Edit">&#9998;</button></div>
-            <div class="tool-item"><span class="tool-item-name">Explain Code</span><button class="tool-item-edit" title="Edit">&#9998;</button></div>
+            <div class="tool-item active">
+              <span class="tool-item-name">Improve Text</span>
+              <span class="tool-item-actions">
+                <button class="tool-item-pin" title="Pin as default"><svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 22 12 18.27 5.82 22 7 14.14l-5-4.87 6.91-1.01z"/></svg></button>
+                <button class="tool-item-edit" title="Edit"><svg viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
+              </span>
+            </div>
+            <div class="tool-item">
+              <span class="tool-item-name">Summarize</span>
+              <span class="tool-item-actions">
+                <button class="tool-item-pin pinned" title="Pin as default"><svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 22 12 18.27 5.82 22 7 14.14l-5-4.87 6.91-1.01z"/></svg></button>
+                <button class="tool-item-edit" title="Edit"><svg viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
+              </span>
+            </div>
+            <div class="tool-item">
+              <span class="tool-item-name">Translate to German</span>
+              <span class="tool-item-actions">
+                <button class="tool-item-pin" title="Pin as default"><svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 22 12 18.27 5.82 22 7 14.14l-5-4.87 6.91-1.01z"/></svg></button>
+                <button class="tool-item-edit" title="Edit"><svg viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
+              </span>
+            </div>
+            <div class="tool-item">
+              <span class="tool-item-name">Code Review</span>
+              <span class="tool-item-actions">
+                <button class="tool-item-pin" title="Pin as default"><svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 22 12 18.27 5.82 22 7 14.14l-5-4.87 6.91-1.01z"/></svg></button>
+                <button class="tool-item-edit" title="Edit"><svg viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
+              </span>
+            </div>
+            <div class="tool-item">
+              <span class="tool-item-name">Explain Code</span>
+              <span class="tool-item-actions">
+                <button class="tool-item-pin" title="Pin as default"><svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 22 12 18.27 5.82 22 7 14.14l-5-4.87 6.91-1.01z"/></svg></button>
+                <button class="tool-item-edit" title="Edit"><svg viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
+              </span>
+            </div>
             <div class="tool-item-footer">
               <div class="tool-item-add" id="newToolBtn"><span class="tool-item-name">+ New Tool</span></div>
               <div class="tool-item-library" id="libraryBtn" title="Browse template library">&#128218; Library</div>
@@ -469,14 +603,38 @@
           <div id="tabHistory" style="display: none;">
             <div class="sidebar-search-wrap">
               <input class="sidebar-search" type="search" placeholder="Search…">
-            </div>            
+            </div>
             <div class="sidebar-section-label">Today</div>
-            <div class="history-item"><div class="history-item-title">Summarize</div><div class="history-item-meta">11:20 · claude-sonnet-4</div></div>
+            <div class="history-item">
+              <div class="history-item-info">
+                <div class="history-item-title">Summarize</div>
+                <div class="history-item-meta">11:20 · claude-sonnet-4</div>
+              </div>
+              <button class="history-item-dismiss" title="Dismiss">✕</button>
+            </div>
             <div class="sidebar-section-label">Yesterday</div>
-            <div class="history-item"><div class="history-item-title">Translate to German</div><div class="history-item-meta">18:45 · gpt-4o</div></div>
-            <div class="history-item"><div class="history-item-title">Code Review</div><div class="history-item-meta">09:12 · gpt-4o</div></div>
+            <div class="history-item">
+              <div class="history-item-info">
+                <div class="history-item-title">Translate to German</div>
+                <div class="history-item-meta">18:45 · gpt-4o</div>
+              </div>
+              <button class="history-item-dismiss" title="Dismiss">✕</button>
+            </div>
+            <div class="history-item">
+              <div class="history-item-info">
+                <div class="history-item-title">Code Review</div>
+                <div class="history-item-meta">09:12 · gpt-4o</div>
+              </div>
+              <button class="history-item-dismiss" title="Dismiss">✕</button>
+            </div>
             <div class="sidebar-section-label">Last Week</div>
-            <div class="history-item"><div class="history-item-title">Explain Code</div><div class="history-item-meta">Mon · gemini-2.5-pro</div></div>
+            <div class="history-item">
+              <div class="history-item-info">
+                <div class="history-item-title">Explain Code</div>
+                <div class="history-item-meta">Mon · gemini-2.5-pro</div>
+              </div>
+              <button class="history-item-dismiss" title="Dismiss">✕</button>
+            </div>
           </div>
         </div>
         <div class="sidebar-bottom"><button class="settings-btn">⚙ Settings</button></div>
@@ -666,6 +824,65 @@ The new feature is really good and I think it will help users a lot because it m
         const msg = btn.closest('.chat-msg');
         msg.classList.toggle('is-editing');
       });
+    });
+
+    // Pin/unpin tool as default
+    document.querySelectorAll('.tool-item-pin').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        btn.classList.toggle('pinned');
+        const toolName = btn.closest('.tool-item').querySelector('.tool-item-name').textContent;
+        const action = btn.classList.contains('pinned') ? 'pinned' : 'unpinned';
+        console.log(`Tool "${toolName}" ${action} as default`);
+      });
+    });
+
+    // Dismiss history items
+    document.querySelectorAll('.history-item-dismiss').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const historyItem = btn.closest('.history-item');
+        historyItem.style.transition = 'opacity 0.2s ease, transform 0.2s ease';
+        historyItem.style.opacity = '0';
+        historyItem.style.transform = 'translateX(-8px)';
+        setTimeout(() => historyItem.remove(), 200);
+      });
+    });
+
+    // Model selector dropdown
+    const modelSelector = document.getElementById('modelSelector');
+    const modelDropdown = document.getElementById('modelDropdown');
+
+    modelSelector.addEventListener('click', (e) => {
+      e.stopPropagation();
+      modelDropdown.classList.toggle('visible');
+    });
+
+    document.querySelectorAll('.model-dropdown-item').forEach(item => {
+      item.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const selectedModel = item.dataset.model;
+
+        // Update active state
+        document.querySelectorAll('.model-dropdown-item').forEach(i => {
+          i.classList.remove('active');
+          i.querySelector('.check').textContent = '';
+        });
+        item.classList.add('active');
+        item.querySelector('.check').textContent = '✓';
+
+        // Update displayed model name
+        modelSelector.innerHTML = `${selectedModel} <svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>`;
+        modelDropdown.classList.remove('visible');
+        console.log(`Model changed to: ${selectedModel}`);
+      });
+    });
+
+    // Close model dropdown when clicking outside
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.model-dropdown-wrap')) {
+        modelDropdown.classList.remove('visible');
+      }
     });
   </script>
 </body>
