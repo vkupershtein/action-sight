@@ -11,6 +11,14 @@ Functional and stable on the OpenRouter API flow.
 
 ### March 2026
 
+- Refactored main renderer composition to decouple overlays from the main shell:
+  - moved onboarding/settings/template/catalog modal markup out of `src/renderer/index.html` into dedicated partial files under `src/renderer/modals/`,
+  - added renderer bootstrap partial injection (`loadModalPartials`) before modal module setup,
+  - added whitelisted partial-loading IPC bridge (`get-renderer-partial`) in preload/main.
+- Split main-window and overlay styling into separate files:
+  - `src/renderer/styles.css` now contains main workspace styles,
+  - new `src/renderer/modals.css` contains modal/onboarding/provider-popover/notification styles under `.modal-root` scope for cross-surface isolation.
+- Updated notification rendering to mount under `#modalRoot`, keeping notification styling within the modal-layer stylesheet boundary.
 - Applied a targeted rollback in `src/renderer/styles.css` to restore pre-redesign modal visuals (`Settings`, `Template`, `Catalog`, onboarding overlay, notifications) using HEAD-equivalent modal/form/settings/catalog selectors while keeping the new tools-first main-window layout unchanged.
 - Added a parity hotfix for modal visuals in `src/renderer/styles.css`: light-theme modal containers are now opaque white again and checkbox rows in modal forms were fixed by resetting `.form-group input[type="checkbox"]` away from full-width input styling.
 - Updated bundled prompt templates to replace `Output format:` clauses with `Reply with:` instructions for clearer model behavior.

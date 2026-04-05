@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   
   // Template management
   getTemplates: () => ipcRenderer.invoke('get-templates'),
+  getRendererPartial: (name) => ipcRenderer.invoke('get-renderer-partial', name),
   addTemplate: (template) => ipcRenderer.invoke('add-template', template),
   updateTemplate: (id, template) => ipcRenderer.invoke('update-template', id, template),
   deleteTemplate: (id) => ipcRenderer.invoke('delete-template', id),

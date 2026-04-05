@@ -27,6 +27,10 @@ Template hotkey implementation and centralized global shortcut orchestration.
 
 ## Recent Changes (March 2026)
 
+- Refactored main-window modal composition: removed onboarding/settings/template/catalog markup from `src/renderer/index.html`, moved each overlay into `src/renderer/modals/*.html` partial files, and added startup partial injection in `src/renderer/app.js` before modal listener initialization.
+- Added a new main-process/preload bridge (`get-renderer-partial`) so the renderer loads whitelisted modal partial files through IPC instead of embedding modal HTML inline.
+- Split renderer styling by surface ownership: `src/renderer/styles.css` now focuses on main workspace styling, while new `src/renderer/modals.css` owns modal/onboarding/provider-popover/notification styles under `.modal-root` scoping.
+- Updated renderer notifications to render under `#modalRoot` so notification visuals stay inside the modal style boundary.
 - Applied a targeted `src/renderer/styles.css` rollback for modal-layer UI (Settings/Template/Catalog/onboarding/notification) by restoring HEAD-equivalent modal selectors and missing theme tokens, while preserving the new tools-first main workspace layout (`.app-shell`, rail, tools/detail screens).
 - Added a follow-up modal parity fix in `src/renderer/styles.css`: forced opaque white light-theme modal surfaces (instead of translucent gray) and reset checkbox input styles inside `.form-group` so Settings/Template checkbox rows render inline correctly again.
 - Updated catalog prompt wording to use `Reply with:` guidance instead of `Output format:` for better weak-model compliance.
