@@ -13,14 +13,17 @@
     <div class="shell">
       <div class="main-split">
         <aside class="sidebar" id="leftRail" data-collapsed="false">
-          <div class="sidebar-header">
-            <span class="sidebar-title" id="sidebarTitle">PromptCatcher</span>
-            <button id="railToggleBtn" class="icon-btn sidebar-toggle-btn" type="button" title="Collapse sidebar" aria-label="Collapse sidebar">≡</button>
-          </div>
-
-          <div class="sidebar-tabs" id="sidebarTabs">
-            <button id="railToolsBtn" class="sidebar-tab is-active" data-tab="tools" type="button">Tools</button>
-            <button id="railHistoryBtn" class="sidebar-tab" data-tab="history" type="button">History</button>
+          <div class="sidebar-tabs-row" id="sidebarTabs">
+            <div class="sidebar-tabs">
+              <button id="railToolsBtn" class="sidebar-tab is-active" data-tab="tools" type="button">Tools</button>
+              <button id="railHistoryBtn" class="sidebar-tab" data-tab="history" type="button">History</button>
+            </div>
+            <button class="sidebar-collapse-toggle" id="sidebarCollapseToggle" type="button" title="Collapse sidebar" aria-label="Collapse sidebar">
+              <div class="grip">
+                <div class="grip-line"></div>
+                <div class="grip-line"></div>
+              </div>
+            </button>
           </div>
 
           <div class="sidebar-content" id="sidebarContent">
@@ -28,7 +31,7 @@
               <div id="toolsList" class="sidebar-list"></div>
               <div class="tools-footer-row">
                 <button id="addTemplateBtn" class="btn btn-secondary tools-new-btn" type="button">+ New Tool</button>
-                <button id="catalogTemplateBtn" class="btn btn-secondary tools-library-btn" type="button">Library</button>
+                <button id="catalogTemplateBtn" class="btn btn-secondary tools-library-btn" type="button" title="Browse template library">&#128218; Library</button>
               </div>
             </div>
 
@@ -41,19 +44,29 @@
           </div>
 
           <div class="sidebar-bottom">
-            <button id="settingsBtn" class="btn btn-secondary settings-btn" type="button">⚙ Settings</button>
+            <button id="settingsBtn" class="btn btn-secondary settings-btn" type="button">
+              <span class="settings-btn-text">Settings</span>
+              <span class="settings-btn-icon">&#9881;</span>
+            </button>
           </div>
         </aside>
 
         <main class="panel">
           <header class="menubar">
             <div class="menubar-right">
-              <div class="model-row">
-                <label for="modelSelect" class="model-label">Model</label>
-                <select id="modelSelect" class="model-select"></select>
+              <div class="model-dropdown-wrap">
+                <div class="model-pill" id="modelPill">
+                  <span id="modelPillText">Select Model</span>
+                  <svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+                </div>
+                <div class="model-dropdown" id="modelDropdown"></div>
               </div>
               <span id="hotkeyChip" class="shortcut-chip"></span>
-              <button id="connectStatusBtn" class="btn btn-secondary" type="button">Connect Status</button>
+              <button class="status-pill" id="connectStatusPill" type="button" title="Open OpenRouter settings" aria-label="Open OpenRouter settings">
+                <span class="status-dot" id="statusDot"></span>
+                <span id="statusText">Connected</span>
+              </button>
+              <button id="themeToggleBtn" class="theme-toggle-btn" type="button" title="Switch to dark mode" aria-label="Switch to dark mode" aria-pressed="false">&#9680;</button>
             </div>
           </header>
 
@@ -64,7 +77,7 @@
                   <span id="contextToolName" class="template-context-name">Tool</span>
                   <div id="contextCollapsedChips" class="template-context-collapsed-chips"></div>
                 </div>
-                <button id="templateContextToggleBtn" class="icon-btn context-toggle-btn" type="button" title="Collapse or expand context" aria-label="Collapse or expand context">▾</button>
+                <button id="templateContextToggleBtn" class="icon-btn context-toggle-btn" type="button" title="Collapse or expand context" aria-label="Collapse or expand context">&#9662;</button>
               </div>
               <div id="templateContextBody" class="template-context-body">
                 <div id="contextPromptPreview" class="template-context-prompt"></div>
@@ -72,11 +85,12 @@
               </div>
             </div>
           </section>
-
+          
           <section id="chatContainer" class="chat-container" aria-label="Chat messages">
             <div id="emptyState" class="empty-state">
+              <div class="empty-state-icon">&#x26A1</div>
               <div class="empty-state-title">Run a tool from anywhere</div>
-              <div class="empty-state-desc">Press <kbd>Ctrl</kbd>+<kbd>Space</kbd> to open tools globally, or pick a tool from the sidebar to begin here.</div>
+              <div class="empty-state-desc">Press <span id="emptyStateHotkeyHint"><kbd>Ctrl</kbd>+<kbd>Space</kbd></span> to open tools globally, or pick a tool from the sidebar to begin here.</div>
             </div>
             <div id="chatMessages" class="chat-messages" hidden></div>
           </section>
@@ -91,16 +105,26 @@
             <div class="panel-composer-actions">
               <div class="panel-composer-left">
                 <button id="detailAddAttachmentBtn" class="panel-composer-btn" type="button" title="Attach files">+ Attach</button>
-                <button id="paramsBtn" class="panel-composer-btn" type="button" title="Parameters">☰ Params</button>
-                <button id="webSearchToggleBtn" class="panel-composer-btn" type="button" title="Web search">🌐 Web</button>
+                <button id="paramsBtn" class="panel-composer-btn" type="button" title="Parameters">&#9776; Params</button>
+                <button id="webSearchToggleBtn" class="panel-composer-btn" type="button" title="Web search">&#127760; Web</button>
               </div>
               <div class="panel-composer-right">
-                <button id="detailSendBtn" class="panel-composer-send" type="button" aria-label="Send">↑</button>
+                <button id="detailSendBtn" class="panel-composer-send" type="button" aria-label="Send">&#8593;</button>
               </div>
             </div>
             <div id="paramsPopover" class="param-popover"></div>
             <input id="detailAttachmentInput" type="file" multiple hidden>
           </footer>
+
+          <div class="statusbar">
+            <div class="statusbar-left">
+              <span class="statusbar-item" id="statusbarTools">&#9889; <span id="statusbarToolsCount">0</span> tools</span>
+              <span class="statusbar-item" id="statusbarChats">&#128172; <span id="statusbarChatsCount">0</span> chats</span>
+            </div>
+            <div class="statusbar-right">
+              <span class="statusbar-item" id="statusbarVersion">v1.2.0</span>
+            </div>
+          </div>
         </main>
       </div>
 
