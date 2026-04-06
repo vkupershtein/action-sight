@@ -5,9 +5,37 @@
 Functional and stable on the OpenRouter API flow.
 
 **Version**: 2.3.0
-**Last Updated**: March 21, 2026
+**Last Updated**: April 6, 2026
 
 ## Recent Milestones
+
+### April 2026
+
+- Updated template context feature-chip rendering in `src/renderer/app.js`:
+  - tool feature support is now resolved from template metadata (explicit `supportedFeatures`/`supported_features` when present, with compatibility fallback to existing boolean fields and template hotkey),
+  - tools with at least one supported feature now render the full chip set (`Chat`, `Screenshot`, `Web Search`, `Shortcut`) with active/inactive styling,
+  - tools with no supported features now render only a `Basic` fallback chip,
+  - shortcut chips now use active styling when a valid template hotkey is present.
+- Updated main-window empty chat-state shortcut guidance to use the active global hotkey dynamically (rendered as keycaps) instead of a hardcoded `Ctrl+Space`.
+- Added app-shell `hotkey-updated` event handling so shortcut changes from Settings immediately refresh both the top-right hotkey chip and the empty-state shortcut hint.
+- Added a main-window menubar theme switcher (`Light`/`Dark`) so users can toggle color mode directly from top-right chat UI without opening Settings.
+- Wired header theme switching to existing persisted appearance IPC (`set-app-theme`) and synchronized button state updates on runtime theme broadcasts.
+- Added main-window composer autosize behavior for `#detailComposerInput`: the textarea grows automatically while typing up to 10 visible lines, then remains capped and enables vertical scrolling for overflow content.
+- Added main-window message edit autosize behavior for `.chat-msg-editor`: edit-mode textareas now grow while typing up to 10 visible lines, then remain capped and enable vertical scrolling for overflow content.
+- Updated main-window C3 composer visual parity:
+  - enforced non-resizable composer textarea presentation and added focus border highlight on `.panel-composer-input-box:focus-within`,
+  - aligned sidebar footer action button styling (`New Tool`, `Library`) to transparent dotted-outline treatment and added the library book-stack icon label.
+- Fixed params popover anchoring in main chat so the overlay appears above and horizontally centered to the `Params` button instead of drifting to the right.
+- Fixed sidebar collapse/expand scroll stability by preserving tool/history list scroll positions across state changes and reducing the collapse handle hit-area to a bounded vertical segment so it no longer blocks sidebar list scrolling.
+- Updated sidebar collapse affordance visibility and placement: moved toggle into the `Tools/History` row and made its background always opaque while preserving non-overlapping tab click targets.
+- Kept main-window sidebar pinning strict single-pin via `default_template_id` (matching `tryRunPinnedDefaultTemplate` in main process), and render the pinned default tool at the top of the list.
+- Updated sidebar tool-row metadata rendering to show shortcut labels in a consistent right-aligned slot and only when shortcut values are valid display strings.
+- Updated sidebar tool-row action visibility so pinned-star icons remain visible even when rows are not hovered or selected.
+- Updated sidebar tool-row action visuals to match the C3 mock using inline SVG pin/edit icons and adjusted visibility behavior: pin is shown on hover/active and always when pinned, edit is shown only on hover/active.
+- Updated sidebar history item rendering to remove chat text snippets and show compact metadata in C3 style (`timestamp · model`) while keeping row click and delete interactions unchanged.
+- Restored main-window history real-time sync in `src/renderer/app.js` by wiring renderer subscriptions to `onInteractionCreated` and `onInteractionUpdated`.
+- Added conversation-aware local history upsert logic in main renderer state (`conversation_id`, `turn_index`, interaction-id preference) so new chats and updates appear instantly without waiting for app restart.
+- Added search-mode guard for event-driven history sync: active queries now trigger `refreshHistoryList(activeHistoryQuery)` instead of local upserts to keep search results consistent.
 
 ### March 2026
 

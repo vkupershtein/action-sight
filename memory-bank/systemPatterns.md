@@ -163,6 +163,7 @@ interactions:
   - tools palette grid as default landing surface
   - tool detail workspace with inline chat + read-only summary metadata before first send
   - detail `Edit` action delegates to the shared template modal flow (`openEditModal`) instead of inline editing
+- Main-window sidebar tool ordering uses strict default-template pin semantics (`default_template_id`): the pinned default row is rendered first in `src/renderer/app.js`, and star toggles map directly to `get-default-template-id` / `set-default-template-id`.
 
 ### 8. History Search Service (`electron/history-search.js`)
 
@@ -216,6 +217,7 @@ If a template enables screenshot mode, workflow performs screenshot selection be
 - Main process owns persisted app theme state (`ui_theme`) through a dedicated theme settings adapter (`electron/ui-theme-settings.js`).
 - Startup initializes missing theme setting to `light`, ensuring both fresh installs and upgraded existing users converge to the same default.
 - Renderer windows apply theme by setting `document.documentElement.dataset.theme` to `light` or `dark`.
+- Main-window menubar now exposes a dedicated theme toggle control that calls `set-app-theme` directly and updates local button state from both immediate apply and `app-theme-changed` events.
 - Theme changes are event-driven: `set-app-theme` persists then broadcasts `app-theme-changed` to all open windows for live updates.
 
 ## Settings Deep-Link Pattern

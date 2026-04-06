@@ -20,7 +20,7 @@ import {
 } from './modules/utils.js';
 import { setupDebugLogging } from './modules/debug-logging.js';
 import { initModelSelector } from './modules/models.js';
-import { loadAndApplyTheme, subscribeToThemeChanges } from './modules/theme.js';
+import { applyThemeToDocument, loadAndApplyTheme, subscribeToThemeChanges } from './modules/theme.js';
 import { renderMarkdownToSafeHtml } from './modules/markdown.js';
 
 let templates = [];
@@ -46,6 +46,8 @@ const MODAL_PARTIAL_NAMES = ['onboarding', 'settings-modal', 'template-modal', '
 const SESSION_KEY_SIDEBAR_COLLAPSED = 'main.sidebarCollapsed';
 const SESSION_KEY_CONTEXT_COLLAPSED = 'main.contextCollapsed';
 const SESSION_KEY_CONTEXT_MANUAL = 'main.contextManual';
+const SIDEBAR_SCROLLABLE_IDS = ['toolsList', 'railHistoryList'];
+const TOOL_FEATURE_IDS = ['chat', 'screenshot', 'web_search', 'shortcut'];
 
 /**
  * Load and inject modal partial HTML blocks.
@@ -105,6 +107,100 @@ function getTurnIndex(interaction) {
 }
 
 /**
+ * Compare two interaction rows in one deterministic turn order.
+ * @param {object} left
+ * @param {object} right
+ * @returns {number}
+ */
+function compareInteractionTurns(left, right) {
+  const turnDelta = getTurnIndex(left) - getTurnIndex(right);
+  if (turnDelta !== 0) return turnDelta;
+  const leftTime = Date.parse(left?.created_at || '') || 0;
+  const rightTime = Date.parse(right?.created_at || '') || 0;
+  if (leftTime !== rightTime) return leftTime - rightTime;
+  return Number(left?.id || 0) - Number(right?.id || 0);
+}
+
+/**
+ * Resolve one conversation latest activity timestamp.
+ * @param {object|null} latest
+ * @returns {number}
+ */
+function getConversationLatestTime(latest) {
+  const updated = Date.parse(latest?.updated_at || '');
+  if (Number.isFinite(updated) && updated > 0) return updated;
+  const created = Date.parse(latest?.created_at || '');
+  if (Number.isFinite(created) && created > 0) return created;
+  return 0;
+}
+
+/**
+ * Normalize one interaction row for local history upserts.
+ * @param {object} interaction
+ * @returns {object|null}
+ */
+function normalizeHistoryInteraction(interaction) {
+  if (!interaction || typeof interaction !== 'object') return null;
+  return {
+    ...interaction,
+    conversation_id: getConversationId(interaction),
+    turn_index: getTurnIndex(interaction)
+  };
+}
+
+/**
+ * Sort history conversations by latest activity descending.
+ * @returns {void}
+ */
+function sortHistoryConversations() {
+  historyConversations.sort((left, right) => {
+    const leftTime = Number(left?.latestTime || 0);
+    const rightTime = Number(right?.latestTime || 0);
+    if (leftTime !== rightTime) return rightTime - leftTime;
+    return String(left?.id || '').localeCompare(String(right?.id || ''));
+  });
+}
+
+/**
+ * Upsert one interaction row into local conversation history state.
+ * @param {object} interaction
+ * @returns {boolean}
+ */
+function upsertHistoryInteraction(interaction) {
+  const normalized = normalizeHistoryInteraction(interaction);
+  if (!normalized) return false;
+
+  const conversationId = normalized.conversation_id;
+  let conversation = historyConversations.find((item) => item.id === conversationId);
+  if (!conversation) {
+    conversation = { id: conversationId, turns: [], latest: null, latestTime: 0 };
+    historyConversations.push(conversation);
+  }
+
+  const interactionId = Number(normalized.id);
+  let turnIndex = -1;
+  if (Number.isFinite(interactionId) && interactionId > 0) {
+    turnIndex = conversation.turns.findIndex((turn) => Number(turn?.id) === interactionId);
+  }
+  if (turnIndex < 0) {
+    turnIndex = conversation.turns.findIndex((turn) => getTurnIndex(turn) === normalized.turn_index);
+  }
+
+  if (turnIndex >= 0) {
+    conversation.turns[turnIndex] = { ...conversation.turns[turnIndex], ...normalized };
+  } else {
+    conversation.turns.push(normalized);
+  }
+
+  conversation.turns.sort(compareInteractionTurns);
+  conversation.latest = conversation.turns[conversation.turns.length - 1] || null;
+  conversation.latestTime = getConversationLatestTime(conversation.latest);
+
+  sortHistoryConversations();
+  return true;
+}
+
+/**
  * Build sorted conversation groups from interaction rows.
  * @param {Array<object>} rows
  * @returns {Array<object>}
@@ -118,16 +214,9 @@ function buildConversations(rows) {
   }
 
   const result = Array.from(grouped.values()).map((conversation) => {
-    const turns = [...conversation.turns].sort((left, right) => {
-      const turnDelta = getTurnIndex(left) - getTurnIndex(right);
-      if (turnDelta !== 0) return turnDelta;
-      const leftTime = Date.parse(left?.created_at || '') || 0;
-      const rightTime = Date.parse(right?.created_at || '') || 0;
-      if (leftTime !== rightTime) return leftTime - rightTime;
-      return Number(left?.id || 0) - Number(right?.id || 0);
-    });
+    const turns = [...conversation.turns].sort(compareInteractionTurns);
     const latest = turns[turns.length - 1] || null;
-    return { id: conversation.id, turns, latest, latestTime: Date.parse(latest?.created_at || '') || 0 };
+    return { id: conversation.id, turns, latest, latestTime: getConversationLatestTime(latest) };
   });
 
   result.sort((left, right) => right.latestTime - left.latestTime);
@@ -135,16 +224,47 @@ function buildConversations(rows) {
 }
 
 /**
- * Build short snippet text for one conversation.
- * @param {object} conversation
+ * Check whether two dates share the same calendar day.
+ * @param {Date} left
+ * @param {Date} right
+ * @returns {boolean}
+ */
+function isSameCalendarDay(left, right) {
+  return (
+    left.getFullYear() === right.getFullYear()
+    && left.getMonth() === right.getMonth()
+    && left.getDate() === right.getDate()
+  );
+}
+
+/**
+ * Format one history timestamp for compact rail metadata.
+ * @param {string} value
  * @returns {string}
  */
-function getConversationSnippet(conversation) {
-  const latest = conversation?.latest;
-  const text = String(latest?.response_text || latest?.prompt_text || '').replace(/\s+/g, ' ').trim();
-  if (!text) return 'No content';
-  if (text.length <= 70) return text;
-  return `${text.slice(0, 70)}...`;
+function formatHistoryRailTimestamp(value) {
+  const timestamp = Date.parse(value || '');
+  if (!Number.isFinite(timestamp)) return '';
+
+  const date = new Date(timestamp);
+  const now = new Date();
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+
+  if (isSameCalendarDay(date, now)) {
+    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  }
+  if (isSameCalendarDay(date, yesterday)) return 'Yesterday';
+
+  const ageInDays = Math.floor(
+    (
+      Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
+      - Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())
+    ) / 86400000
+  );
+  if (ageInDays >= 0 && ageInDays < 7) return date.toLocaleDateString([], { weekday: 'short' });
+  if (date.getFullYear() === now.getFullYear()) return date.toLocaleDateString([], { month: 'short', day: 'numeric' });
+  return date.toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
 /**
@@ -160,6 +280,98 @@ function normalizeTemplate(template) {
     allowScreenshotInput: Boolean(template.allowScreenshotInput ?? template.allow_screenshot_input),
     enableWebSearch: Boolean(template.enableWebSearch ?? template.enable_web_search)
   };
+}
+
+/**
+ * Build sidebar tool order with pinned tools first.
+ * @returns {Array<object>}
+ */
+function getOrderedToolsForSidebar() {
+  const pinnedId = Number(defaultTemplateId);
+  if (!Number.isFinite(pinnedId) || pinnedId <= 0) return [...templates];
+  const pinnedTools = templates.filter((tool) => Number(tool.id) === pinnedId);
+  const unpinnedTools = templates.filter((tool) => Number(tool.id) !== pinnedId);
+  return [...pinnedTools, ...unpinnedTools];
+}
+
+/**
+ * Extract display-ready shortcut label for one tool.
+ * @param {object} tool
+ * @returns {string}
+ */
+function getToolShortcutLabel(tool) {
+  const hotkey = String(tool?.templateHotkey ?? tool?.template_hotkey ?? '').trim();
+  if (!hotkey) return '';
+  const formatted = formatHotkeyForDisplay(hotkey).trim();
+  if (!formatted) return '';
+  const isValid = /^[A-Za-z0-9]+(?:\+[A-Za-z0-9]+)*$/.test(formatted);
+  return isValid ? formatted : '';
+}
+
+/**
+ * Normalize one raw feature key into canonical id.
+ * @param {unknown} value
+ * @returns {string}
+ */
+function normalizeToolFeatureId(value) {
+  const raw = String(value || '').trim().toLowerCase();
+  if (!raw) return '';
+  if (raw === 'chat' || raw === 'allowpresendinput' || raw === 'allow_pre_send_input') return 'chat';
+  if (raw === 'screenshot' || raw === 'allowscreenshotinput' || raw === 'allow_screenshot_input') return 'screenshot';
+  if (raw === 'websearch' || raw === 'web_search' || raw === 'enablewebsearch' || raw === 'enable_web_search') return 'web_search';
+  if (raw === 'shortcut' || raw === 'hotkey' || raw === 'templatehotkey' || raw === 'template_hotkey') return 'shortcut';
+  return '';
+}
+
+/**
+ * Resolve one normalized supported-feature id set from tool metadata.
+ * @param {object} tool
+ * @returns {Set<string>}
+ */
+function getSupportedToolFeatures(tool) {
+  const features = new Set();
+  if (!tool || typeof tool !== 'object') return features;
+
+  const explicitFeatures = Array.isArray(tool.supportedFeatures)
+    ? tool.supportedFeatures
+    : (Array.isArray(tool.supported_features) ? tool.supported_features : []);
+  explicitFeatures.forEach((feature) => {
+    const normalized = normalizeToolFeatureId(feature);
+    if (normalized) features.add(normalized);
+  });
+
+  if (Boolean(tool.allowPreSendInput ?? tool.allow_pre_send_input)) features.add('chat');
+  if (Boolean(tool.allowScreenshotInput ?? tool.allow_screenshot_input)) features.add('screenshot');
+  if (Boolean(tool.enableWebSearch ?? tool.enable_web_search)) features.add('web_search');
+  if (getToolShortcutLabel(tool)) features.add('shortcut');
+
+  return features;
+}
+
+/**
+ * Build feature chips for one tool context panel.
+ * @param {object} tool
+ * @returns {Array<{label: string, active: boolean}>}
+ */
+function buildToolFeatureTags(tool) {
+  const supportedFeatures = getSupportedToolFeatures(tool);
+  const shortcutLabel = getToolShortcutLabel(tool);
+  const supportsCoreFeature = ['chat', 'screenshot', 'web_search']
+    .some((featureId) => supportedFeatures.has(featureId));
+
+  if (!supportsCoreFeature) {
+    return [
+      { label: 'Basic', active: true },
+      ...(shortcutLabel ? [{ label: shortcutLabel, active: true }] : [])
+    ];
+  }
+
+  return TOOL_FEATURE_IDS.map((id) => {
+    if (id === 'chat') return { label: 'Chat', active: supportedFeatures.has('chat') };
+    if (id === 'screenshot') return { label: 'Screenshot', active: supportedFeatures.has('screenshot') };
+    if (id === 'web_search') return { label: 'Web Search', active: supportedFeatures.has('web_search') };
+    return { label: shortcutLabel || 'Shortcut', active: supportedFeatures.has('shortcut') };
+  });
 }
 
 /**
@@ -277,6 +489,35 @@ function setSessionBool(key, value) {
 }
 
 /**
+ * Capture sidebar list scroll positions by container id.
+ * @returns {Record<string, number>}
+ */
+function captureSidebarScrollPositions() {
+  const positions = {};
+  SIDEBAR_SCROLLABLE_IDS.forEach((id) => {
+    const element = document.getElementById(id);
+    if (!element) return;
+    positions[id] = element.scrollTop;
+  });
+  return positions;
+}
+
+/**
+ * Restore sidebar list scroll positions by container id.
+ * @param {Record<string, number>} positions
+ * @returns {void}
+ */
+function restoreSidebarScrollPositions(positions) {
+  SIDEBAR_SCROLLABLE_IDS.forEach((id) => {
+    const element = document.getElementById(id);
+    if (!element) return;
+    const top = Number(positions?.[id]);
+    if (!Number.isFinite(top)) return;
+    element.scrollTop = top;
+  });
+}
+
+/**
  * Apply sidebar collapsed state and persist in session.
  * @param {boolean} collapsed
  * @returns {void}
@@ -284,13 +525,20 @@ function setSessionBool(key, value) {
 function setSidebarCollapsed(collapsed) {
   const sidebar = document.getElementById('leftRail');
   if (!sidebar) return;
+  const scrollPositions = captureSidebarScrollPositions();
   sidebar.dataset.collapsed = collapsed ? 'true' : 'false';
   setSessionBool(SESSION_KEY_SIDEBAR_COLLAPSED, collapsed);
-  const toggleBtn = document.getElementById('railToggleBtn');
+  const toggleBtn = document.getElementById('sidebarCollapseToggle');
   if (toggleBtn) {
     toggleBtn.title = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
     toggleBtn.setAttribute('aria-label', collapsed ? 'Expand sidebar' : 'Collapse sidebar');
   }
+  requestAnimationFrame(() => {
+    restoreSidebarScrollPositions(scrollPositions);
+  });
+  window.setTimeout(() => {
+    restoreSidebarScrollPositions(scrollPositions);
+  }, 260);
 }
 
 /**
@@ -389,14 +637,7 @@ function renderContextPanel() {
 
   nameEl.textContent = tool.name;
   promptEl.textContent = String(tool.prompt || '').trim();
-
-  const hotkey = String(tool?.templateHotkey ?? tool?.template_hotkey ?? '').trim();
-  const tags = [
-    { label: 'Chat', active: Boolean(tool.allowPreSendInput) },
-    { label: 'Screenshot', active: Boolean(tool.allowScreenshotInput) },
-    { label: 'Web Search', active: Boolean(tool.enableWebSearch) },
-    ...(hotkey ? [{ label: formatHotkeyForDisplay(hotkey), active: false }] : [])
-  ];
+  const tags = buildToolFeatureTags(tool);
 
   const renderTag = (tag) => `<span class="template-tag${tag.active ? ' is-active' : ''}">${tag.label}</span>`;
   tagsEl.innerHTML = tags.map(renderTag).join('');
@@ -439,37 +680,66 @@ function renderToolsList() {
   }
 
   listEl.innerHTML = '';
-  templates.forEach((tool) => {
+  getOrderedToolsForSidebar().forEach((tool) => {
     const toolId = Number(tool.id);
-    const isPinned = defaultTemplateId && toolId === defaultTemplateId;
+    const isPinned = Number(defaultTemplateId) === toolId;
     const isActive = Number(selectedToolId) === toolId;
-    const hotkey = String(tool?.templateHotkey ?? tool?.template_hotkey ?? '').trim();
+    const shortcutLabel = getToolShortcutLabel(tool);
 
     const item = document.createElement('div');
-    item.className = `tool-item${isActive ? ' is-active' : ''}`;
-    item.innerHTML = `
-      <div class="tool-item-left">
-        <div class="tool-item-name">${tool.name}</div>
-        <div class="tool-item-meta">${hotkey ? formatHotkeyForDisplay(hotkey) : 'No hotkey'}</div>
-      </div>
-      <div class="tool-item-actions">
-        <button class="tool-item-icon-btn tool-pin-btn ${isPinned ? 'is-pinned' : ''}" type="button" title="${isPinned ? 'Unpin default' : 'Pin as default'}" aria-label="${isPinned ? 'Unpin default' : 'Pin as default'}">★</button>
-        <button class="tool-item-icon-btn tool-edit-btn" type="button" title="Edit tool" aria-label="Edit tool">✎</button>
-      </div>
-    `;
+    item.className = `tool-item${isActive ? ' is-active' : ''}${isPinned ? ' is-pinned' : ''}`;
+
+    const left = document.createElement('div');
+    left.className = 'tool-item-left';
+    const nameEl = document.createElement('div');
+    nameEl.className = 'tool-item-name';
+    nameEl.textContent = String(tool.name || '');
+    left.appendChild(nameEl);
+
+    const right = document.createElement('div');
+    right.className = 'tool-item-right';
+
+    const actionsEl = document.createElement('span');
+    actionsEl.className = 'tool-item-actions';
+
+    const pinBtn = document.createElement('button');
+    pinBtn.className = `tool-item-icon-btn tool-pin-btn ${isPinned ? 'is-pinned' : ''}`.trim();
+    pinBtn.type = 'button';
+    pinBtn.title = isPinned ? 'Unpin default' : 'Pin as default';
+    pinBtn.setAttribute('aria-label', isPinned ? 'Unpin default' : 'Pin as default');
+    pinBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 22 12 18.27 5.82 22 7 14.14l-5-4.87 6.91-1.01z"/></svg>';
+    actionsEl.appendChild(pinBtn);
+
+    const editBtn = document.createElement('button');
+    editBtn.className = 'tool-item-icon-btn tool-edit-btn';
+    editBtn.type = 'button';
+    editBtn.title = 'Edit tool';
+    editBtn.setAttribute('aria-label', 'Edit tool');
+    editBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>';
+    actionsEl.appendChild(editBtn);
+
+    right.appendChild(actionsEl);
+
+    if (shortcutLabel) {
+      const shortcutEl = document.createElement('span');
+      shortcutEl.className = 'tool-item-shortcut';
+      shortcutEl.textContent = shortcutLabel;
+      right.appendChild(shortcutEl);
+    }
+
+    item.appendChild(left);
+    item.appendChild(right);
 
     item.addEventListener('click', () => {
       openToolAsNewChat(toolId);
     });
 
-    const pinBtn = item.querySelector('.tool-pin-btn');
-    pinBtn?.addEventListener('click', (event) => {
+    pinBtn.addEventListener('click', (event) => {
       event.stopPropagation();
       void toggleDefaultTemplate(toolId);
     });
 
-    const editBtn = item.querySelector('.tool-edit-btn');
-    editBtn?.addEventListener('click', (event) => {
+    editBtn.addEventListener('click', (event) => {
       event.stopPropagation();
       window.dispatchEvent(new CustomEvent('openEditModal', { detail: tool }));
     });
@@ -497,25 +767,38 @@ function renderHistoryRail() {
 
     const title = String(conversation?.latest?.template_name || 'Untitled Chat');
     const date = conversation?.latest?.updated_at || conversation?.latest?.created_at || '';
-    const dateText = date ? new Date(date).toLocaleString() : '';
+    const dateText = formatHistoryRailTimestamp(date);
+    const modelText = String(conversation?.latest?.model || '').trim() || 'Unknown model';
+    const metaText = dateText ? `${dateText} · ${modelText}` : modelText;
 
-    item.innerHTML = `
-      <div class="history-item-left">
-        <div class="history-item-title">${title}</div>
-        <div class="history-item-meta">${dateText}</div>
-        <div class="history-item-meta">${getConversationSnippet(conversation)}</div>
-      </div>
-      <div class="history-item-actions">
-        <button class="history-item-icon-btn history-delete-btn" type="button" title="Delete chat" aria-label="Delete chat">×</button>
-      </div>
-    `;
+    const infoEl = document.createElement('div');
+    infoEl.className = 'history-item-info';
+
+    const titleEl = document.createElement('div');
+    titleEl.className = 'history-item-title';
+    titleEl.textContent = title;
+    infoEl.appendChild(titleEl);
+
+    const metaEl = document.createElement('div');
+    metaEl.className = 'history-item-meta';
+    metaEl.textContent = metaText;
+    infoEl.appendChild(metaEl);
+
+    const deleteBtn = document.createElement('button');
+    deleteBtn.className = 'history-item-dismiss history-delete-btn';
+    deleteBtn.type = 'button';
+    deleteBtn.title = 'Delete chat';
+    deleteBtn.setAttribute('aria-label', 'Delete chat');
+    deleteBtn.textContent = '✕';
+
+    item.appendChild(infoEl);
+    item.appendChild(deleteBtn);
 
     item.addEventListener('click', () => {
       void openHistoryConversation(conversation.id);
     });
 
-    const deleteBtn = item.querySelector('.history-delete-btn');
-    deleteBtn?.addEventListener('click', (event) => {
+    deleteBtn.addEventListener('click', (event) => {
       event.stopPropagation();
       void handleDeleteHistoryConversation(conversation.id, title);
     });
@@ -523,7 +806,6 @@ function renderHistoryRail() {
     listEl.appendChild(item);
   });
 }
-
 /**
  * Render web-search toggle state.
  * @returns {void}
@@ -532,6 +814,17 @@ function renderWebSearchToggle() {
   const webBtn = document.getElementById('webSearchToggleBtn');
   if (!webBtn) return;
   webBtn.classList.toggle('is-active', chatWebSearchEnabled);
+}
+
+/**
+ * Render status bar with tool/chat counts.
+ * @returns {void}
+ */
+function renderStatusBar() {
+  const toolsEl = document.getElementById('statusbarToolsCount');
+  const chatsEl = document.getElementById('statusbarChatsCount');
+  if (toolsEl) toolsEl.textContent = String(templates.length);
+  if (chatsEl) chatsEl.textContent = String(historyConversations.length);
 }
 
 /**
@@ -563,7 +856,16 @@ function renderChatView() {
   }
 
   messagesEl.innerHTML = '';
-  renderMessages.forEach((message) => {
+  renderMessages.forEach((message, index) => {
+    // Add separator between assistant and user messages
+    if (index > 0) {
+      const prevMessage = renderMessages[index - 1];
+      if (prevMessage?.role === 'assistant' && message.role === 'user') {
+        const separator = document.createElement('div');
+        separator.className = 'chat-turn-separator';
+        messagesEl.appendChild(separator);
+      }
+    }
     const isEditing = activeMessageEditId === message.id;
     const wrapper = document.createElement('div');
     wrapper.className = `chat-msg ${message.role === 'assistant' ? 'assistant' : 'user'}`;
@@ -576,6 +878,7 @@ function renderChatView() {
       editor.value = message.content;
       editor.rows = 3;
       editor.dataset.messageId = message.id;
+      configureMessageEditor(editor);
       body.appendChild(editor);
     } else {
       const content = document.createElement('div');
@@ -598,6 +901,19 @@ function renderChatView() {
   });
 
   messagesEl.scrollTop = messagesEl.scrollHeight;
+}
+
+/**
+ * Configure one chat message editor for bounded autosize behavior.
+ * @param {HTMLTextAreaElement} editor
+ * @returns {void}
+ */
+function configureMessageEditor(editor) {
+  if (!(editor instanceof HTMLTextAreaElement)) return;
+  editor.addEventListener('input', () => {
+    autoResizeTextarea(editor);
+  });
+  autoResizeTextarea(editor);
 }
 
 /**
@@ -632,6 +948,7 @@ function toggleMessageEdit(messageId) {
   renderChatView();
   const editor = document.querySelector(`.chat-msg-editor[data-message-id="${messageId}"]`);
   if (editor instanceof HTMLTextAreaElement) {
+    autoResizeTextarea(editor);
     editor.focus();
     editor.setSelectionRange(editor.value.length, editor.value.length);
   }
@@ -728,10 +1045,8 @@ function toggleParamsPopover() {
   }
 
   renderParamsPopover();
-  const rect = button.getBoundingClientRect();
-  popover.style.left = `${rect.left}px`;
-  popover.style.bottom = `${window.innerHeight - rect.top + 8}px`;
   popover.classList.add('is-visible');
+  positionParamsPopover();
 }
 
 /**
@@ -742,6 +1057,55 @@ function closeParamsPopover() {
   const popover = document.getElementById('paramsPopover');
   if (!popover) return;
   popover.classList.remove('is-visible');
+}
+
+/**
+ * Position params popover above and horizontally centered to its trigger button.
+ * @returns {void}
+ */
+function positionParamsPopover() {
+  const button = document.getElementById('paramsBtn');
+  const popover = document.getElementById('paramsPopover');
+  if (!button || !popover || !popover.classList.contains('is-visible')) return;
+
+  const buttonRect = button.getBoundingClientRect();
+  const popoverRect = popover.getBoundingClientRect();
+  const margin = 8;
+  const maxLeft = window.innerWidth - popoverRect.width - margin;
+  const centeredLeft = buttonRect.left + (buttonRect.width / 2) - (popoverRect.width / 2);
+  const nextLeft = Math.min(Math.max(centeredLeft, margin), Math.max(margin, maxLeft));
+  const nextBottom = window.innerHeight - buttonRect.top + margin;
+
+  popover.style.left = `${nextLeft}px`;
+  popover.style.bottom = `${nextBottom}px`;
+}
+
+/**
+ * Auto-resize one textarea up to its CSS max-height and toggle vertical scrolling when capped.
+ * @param {HTMLTextAreaElement|null} textarea
+ * @returns {void}
+ */
+function autoResizeTextarea(textarea) {
+  if (!(textarea instanceof HTMLTextAreaElement)) return;
+
+  const styles = window.getComputedStyle(textarea);
+  const minHeight = Number.parseFloat(styles.minHeight) || 0;
+  const maxHeight = Number.parseFloat(styles.maxHeight) || Number.POSITIVE_INFINITY;
+
+  textarea.style.height = 'auto';
+
+  const nextHeight = Math.max(minHeight, Math.min(textarea.scrollHeight, maxHeight));
+  textarea.style.height = `${nextHeight}px`;
+  textarea.style.overflowY = textarea.scrollHeight > maxHeight ? 'auto' : 'hidden';
+}
+
+/**
+ * Auto-resize main composer textarea.
+ * @param {HTMLTextAreaElement|null} textarea
+ * @returns {void}
+ */
+function autoResizeComposerInput(textarea) {
+  autoResizeTextarea(textarea);
 }
 /**
  * Build messages from persisted turns.
@@ -793,6 +1157,7 @@ function openToolAsNewChat(toolId) {
   renderContextPanel();
   renderAttachmentList();
   renderWebSearchToggle();
+  renderStatusBar();
   renderChatView();
 }
 
@@ -889,6 +1254,7 @@ async function refreshTemplates() {
     renderToolsList();
     renderContextPanel();
   }
+  renderStatusBar();
 }
 
 /**
@@ -925,6 +1291,39 @@ async function refreshHistoryList(query = '') {
   }
 
   renderHistoryRail();
+  renderStatusBar();
+}
+
+/**
+ * Handle one interaction-created event in main renderer history state.
+ * @param {object} interaction
+ * @returns {Promise<void>}
+ */
+async function handleInteractionCreated(interaction) {
+  if (String(activeHistoryQuery || '').trim()) {
+    await refreshHistoryList(activeHistoryQuery);
+    return;
+  }
+
+  if (!upsertHistoryInteraction(interaction)) return;
+  renderHistoryRail();
+  renderStatusBar();
+}
+
+/**
+ * Handle one interaction-updated event in main renderer history state.
+ * @param {object} interaction
+ * @returns {Promise<void>}
+ */
+async function handleInteractionUpdated(interaction) {
+  if (String(activeHistoryQuery || '').trim()) {
+    await refreshHistoryList(activeHistoryQuery);
+    return;
+  }
+
+  if (!upsertHistoryInteraction(interaction)) return;
+  renderHistoryRail();
+  renderStatusBar();
 }
 
 /**
@@ -932,30 +1331,134 @@ async function refreshHistoryList(query = '') {
  * @returns {Promise<void>}
  */
 async function refreshConnectStatus() {
-  const button = document.getElementById('connectStatusBtn');
-  if (!button) return;
+  const statusPill = document.getElementById('connectStatusPill');
+  const statusDot = document.getElementById('statusDot');
+  const statusText = document.getElementById('statusText');
+  if (!statusPill || !statusDot || !statusText) return;
   try {
     const status = await window.electronAPI.getOpenRouterAuthStatus();
-    button.textContent = status?.hasKey ? 'Connected' : 'Not Connected';
+    const isConnected = status?.hasKey || false;
+    statusDot.style.background = isConnected ? 'var(--green)' : 'var(--red)';
+    statusText.textContent = isConnected ? 'Connected' : 'Not Connected';
+    statusPill.style.background = isConnected ? 'var(--green-soft)' : 'rgba(243,139,168,0.12)';
+    statusPill.style.color = isConnected ? 'var(--green)' : 'var(--red)';
   } catch (_error) {
-    button.textContent = 'Connect Status';
+    statusDot.style.background = 'var(--red)';
+    statusText.textContent = 'Not Connected';
+    statusPill.style.background = 'rgba(243,139,168,0.12)';
+    statusPill.style.color = 'var(--red)';
   }
 }
 
 /**
+ * Normalize one hotkey into display-ready label text.
+ * @param {string} hotkey
+ * @returns {string}
+ */
+function formatHotkeyLabel(hotkey) {
+  const value = String(hotkey || '').trim();
+  if (!value) return '';
+  return formatHotkeyForDisplay(value).trim();
+}
+
+/**
+ * Render one empty-state hotkey hint.
+ * @param {string} formattedHotkey
+ * @returns {void}
+ */
+function renderEmptyStateHotkeyHint(formattedHotkey) {
+  const hintEl = document.getElementById('emptyStateHotkeyHint');
+  if (!hintEl) return;
+
+  const hotkey = String(formattedHotkey || '').trim();
+  hintEl.innerHTML = '';
+
+  if (!hotkey) {
+    hintEl.textContent = 'your shortcut';
+    return;
+  }
+
+  const parts = hotkey.split('+').map((part) => part.trim()).filter(Boolean);
+  if (!parts.length) {
+    hintEl.textContent = hotkey;
+    return;
+  }
+
+  parts.forEach((part, index) => {
+    if (index > 0) hintEl.appendChild(document.createTextNode('+'));
+    const keyEl = document.createElement('kbd');
+    keyEl.textContent = part;
+    hintEl.appendChild(keyEl);
+  });
+}
+
+/**
  * Refresh global hotkey badge text.
+ * @param {string} [hotkeyOverride]
  * @returns {Promise<void>}
  */
-async function refreshHotkeyChip() {
+async function refreshHotkeyChip(hotkeyOverride = '') {
   const chip = document.getElementById('hotkeyChip');
-  if (!chip) return;
+  const override = String(hotkeyOverride || '').trim();
+  if (!chip) {
+    renderEmptyStateHotkeyHint(formatHotkeyLabel(override));
+    return;
+  }
 
   try {
-    const hotkey = await window.electronAPI.getHotkey();
-    chip.textContent = hotkey ? formatHotkeyForDisplay(hotkey) : '';
-    chip.hidden = !hotkey;
+    const hotkey = override || await window.electronAPI.getHotkey();
+    const formattedHotkey = formatHotkeyLabel(hotkey);
+    chip.textContent = formattedHotkey;
+    chip.hidden = !formattedHotkey;
+    renderEmptyStateHotkeyHint(formattedHotkey);
   } catch (_error) {
     chip.hidden = true;
+    renderEmptyStateHotkeyHint('');
+  }
+}
+
+/**
+ * Resolve current app theme from document state.
+ * @returns {'light'|'dark'}
+ */
+function getCurrentAppTheme() {
+  return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+}
+
+/**
+ * Render main-header theme toggle button state.
+ * @returns {void}
+ */
+function renderThemeToggle() {
+  const themeToggleBtn = document.getElementById('themeToggleBtn');
+  if (!themeToggleBtn) return;
+  const currentTheme = getCurrentAppTheme();
+  const isDark = currentTheme === 'dark';
+  const nextThemeLabel = isDark ? 'light' : 'dark';
+  themeToggleBtn.innerHTML = '&#9680;';
+  themeToggleBtn.setAttribute('aria-pressed', isDark ? 'true' : 'false');
+  themeToggleBtn.title = `Switch to ${nextThemeLabel} mode`;
+  themeToggleBtn.setAttribute('aria-label', `Switch to ${nextThemeLabel} mode`);
+}
+
+/**
+ * Toggle persisted app theme from main-header control.
+ * @returns {Promise<void>}
+ */
+async function toggleHeaderTheme() {
+  const nextTheme = getCurrentAppTheme() === 'dark' ? 'light' : 'dark';
+  try {
+    const result = await window.electronAPI.setAppTheme(nextTheme);
+    if (!result?.success) {
+      showNotification(result?.error || 'Failed to update app theme.', 'error');
+      renderThemeToggle();
+      return;
+    }
+    applyThemeToDocument(result.theme || nextTheme);
+    renderThemeToggle();
+  } catch (error) {
+    showNotification(error?.message || 'Failed to update app theme.', 'error');
+    renderThemeToggle();
   }
 }
 /**
@@ -998,6 +1501,7 @@ async function sendDetailMessage() {
   pendingAssistantText = '';
   isMainStreaming = true;
   inputEl.value = '';
+  autoResizeComposerInput(inputEl);
   closeParamsPopover();
   maybeAutoCollapseContextPanel();
   renderChatView();
@@ -1132,6 +1636,9 @@ function setupComposerListeners() {
     event.preventDefault();
     void sendDetailMessage();
   });
+  inputEl?.addEventListener('input', () => {
+    autoResizeComposerInput(inputEl);
+  });
 
   addAttachmentBtn?.addEventListener('click', () => {
     if (attachmentInput instanceof HTMLInputElement) attachmentInput.click();
@@ -1159,6 +1666,12 @@ function setupComposerListeners() {
   paramsBtn?.addEventListener('click', () => {
     toggleParamsPopover();
   });
+
+  autoResizeComposerInput(inputEl);
+
+  window.addEventListener('resize', () => {
+    positionParamsPopover();
+  });
 }
 
 /**
@@ -1166,15 +1679,18 @@ function setupComposerListeners() {
  * @returns {void}
  */
 function setupNavigationListeners() {
-  const railToggleBtn = document.getElementById('railToggleBtn');
+  const sidebarCollapseToggle = document.getElementById('sidebarCollapseToggle');
   const railToolsBtn = document.getElementById('railToolsBtn');
   const railHistoryBtn = document.getElementById('railHistoryBtn');
   const historySearchInput = document.getElementById('railHistorySearchInput');
-  const connectStatusBtn = document.getElementById('connectStatusBtn');
   const settingsBtn = document.getElementById('settingsBtn');
+  const connectStatusPill = document.getElementById('connectStatusPill');
+  const themeToggleBtn = document.getElementById('themeToggleBtn');
   const contextToggleBtn = document.getElementById('templateContextToggleBtn');
+  const modelPill = document.getElementById('modelPill');
+  const modelDropdown = document.getElementById('modelDropdown');
 
-  railToggleBtn?.addEventListener('click', () => {
+  sidebarCollapseToggle?.addEventListener('click', () => {
     const sidebar = document.getElementById('leftRail');
     if (!sidebar) return;
     const collapsed = sidebar.dataset.collapsed === 'true';
@@ -1194,16 +1710,37 @@ function setupNavigationListeners() {
     void refreshHistoryList(value);
   });
 
-  connectStatusBtn?.addEventListener('click', () => {
-    void openSettingsModal({ section: 'openrouter' });
-  });
-
   settingsBtn?.addEventListener('click', () => {
     void openSettingsModal();
   });
 
+  connectStatusPill?.addEventListener('click', () => {
+    void openSettingsModal({ section: 'openrouter' });
+  });
+
+  themeToggleBtn?.addEventListener('click', () => {
+    void toggleHeaderTheme();
+  });
+
   contextToggleBtn?.addEventListener('click', () => {
     toggleContextPanel(true);
+  });
+
+  // Model Dropdown Toggle
+  modelPill?.addEventListener('click', (event) => {
+    event.stopPropagation();
+    if (!modelDropdown) return;
+    const isVisible = modelDropdown.classList.contains('visible');
+    modelDropdown.classList.toggle('visible', !isVisible);
+  });
+
+  // Close model dropdown on outside click
+  document.addEventListener('click', (event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    if (target.closest('#modelDropdown') || target.closest('#modelPill')) return;
+    const dropdown = document.getElementById('modelDropdown');
+    if (dropdown) dropdown.classList.remove('visible');
   });
 
   document.addEventListener('click', (event) => {
@@ -1317,6 +1854,14 @@ function setupRuntimeEvents() {
     handleMainStreamComplete(payload);
   });
 
+  window.electronAPI.onInteractionCreated?.((interaction) => {
+    void handleInteractionCreated(interaction);
+  });
+
+  window.electronAPI.onInteractionUpdated?.((interaction) => {
+    void handleInteractionUpdated(interaction);
+  });
+
   window.electronAPI.onLlmError((payload) => {
     if (isMainStreaming) {
       isMainStreaming = false;
@@ -1331,6 +1876,10 @@ function setupRuntimeEvents() {
     void refreshConnectStatus();
   });
 
+  window.electronAPI.onAppThemeChanged?.(() => {
+    renderThemeToggle();
+  });
+
   window.addEventListener('history-bulk-deleted', () => {
     void refreshHistoryList(activeHistoryQuery);
   });
@@ -1341,6 +1890,11 @@ function setupRuntimeEvents() {
 
   window.addEventListener('templates-changed', () => {
     void refreshTemplates();
+  });
+
+  window.addEventListener('hotkey-updated', (event) => {
+    const hotkey = String(event?.detail?.hotkey || '').trim();
+    void refreshHotkeyChip(hotkey);
   });
 }
 
@@ -1375,10 +1929,12 @@ async function init() {
   await refreshHistoryList('');
   await refreshConnectStatus();
   await refreshHotkeyChip();
+  renderThemeToggle();
 
   initModelSelector();
   renderAttachmentList();
   renderWebSearchToggle();
+  renderStatusBar();
   renderChatView();
   setSidebarTab('tools');
 

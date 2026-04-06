@@ -4,7 +4,7 @@
 
 Template hotkey implementation and centralized global shortcut orchestration.
 
-**Last Updated**: March 21, 2026
+**Last Updated**: April 6, 2026
 
 ## Current State Summary
 
@@ -177,6 +177,30 @@ Template hotkey implementation and centralized global shortcut orchestration.
   - history list container now uses strict flex-bounded scrolling so long chat histories scroll reliably,
   - detail workspace restored to fixed composer behavior (`detail-body` overflow hidden with scroll in content pane),
   - detail summary/chat pane now handles overflow while composer stays visible at the bottom.
+
+## Recent Changes (April 2026)
+
+- Main-window template context chips now resolve from tool feature metadata with explicit fallback behavior: tools with supported features render the full chip set (`Chat`, `Screenshot`, `Web Search`, `Shortcut`) with used chips highlighted and unused chips muted, while tools with no supported features render only `Basic`.
+- Shortcut feature chips now follow the same active/inactive styling semantics as other feature chips, with active shortcut chips showing the formatted hotkey combination.
+- Main-window empty chat guidance now renders the current global hotkey dynamically (same source as the top-right shortcut chip) instead of hardcoded `Ctrl+Space`.
+- Added renderer listener for `hotkey-updated` so both the top-right hotkey chip and empty-state shortcut hint refresh immediately after settings hotkey save/reset.
+- Added a main-window top-right theme switcher button in the menubar so users can toggle `light`/`dark` without opening Settings.
+- Main-window theme switcher now reflects current theme state (`Light`/`Dark`) and persists updates through existing `set-app-theme` IPC flow.
+- Main-window chat composer textarea (`#detailComposerInput`) now auto-expands while typing up to 10 visible lines, then switches to internal vertical scrolling without growing further.
+- Main-window message edit mode textarea (`.chat-msg-editor`) now auto-expands while typing up to 10 visible lines and switches to internal vertical scrolling when content exceeds the cap.
+- Main-window composer input shell now follows mock focus behavior with accent border highlight on `:focus-within`, and the composer textarea remains non-resizable (no native resize handle).
+- Sidebar `New Tool` and `Library` footer actions now align to the C3 mock styling with transparent backgrounds, dotted outlines, and a library book-stack icon label.
+- Params popover placement now anchors directly above `#paramsBtn` with horizontal centering to the trigger button and viewport clamping to prevent right-shift drift.
+- Sidebar collapse/expand now preserves scroll offsets for both tool and history lists and the collapse handle no longer overlays the full sidebar height, preventing interference with list scrolling and scrollbar interaction.
+- Sidebar collapse toggle is now embedded in the same row as `Tools/History` with an always-opaque surface and dedicated width so it remains visible and clickable without overlapping tab hit areas.
+- Sidebar tools remain strict single-pin (`default_template_id`) to align with hotkey execution (`tryRunPinnedDefaultTemplate`), while still rendering the pinned default at the top of the list.
+- Sidebar tool rows now render shortcut labels in a consistent right-aligned slot and only show labels for valid shortcut strings; the pinned default star remains visible even when another tool is selected.
+- Sidebar tool-row actions now use the C3 mock SVG icon set for pin/edit; pin visibility is limited to hovered/active rows unless pinned, and shortcut labels stay at the far-right edge when present.
+- Sidebar history rows now follow compact C3 metadata format (`timestamp · model`) and no longer render chat prompt/response snippet text in the rail list.
+
+- Restored event-driven main-window history sync in `src/renderer/app.js` by subscribing to `interaction-created` and `interaction-updated` IPC events.
+- Main-window history rail now performs local conversation-aware upserts and reorders chats by latest activity immediately when new turns are created or updated.
+- Interaction event handling now preserves search correctness by refreshing query results when history search is active instead of applying local upserts.
 
 ## Near-Term Notes
 
