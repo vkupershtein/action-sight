@@ -164,6 +164,7 @@ class TemplateDatabase {
   }
 
   addTemplate(template) {
+    this.assertTemplateNameAvailable(template?.name);
     const stmt = this.db.prepare(`
       INSERT INTO templates (
         name,
@@ -182,8 +183,9 @@ class TemplateDatabase {
     if (!normalized.template_hotkey) {
       normalized.template_hotkey = this.getFirstAvailableDefaultTemplateHotkey();
     }
+    const normalizedName = this.normalizeTemplateName(template?.name);
     const info = stmt.run(
-      template.name,
+      normalizedName,
       template.prompt,
       normalized.template_hotkey,
       normalized.allow_pre_send_input,
@@ -197,6 +199,7 @@ class TemplateDatabase {
   }
 
   updateTemplate(id, template) {
+    this.assertTemplateNameAvailable(template?.name, id);
     const stmt = this.db.prepare(`
       UPDATE templates 
       SET name = ?, prompt = ?, template_hotkey = ?, allow_pre_send_input = ?, allow_screenshot_input = ?, allow_image_input = ?, allow_pdf_input = ?, enable_web_search = ?
@@ -204,8 +207,9 @@ class TemplateDatabase {
     `);
     
     const normalized = this.normalizeTemplateInput(template);
+    const normalizedName = this.normalizeTemplateName(template?.name);
     stmt.run(
-      template.name,
+      normalizedName,
       template.prompt,
       normalized.template_hotkey,
       normalized.allow_pre_send_input,
@@ -841,6 +845,62 @@ class TemplateDatabase {
   templateExistsByNameAndPrompt(name, prompt) {
     const row = this.db.prepare('SELECT 1 FROM templates WHERE name = ? AND prompt = ? LIMIT 1').get(name, prompt);
     return Boolean(row);
+  }
+
+  /**
+   * Normalize template name for identity/validation checks.
+   * @param {string} value
+   * @returns {string}
+   */
+  normalizeTemplateName(value) {
+    return typeof value === 'string' ? value.trim() : '';
+  }
+
+  /**
+   * Check whether a template name already exists in storage.
+   * Matching is case-insensitive and ignores leading/trailing spaces.
+   * @param {string} name
+   * @param {number|null} excludeId
+   * @returns {boolean}
+   */
+  templateNameExists(name, excludeId = null) {
+    const normalizedName = this.normalizeTemplateName(name);
+    if (!normalizedName) return false;
+
+    if (Number.isFinite(Number(excludeId)) && Number(excludeId) > 0) {
+      const row = this.db.prepare(`
+        SELECT 1
+        FROM templates
+        WHERE lower(trim(name)) = lower(trim(?))
+          AND id != ?
+        LIMIT 1
+      `).get(normalizedName, Number(excludeId));
+      return Boolean(row);
+    }
+
+    const row = this.db.prepare(`
+      SELECT 1
+      FROM templates
+      WHERE lower(trim(name)) = lower(trim(?))
+      LIMIT 1
+    `).get(normalizedName);
+    return Boolean(row);
+  }
+
+  /**
+   * Enforce unique template-name constraint.
+   * @param {string} name
+   * @param {number|null} excludeId
+   * @returns {void}
+   */
+  assertTemplateNameAvailable(name, excludeId = null) {
+    const normalizedName = this.normalizeTemplateName(name);
+    if (!normalizedName) {
+      throw new Error('Template name is required.');
+    }
+    if (this.templateNameExists(normalizedName, excludeId)) {
+      throw new Error(`Template name "${normalizedName}" already exists.`);
+    }
   }
 
   /**

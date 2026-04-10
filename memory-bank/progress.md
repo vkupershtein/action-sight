@@ -5,11 +5,27 @@
 Functional and stable on the OpenRouter API flow.
 
 **Version**: 2.3.0
-**Last Updated**: April 6, 2026
+**Last Updated**: April 9, 2026
 
 ## Recent Milestones
 
 ### April 2026
+
+- Restyled the Template Edit and Template Catalog modals plus the Template Selector window to Direction C mock-C style while preserving existing behavior and IPC contracts.
+- Added scoped modal CSS overrides under `.modal-root #templateModal` and `.modal-root #catalogModal` to enforce opaque layered surfaces, explicit typography, and preserved content scrolling in dark/light themes.
+- Refreshed `src/renderer/template-selector.css` to an opaque mock-C token system (container/cards/inputs/buttons/selects/active states) without changing selector HTML structure or JS keyboard/mouse logic.
+- Follow-up template modal parity pass: restructured the template modal `Advanced Features` section into explicit `Hotkey` and `Features` groups and tightened hotkey/checkbox/action-button styling to align with the compact mock presentation, while preserving all existing control IDs and handlers.
+- Updated template catalog button logic to mock semantics: cards now show `Installed!` for templates already present in tools and `Install` for not-yet-installed templates, with installed buttons rendered disabled and catalog state refreshed after template changes.
+- Fixed catalog installed-state labeling bug: replaced state-module template lookup with live `getTemplates` IPC cache refresh on catalog open, on install, and on `templates-changed`, so `Installed!/Install` button text now reflects current palette state reliably.
+- Added template-name uniqueness enforcement in `electron/database.js` (case-insensitive + trimmed) for add/update operations so duplicate tool names are rejected app-wide.
+- Updated catalog installed identity to name-only and changed installed action rendering from button to a green `Installed!` status label style.
+
+- Refactored response review modal to match Direction C C3 chat surface:
+  - replaced single-response textarea/read-view layout with transcript-style chat messages and C3 context/composer structure,
+  - kept existing footer workflow actions (`Replace`, `To App`, `Close`) and existing IPC/query contracts,
+  - removed review-specific top response toolbar/header controls,
+  - added per-message transcript toolbar actions (edit/read toggle + copy) in review chat,
+  - updated default review edit behavior: when `allowReplace=1`, newest assistant message auto-enters edit mode on open and after each completed assistant turn; when `allowReplace=0`, all messages default to read mode while edit controls remain available.
 
 - Updated template context feature-chip rendering in `src/renderer/app.js`:
   - tool feature support is now resolved from template metadata (explicit `supportedFeatures`/`supported_features` when present, with compatibility fallback to existing boolean fields and template hotkey),
@@ -36,6 +52,10 @@ Functional and stable on the OpenRouter API flow.
 - Restored main-window history real-time sync in `src/renderer/app.js` by wiring renderer subscriptions to `onInteractionCreated` and `onInteractionUpdated`.
 - Added conversation-aware local history upsert logic in main renderer state (`conversation_id`, `turn_index`, interaction-id preference) so new chats and updates appear instantly without waiting for app restart.
 - Added search-mode guard for event-driven history sync: active queries now trigger `refreshHistoryList(activeHistoryQuery)` instead of local upserts to keep search results consistent.
+- Implemented Settings modal redesign to Direction C mock style with:
+  - in-modal sidebar navigation + scrollable settings content layout,
+  - section nav click-to-scroll and active-item sync on manual content scroll,
+  - preserved functionality for Hotkey, Startup, Appearance, OpenRouter, Provider Model Overrides, LLM Parameters, Import / Export, and History Cleanup.
 
 ### March 2026
 

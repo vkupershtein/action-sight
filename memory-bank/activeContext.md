@@ -4,7 +4,7 @@
 
 Template hotkey implementation and centralized global shortcut orchestration.
 
-**Last Updated**: April 6, 2026
+**Last Updated**: April 9, 2026
 
 ## Current State Summary
 
@@ -179,6 +179,25 @@ Template hotkey implementation and centralized global shortcut orchestration.
   - detail summary/chat pane now handles overflow while composer stays visible at the bottom.
 
 ## Recent Changes (April 2026)
+
+- Restyled Template Edit modal (`#templateModal`), Template Catalog modal (`#catalogModal`), and Template Selector window (`template-selector.css`) to Direction C mock-C visual language while preserving existing fields, actions, event handlers, and IPC contracts.
+- Added scoped modal-layer styling for template/catalog surfaces in `src/renderer/modals.css` with explicit typography assignments, opaque layered dark/light surfaces, and bounded scroll containers (`min-height: 0` + intended `overflow-y` regions).
+- Updated template selector theme tokens and component styling to remove translucent/glass treatments and use opaque layered surfaces for container/cards/inputs/buttons/selects in both themes, while keeping existing carousel/search/keyboard behavior unchanged.
+- Refined Template Edit modal structure/style to match mock section rhythm more closely: split `Advanced Features` into dedicated `Hotkey` and `Features` groups in `src/renderer/modals/template-modal.html`, and tuned hotkey row container, compact action buttons, uppercase feature labels, checkbox sizing, and footer button proportions in `src/renderer/modals.css` without changing modal behavior.
+- Added catalog modal parity pass for compact cards: switched renderer output in `src/renderer/modules/modals/catalog-modal.js` from full prompt blocks to one-line preview text + feature/category chips, and updated `#catalogModal` scoped styles in `src/renderer/modals.css` for Inter typography and tighter card/tag layout.
+- Updated catalog install action semantics to match mock behavior: catalog cards now resolve installed-state against current tools (`name + prompt` identity) and render `Installed!` (disabled) for existing templates or `Install` (enabled) for new entries; list now re-renders on add and `templates-changed` events.
+- Fixed catalog installed-state sync bug by moving installed detection to a live IPC-backed cache (`window.electronAPI.getTemplates()`) in `src/renderer/modules/modals/catalog-modal.js`; this avoids stale state-module reads and keeps `Installed!/Install` labels accurate when opening catalog and after template changes.
+- Enforced unique template identity by name at DB save boundaries: `electron/database.js` now validates template-name availability (case-insensitive, trimmed) on add/update and throws explicit duplicate-name errors, preventing same-name tools across all save paths.
+- Catalog installed-state identity now relies on template name only (normalized lowercase/trim) and `Installed!` is rendered as a non-button green status label in `#catalogModal` styling.
+
+- Refactored response review modal to C3 chat-surface parity:
+  - replaced single-response edit/read pane with transcript-style message rendering matching main chat (`template context panel + chat messages + C3 composer`),
+  - removed review-only top response toolbar/header controls while preserving existing footer actions (`Replace`, `To App`, `Close`),
+  - added per-message edit/read toggle and copy actions in the review transcript,
+  - added default-edit behavior for the latest assistant message when Replace is allowed (on open and after each completed assistant turn), while replace-disabled sessions default all messages to read mode but keep edit controls available.
+- Fixed a response-review streaming regression after C3 refactor: when review opened with an empty initial response, transcript context is now seeded before streaming render so assistant output appears live and persists on completion.
+- Restyled the Settings modal to Direction C mock style with a two-pane layout (left settings sidebar + right scrollable content), while preserving all existing settings sections and controls including Provider Models, Import / Export, and History Cleanup.
+- Added settings sidebar navigation with smooth section scrolling and active-section sync while manually scrolling settings content; existing deep-link opens (`openSettingsModal({ section })`) now land inside the new sidebar flow.
 
 - Main-window template context chips now resolve from tool feature metadata with explicit fallback behavior: tools with supported features render the full chip set (`Chat`, `Screenshot`, `Web Search`, `Shortcut`) with used chips highlighted and unused chips muted, while tools with no supported features render only `Basic`.
 - Shortcut feature chips now follow the same active/inactive styling semantics as other feature chips, with active shortcut chips showing the formatted hotkey combination.

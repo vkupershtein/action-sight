@@ -50,6 +50,8 @@ export function getDomElements() {
       templateAutoReplaceCheckbox: document.getElementById('templateAutoReplace'),
 
       settingsModal: document.getElementById('settingsModal'),
+      settingsNav: document.getElementById('settingsNav'),
+      settingsContent: document.getElementById('settingsContent'),
       closeSettingsModalBtn: document.getElementById('closeSettingsModal'),
       hotkeyInput: document.getElementById('hotkeyInput'),
       recordHotkeyBtn: document.getElementById('recordHotkeyBtn'),
