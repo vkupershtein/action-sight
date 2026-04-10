@@ -983,6 +983,20 @@ body {
   margin: 0.4em 0;
 }
 
+.chat-msg-content ul,
+.chat-msg-content ol {
+  padding-left: 1.5em;
+}
+
+.chat-msg-content li + li {
+  margin-top: 0.2em;
+}
+
+.chat-msg-content li > ul,
+.chat-msg-content li > ol {
+  margin-top: 0.2em;
+}
+
 .chat-msg-content pre {
   background: var(--bg-surface);
   border: 1px solid var(--border);

@@ -24,7 +24,7 @@ PromptCatcher uses a standard Electron split between main and renderer processes
 | - History and details        |
 | - Settings and onboarding    |
 | - Template selector modal    |
-| - Response review modal      |
+| - Response review window     |
 +-----------------------------+
 ```
 
@@ -53,9 +53,10 @@ Responsibilities:
 
 ### 2. Workflow Manager (`electron/workflow-manager.js`)
 
-- Orchestrates the modal workflow.
-- Starts background LLM requests and streams updates to the response review modal.
+- Orchestrates template-selector modal + response-review window workflow.
+- Starts background LLM requests and streams updates to the response-review window.
 - Handles cancellation, replace text action, and opening the main window.
+- For `To App` transitions, forwards conversation-aware redirect context to the main renderer so the same chat thread can be reopened in-place.
 - Supports history-driven conversation resume that restores conversation metadata and reopens response review in continuation mode.
 - Creates interaction history entries and updates them during streaming.
 
@@ -163,6 +164,9 @@ interactions:
   - tools palette grid as default landing surface
   - tool detail workspace with inline chat + read-only summary metadata before first send
   - detail `Edit` action delegates to the shared template modal flow (`openEditModal`) instead of inline editing
+- Streaming transcript rendering now enforces deterministic bottom-follow behavior:
+  - main chat scroll targeting uses `#chatContainer` (with `#chatMessages` fallback) instead of message-list-only scrolling,
+  - response review auto-scrolls to bottom for every streaming render tick and on stream completion.
 - Main-window sidebar tool ordering uses strict default-template pin semantics (`default_template_id`): the pinned default row is rendered first in `src/renderer/app.js`, and star toggles map directly to `get-default-template-id` / `set-default-template-id`.
 
 ### 8. History Search Service (`electron/history-search.js`)
@@ -203,9 +207,11 @@ If a template enables screenshot mode, workflow performs screenshot selection be
 - Appearance: `get-app-theme`, `set-app-theme`, plus renderer broadcast event `app-theme-changed`.
 - Provider override settings UI uses one popover picker per provider row; selecting `Automatic` clears the stored override (`null` IPC payload), and selecting a model persists that model id.
 - Workflow: `template-selected`, `response-update`, `response-complete`, `replace-text-and-close`, `open-main-window`.
+- `open-main-window` now accepts optional redirect payload (`conversationId`, `templateId`, `templateName`) from response review.
+- Main-window redirect event: `open-conversation-in-main` (workflow -> main renderer) requests opening a specific conversation with fallback context.
 - LLM requests: `llm-request`, `get-openrouter-key-status`, `set-openrouter-api-key`.
 - LLM requests now support stream targeting metadata (`streamTarget`) so streaming updates can be routed to:
-  - response-review modal events (`response-update`, `response-complete`)
+  - response-review window events (`response-update`, `response-complete`)
   - main-window inline chat events (`main-response-update`, `main-response-complete`)
 - History: `get-interactions`, `get-interaction-conversation`, `resume-interaction-conversation`, `delete-interaction`, `delete-interaction-conversation`, plus update events.
 - History bulk delete: `preview-delete-interactions-by-period`, `delete-interactions-by-period` for time-range chat cleanup using conversation last-activity timestamps.
@@ -238,7 +244,7 @@ If a template enables screenshot mode, workflow performs screenshot selection be
 - Reason: reliable clipboard capture and paste with precise timing.
 - Tradeoffs: Windows-only, requires build tools for native module compilation.
 
-### Modal-first workflow
+### Selector-modal + review-window workflow
 
 - Reason: keep users in their current app with minimal context switching.
 - Tradeoffs: more window coordination complexity.

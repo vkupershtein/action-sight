@@ -4,13 +4,13 @@
 
 Template hotkey implementation and centralized global shortcut orchestration.
 
-**Last Updated**: April 9, 2026
+**Last Updated**: April 10, 2026
 
 ## Current State Summary
 
 - OpenRouter API streaming replaces WebView automation.
 - Global model selection with best-free and provider shortcuts.
-- Response review modal supports streaming, follow-ups, and file attachments.
+- Response review window supports streaming, follow-ups, and file attachments.
 - Templates support parameters, web search toggle, and optional image/PDF input.
 - Interaction history is stored in SQLite and shown in the main window.
 - Closed chats can be resumed from history with restored turn context in response review.
@@ -180,6 +180,24 @@ Template hotkey implementation and centralized global shortcut orchestration.
 
 ## Recent Changes (April 2026)
 
+- Response review now defaults assistant transcript entries to Read mode even when Replace is enabled; auto-edit activation for the latest assistant message on open/stream-complete was removed, while explicit per-message edit toggles remain available.
+- Streaming auto-follow now forces chat viewport to bottom in both chat surfaces when a new send starts and while assistant deltas stream:
+  - main chat now scrolls the actual scroll container (`#chatContainer`) on send/start, stream updates, and stream completion,
+  - response review now always follows bottom during active streaming and also snaps to bottom on stream completion, regardless of prior manual scroll position.
+- `To App` redirection from response review is now conversation-aware:
+  - review sends context payload (`conversationId`, fallback `templateId`/`templateName`) through `open-main-window`,
+  - workflow emits a main-window redirect event (`open-conversation-in-main`) after restoring/focusing the main window,
+  - main renderer consumes that event, opens the exact history conversation when available, keeps history context active, and focuses the composer,
+  - when conversation restore fails, renderer falls back to the related tool chat and shows a notification.
+
+- Fixed markdown list indentation parity across main chat and response review by restoring list spacing styles (`ul/ol` padding + nested list spacing) in `src/renderer/styles.css` and `src/renderer/response-review.css`.
+
+- Converted response review from an always-on-top modal shell to a standalone desktop window:
+  - native OS titlebar/chrome enabled (`frame: true`),
+  - no always-on-top behavior and taskbar visibility enabled (`alwaysOnTop: false`, `skipTaskbar: false`),
+  - resizable review window with minimum size constraints for side-by-side workflows,
+  - OS close actions (`X` / `Alt+F4`) now route through the same workflow close path as the in-app `Close` button with guarded close handling to prevent recursion.
+
 - Restyled Template Edit modal (`#templateModal`), Template Catalog modal (`#catalogModal`), and Template Selector window (`template-selector.css`) to Direction C mock-C visual language while preserving existing fields, actions, event handlers, and IPC contracts.
 - Added scoped modal-layer styling for template/catalog surfaces in `src/renderer/modals.css` with explicit typography assignments, opaque layered dark/light surfaces, and bounded scroll containers (`min-height: 0` + intended `overflow-y` regions).
 - Updated template selector theme tokens and component styling to remove translucent/glass treatments and use opaque layered surfaces for container/cards/inputs/buttons/selects in both themes, while keeping existing carousel/search/keyboard behavior unchanged.
@@ -195,6 +213,7 @@ Template hotkey implementation and centralized global shortcut orchestration.
   - removed review-only top response toolbar/header controls while preserving existing footer actions (`Replace`, `To App`, `Close`),
   - added per-message edit/read toggle and copy actions in the review transcript,
   - added default-edit behavior for the latest assistant message when Replace is allowed (on open and after each completed assistant turn), while replace-disabled sessions default all messages to read mode but keep edit controls available.
+- Fixed response-review composer parity regressions after the C3 refactor: restored explicit Inter font in the input textarea, kept `Attach/Params/Web` visible together, replaced native model `<select>` with the main-chat custom pill/dropdown selector, and updated params behavior to keep the button visible with a `No parameters for this tool.` popover state when applicable.
 - Fixed a response-review streaming regression after C3 refactor: when review opened with an empty initial response, transcript context is now seeded before streaming render so assistant output appears live and persists on completion.
 - Restyled the Settings modal to Direction C mock style with a two-pane layout (left settings sidebar + right scrollable content), while preserving all existing settings sections and controls including Provider Models, Import / Export, and History Cleanup.
 - Added settings sidebar navigation with smooth section scrolling and active-section sync while manually scrolling settings content; existing deep-link opens (`openSettingsModal({ section })`) now land inside the new sidebar flow.

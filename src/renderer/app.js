@@ -828,6 +828,18 @@ function renderStatusBar() {
 }
 
 /**
+ * Scroll main chat viewport to the latest message.
+ * @returns {void}
+ */
+function scrollMainChatToBottom() {
+  const chatContainerEl = document.getElementById('chatContainer');
+  const chatMessagesEl = document.getElementById('chatMessages');
+  const scrollTarget = chatContainerEl || chatMessagesEl;
+  if (!scrollTarget) return;
+  scrollTarget.scrollTop = scrollTarget.scrollHeight;
+}
+
+/**
  * Render message stream or empty state.
  * @returns {void}
  */
@@ -899,8 +911,6 @@ function renderChatView() {
     wrapper.appendChild(toolbar);
     messagesEl.appendChild(wrapper);
   });
-
-  messagesEl.scrollTop = messagesEl.scrollHeight;
 }
 
 /**
@@ -1164,46 +1174,122 @@ function openToolAsNewChat(toolId) {
 /**
  * Open one conversation from history list.
  * @param {string} conversationId
+ * @param {{notifyOnError?: boolean, focusComposer?: boolean}} [options]
+ * @returns {Promise<boolean>}
+ */
+async function openHistoryConversation(conversationId, options = {}) {
+  if (!conversationId) return false;
+  const notifyOnError = options.notifyOnError !== false;
+  const focusComposer = options.focusComposer !== false;
+
+  try {
+    const result = await window.electronAPI.getInteractionConversation(conversationId);
+    const turns = Array.isArray(result?.interactions) ? result.interactions : [];
+    if (!result?.success || turns.length === 0) {
+      if (notifyOnError) {
+        showNotification('Unable to open selected chat.', 'error');
+      }
+      return false;
+    }
+
+    const latest = turns[turns.length - 1];
+    const templateId = Number(latest?.template_id);
+    const tool = templates.find((item) => Number(item.id) === templateId);
+    if (!tool) {
+      if (notifyOnError) {
+        showNotification('The original tool no longer exists for this chat.', 'error');
+      }
+      return false;
+    }
+
+    selectedToolId = templateId;
+    selectedHistoryConversationId = conversationId;
+    detailConversationId = conversationId;
+    detailTurnIndex = Number.isInteger(latest?.turn_index) && latest.turn_index > 0 ? latest.turn_index : turns.length;
+    detailMessages = buildMessagesFromTurns(turns);
+    pendingRequestMessages = [];
+    pendingAssistantText = '';
+    detailAttachments = [];
+    isMainStreaming = false;
+    activeMessageEditId = '';
+    chatWebSearchEnabled = Boolean(tool.enableWebSearch);
+
+    maybeAutoCollapseContextPanel();
+    setSidebarTab('history');
+    renderToolsList();
+    renderHistoryRail();
+    renderContextPanel();
+    renderAttachmentList();
+    renderWebSearchToggle();
+    renderChatView();
+    if (focusComposer) {
+      focusDetailComposerInput();
+    }
+    return true;
+  } catch (_error) {
+    if (notifyOnError) {
+      showNotification('Unable to open selected chat.', 'error');
+    }
+    return false;
+  }
+}
+
+/**
+ * Focus the main composer input when available.
+ * @returns {void}
+ */
+function focusDetailComposerInput() {
+  const inputEl = document.getElementById('detailComposerInput');
+  if (!(inputEl instanceof HTMLTextAreaElement)) return;
+  inputEl.focus();
+  const length = inputEl.value.length;
+  inputEl.setSelectionRange(length, length);
+}
+
+/**
+ * Resolve fallback tool id for one main-window redirect payload.
+ * @param {{templateId?: unknown, templateName?: unknown}} payload
+ * @returns {number|null}
+ */
+function resolveRedirectToolId(payload) {
+  const templateId = toTemplateId(payload?.templateId);
+  if (templateId && templates.some((tool) => Number(tool.id) === templateId)) {
+    return templateId;
+  }
+
+  const templateName = String(payload?.templateName || '').trim().toLowerCase();
+  if (templateName) {
+    const byName = templates.find((tool) => String(tool?.name || '').trim().toLowerCase() === templateName);
+    if (byName) {
+      return Number(byName.id);
+    }
+  }
+
+  return toTemplateId(selectedToolId) || toTemplateId(templates[0]?.id);
+}
+
+/**
+ * Handle main-process request to open one conversation in the main chat surface.
+ * @param {{conversationId?: unknown, templateId?: unknown, templateName?: unknown}} payload
  * @returns {Promise<void>}
  */
-async function openHistoryConversation(conversationId) {
-  if (!conversationId) return;
+async function handleOpenConversationInMain(payload) {
+  const conversationId = typeof payload?.conversationId === 'string' ? payload.conversationId.trim() : '';
 
-  const result = await window.electronAPI.getInteractionConversation(conversationId);
-  const turns = Array.isArray(result?.interactions) ? result.interactions : [];
-  if (!result?.success || turns.length === 0) {
-    showNotification('Unable to open selected chat.', 'error');
-    return;
+  if (conversationId) {
+    const opened = await openHistoryConversation(conversationId, { notifyOnError: false, focusComposer: true });
+    if (opened) {
+      return;
+    }
   }
 
-  const latest = turns[turns.length - 1];
-  const templateId = Number(latest?.template_id);
-  const tool = templates.find((item) => Number(item.id) === templateId);
-  if (!tool) {
-    showNotification('The original tool no longer exists for this chat.', 'error');
-    return;
+  const fallbackToolId = resolveRedirectToolId(payload);
+  if (fallbackToolId) {
+    openToolAsNewChat(fallbackToolId);
+    focusDetailComposerInput();
   }
 
-  selectedToolId = templateId;
-  selectedHistoryConversationId = conversationId;
-  detailConversationId = conversationId;
-  detailTurnIndex = Number.isInteger(latest?.turn_index) && latest.turn_index > 0 ? latest.turn_index : turns.length;
-  detailMessages = buildMessagesFromTurns(turns);
-  pendingRequestMessages = [];
-  pendingAssistantText = '';
-  detailAttachments = [];
-  isMainStreaming = false;
-  activeMessageEditId = '';
-  chatWebSearchEnabled = Boolean(tool.enableWebSearch);
-
-  maybeAutoCollapseContextPanel();
-  setSidebarTab('history');
-  renderToolsList();
-  renderHistoryRail();
-  renderContextPanel();
-  renderAttachmentList();
-  renderWebSearchToggle();
-  renderChatView();
+  showNotification('Unable to open that chat. Opened the related tool instead.', 'error');
 }
 
 /**
@@ -1505,6 +1591,7 @@ async function sendDetailMessage() {
   closeParamsPopover();
   maybeAutoCollapseContextPanel();
   renderChatView();
+  scrollMainChatToBottom();
 
   try {
     await window.electronAPI.requestLlmResponse({
@@ -1541,6 +1628,7 @@ function handleMainStreamUpdate(payload) {
   if (typeof payload?.conversationId === 'string' && payload.conversationId.trim()) detailConversationId = payload.conversationId;
   if (Number.isInteger(payload?.turnIndex) && payload.turnIndex > 0) detailTurnIndex = payload.turnIndex;
   renderChatView();
+  scrollMainChatToBottom();
 }
 
 /**
@@ -1567,6 +1655,7 @@ function handleMainStreamComplete(payload) {
 
   renderAttachmentList();
   renderChatView();
+  scrollMainChatToBottom();
   void refreshHistoryList(activeHistoryQuery);
 }
 
@@ -1852,6 +1941,10 @@ function setupRuntimeEvents() {
 
   window.electronAPI.onMainResponseComplete?.((payload) => {
     handleMainStreamComplete(payload);
+  });
+
+  window.electronAPI.onOpenConversationInMain?.((payload) => {
+    void handleOpenConversationInMain(payload);
   });
 
   window.electronAPI.onInteractionCreated?.((interaction) => {

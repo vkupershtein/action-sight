@@ -1739,9 +1739,9 @@ ipcMain.handle('replace-text-and-close', async (event, text) => {
 });
 
 // Response review: open main window
-ipcMain.handle('open-main-window', async () => {
+ipcMain.handle('open-main-window', async (_event, payload) => {
   if (workflowManager) {
-    workflowManager.onOpenMainWindow();
+    workflowManager.onOpenMainWindow(payload);
   }
   return true;
 });
