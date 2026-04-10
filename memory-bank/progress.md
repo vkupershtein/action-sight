@@ -5,11 +5,31 @@
 Functional and stable on the OpenRouter API flow.
 
 **Version**: 2.3.0
-**Last Updated**: April 9, 2026
+**Last Updated**: April 10, 2026
 
 ## Recent Milestones
 
 ### April 2026
+
+- Implemented deterministic streaming auto-follow scrolling across both chat surfaces:
+  - main-window chat now scrolls the real viewport container (`#chatContainer`) to bottom on send, stream updates, and stream completion,
+  - response-review chat now follows bottom throughout active streaming and snaps to bottom on completion even when the user had scrolled up before sending.
+- Updated response review default message behavior to read-first mode:
+  - latest assistant messages now open in Read mode by default (no auto-enter edit on open or after stream completion),
+  - message editing remains available only through explicit per-message edit toggle actions.
+- Implemented resumable `To App` redirection from response review to main chat:
+  - response review now sends redirect context payload on `open-main-window` (`conversationId`, fallback `templateId`/`templateName`),
+  - main process/workflow now forwards a targeted renderer redirect event (`open-conversation-in-main`) after restoring/focusing the main window,
+  - main renderer now reuses history conversation-open flow for direct chat hydration and composer focus,
+  - missing/deleted chat fallback now opens the related tool chat context and shows a notification.
+
+- Fixed markdown list indentation regression in both chat surfaces by adding explicit markdown list spacing rules to `src/renderer/styles.css` and `src/renderer/response-review.css` (`ul/ol` left padding, `li` spacing, nested list spacing).
+
+- Converted response review from modal-like behavior to a standalone desktop window:
+  - switched review window to native OS chrome and normal window stacking (`frame: true`, `alwaysOnTop: false`),
+  - made response review visible in taskbar (`skipTaskbar: false`) and resizable with minimum dimensions,
+  - aligned OS close controls (`X` / `Alt+F4`) with the existing in-app `Close` workflow path using guarded close handling to avoid recursive close loops,
+  - updated review shell CSS to fill the full window client area instead of centered modal framing.
 
 - Restyled the Template Edit and Template Catalog modals plus the Template Selector window to Direction C mock-C style while preserving existing behavior and IPC contracts.
 - Added scoped modal CSS overrides under `.modal-root #templateModal` and `.modal-root #catalogModal` to enforce opaque layered surfaces, explicit typography, and preserved content scrolling in dark/light themes.
@@ -26,6 +46,11 @@ Functional and stable on the OpenRouter API flow.
   - removed review-specific top response toolbar/header controls,
   - added per-message transcript toolbar actions (edit/read toggle + copy) in review chat,
   - updated default review edit behavior: when `allowReplace=1`, newest assistant message auto-enters edit mode on open and after each completed assistant turn; when `allowReplace=0`, all messages default to read mode while edit controls remain available.
+- Fixed response-review composer parity gaps introduced during C3 migration:
+  - composer input now explicitly uses Inter typography,
+  - toolbar now keeps `Attach`, `Params`, and `Web` buttons visible with model selection added after these controls,
+  - model selection now uses the same custom pill/dropdown UI pattern as main chat (no native `<select>`),
+  - params popover keeps working even when a tool has no placeholders and shows `No parameters for this tool.` instead of hiding the `Params` button.
 
 - Updated template context feature-chip rendering in `src/renderer/app.js`:
   - tool feature support is now resolved from template metadata (explicit `supportedFeatures`/`supported_features` when present, with compatibility fallback to existing boolean fields and template hotkey),
@@ -253,7 +278,7 @@ Functional and stable on the OpenRouter API flow.
 ## What Works
 
 - Global hotkey capture and reliable clipboard automation.
-- Modal workflow (template selector + response review).
+- Workflow shell with template selector modal + standalone response review window.
 - OpenRouter streaming requests with abort and retries.
 - Model selection and provider resolution.
 - Template CRUD and parameter placeholders.

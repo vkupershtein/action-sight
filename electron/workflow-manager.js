@@ -23,6 +23,7 @@ class WorkflowManager {
     // NOTE: kept as null for legacy references; no window is created.
     this.loadingWindow = null;
     this.responseReviewWindow = null;
+    this.isClosingResponseReviewWindow = false;
     
     // Current workflow state
     this.currentTemplate = null;
@@ -424,6 +425,9 @@ class WorkflowManager {
     };
     
     if (this.responseReviewWindow) {
+      if (this.responseReviewWindow.isMinimized()) {
+        this.responseReviewWindow.restore();
+      }
       this.responseReviewWindow.focus();
       if (this.responseReviewWindow.webContents && !this.responseReviewWindow.webContents.isDestroyed()) {
         try {
@@ -449,14 +453,16 @@ class WorkflowManager {
     this.responseReviewWindow = new BrowserWindow({
       width: windowWidth,
       height: windowHeight,
+      minWidth: 620,
+      minHeight: 560,
       x: Math.floor((width - windowWidth) / 2),
       y: Math.floor((height - windowHeight) / 2),
-      frame: false,
-      transparent: true,
+      frame: true,
+      transparent: false,
       movable: true,
-      resizable: false,
-      alwaysOnTop: true,
-      skipTaskbar: true,
+      resizable: true,
+      alwaysOnTop: false,
+      skipTaskbar: false,
       icon: path.join(__dirname, '../assets/icon.ico'),
       webPreferences: {
         nodeIntegration: false,
@@ -464,6 +470,8 @@ class WorkflowManager {
         preload: path.join(__dirname, 'preload.js')
       }
     });
+
+    this.responseReviewWindow.setMenu(null);
     
     const encodedTemplate = encodeURIComponent(templateName);
     const encodedResponse = encodeURIComponent(responseText);
@@ -499,8 +507,17 @@ class WorkflowManager {
         console.warn('[Workflow] Could not hydrate response review after load:', error?.message || error);
       }
     });
+
+    this.responseReviewWindow.on('close', (event) => {
+      if (this.isClosingResponseReviewWindow) {
+        return;
+      }
+      event.preventDefault();
+      this.onCloseResponseReview();
+    });
     
     this.responseReviewWindow.on('closed', () => {
+      this.isClosingResponseReviewWindow = false;
       this.responseReviewWindow = null;
     });
     
@@ -519,11 +536,7 @@ class WorkflowManager {
       this.mainWindow.hide();
       this.abortCurrentRequest('completed');
 
-      // Close response review window
-      if (this.responseReviewWindow) {
-        this.responseReviewWindow.close();
-        this.responseReviewWindow = null;
-      }    
+      this.closeResponseReviewWindow();
       
       // Paste text to original application
       await this.clipboardManager.pasteTextToSourceWindow(text, this.currentSourceHwnd);   
@@ -539,28 +552,74 @@ class WorkflowManager {
   
   /**
    * Handle open main window action
+   * @param {object} [options]
    */
-  onOpenMainWindow() {
+  onOpenMainWindow(options = {}) {
     console.log('[Workflow] Open main window');
-    
+
+    const redirectPayload = this.buildMainConversationRedirectPayload(options);
     this.abortCurrentRequest('completed');
 
-    // Close response review window
-    if (this.responseReviewWindow) {
-      this.responseReviewWindow.close();
-      this.responseReviewWindow = null;
+    this.closeResponseReviewWindow();
+
+    if (!this.mainWindow || this.mainWindow.isDestroyed()) {
+      this.resetWorkflowState();
+      return;
     }
-    
-    // Show and focus main window
+
     if (this.mainWindow.isMinimized()) {
       this.mainWindow.restore();
     }
     this.mainWindow.show();
     this.mainWindow.setSkipTaskbar(false);
     this.mainWindow.focus();
-    
-    // Reset workflow state
+
+    if (redirectPayload) {
+      this.emitOpenConversationInMain(redirectPayload);
+    }
+
     this.resetWorkflowState();
+  }
+
+  /**
+   * Build conversation-redirect payload for the main window.
+   * @param {object} options
+   * @returns {{conversationId: string, templateId: number|null, templateName: string}|null}
+   */
+  buildMainConversationRedirectPayload(options) {
+    const source = options && typeof options === 'object' ? options : {};
+    const sourceConversationId = typeof source.conversationId === 'string' ? source.conversationId.trim() : '';
+    const sourceTemplateName = typeof source.templateName === 'string' ? source.templateName.trim() : '';
+    const sourceTemplateId = Number(source.templateId);
+    const currentTemplateId = Number(this.currentTemplate?.id);
+
+    const conversationId = sourceConversationId
+      || (typeof this.currentConversationId === 'string' ? this.currentConversationId.trim() : '');
+    const templateId = Number.isFinite(sourceTemplateId) && sourceTemplateId > 0
+      ? sourceTemplateId
+      : (Number.isFinite(currentTemplateId) && currentTemplateId > 0 ? currentTemplateId : null);
+    const templateName = sourceTemplateName
+      || (typeof this.currentTemplate?.name === 'string' ? this.currentTemplate.name.trim() : '');
+
+    if (!conversationId && !templateId && !templateName) {
+      return null;
+    }
+
+    return {
+      conversationId,
+      templateId,
+      templateName
+    };
+  }
+
+  /**
+   * Emit one main-window chat redirect request.
+   * @param {{conversationId: string, templateId: number|null, templateName: string}} payload
+   * @returns {void}
+   */
+  emitOpenConversationInMain(payload) {
+    if (!this.mainWindow || this.mainWindow.isDestroyed()) return;
+    this.mainWindow.webContents.send('open-conversation-in-main', payload);
   }
   
   /**
@@ -579,15 +638,14 @@ class WorkflowManager {
       this.updateInteraction({ status: 'completed' });
     }
 
-    this.mainWindow.setSkipTaskbar(false);
-    if (!this.keepMainWindowVisibleOnClose) {
-      this.mainWindow.hide();
+    if (this.mainWindow && !this.mainWindow.isDestroyed()) {
+      this.mainWindow.setSkipTaskbar(false);
+      if (!this.keepMainWindowVisibleOnClose) {
+        this.mainWindow.hide();
+      }
     }
-    
-    if (this.responseReviewWindow) {
-      this.responseReviewWindow.close();
-      this.responseReviewWindow = null;
-    }
+
+    this.closeResponseReviewWindow();
     
     // Reset workflow state
     this.resetWorkflowState();
@@ -602,10 +660,22 @@ class WorkflowManager {
       this.templateSelectorWindow = null;
     }
     
-    if (this.responseReviewWindow) {
-      this.responseReviewWindow.close();
+    this.closeResponseReviewWindow();
+  }
+
+  /**
+   * Close response-review window without re-entering close handlers.
+   * @returns {void}
+   */
+  closeResponseReviewWindow() {
+    if (!this.responseReviewWindow || this.responseReviewWindow.isDestroyed()) {
       this.responseReviewWindow = null;
+      return;
     }
+
+    this.isClosingResponseReviewWindow = true;
+    this.responseReviewWindow.close();
+    this.responseReviewWindow = null;
   }
   
   /**
@@ -629,6 +699,7 @@ class WorkflowManager {
     this.currentInitialAttachmentParts = [];
     this.responseReviewBootstrap = {};
     this.currentStreamTarget = 'review';
+    this.isClosingResponseReviewWindow = false;
   }
   
   /**

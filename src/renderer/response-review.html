@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';">
-  <title>Review Response</title>
+  <title>PromptCatcher</title>
   <link rel="stylesheet" href="response-review.css">
 </head>
 <body>
@@ -40,9 +40,15 @@
       <div class="panel-composer-actions">
         <div class="panel-composer-left">
           <button id="addAttachmentBtn" class="panel-composer-btn" type="button" title="Attach files">+ Attach</button>
-          <div id="modelContainer" class="parameter-container"></div>
-          <button id="parameterToggleBtn" class="panel-composer-btn" type="button" title="Parameters" style="display: none;">&#9776; Params</button>
+          <button id="parameterToggleBtn" class="panel-composer-btn" type="button" title="Parameters">&#9776; Params</button>
           <button id="webSearchToggleBtn" class="panel-composer-btn" type="button" title="Web search" aria-label="Web search: Off" aria-pressed="false">&#127760; Web</button>
+          <div class="model-dropdown-wrap" id="modelContainer">
+            <div class="model-pill" id="modelPill">
+              <span id="modelPillText">Select Model</span>
+              <svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+            </div>
+            <div class="model-dropdown" id="modelDropdown"></div>
+          </div>
         </div>
         <div class="panel-composer-right">
           <button id="sendFollowupBtn" class="panel-composer-send" type="button" aria-label="Send">&#8593;</button>

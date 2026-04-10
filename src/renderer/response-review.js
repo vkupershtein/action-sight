@@ -25,6 +25,9 @@ const cancelBtn = document.getElementById('cancelBtn');
 const streamingIndicator = document.getElementById('streamingIndicator');
 const parameterContainer = document.getElementById('parameterContainer');
 const modelContainer = document.getElementById('modelContainer');
+const modelPill = document.getElementById('modelPill');
+const modelPillText = document.getElementById('modelPillText');
+const modelDropdown = document.getElementById('modelDropdown');
 const followupTextArea = document.getElementById('followupText');
 const sendFollowupBtn = document.getElementById('sendFollowupBtn');
 const addAttachmentBtn = document.getElementById('addAttachmentBtn');
@@ -65,6 +68,7 @@ let initialTemplateName = 'Unknown Template';
 let contextCollapsed = true;
 let activeMessageEditId = '';
 let localMessageCounter = 0;
+let hasBoundModelDropdown = false;
 
 const TOOL_FEATURE_IDS = ['chat', 'screenshot', 'web_search', 'shortcut'];
 
@@ -396,6 +400,16 @@ async function hydrateResumedConversationState() {
 function getDisplayedResponseText() {
   return waitingPlaceholderText || currentResponseText || '';
 }
+
+/**
+ * Scroll response-review chat viewport to the latest message.
+ * @returns {void}
+ */
+function scrollReviewChatToBottom() {
+  if (!chatMessagesEl) return;
+  chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
+}
+
 /**
  * Render one message list into transcript UI.
  * @returns {void}
@@ -403,7 +417,6 @@ function getDisplayedResponseText() {
 function renderChatView() {
   if (!chatMessagesEl) return;
 
-  const wasNearBottom = chatMessagesEl.scrollHeight - chatMessagesEl.scrollTop <= chatMessagesEl.clientHeight + 16;
   const renderMessages = cloneChatMessages(chatHistoryMessages);
 
   if (isStreaming && activeRequestMessages.length > 0) {
@@ -454,8 +467,8 @@ function renderChatView() {
     const toolbar = document.createElement('div');
     toolbar.className = 'chat-msg-toolbar';
     toolbar.innerHTML = `
-      <button class="msg-toolbar-btn msg-edit-btn${isEditing ? ' is-active' : ''}" type="button" data-message-id="${message.id}" title="${isEditing ? 'Read mode' : 'Edit mode'}" aria-label="${isEditing ? 'Read mode' : 'Edit mode'}">${isEditing ? '?' : '?'}</button>
-      <button class="msg-toolbar-btn msg-copy-btn" type="button" data-message-id="${message.id}" title="Copy message" aria-label="Copy message">?</button>
+      <button class="msg-toolbar-btn msg-edit-btn${isEditing ? ' is-active' : ''}" type="button" data-message-id="${message.id}" title="${isEditing ? 'Read mode' : 'Edit mode'}" aria-label="${isEditing ? 'Read mode' : 'Edit mode'}">${isEditing ? '&#10003;' : '&#9998;'}</button>
+      <button class="msg-toolbar-btn msg-copy-btn" type="button" data-message-id="${message.id}" title="Copy message" aria-label="Copy message">&#10697;</button>
       <span class="msg-toolbar-time">${formatTimeLabel(message.timestampIso)}</span>
     `;
 
@@ -464,8 +477,8 @@ function renderChatView() {
     chatMessagesEl.appendChild(wrapper);
   });
 
-  if (wasNearBottom) {
-    chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
+  if (isStreaming) {
+    scrollReviewChatToBottom();
   }
 }
 
@@ -573,38 +586,15 @@ async function copyMessage(messageId) {
 }
 
 /**
- * Apply default edit mode for the latest assistant response.
- * @returns {void}
- */
-function applyDefaultAssistantEditMode() {
-  if (!allowReplaceAction) {
-    activeMessageEditId = '';
-    renderChatView();
-    return;
-  }
-
-  const latestAssistant = findLastAssistantMessage(chatHistoryMessages);
-  activeMessageEditId = latestAssistant?.id || '';
-  renderChatView();
-
-  if (!activeMessageEditId) return;
-  const editor = document.querySelector(`.chat-msg-editor[data-message-id="${activeMessageEditId}"]`);
-  if (editor instanceof HTMLTextAreaElement) {
-    autoResizeTextarea(editor);
-    editor.focus();
-    editor.setSelectionRange(editor.value.length, editor.value.length);
-  }
-}
-
-/**
  * Populate model selector options.
- * @param {HTMLSelectElement} selectEl
+ * @param {HTMLElement} dropdownEl
  * @param {Array<{id: string, label: string}>} options
  * @param {string|null} selectedModel
  * @returns {void}
  */
-function populateModelOptions(selectEl, options, selectedModel) {
-  selectEl.innerHTML = '';
+function populateModelOptions(dropdownEl, options, selectedModel) {
+  if (!dropdownEl) return;
+  dropdownEl.innerHTML = '';
 
   const knownIds = new Set(options.map((opt) => opt.id));
   const finalOptions = [...options];
@@ -613,11 +603,35 @@ function populateModelOptions(selectEl, options, selectedModel) {
   }
 
   finalOptions.forEach((option) => {
-    const optEl = document.createElement('option');
-    optEl.value = option.id;
-    optEl.textContent = `Model: ${option.label}`;
-    selectEl.appendChild(optEl);
+    const item = document.createElement('div');
+    item.className = `model-dropdown-item${option.id === selectedModel ? ' active' : ''}`;
+    item.dataset.modelId = option.id;
+    item.innerHTML = `
+      <span class="check">${option.id === selectedModel ? '&#10003;' : ''}</span>
+      <span class="label">${option.label}</span>
+    `;
+    dropdownEl.appendChild(item);
   });
+}
+
+/**
+ * Resolve one display label for a model id.
+ * @param {string|null} modelId
+ * @returns {string}
+ */
+function getModelLabel(modelId) {
+  if (!modelId) return 'Select Model';
+  const option = MODEL_OPTIONS.find((item) => item.id === modelId);
+  return option?.label || modelId;
+}
+
+/**
+ * Close the model selector dropdown.
+ * @returns {void}
+ */
+function closeModelDropdown() {
+  if (!modelDropdown) return;
+  modelDropdown.classList.remove('visible');
 }
 
 /**
@@ -652,7 +666,7 @@ function positionParameterPopover() {
  * @returns {void}
  */
 function toggleParameterPopover() {
-  if (!parameterPopover || !hasTemplateParameters) return;
+  if (!parameterPopover) return;
   const isOpen = parameterPopover.style.display !== 'none';
   if (isOpen) {
     closeParameterPopover();
@@ -668,13 +682,7 @@ function toggleParameterPopover() {
  * @returns {Promise<void>}
  */
 async function renderModelSelector() {
-  if (!modelContainer) return;
-
-  modelContainer.innerHTML = '';
-
-  const select = document.createElement('select');
-  select.className = 'parameter-select';
-  select.title = 'Model';
+  if (!modelContainer || !modelPill || !modelPillText || !modelDropdown) return;
 
   try {
     const settings = await window.electronAPI.getLlmSettings();
@@ -688,16 +696,33 @@ async function renderModelSelector() {
     }
   }
 
-  populateModelOptions(select, MODEL_OPTIONS, currentModel);
-  if (currentModel) {
-    select.value = currentModel;
-  }
+  modelPillText.textContent = getModelLabel(currentModel);
+  populateModelOptions(modelDropdown, MODEL_OPTIONS, currentModel);
 
-  select.addEventListener('change', async (event) => {
-    const newModel = event.target.value;
-    if (!newModel || newModel === currentModel) return;
+  if (hasBoundModelDropdown) return;
+
+  modelPill.addEventListener('click', (event) => {
+    event.stopPropagation();
+    const isVisible = modelDropdown.classList.contains('visible');
+    modelDropdown.classList.toggle('visible', !isVisible);
+  });
+
+  modelDropdown.addEventListener('click', async (event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const item = target.closest('.model-dropdown-item');
+    if (!item) return;
+
+    const newModel = String(item.dataset.modelId || '').trim();
+    if (!newModel || newModel === currentModel) {
+      closeModelDropdown();
+      return;
+    }
 
     currentModel = newModel;
+    modelPillText.textContent = getModelLabel(newModel);
+    populateModelOptions(modelDropdown, MODEL_OPTIONS, currentModel);
+    closeModelDropdown();
 
     try {
       await window.electronAPI.setSelectedModel(newModel);
@@ -708,7 +733,7 @@ async function renderModelSelector() {
     }
   });
 
-  modelContainer.appendChild(select);
+  hasBoundModelDropdown = true;
 }
 
 /**
@@ -1239,9 +1264,9 @@ function renderParameters(template) {
   parameterContainer.innerHTML = '';
   const params = extractParameters(template?.prompt || '');
   hasTemplateParameters = params.length > 0;
-  parameterToggleBtn.style.display = hasTemplateParameters ? 'inline-flex' : 'none';
+  parameterToggleBtn.style.display = 'inline-flex';
   if (!hasTemplateParameters) {
-    closeParameterPopover();
+    parameterContainer.innerHTML = '<div class="parameter-empty">No parameters for this tool.</div>';
     return;
   }
 
@@ -1484,6 +1509,14 @@ function setupEventListeners() {
   cancelBtn.addEventListener('click', handleCancelStreaming);
 
   document.addEventListener('click', (event) => {
+    const target = event.target;
+    if (target instanceof Element && (target.closest('#modelDropdown') || target.closest('#modelPill'))) {
+      return;
+    }
+    closeModelDropdown();
+  });
+
+  document.addEventListener('click', (event) => {
     if (!parameterPopover || parameterPopover.style.display === 'none') return;
     if (parameterPopover.contains(event.target) || parameterToggleBtn?.contains(event.target)) return;
     closeParameterPopover();
@@ -1495,6 +1528,7 @@ function setupEventListeners() {
 
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
+      closeModelDropdown();
       closeParameterPopover();
       event.preventDefault();
       void handleCancelStreaming();
@@ -1520,11 +1554,9 @@ function setupEventListeners() {
       stopStreamingMode();
       finalizeActiveConversation();
       resetWebSearchForFollowups();
-      if (allowReplaceAction) {
-        applyDefaultAssistantEditMode();
-      } else {
-        renderChatView();
-      }
+      activeMessageEditId = '';
+      renderChatView();
+      scrollReviewChatToBottom();
     });
   }
 }
@@ -1664,7 +1696,11 @@ function handleReplaceText() {
 }
 
 function handleContinueInChatbot() {
-  window.electronAPI.openMainWindow();
+  window.electronAPI.openMainWindow({
+    conversationId: currentConversationId || '',
+    templateId: Number.isFinite(Number(currentTemplate?.id)) ? Number(currentTemplate.id) : null,
+    templateName: String(currentTemplate?.name || initialTemplateName || '').trim()
+  });
 }
 
 async function handleCancelStreaming() {
@@ -1765,12 +1801,8 @@ async function init() {
 
   updateFollowupAvailability();
 
-  if (allowReplaceAction) {
-    applyDefaultAssistantEditMode();
-  } else {
-    activeMessageEditId = '';
-    renderChatView();
-  }
+  activeMessageEditId = '';
+  renderChatView();
 
   if (deferInitialLlmStart && !hasStartedInitialRequest && followupTextArea) {
     followupTextArea.focus();

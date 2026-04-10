@@ -74,7 +74,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   
   // Response Review Window
   replaceTextAndClose: (text) => ipcRenderer.invoke('replace-text-and-close', text),
-  openMainWindow: () => ipcRenderer.invoke('open-main-window'),
+  openMainWindow: (payload) => ipcRenderer.invoke('open-main-window', payload),
   closeResponseReview: () => ipcRenderer.invoke('close-response-review'),
   cancelResponseStreaming: () => ipcRenderer.invoke('cancel-response-streaming'),
   getResponseReviewBootstrap: () => ipcRenderer.invoke('get-response-review-bootstrap'),
@@ -108,6 +108,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   onMainResponseComplete: (callback) => {
     ipcRenderer.on('main-response-complete', (_event, payload) => callback(payload));
+  },
+  onOpenConversationInMain: (callback) => {
+    ipcRenderer.on('open-conversation-in-main', (_event, payload) => callback(payload));
   },
   // ============= OPENROUTER SETTINGS API =============
 
