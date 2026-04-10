@@ -224,6 +224,7 @@ If a template enables screenshot mode, workflow performs screenshot selection be
 
 - Settings modal opener now accepts an optional section identifier (`openSettingsModal({ section })`).
 - Section focus uses declarative `data-settings-section` markers in settings markup and scrolls to the relevant section on open.
+- Settings modal layout now follows a two-pane pattern with `settings-nav` and `settings-content`; sidebar items use `data-settings-nav-target` and active nav state syncs to manual content scrolling.
 
 ## Critical Design Decisions
 

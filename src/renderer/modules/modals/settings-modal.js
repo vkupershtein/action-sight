@@ -22,6 +22,7 @@ let providerModelCatalogSource = 'not-started';
 let openProviderModelPopoverKey = null;
 let pendingHistoryBulkDeleteRange = null;
 let dataTransferInProgress = false;
+let settingsNavListenersAttached = false;
 
 const PROVIDER_OVERRIDE_ROWS = PROVIDER_CATALOG.map((provider) => ({
   key: provider.key,
@@ -47,7 +48,9 @@ export async function openSettingsModal(options = {}) {
     resetSettingsHistoryCleanupConfirmationState();
     setSettingsHistoryCleanupStatus('', 'info');
     await loadLlmSettings();
-    focusSettingsSection(options?.section);
+    const initialSection = normalizeSettingsSectionKey(options?.section) || 'hotkey';
+    focusSettingsSection(initialSection, { behavior: 'auto' });
+    syncActiveSettingsNavFromScroll();
   } catch (error) {
     console.error('Error loading hotkey:', error);
     const dom = getDomElements();
@@ -58,24 +61,157 @@ export async function openSettingsModal(options = {}) {
     resetSettingsHistoryCleanupConfirmationState();
     setSettingsHistoryCleanupStatus('', 'info');
     await loadLlmSettings();
-    focusSettingsSection(options?.section);
+    const initialSection = normalizeSettingsSectionKey(options?.section) || 'hotkey';
+    focusSettingsSection(initialSection, { behavior: 'auto' });
+    syncActiveSettingsNavFromScroll();
   }
+}
+
+/**
+ * Resolve a normalized settings section key.
+ * @param {string|undefined|null} section
+ * @returns {string}
+ */
+function normalizeSettingsSectionKey(section) {
+  return typeof section === 'string' ? section.trim().toLowerCase() : '';
+}
+
+/**
+ * Return all settings section elements in display order.
+ * @returns {HTMLElement[]}
+ */
+function getOrderedSettingsSections() {
+  const root = getDomElements().settingsModal;
+  if (!root) return [];
+  return Array.from(root.querySelectorAll('[data-settings-section]'))
+    .filter((section) => section instanceof HTMLElement);
+}
+
+/**
+ * Return one settings section element by key.
+ * @param {string|undefined|null} section
+ * @returns {HTMLElement|null}
+ */
+function getSettingsSectionElement(section) {
+  const normalized = normalizeSettingsSectionKey(section);
+  if (!normalized) return null;
+
+  const root = getDomElements().settingsModal;
+  if (!root) return null;
+
+  const target = root.querySelector(`[data-settings-section="${normalized}"]`);
+  return target instanceof HTMLElement ? target : null;
+}
+
+/**
+ * Return one section key using current settings content scroll position.
+ * @returns {string}
+ */
+function getActiveSettingsSectionFromScroll() {
+  const dom = getDomElements();
+  const container = dom.settingsContent;
+  if (!(container instanceof HTMLElement)) {
+    return '';
+  }
+
+  const sections = getOrderedSettingsSections();
+  if (sections.length === 0) {
+    return '';
+  }
+
+  const marker = container.scrollTop + 40;
+  let activeSection = sections[0];
+
+  for (const section of sections) {
+    if (section.offsetTop <= marker) {
+      activeSection = section;
+    } else {
+      break;
+    }
+  }
+
+  return String(activeSection.dataset.settingsSection || '');
+}
+
+/**
+ * Apply active-state styling for one settings nav item key.
+ * @param {string|undefined|null} section
+ * @returns {void}
+ */
+function setActiveSettingsNavItem(section) {
+  const normalized = normalizeSettingsSectionKey(section);
+  const nav = getDomElements().settingsNav;
+  if (!(nav instanceof HTMLElement)) return;
+
+  const navItems = nav.querySelectorAll('[data-settings-nav-target]');
+  navItems.forEach((item) => {
+    if (!(item instanceof HTMLElement)) return;
+    const target = normalizeSettingsSectionKey(item.dataset.settingsNavTarget);
+    item.classList.toggle('is-active', Boolean(normalized) && target === normalized);
+  });
 }
 
 /**
  * Focus one settings section by id.
  * @param {string|undefined|null} section
+ * @param {{ behavior?: ScrollBehavior }} [options]
  * @returns {void}
  */
-function focusSettingsSection(section) {
-  const normalized = typeof section === 'string' ? section.trim().toLowerCase() : '';
+function focusSettingsSection(section, options = {}) {
+  const normalized = normalizeSettingsSectionKey(section);
   if (!normalized) return;
 
-  const root = getDomElements().settingsModal;
-  if (!root) return;
-  const target = root.querySelector(`[data-settings-section="${normalized}"]`);
+  const dom = getDomElements();
+  const target = getSettingsSectionElement(normalized);
   if (!(target instanceof HTMLElement)) return;
-  target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const container = dom.settingsContent;
+  if (container instanceof HTMLElement) {
+    const behavior = options.behavior || 'smooth';
+    container.scrollTo({ top: Math.max(0, target.offsetTop - 8), behavior });
+  } else {
+    const behavior = options.behavior || 'smooth';
+    target.scrollIntoView({ behavior, block: 'start' });
+  }
+  setActiveSettingsNavItem(normalized);
+}
+
+/**
+ * Sync settings nav active state from content scroll position.
+ * @returns {void}
+ */
+function syncActiveSettingsNavFromScroll() {
+  const activeSection = getActiveSettingsSectionFromScroll();
+  if (!activeSection) return;
+  setActiveSettingsNavItem(activeSection);
+}
+
+/**
+ * Attach settings sidebar navigation listeners.
+ * @returns {void}
+ */
+function ensureSettingsNavListeners() {
+  if (settingsNavListenersAttached) return;
+
+  const dom = getDomElements();
+  const nav = dom.settingsNav;
+  const content = dom.settingsContent;
+
+  if (nav instanceof HTMLElement) {
+    nav.addEventListener('click', (event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLElement)) return;
+      const navItem = target.closest('[data-settings-nav-target]');
+      if (!(navItem instanceof HTMLElement)) return;
+      const section = navItem.dataset.settingsNavTarget;
+      focusSettingsSection(section, { behavior: 'smooth' });
+    });
+  }
+
+  if (content instanceof HTMLElement) {
+    content.addEventListener('scroll', syncActiveSettingsNavFromScroll, { passive: true });
+  }
+
+  settingsNavListenersAttached = true;
 }
 
 /**
@@ -1174,6 +1310,7 @@ async function refreshProviderModelOverridesSection() {
  */
 export function setupSettingsModalListeners() {
   const dom = getDomElements();
+  ensureSettingsNavListeners();
 
   dom.settingsBtn.addEventListener('click', openSettingsModal);
   dom.closeSettingsModalBtn.addEventListener('click', closeSettingsModal);
