@@ -17,6 +17,10 @@ Functional and stable on the OpenRouter API flow.
   - removed runtime dependency on a dedicated response-review BrowserWindow in workflow orchestration,
   - added main-window review entry/exit + stream events (`enter-review-mode`, `exit-review-mode`, `review-response-update`, `review-response-complete`),
   - added review layout IPC (`set-review-window-layout`) with compact/expanded synchronization event (`review-layout-updated`).
+- Fixed embedded-review first-turn streaming/prompt regression for non-deferred runs:
+  - workflow now enters review mode before firing renderer-side `process-template-background` requests,
+  - first-turn user prompt is retained in pending transcript state and assistant deltas render incrementally,
+  - renderer chat stream rendering now tolerates assistant-only pending deltas if request-message state is temporarily missing.
 - Refactored main renderer to support unified chat UI modes (`main`, `review-compact`, `review-expanded`) inside `src/renderer/app.js`.
 - Added embedded-review controls in main shell:
   - header `Expand/Compact` toggle,

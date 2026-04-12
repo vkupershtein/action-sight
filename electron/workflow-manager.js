@@ -327,8 +327,15 @@ class WorkflowManager {
    */
   processInBackground(template, capturedText, options = {}) {
     console.log('[Workflow] Processing in background...');
-    
-    // Send message to main window to process the template
+
+    this.showResponseReview('', template?.name || 'Unknown Template', {
+      deferInitialLlmStart: false,
+      allowReplace: this.currentAllowReplace,
+      initialSelectedAttachments: Array.isArray(options?.initialAttachments)
+        ? options.initialAttachments
+        : []
+    });
+
     this.mainWindow.webContents.send('process-template-background', {
       template,
       capturedText,
