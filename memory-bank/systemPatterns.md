@@ -112,6 +112,7 @@ interactions:
 - Sends streaming chat completions to OpenRouter.
 - Supports attachments, web search plugins, temperature, and max tokens.
 - Parses SSE responses and yields deltas to the workflow manager.
+- Main-process request handling normalizes renderer attachment shapes (`{ type: 'image'|'pdf', dataUrl }`) into OpenRouter content parts (`image_url`/`file`) before routing and streaming dispatch.
 
 ### 6. Model Routing (`electron/main.js` + `electron/openrouter-client.js` + `electron/openrouter-dynamic-routing.js`)
 
@@ -186,6 +187,9 @@ interactions:
 Select text -> hotkey
   -> default template? run now : open selector
   -> template selected
+  -> invocation context decides chat routing:
+     - if main window was hidden/tray, force a new conversation id
+     - if main window was visible, reuse current opened chat context
   -> main window sends OpenRouter request
   -> main window enters embedded review mode
   -> streaming updates to review surface in main window

@@ -2044,11 +2044,40 @@ function handleMainStreamComplete(payload) {
  */
 function normalizeIncomingReviewAttachment(item) {
   if (!item || typeof item !== 'object') return null;
-  const name = typeof item.name === 'string' && item.name.trim() ? item.name.trim() : 'attachment';
-  const type = item.type === 'image' ? 'image' : item.type === 'pdf' ? 'pdf' : null;
-  const dataUrl = typeof item.dataUrl === 'string' ? item.dataUrl : '';
-  if (!type || !dataUrl.startsWith('data:')) return null;
-  return { name, type, dataUrl };
+  const localName = typeof item.name === 'string' && item.name.trim() ? item.name.trim() : 'attachment';
+  const localType = item.type === 'image' ? 'image' : item.type === 'pdf' ? 'pdf' : null;
+  const localDataUrl = typeof item.dataUrl === 'string' ? item.dataUrl.trim() : '';
+  if (localType && localDataUrl.startsWith('data:')) {
+    return { name: localName, type: localType, dataUrl: localDataUrl };
+  }
+
+  if (item.type === 'image_url') {
+    const imageDataUrl = typeof item?.image_url?.url === 'string' ? item.image_url.url.trim() : '';
+    if (imageDataUrl.startsWith('data:image/')) {
+      return {
+        name: localName === 'attachment' ? 'image' : localName,
+        type: 'image',
+        dataUrl: imageDataUrl
+      };
+    }
+  }
+
+  if (item.type === 'file') {
+    const fileDataUrl = typeof item?.file?.file_data === 'string' ? item.file.file_data.trim() : '';
+    if (!fileDataUrl.startsWith('data:')) return null;
+
+    const fileName = typeof item?.file?.filename === 'string' && item.file.filename.trim()
+      ? item.file.filename.trim()
+      : localName;
+    const fileType = fileDataUrl.startsWith('data:image/') ? 'image' : 'pdf';
+    return {
+      name: fileName,
+      type: fileType,
+      dataUrl: fileDataUrl
+    };
+  }
+
+  return null;
 }
 
 /**
@@ -2115,6 +2144,14 @@ async function handleEnterReviewMode(payload) {
     await refreshTemplates();
   }
 
+  const preserveInFlightReviewRequest = Boolean(
+    isReviewStreaming
+    && pendingRequestMessages.length > 0
+    && !Boolean(payload?.deferInitialLlmStart)
+    && !Boolean(payload?.resumeConversation)
+  );
+  const forceNewConversation = Boolean(payload?.forceNewConversation);
+  const reuseCurrentChat = Boolean(payload?.reuseCurrentChat) && !forceNewConversation;
   isReviewSession = true;
   reviewDeferInitialLlmStart = Boolean(payload?.deferInitialLlmStart);
   reviewAllowReplace = Boolean(payload?.allowReplace);
@@ -2130,16 +2167,33 @@ async function handleEnterReviewMode(payload) {
   if (toolId) {
     selectedToolId = toolId;
   }
-  selectedHistoryConversationId = null;
-  detailConversationId = typeof payload?.conversationId === 'string' ? payload.conversationId.trim() : '';
-  detailTurnIndex = Number.isInteger(payload?.turnIndex) && payload.turnIndex > 0 ? payload.turnIndex : 0;
+  if (forceNewConversation) {
+    selectedHistoryConversationId = null;
+    detailConversationId = '';
+    detailTurnIndex = 0;
+    detailMessages = [];
+  } else if (!reuseCurrentChat) {
+    selectedHistoryConversationId = null;
+    detailConversationId = typeof payload?.conversationId === 'string' ? payload.conversationId.trim() : '';
+    detailTurnIndex = Number.isInteger(payload?.turnIndex) && payload.turnIndex > 0 ? payload.turnIndex : 0;
+  } else {
+    const payloadConversationId = typeof payload?.conversationId === 'string' ? payload.conversationId.trim() : '';
+    if (payloadConversationId) {
+      detailConversationId = payloadConversationId;
+    }
+    if (Number.isInteger(payload?.turnIndex) && payload.turnIndex > 0) {
+      detailTurnIndex = payload.turnIndex;
+    }
+  }
   detailAttachments = (Array.isArray(payload?.initialSelectedAttachments) ? payload.initialSelectedAttachments : [])
     .map((item) => normalizeIncomingReviewAttachment(item))
     .filter((item) => !!item);
-  pendingRequestMessages = [];
-  pendingAssistantText = '';
-  isMainStreaming = false;
-  isReviewStreaming = false;
+  if (!preserveInFlightReviewRequest) {
+    pendingRequestMessages = [];
+    pendingAssistantText = '';
+    isMainStreaming = false;
+    isReviewStreaming = false;
+  }
   activeMessageEditId = '';
   closeParamsPopover();
 
@@ -2161,7 +2215,9 @@ async function handleEnterReviewMode(payload) {
   if (reviewResumeConversationMode && detailConversationId) {
     await hydrateReviewResumedConversation(detailConversationId);
   } else {
-    detailMessages = [];
+    if (forceNewConversation || !reuseCurrentChat) {
+      detailMessages = [];
+    }
     const initialResponseText = normalizeMessageContent(payload?.initialResponseText);
     if (initialResponseText) {
       detailMessages.push(createChatMessage('assistant', initialResponseText));
@@ -2298,6 +2354,7 @@ async function handleProcessTemplateBackground(data) {
   const template = data?.template;
   const capturedText = data?.capturedText || '';
   const initialAttachments = Array.isArray(data?.initialAttachments) ? data.initialAttachments : [];
+  const forceNewConversation = Boolean(data?.forceNewConversation);
   if (!template) return;
 
   const model = getSelectedModel();
@@ -2307,6 +2364,12 @@ async function handleProcessTemplateBackground(data) {
   }
 
   selectedToolId = toTemplateId(template.id) || selectedToolId;
+  if (forceNewConversation) {
+    selectedHistoryConversationId = null;
+    detailConversationId = '';
+    detailTurnIndex = 0;
+    detailMessages = [];
+  }
   pendingRequestMessages = [{ role: 'user', content: buildPromptText(template, capturedText) }];
   pendingAssistantText = '';
   isReviewStreaming = true;

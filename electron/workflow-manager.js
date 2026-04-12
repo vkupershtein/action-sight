@@ -45,6 +45,8 @@ class WorkflowManager {
     this.currentInitialAttachmentParts = [];
     this.responseReviewBootstrap = {};
     this.currentStreamTarget = 'review';
+    this.pendingHotkeyInvocationOptions = this.buildInvocationOptions();
+    this.currentInvocationOptions = this.buildInvocationOptions();
   }
 
   /**
@@ -58,10 +60,12 @@ class WorkflowManager {
   /**
    * Start the workflow - show template selector
    * @param {string} capturedText - Text captured from clipboard
+   * @param {{forceNewConversation?: boolean, reuseCurrentChat?: boolean}} [options]
    */
-  startWorkflow(capturedText) {
+  startWorkflow(capturedText, options = {}) {
     console.log('[Workflow] Starting workflow with captured text');
-    this.currentCapturedText = capturedText;    
+    this.currentCapturedText = capturedText;
+    this.pendingHotkeyInvocationOptions = this.buildInvocationOptions(options);
     
     // Close any existing modals
     this.closeAllModals();
@@ -126,19 +130,28 @@ class WorkflowManager {
    * Handle template selection
    * @param {Object} template - Selected template
    * @param {string} capturedText - Captured text
+   * @param {{forceNewConversation?: boolean, reuseCurrentChat?: boolean}} [options]
    */
-  onTemplateSelected(template, capturedText) {
-    void this.onTemplateSelectedAsync(template, capturedText);
+  onTemplateSelected(template, capturedText, options = {}) {
+    void this.onTemplateSelectedAsync(template, capturedText, options);
   }
 
   /**
    * Handle template selection and optional screenshot capture asynchronously.
    * @param {Object} template - Selected template
    * @param {string} capturedText - Captured text
+   * @param {{forceNewConversation?: boolean, reuseCurrentChat?: boolean}} [options]
    * @returns {Promise<void>}
    */
-  async onTemplateSelectedAsync(template, capturedText) {
+  async onTemplateSelectedAsync(template, capturedText, options = {}) {
     console.log('[Workflow] Template selected:', template.name);
+
+    const incomingOptions = this.buildInvocationOptions(options);
+    const usePendingHotkeyOptions = !incomingOptions.forceNewConversation && !incomingOptions.reuseCurrentChat;
+    this.currentInvocationOptions = usePendingHotkeyOptions
+      ? this.pendingHotkeyInvocationOptions
+      : incomingOptions;
+    this.pendingHotkeyInvocationOptions = this.buildInvocationOptions();
 
     this.currentTemplate = template;
     this.currentCapturedText = capturedText;
@@ -167,13 +180,17 @@ class WorkflowManager {
       console.log('[Workflow] Template requires pre-send input, opening review before request.');
       this.showResponseReview('', template.name, {
         deferInitialLlmStart: true,
-        initialSelectedAttachments: this.currentInitialSelectedAttachments
+        initialSelectedAttachments: this.currentInitialSelectedAttachments,
+        forceNewConversation: this.currentInvocationOptions.forceNewConversation,
+        reuseCurrentChat: this.currentInvocationOptions.reuseCurrentChat
       });
       return;
     }
 
     this.processInBackground(template, capturedText, {
-      initialAttachments: this.currentInitialAttachmentParts
+      initialAttachments: this.currentInitialAttachmentParts,
+      forceNewConversation: this.currentInvocationOptions.forceNewConversation,
+      reuseCurrentChat: this.currentInvocationOptions.reuseCurrentChat
     });
   }
 
@@ -277,6 +294,7 @@ class WorkflowManager {
    */
   onTemplateSelectionCancelled() {
     console.log('[Workflow] Template selection cancelled');
+    this.pendingHotkeyInvocationOptions = this.buildInvocationOptions();
     
     // Close template selector
     if (this.templateSelectorWindow) {
@@ -324,22 +342,29 @@ class WorkflowManager {
    * Process template in background (main window)
    * @param {Object} template - Template to process
    * @param {string} capturedText - Text to process
+   * @param {{initialAttachments?: Array<object>, forceNewConversation?: boolean, reuseCurrentChat?: boolean}} [options]
    */
   processInBackground(template, capturedText, options = {}) {
     console.log('[Workflow] Processing in background...');
+    const forceNewConversation = Boolean(options?.forceNewConversation);
+    const reuseCurrentChat = Boolean(options?.reuseCurrentChat) && !forceNewConversation;
 
     this.showResponseReview('', template?.name || 'Unknown Template', {
       deferInitialLlmStart: false,
       allowReplace: this.currentAllowReplace,
       initialSelectedAttachments: Array.isArray(options?.initialAttachments)
         ? options.initialAttachments
-        : []
+        : [],
+      forceNewConversation,
+      reuseCurrentChat
     });
 
     this.mainWindow.webContents.send('process-template-background', {
       template,
       capturedText,
-      initialAttachments: Array.isArray(options?.initialAttachments) ? options.initialAttachments : []
+      initialAttachments: Array.isArray(options?.initialAttachments) ? options.initialAttachments : [],
+      forceNewConversation,
+      reuseCurrentChat
     });
   }
   
@@ -407,11 +432,14 @@ class WorkflowManager {
    * Show response review modal
    * @param {string} responseText - Response text to review
    * @param {string} templateName - Template name
+   * @param {{deferInitialLlmStart?: boolean, allowReplace?: boolean, resumeConversation?: boolean, initialSelectedAttachments?: Array<object>, forceNewConversation?: boolean, reuseCurrentChat?: boolean}} [options]
    */
   showResponseReview(responseText, templateName, options = {}) {
     const deferInitialLlmStart = !!(options.deferInitialLlmStart ?? this.deferInitialLlmStart);
     const allowReplace = !!(options.allowReplace ?? this.currentAllowReplace);
     const resumeConversation = !!options.resumeConversation;
+    const forceNewConversation = !!(options.forceNewConversation ?? this.currentInvocationOptions.forceNewConversation);
+    const reuseCurrentChat = !!(options.reuseCurrentChat ?? this.currentInvocationOptions.reuseCurrentChat) && !forceNewConversation;
     const initialSelectedAttachments = Array.isArray(options.initialSelectedAttachments)
       ? options.initialSelectedAttachments
       : this.currentInitialSelectedAttachments;
@@ -433,6 +461,8 @@ class WorkflowManager {
       deferInitialLlmStart,
       allowReplace,
       resumeConversation,
+      forceNewConversation,
+      reuseCurrentChat,
       conversationId: typeof this.currentConversationId === 'string' ? this.currentConversationId : '',
       turnIndex: Number.isInteger(this.currentTurnIndex) && this.currentTurnIndex > 0 ? this.currentTurnIndex : 0,
       initialResponseText: responseText ?? this.currentResponse ?? '',
@@ -741,6 +771,8 @@ class WorkflowManager {
     this.currentInitialAttachmentParts = [];
     this.responseReviewBootstrap = {};
     this.currentStreamTarget = 'review';
+    this.pendingHotkeyInvocationOptions = this.buildInvocationOptions();
+    this.currentInvocationOptions = this.buildInvocationOptions();
     this.reviewModeActive = false;
     this.reviewWindowLayout = 'main';
     this.mainWindowBoundsBeforeReview = null;
@@ -1151,6 +1183,17 @@ class WorkflowManager {
     }
 
     return true;
+  }
+
+  /**
+   * Normalize one invocation options object.
+   * @param {object} options
+   * @returns {{forceNewConversation: boolean, reuseCurrentChat: boolean}}
+   */
+  buildInvocationOptions(options = {}) {
+    const forceNewConversation = Boolean(options?.forceNewConversation);
+    const reuseCurrentChat = Boolean(options?.reuseCurrentChat) && !forceNewConversation;
+    return { forceNewConversation, reuseCurrentChat };
   }
 
   resolveConversationId(conversationId) {

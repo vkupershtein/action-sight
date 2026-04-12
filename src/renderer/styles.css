@@ -287,6 +287,11 @@ body {
   padding: 7px 10px;
 }
 
+.sidebar-search::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
 .sidebar-list {
   flex: 1;
   min-height: 0;
@@ -1144,7 +1149,7 @@ body {
 }
 
 .panel-composer-input::placeholder {
-  color: var(--text);
+  color: var(--text-muted);
   opacity: 1;
 }
 
