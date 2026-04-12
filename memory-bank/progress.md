@@ -11,6 +11,8 @@ Functional and stable on the OpenRouter API flow.
 
 ### April 2026
 
+- Updated user-facing terminology across renderer surfaces from `Tool`/`Template` to `Action` (main shell labels, selector copy, modal labels, catalog/library copy, onboarding text, history messages, and import/export summaries), while keeping internal `template*` and `tool*` identifiers unchanged for compatibility.
+
 - Implemented one-window embedded review architecture:
   - removed runtime dependency on a dedicated response-review BrowserWindow in workflow orchestration,
   - added main-window review entry/exit + stream events (`enter-review-mode`, `exit-review-mode`, `review-response-update`, `review-response-complete`),

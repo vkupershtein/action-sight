@@ -63,7 +63,7 @@ function renderCatalogList() {
   dom.catalogList.innerHTML = '';
 
   if (items.length === 0) {
-    dom.catalogList.innerHTML = '<div class="catalog-empty">No templates match your filters.</div>';
+    dom.catalogList.innerHTML = '<div class="catalog-empty">No actions match your filters.</div>';
     return;
   }
 
@@ -126,7 +126,7 @@ async function addCatalogTemplate(item) {
   try {
     const templateData = normalizeCatalogTemplateForAdd(item);
     if (!templateData) {
-      showNotification('Template entry is invalid and cannot be added.', 'error');
+      showNotification('Action entry is invalid and cannot be added.', 'error');
       return;
     }
 
@@ -134,10 +134,10 @@ async function addCatalogTemplate(item) {
     await refreshInstalledTemplates();
     window.dispatchEvent(new CustomEvent('templates-changed'));
     renderCatalogList();
-    showNotification(`Added template: ${item.name}`, 'info');
+    showNotification(`Added action: ${item.name}`, 'info');
   } catch (error) {
-    console.error('[Catalog] Failed to add template:', error);
-    showNotification(error?.message || 'Failed to add template from catalog', 'error');
+    console.error('[Catalog] Failed to add action:', error);
+    showNotification(error?.message || 'Failed to add action from library', 'error');
   }
 }
 

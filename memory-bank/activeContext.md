@@ -180,6 +180,8 @@ Template hotkey implementation and centralized global shortcut orchestration.
 
 ## Recent Changes (April 2026)
 
+- Updated renderer-facing terminology from `Tool` / `Template` to `Action` across main window, selector, modal, catalog/library, onboarding, history empty states, and settings import/export copy; internal model/IPC/database keys remain template-based for backward compatibility.
+
 - Replaced separate response-review BrowserWindow orchestration with one-window embedded review mode in the main renderer:
   - workflow now enters/exits review through main-window events (`enter-review-mode`, `exit-review-mode`) and routes review streaming deltas/completion via dedicated review events,
   - review layout now supports compact/expanded modes in the same window using a new IPC layout bridge (`set-review-window-layout` + `review-layout-updated`),

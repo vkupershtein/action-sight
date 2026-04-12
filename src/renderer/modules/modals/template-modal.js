@@ -14,7 +14,7 @@ let recordedTemplateHotkey = null;
 export function openAddModal() {
   setEditingTemplateId(null);
   const dom = getDomElements();
-  dom.templateModalTitle.textContent = 'Add Template';
+  dom.templateModalTitle.textContent = 'Add Action';
   dom.templateForm.reset();
   if (dom.templateAllowPreSendInputCheckbox) dom.templateAllowPreSendInputCheckbox.checked = false;
   if (dom.templateAllowScreenshotInputCheckbox) dom.templateAllowScreenshotInputCheckbox.checked = false;
@@ -35,7 +35,7 @@ export function openAddModal() {
 export function openEditModal(template) {
   setEditingTemplateId(template.id);
   const dom = getDomElements();
-  dom.templateModalTitle.textContent = 'Edit Template';
+  dom.templateModalTitle.textContent = 'Edit Action';
   dom.templateNameInput.value = template.name;
   dom.templatePromptInput.value = template.prompt;
   if (dom.templateAllowPreSendInputCheckbox) {
@@ -194,7 +194,7 @@ async function handleTemplateHotkeyInput(event) {
   }
 
   setTemplateHotkeyValue(parsed.hotkey);
-  showTemplateHotkeyStatus('Template hotkey recorded.', 'success');
+  showTemplateHotkeyStatus('Action hotkey recorded.', 'success');
   stopTemplateHotkeyRecording();
   await window.electronAPI.enableHotkey();
 }
@@ -220,8 +220,8 @@ export async function handleTemplateFormSubmit(e) {
     await saveTemplate(templateData, getEditingTemplateId());
     closeModal();
   } catch (error) {
-    console.error('Error saving template:', error);
-    showTemplateHotkeyStatus(error?.message || 'Error saving template', 'error');
+    console.error('Error saving action:', error);
+    showTemplateHotkeyStatus(error?.message || 'Error saving action', 'error');
   }
 }
 

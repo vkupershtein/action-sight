@@ -49,7 +49,7 @@ let reviewDeferInitialLlmStart = false;
 let reviewHasStartedInitialRequest = false;
 let reviewAllowReplace = false;
 let reviewCapturedText = '';
-let reviewInitialTemplateName = 'Unknown Template';
+let reviewInitialTemplateName = 'Unknown Action';
 let reviewInitialPromptText = '';
 let reviewResumeConversationMode = false;
 let reviewResumeHydrationFailed = false;
@@ -734,7 +734,7 @@ function renderContextPanel() {
   if (!nameEl || !promptEl || !tagsEl || !chipsEl) return;
 
   if (!tool) {
-    nameEl.textContent = 'Tool';
+    nameEl.textContent = 'Action';
     promptEl.textContent = '';
     tagsEl.innerHTML = '';
     chipsEl.innerHTML = '';
@@ -850,7 +850,7 @@ function renderToolsList() {
   if (!listEl) return;
 
   if (!templates.length) {
-    listEl.innerHTML = '<div class="history-item-meta" style="padding:10px 12px;">No tools yet.</div>';
+    listEl.innerHTML = '<div class="history-item-meta" style="padding:10px 12px;">No actions yet.</div>';
     return;
   }
 
@@ -888,8 +888,8 @@ function renderToolsList() {
     const editBtn = document.createElement('button');
     editBtn.className = 'tool-item-icon-btn tool-edit-btn';
     editBtn.type = 'button';
-    editBtn.title = 'Edit tool';
-    editBtn.setAttribute('aria-label', 'Edit tool');
+    editBtn.title = 'Edit action';
+    editBtn.setAttribute('aria-label', 'Edit action');
     editBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>';
     actionsEl.appendChild(editBtn);
 
@@ -1173,7 +1173,7 @@ function renderParamsPopover() {
 
   const params = tool ? extractParameters(tool.prompt || '') : [];
   if (!tool || params.length === 0) {
-    popover.innerHTML = '<div class="param-label">No parameters for this tool.</div>';
+    popover.innerHTML = '<div class="param-label">No parameters for this action.</div>';
     return;
   }
 
@@ -1378,7 +1378,7 @@ async function openHistoryConversation(conversationId, options = {}) {
     const tool = templates.find((item) => Number(item.id) === templateId);
     if (!tool) {
       if (notifyOnError) {
-        showNotification('The original tool no longer exists for this chat.', 'error');
+        showNotification('The original action no longer exists for this chat.', 'error');
       }
       return false;
     }
@@ -1471,7 +1471,7 @@ async function handleOpenConversationInMain(payload) {
     focusDetailComposerInput();
   }
 
-  showNotification('Unable to open that chat. Opened the related tool instead.', 'error');
+  showNotification('Unable to open that chat. Opened the related action instead.', 'error');
 }
 
 /**
@@ -1534,7 +1534,7 @@ async function toggleDefaultTemplate(toolId) {
   const nextId = Number(defaultTemplateId) === Number(toolId) ? '' : String(toolId);
   const result = await window.electronAPI.setDefaultTemplateId(nextId);
   if (!result?.success) {
-    showNotification(result?.error || 'Failed to update default tool.', 'error');
+    showNotification(result?.error || 'Failed to update default action.', 'error');
     return;
   }
   defaultTemplateId = result.id ? Number(result.id) : null;
@@ -2099,7 +2099,7 @@ async function handleEnterReviewMode(payload) {
   reviewAllowReplace = Boolean(payload?.allowReplace);
   reviewResumeConversationMode = Boolean(payload?.resumeConversation);
   reviewCapturedText = String(payload?.capturedText || '');
-  reviewInitialTemplateName = String(payload?.templateName || 'Unknown Template');
+  reviewInitialTemplateName = String(payload?.templateName || 'Unknown Action');
   reviewInitialPromptText = '';
   reviewHasStartedInitialRequest = !reviewDeferInitialLlmStart;
   reviewResumeHydrationFailed = false;
@@ -2179,7 +2179,7 @@ function handleExitReviewMode(payload) {
   reviewHasStartedInitialRequest = false;
   reviewAllowReplace = false;
   reviewCapturedText = '';
-  reviewInitialTemplateName = 'Unknown Template';
+  reviewInitialTemplateName = 'Unknown Action';
   reviewInitialPromptText = '';
   reviewResumeConversationMode = false;
   reviewResumeHydrationFailed = false;

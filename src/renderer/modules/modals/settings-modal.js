@@ -604,8 +604,8 @@ function formatSettingsImportSummary(result) {
   const summary = result?.summary || {};
   const collisions = Array.isArray(result?.collisions) ? result.collisions : [];
   const lines = [
-    `Templates inserted: ${Number(summary.templatesInserted || 0)}`,
-    `Templates skipped: ${Number(summary.templatesSkipped || 0)}`,
+    `Actions inserted: ${Number(summary.templatesInserted || 0)}`,
+    `Actions skipped: ${Number(summary.templatesSkipped || 0)}`,
     `History inserted: ${Number(summary.historyInserted || 0)}`,
     `History duplicates skipped: ${Number(summary.historyDuplicatesSkipped || 0)}`,
     `History collisions: ${Number(summary.historyCollisions || 0)}`
@@ -666,7 +666,7 @@ async function handleSettingsExportData() {
     const durationMs = Number(result?.durationMs || 0);
     setSettingsDataTransferStatus(`Export completed in ${durationMs}ms.`, 'success');
     setSettingsDataTransferResult(
-      `File: ${result.filePath}\nTemplates exported: ${templateCount}\nHistory rows exported: ${interactionCount}`
+      `File: ${result.filePath}\nActions exported: ${templateCount}\nHistory rows exported: ${interactionCount}`
     );
     showNotification('Data export completed.', 'success');
   } catch (error) {
