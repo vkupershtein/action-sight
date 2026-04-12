@@ -15,7 +15,7 @@
         <aside class="sidebar" id="leftRail" data-collapsed="false">
           <div class="sidebar-tabs-row" id="sidebarTabs">
             <div class="sidebar-tabs">
-              <button id="railToolsBtn" class="sidebar-tab is-active" data-tab="tools" type="button">Tools</button>
+              <button id="railToolsBtn" class="sidebar-tab is-active" data-tab="tools" type="button">Actions</button>
               <button id="railHistoryBtn" class="sidebar-tab" data-tab="history" type="button">History</button>
             </div>
             <button class="sidebar-collapse-toggle" id="sidebarCollapseToggle" type="button" title="Collapse sidebar" aria-label="Collapse sidebar">
@@ -30,8 +30,8 @@
             <div id="toolsTabPanel" class="sidebar-panel is-active" data-tab-panel="tools">
               <div id="toolsList" class="sidebar-list"></div>
               <div class="tools-footer-row">
-                <button id="addTemplateBtn" class="btn btn-secondary tools-new-btn" type="button">+ New Tool</button>
-                <button id="catalogTemplateBtn" class="btn btn-secondary tools-library-btn" type="button" title="Browse template library">&#128218; Library</button>
+                <button id="addTemplateBtn" class="btn btn-secondary tools-new-btn" type="button">+ New Action</button>
+                <button id="catalogTemplateBtn" class="btn btn-secondary tools-library-btn" type="button" title="Browse action library">&#128218; Library</button>
               </div>
             </div>
 
@@ -75,7 +75,7 @@
             <div class="template-context" id="templateContextPanel">
               <div class="template-context-header">
                 <div class="template-context-name-wrap">
-                  <span id="contextToolName" class="template-context-name">Tool</span>
+                  <span id="contextToolName" class="template-context-name">Action</span>
                   <div id="contextCollapsedChips" class="template-context-collapsed-chips"></div>
                 </div>
                 <button id="templateContextToggleBtn" class="icon-btn context-toggle-btn" type="button" title="Collapse or expand context" aria-label="Collapse or expand context">&#9662;</button>
@@ -90,8 +90,8 @@
           <section id="chatContainer" class="chat-container" aria-label="Chat messages">
             <div id="emptyState" class="empty-state">
               <div class="empty-state-icon">&#x26A1</div>
-              <div class="empty-state-title">Run a tool from anywhere</div>
-              <div class="empty-state-desc">Press <span id="emptyStateHotkeyHint"><kbd>Ctrl</kbd>+<kbd>Space</kbd></span> to open tools globally, or pick a tool from the sidebar to begin here.</div>
+              <div class="empty-state-title">Run an action from anywhere</div>
+              <div class="empty-state-desc">Press <span id="emptyStateHotkeyHint"><kbd>Ctrl</kbd>+<kbd>Space</kbd></span> to open actions globally, or pick an action from the sidebar to begin here.</div>
             </div>
             <div id="chatMessages" class="chat-messages" hidden></div>
           </section>
@@ -120,7 +120,7 @@
 
           <div class="statusbar">
             <div class="statusbar-left">
-              <span class="statusbar-item" id="statusbarTools">&#9889; <span id="statusbarToolsCount">0</span> tools</span>
+              <span class="statusbar-item" id="statusbarTools">&#9889; <span id="statusbarToolsCount">0</span> actions</span>
               <span class="statusbar-item" id="statusbarChats">&#128172; <span id="statusbarChatsCount">0</span> chats</span>
             </div>
             <div class="statusbar-right">

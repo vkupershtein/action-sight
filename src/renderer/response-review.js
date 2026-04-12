@@ -64,7 +64,7 @@ let hasTemplateParameters = false;
 let resumeConversationMode = false;
 let resumeHydrationFailed = false;
 let runtimeWebSearchEnabled = false;
-let initialTemplateName = 'Unknown Template';
+let initialTemplateName = 'Unknown Action';
 let contextCollapsed = true;
 let activeMessageEditId = '';
 let localMessageCounter = 0;
@@ -260,14 +260,14 @@ function renderContextPanel() {
   if (!contextToolNameEl || !contextPromptPreviewEl || !contextMetaTagsEl || !contextCollapsedChipsEl) return;
 
   if (!currentTemplate) {
-    contextToolNameEl.textContent = initialTemplateName || 'Tool';
+    contextToolNameEl.textContent = initialTemplateName || 'Action';
     contextPromptPreviewEl.textContent = '';
     contextMetaTagsEl.innerHTML = '';
     contextCollapsedChipsEl.innerHTML = '';
     return;
   }
 
-  contextToolNameEl.textContent = String(currentTemplate.name || initialTemplateName || 'Tool');
+  contextToolNameEl.textContent = String(currentTemplate.name || initialTemplateName || 'Action');
   contextPromptPreviewEl.textContent = String(currentTemplate.prompt || '').trim();
   const tags = buildToolFeatureTags(currentTemplate);
   const renderTag = (tag) => `<span class="template-tag${tag.active ? ' is-active' : ''}">${tag.label}</span>`;
@@ -1266,7 +1266,7 @@ function renderParameters(template) {
   hasTemplateParameters = params.length > 0;
   parameterToggleBtn.style.display = 'inline-flex';
   if (!hasTemplateParameters) {
-    parameterContainer.innerHTML = '<div class="parameter-empty">No parameters for this tool.</div>';
+    parameterContainer.innerHTML = '<div class="parameter-empty">No parameters for this action.</div>';
     return;
   }
 
@@ -1731,14 +1731,14 @@ async function init() {
   const templateId = Number(urlParams.get('templateId')) || null;
   const encodedConversationId = urlParams.get('conversationId') || '';
   const parsedTurnIndex = Number(urlParams.get('turnIndex')) || 0;
-  const encodedTemplateName = urlParams.get('template') || 'Unknown Template';
+  const encodedTemplateName = urlParams.get('template') || 'Unknown Action';
   const responseText = urlParams.get('response') || '';
   const encodedCapturedText = urlParams.get('text') || '';
   deferInitialLlmStart = urlParams.get('deferInitialLlmStart') === '1';
   allowReplaceAction = urlParams.get('allowReplace') !== '0';
   resumeConversationMode = urlParams.get('resumeConversation') === '1';
 
-  initialTemplateName = encodedTemplateName !== 'Unknown Template'
+  initialTemplateName = encodedTemplateName !== 'Unknown Action'
     ? decodeURIComponent(encodedTemplateName)
     : encodedTemplateName;
 
