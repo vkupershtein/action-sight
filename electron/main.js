@@ -350,6 +350,103 @@ function normalizeOptionalTimestamp(value) {
 }
 
 /**
+ * Normalize attachment display filename.
+ * @param {unknown} value - Raw filename candidate.
+ * @param {string} fallbackName - Fallback filename.
+ * @returns {string}
+ */
+function normalizeAttachmentFilename(value, fallbackName) {
+  if (typeof value !== 'string') return fallbackName;
+  const trimmed = value.trim();
+  return trimmed || fallbackName;
+}
+
+/**
+ * Ensure one filename has a `.pdf` suffix.
+ * @param {string} filename - Input filename.
+ * @returns {string}
+ */
+function ensurePdfFilename(filename) {
+  if (String(filename).toLowerCase().endsWith('.pdf')) return filename;
+  return `${filename}.pdf`;
+}
+
+/**
+ * Validate one data URL string.
+ * @param {unknown} value - Raw data URL value.
+ * @returns {string}
+ */
+function normalizeDataUrl(value) {
+  if (typeof value !== 'string') return '';
+  const trimmed = value.trim();
+  return trimmed.startsWith('data:') ? trimmed : '';
+}
+
+/**
+ * Normalize one renderer attachment entry into OpenRouter content-part format.
+ * @param {unknown} attachment - Raw attachment item from renderer/workflow.
+ * @returns {{type: 'image_url', image_url: {url: string}}|{type: 'file', file: {file_data: string, filename?: string}}|null}
+ */
+function normalizeRendererAttachmentPart(attachment) {
+  if (!attachment || typeof attachment !== 'object') return null;
+
+  const partType = String(attachment?.type || '').trim().toLowerCase();
+  const fallbackName = normalizeAttachmentFilename(attachment?.name, 'attachment');
+
+  if (partType === 'image_url') {
+    const url = normalizeDataUrl(attachment?.image_url?.url);
+    if (!url) return null;
+    return { type: 'image_url', image_url: { url } };
+  }
+
+  if (partType === 'file') {
+    const fileData = normalizeDataUrl(attachment?.file?.file_data);
+    if (!fileData) return null;
+    const rawFilename = normalizeAttachmentFilename(attachment?.file?.filename, '');
+    const filename = rawFilename || undefined;
+    return {
+      type: 'file',
+      file: {
+        file_data: fileData,
+        ...(filename ? { filename } : {})
+      }
+    };
+  }
+
+  const dataUrl = normalizeDataUrl(attachment?.dataUrl);
+  if (!dataUrl) return null;
+
+  if (partType === 'image' || dataUrl.startsWith('data:image/')) {
+    return { type: 'image_url', image_url: { url: dataUrl } };
+  }
+
+  if (partType === 'pdf' || dataUrl.startsWith('data:application/pdf')) {
+    const pdfFilename = ensurePdfFilename(normalizeAttachmentFilename(fallbackName, 'document.pdf'));
+    return {
+      type: 'file',
+      file: {
+        file_data: dataUrl,
+        filename: pdfFilename
+      }
+    };
+  }
+
+  return null;
+}
+
+/**
+ * Normalize renderer attachment payload into OpenRouter-compatible content parts.
+ * @param {unknown} attachments - Raw renderer attachment payload.
+ * @returns {Array<object>}
+ */
+function normalizeRendererAttachmentParts(attachments) {
+  if (!Array.isArray(attachments)) return [];
+  return attachments
+    .map((attachment) => normalizeRendererAttachmentPart(attachment))
+    .filter((attachment) => !!attachment);
+}
+
+/**
  * Parse import/export scope flags from renderer payload.
  * @param {object} payload
  * @returns {{includeTemplates: boolean, includeHistory: boolean}}
@@ -1077,9 +1174,10 @@ function showMainWindow() {
 /**
  * Attempts to run the pinned default template for a hotkey invocation.
  * @param {string} capturedText - Captured text passed into template execution
+ * @param {{forceNewConversation?: boolean, reuseCurrentChat?: boolean}} [options]
  * @returns {boolean} True when a default template was found and launched
  */
-function tryRunPinnedDefaultTemplate(capturedText) {
+function tryRunPinnedDefaultTemplate(capturedText, options = {}) {
   const defaultTemplateIdRaw = db?.getSetting(SETTINGS_KEYS.DEFAULT_TEMPLATE_ID);
   const defaultTemplateId = defaultTemplateIdRaw ? Number(defaultTemplateIdRaw) : null;
 
@@ -1090,7 +1188,7 @@ function tryRunPinnedDefaultTemplate(capturedText) {
   const template = db?.getTemplate(defaultTemplateId);
   if (template) {
     console.log('[Main] Default template pinned - skipping selector:', template.name);
-    workflowManager?.onTemplateSelected(template, capturedText);
+    workflowManager?.onTemplateSelected(template, capturedText, options);
     return true;
   }
 
@@ -1124,8 +1222,13 @@ async function handleHotkeyAsync(options = {}) {
     if (!workflowManager) return;
 
     const { capturedText, sourceHwnd } = await captureHotkeyInvocationContext();
+    const wasMainWindowVisible = Boolean(mainWindow && mainWindow.isVisible() && !mainWindow.isMinimized());
+    const invocationOptions = {
+      forceNewConversation: !wasMainWindowVisible,
+      reuseCurrentChat: wasMainWindowVisible
+    };
 
-    if (mainWindow) {
+    if (mainWindow && !wasMainWindowVisible) {
       mainWindow.hide();
     }
 
@@ -1135,7 +1238,7 @@ async function handleHotkeyAsync(options = {}) {
       const template = db?.getTemplate(numericTemplateId);
       if (template) {
         console.log('[Main] Template hotkey triggered:', template.name);
-        workflowManager.onTemplateSelected(template, capturedText);
+        workflowManager.onTemplateSelected(template, capturedText, invocationOptions);
         return;
       }
       console.warn('[Main] Template hotkey points to missing template:', numericTemplateId);
@@ -1143,11 +1246,11 @@ async function handleHotkeyAsync(options = {}) {
       return;
     }
 
-    if (tryRunPinnedDefaultTemplate(capturedText)) {
+    if (tryRunPinnedDefaultTemplate(capturedText, invocationOptions)) {
       return;
     }
 
-    workflowManager.startWorkflow(capturedText);
+    workflowManager.startWorkflow(capturedText, invocationOptions);
   } catch (err) {
     console.error('[Main] Error handling hotkey:', err);
   }
@@ -1934,8 +2037,13 @@ ipcMain.handle('copy-text-to-clipboard', async (_event, rawText) => {
 ipcMain.handle('llm-request', async (_event, payload) => {
   const { apiKey, source: apiKeySource } = resolveOpenRouterApiKeyWithSource();
   const correlationId = createCorrelationId();
+  const normalizedAttachments = normalizeRendererAttachmentParts(payload?.attachments);
+  const normalizedPayload = {
+    ...(payload && typeof payload === 'object' ? payload : {}),
+    attachments: normalizedAttachments
+  };
   console.log('[Main] LLM request key source:', apiKeySource);
-  const routing = resolveRequestRouting(payload?.model, payload, { correlationId });
+  const routing = resolveRequestRouting(normalizedPayload?.model, normalizedPayload, { correlationId });
   const resolvedModel = routing.model;
   const modelCandidates = [
     resolvedModel,
@@ -1967,7 +2075,7 @@ ipcMain.handle('llm-request', async (_event, payload) => {
 
   if (workflowManager) {
     await workflowManager.startLlmRequest({
-      ...payload,
+      ...normalizedPayload,
       model: resolvedModel,
       modelCandidates,
       fallbackModels,

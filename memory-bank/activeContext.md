@@ -181,6 +181,8 @@ Template hotkey implementation and centralized global shortcut orchestration.
 ## Recent Changes (April 2026)
 
 - Updated renderer-facing terminology from `Tool` / `Template` to `Action` across main window, selector, modal, catalog/library, onboarding, history empty states, and settings import/export copy; internal model/IPC/database keys remain template-based for backward compatibility.
+- Restored attachment delivery after the review refactor by normalizing renderer attachment payloads (`image`/`pdf` + `dataUrl`) into OpenRouter content parts (`image_url`/`file`) in `electron/main.js` before routing and request dispatch.
+- Review attachment hydration now accepts both renderer-local and OpenRouter-native attachment shapes, so screenshot-injected and deferred attachments remain visible in chips and are re-sent correctly.
 
 - Replaced separate response-review BrowserWindow orchestration with one-window embedded review mode in the main renderer:
   - workflow now enters/exits review through main-window events (`enter-review-mode`, `exit-review-mode`) and routes review streaming deltas/completion via dedicated review events,
@@ -252,6 +254,8 @@ Template hotkey implementation and centralized global shortcut orchestration.
 - Restored event-driven main-window history sync in `src/renderer/app.js` by subscribing to `interaction-created` and `interaction-updated` IPC events.
 - Main-window history rail now performs local conversation-aware upserts and reorders chats by latest activity immediately when new turns are created or updated.
 - Interaction event handling now preserves search correctness by refreshing query results when history search is active instead of applying local upserts.
+- Hotkey-triggered runs now carry explicit conversation intent (`forceNewConversation` vs `reuseCurrentChat`) from main process into workflow/review payloads, preventing hidden/tray launches from reusing old chat threads while keeping visible-window launches on the currently opened chat.
+- Review entry and background-run handlers now apply conversation intent before request dispatch, removing race-driven chat-state resets that previously caused transcript disappearance in the unified review interface.
 
 ## Near-Term Notes
 

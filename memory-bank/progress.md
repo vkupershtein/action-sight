@@ -12,6 +12,8 @@ Functional and stable on the OpenRouter API flow.
 ### April 2026
 
 - Updated user-facing terminology across renderer surfaces from `Tool`/`Template` to `Action` (main shell labels, selector copy, modal labels, catalog/library copy, onboarding text, history messages, and import/export summaries), while keeping internal `template*` and `tool*` identifiers unchanged for compatibility.
+- Fixed attachment delivery regression after review-surface refactors by normalizing renderer attachment payloads (`image`/`pdf` + `dataUrl`) into OpenRouter payload parts (`image_url`/`file`) in main-process request handling.
+- Updated review attachment hydration to accept both local attachment payloads and OpenRouter-native attachment parts so deferred first sends preserve screenshot/file chips and outgoing attachments.
 
 - Implemented one-window embedded review architecture:
   - removed runtime dependency on a dedicated response-review BrowserWindow in workflow orchestration,
@@ -99,6 +101,10 @@ Functional and stable on the OpenRouter API flow.
 - Restored main-window history real-time sync in `src/renderer/app.js` by wiring renderer subscriptions to `onInteractionCreated` and `onInteractionUpdated`.
 - Added conversation-aware local history upsert logic in main renderer state (`conversation_id`, `turn_index`, interaction-id preference) so new chats and updates appear instantly without waiting for app restart.
 - Added search-mode guard for event-driven history sync: active queries now trigger `refreshHistoryList(activeHistoryQuery)` instead of local upserts to keep search results consistent.
+- Fixed unified review hotkey conversation reuse regression by threading explicit invocation intent through hotkey -> workflow -> renderer:
+  - hidden/tray hotkey launches now force a new conversation every time,
+  - visible main-window hotkey launches now reuse the currently opened chat context,
+  - review enter/background handlers now apply the intent before request dispatch to avoid state-order races that could hide prior messages in the chat surface while history still contained them.
 - Implemented Settings modal redesign to Direction C mock style with:
   - in-modal sidebar navigation + scrollable settings content layout,
   - section nav click-to-scroll and active-item sync on manual content scroll,
