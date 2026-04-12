@@ -1003,6 +1003,23 @@ function renderStatusBar() {
 }
 
 /**
+ * Render footer app version from main process metadata.
+ * @returns {Promise<void>}
+ */
+async function renderStatusBarVersion() {
+  const versionEl = document.getElementById('statusbarVersion');
+  if (!versionEl) return;
+  if (!window.electronAPI?.getAppVersion) return;
+
+  try {
+    const version = String(await window.electronAPI.getAppVersion() || '').trim();
+    versionEl.textContent = version ? `v${version}` : 'v-';
+  } catch (_error) {
+    versionEl.textContent = 'v-';
+  }
+}
+
+/**
  * Scroll main chat viewport to the latest message.
  * @returns {void}
  */
@@ -1024,13 +1041,17 @@ function renderChatView() {
   if (!emptyEl || !messagesEl) return;
 
   const renderMessages = [...detailMessages];
-  if (isAnyStreaming() && pendingRequestMessages.length > 0) {
-    const lastRequest = pendingRequestMessages[pendingRequestMessages.length - 1];
-    const lastExisting = renderMessages[renderMessages.length - 1];
-    if (!lastExisting || lastExisting.content !== lastRequest.content || lastExisting.role !== 'user') {
-      renderMessages.push(createChatMessage('user', lastRequest.content));
+  if (isAnyStreaming()) {
+    if (pendingRequestMessages.length > 0) {
+      const lastRequest = pendingRequestMessages[pendingRequestMessages.length - 1];
+      const lastExisting = renderMessages[renderMessages.length - 1];
+      if (!lastExisting || lastExisting.content !== lastRequest.content || lastExisting.role !== 'user') {
+        renderMessages.push(createChatMessage('user', lastRequest.content));
+      }
     }
-    renderMessages.push(createChatMessage('assistant', pendingAssistantText || '...'));
+    if (pendingRequestMessages.length > 0 || normalizeMessageContent(pendingAssistantText)) {
+      renderMessages.push(createChatMessage('assistant', pendingAssistantText || '...'));
+    }
   }
 
   const hasMessages = renderMessages.length > 0;
@@ -2719,6 +2740,7 @@ async function init() {
   await refreshHistoryList('');
   await refreshConnectStatus();
   await refreshHotkeyChip();
+  await renderStatusBarVersion();
   renderThemeToggle();
 
   initModelSelector();

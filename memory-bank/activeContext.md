@@ -186,6 +186,8 @@ Template hotkey implementation and centralized global shortcut orchestration.
   - workflow now enters/exits review through main-window events (`enter-review-mode`, `exit-review-mode`) and routes review streaming deltas/completion via dedicated review events,
   - review layout now supports compact/expanded modes in the same window using a new IPC layout bridge (`set-review-window-layout` + `review-layout-updated`),
   - deprecated renderer dependency on `open-main-window`, `close-response-review`, and `get-response-review-bootstrap` for active review UX.
+- Fixed non-deferred first-turn review streaming regression: workflow now enters review mode before dispatching `process-template-background` requests so first-turn deltas stream live in embedded review and initial user prompt state is preserved in transcript finalization.
+- Hardened main-chat streaming render fallback so assistant deltas still render while streaming even if request-message hydration is temporarily absent.
 - Added unified main-renderer review session state in `src/renderer/app.js` with three modes (`main`, `review-compact`, `review-expanded`) and no page/window switching.
 - Embedded review UX now uses a top-bar `Expand/Compact` toggle, keeps top toolbar + status/footer visible, replaces review footer actions with a sticky `Replace` bar only, and removes `To App`/in-app `Close`.
 - Composer send control is now dual-state across modes: normal send when idle and `Stop` during streaming (`cancel-response-streaming`) while preserving partial output.

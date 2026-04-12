@@ -1567,6 +1567,10 @@ ipcMain.handle('delete-template', async (event, id) => {
 });
 
 // Settings handlers
+ipcMain.handle('get-app-version', async () => {
+  return app.getVersion();
+});
+
 ipcMain.handle('get-hotkey', async () => {
   return db.getSetting('global_hotkey') || 'CommandOrControl+Space';
 });

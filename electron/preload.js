@@ -37,6 +37,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   
   // Settings management
+  getAppVersion: () => ipcRenderer.invoke('get-app-version'),
   getHotkey: () => ipcRenderer.invoke('get-hotkey'),
   updateHotkey: (newHotkey) => ipcRenderer.invoke('update-hotkey', newHotkey),
   disableHotkey: () => ipcRenderer.invoke('disable-hotkey'),
