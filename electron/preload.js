@@ -77,6 +77,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   openMainWindow: (payload) => ipcRenderer.invoke('open-main-window', payload),
   closeResponseReview: () => ipcRenderer.invoke('close-response-review'),
   cancelResponseStreaming: () => ipcRenderer.invoke('cancel-response-streaming'),
+  setReviewWindowLayout: (mode) => ipcRenderer.invoke('set-review-window-layout', mode),
   getResponseReviewBootstrap: () => ipcRenderer.invoke('get-response-review-bootstrap'),
 
   promptSendFailed: (error) => ipcRenderer.invoke('prompt-send-failed', error),
@@ -102,6 +103,21 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Listen for completion signal in response review
   onResponseComplete: (callback) => {
     ipcRenderer.on('response-complete', () => callback());
+  },
+  onEnterReviewMode: (callback) => {
+    ipcRenderer.on('enter-review-mode', (_event, payload) => callback(payload));
+  },
+  onExitReviewMode: (callback) => {
+    ipcRenderer.on('exit-review-mode', (_event, payload) => callback(payload));
+  },
+  onReviewResponseUpdate: (callback) => {
+    ipcRenderer.on('review-response-update', (_event, payload) => callback(payload));
+  },
+  onReviewResponseComplete: (callback) => {
+    ipcRenderer.on('review-response-complete', (_event, payload) => callback(payload));
+  },
+  onReviewLayoutUpdated: (callback) => {
+    ipcRenderer.on('review-layout-updated', (_event, payload) => callback(payload));
   },
   onMainResponseUpdate: (callback) => {
     ipcRenderer.on('main-response-update', (_event, payload) => callback(payload));

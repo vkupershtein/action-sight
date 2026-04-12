@@ -4,7 +4,7 @@
 
 Template hotkey implementation and centralized global shortcut orchestration.
 
-**Last Updated**: April 10, 2026
+**Last Updated**: April 12, 2026
 
 ## Current State Summary
 
@@ -179,6 +179,15 @@ Template hotkey implementation and centralized global shortcut orchestration.
   - detail summary/chat pane now handles overflow while composer stays visible at the bottom.
 
 ## Recent Changes (April 2026)
+
+- Replaced separate response-review BrowserWindow orchestration with one-window embedded review mode in the main renderer:
+  - workflow now enters/exits review through main-window events (`enter-review-mode`, `exit-review-mode`) and routes review streaming deltas/completion via dedicated review events,
+  - review layout now supports compact/expanded modes in the same window using a new IPC layout bridge (`set-review-window-layout` + `review-layout-updated`),
+  - deprecated renderer dependency on `open-main-window`, `close-response-review`, and `get-response-review-bootstrap` for active review UX.
+- Added unified main-renderer review session state in `src/renderer/app.js` with three modes (`main`, `review-compact`, `review-expanded`) and no page/window switching.
+- Embedded review UX now uses a top-bar `Expand/Compact` toggle, keeps top toolbar + status/footer visible, replaces review footer actions with a sticky `Replace` bar only, and removes `To App`/in-app `Close`.
+- Composer send control is now dual-state across modes: normal send when idle and `Stop` during streaming (`cancel-response-streaming`) while preserving partial output.
+- Embedded review now supports deferred initial sends, resume hydration, attachment drag-drop/file-picker flow, follow-ups, and review-target stream rendering directly in the main chat surface.
 
 - Response review now defaults assistant transcript entries to Read mode even when Replace is enabled; auto-edit activation for the latest assistant message on open/stream-complete was removed, while explicit per-message edit toggles remain available.
 - Streaming auto-follow now forces chat viewport to bottom in both chat surfaces when a new send starts and while assistant deltas stream:
