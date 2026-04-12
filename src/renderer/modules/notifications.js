@@ -25,7 +25,7 @@ export function showNotification(message, type = 'info', options = {}) {
     <span>${escapeHtml(message)}</span>
     <div class="notification-actions">
       ${actionLabel ? `<button class="notification-action-btn" id="notification-action-btn">${escapeHtml(actionLabel)}</button>` : ''}
-      <button class="notification-close" onclick="window.hideNotification()">x</button>
+      <button class="notification-close" id="notification-close-btn" type="button">x</button>
     </div>
   `;
 
@@ -45,8 +45,17 @@ export function showNotification(message, type = 'info', options = {}) {
     }
   }
 
-  // Add to document
-  document.body.appendChild(notification);
+  const closeButton = notification.querySelector('#notification-close-btn');
+  if (closeButton) {
+    closeButton.addEventListener('click', () => hideNotification());
+  }
+
+  const modalRoot = document.getElementById('modalRoot');
+  if (modalRoot) {
+    modalRoot.appendChild(notification);
+  } else {
+    document.body.appendChild(notification);
+  }
 
   // Auto-hide after 8 seconds
   const durationMs = Number.isFinite(options.durationMs) ? Number(options.durationMs) : 8000;
@@ -72,6 +81,3 @@ export function hideNotification() {
     notificationActionCleanup = null;
   }
 }
-
-// Expose hideNotification globally for onclick handler
-window.hideNotification = hideNotification;

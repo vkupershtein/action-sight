@@ -1,16 +1,152 @@
-﻿# Progress: PromptCatcher
+# Progress: PromptCatcher
 
 ## Current Status
 
 Functional and stable on the OpenRouter API flow.
 
 **Version**: 2.3.0
-**Last Updated**: March 21, 2026
+**Last Updated**: April 12, 2026
 
 ## Recent Milestones
 
+### April 2026
+
+- Updated user-facing terminology across renderer surfaces from `Tool`/`Template` to `Action` (main shell labels, selector copy, modal labels, catalog/library copy, onboarding text, history messages, and import/export summaries), while keeping internal `template*` and `tool*` identifiers unchanged for compatibility.
+- Fixed attachment delivery regression after review-surface refactors by normalizing renderer attachment payloads (`image`/`pdf` + `dataUrl`) into OpenRouter payload parts (`image_url`/`file`) in main-process request handling.
+- Updated review attachment hydration to accept both local attachment payloads and OpenRouter-native attachment parts so deferred first sends preserve screenshot/file chips and outgoing attachments.
+
+- Implemented one-window embedded review architecture:
+  - removed runtime dependency on a dedicated response-review BrowserWindow in workflow orchestration,
+  - added main-window review entry/exit + stream events (`enter-review-mode`, `exit-review-mode`, `review-response-update`, `review-response-complete`),
+  - added review layout IPC (`set-review-window-layout`) with compact/expanded synchronization event (`review-layout-updated`).
+- Fixed embedded-review first-turn streaming/prompt regression for non-deferred runs:
+  - workflow now enters review mode before firing renderer-side `process-template-background` requests,
+  - first-turn user prompt is retained in pending transcript state and assistant deltas render incrementally,
+  - renderer chat stream rendering now tolerates assistant-only pending deltas if request-message state is temporarily missing.
+- Refactored main renderer to support unified chat UI modes (`main`, `review-compact`, `review-expanded`) inside `src/renderer/app.js`.
+- Added embedded-review controls in main shell:
+  - header `Expand/Compact` toggle,
+  - sticky bottom `Replace` action bar (no `To App` and no in-app `Close`),
+  - send button now switches to `Stop` during streaming and invokes `cancel-response-streaming`.
+- Migrated review behaviors into main renderer state:
+  - deferred first-send flow with captured-text prefill,
+  - resumed conversation hydration from persisted turns,
+  - review-target streaming update/completion rendering,
+  - review-mode attachment handling (file picker + drag/drop) and follow-up requests.
+- Preserved OS close behavior as tray-hide without forced stream cancellation to keep in-memory review sessions resumable on reopen.
+
+- Implemented deterministic streaming auto-follow scrolling across both chat surfaces:
+  - main-window chat now scrolls the real viewport container (`#chatContainer`) to bottom on send, stream updates, and stream completion,
+  - response-review chat now follows bottom throughout active streaming and snaps to bottom on completion even when the user had scrolled up before sending.
+- Updated response review default message behavior to read-first mode:
+  - latest assistant messages now open in Read mode by default (no auto-enter edit on open or after stream completion),
+  - message editing remains available only through explicit per-message edit toggle actions.
+- Implemented resumable `To App` redirection from response review to main chat:
+  - response review now sends redirect context payload on `open-main-window` (`conversationId`, fallback `templateId`/`templateName`),
+  - main process/workflow now forwards a targeted renderer redirect event (`open-conversation-in-main`) after restoring/focusing the main window,
+  - main renderer now reuses history conversation-open flow for direct chat hydration and composer focus,
+  - missing/deleted chat fallback now opens the related tool chat context and shows a notification.
+
+- Fixed markdown list indentation regression in both chat surfaces by adding explicit markdown list spacing rules to `src/renderer/styles.css` and `src/renderer/response-review.css` (`ul/ol` left padding, `li` spacing, nested list spacing).
+
+- Converted response review from modal-like behavior to a standalone desktop window:
+  - switched review window to native OS chrome and normal window stacking (`frame: true`, `alwaysOnTop: false`),
+  - made response review visible in taskbar (`skipTaskbar: false`) and resizable with minimum dimensions,
+  - aligned OS close controls (`X` / `Alt+F4`) with the existing in-app `Close` workflow path using guarded close handling to avoid recursive close loops,
+  - updated review shell CSS to fill the full window client area instead of centered modal framing.
+
+- Restyled the Template Edit and Template Catalog modals plus the Template Selector window to Direction C mock-C style while preserving existing behavior and IPC contracts.
+- Added scoped modal CSS overrides under `.modal-root #templateModal` and `.modal-root #catalogModal` to enforce opaque layered surfaces, explicit typography, and preserved content scrolling in dark/light themes.
+- Refreshed `src/renderer/template-selector.css` to an opaque mock-C token system (container/cards/inputs/buttons/selects/active states) without changing selector HTML structure or JS keyboard/mouse logic.
+- Follow-up template modal parity pass: restructured the template modal `Advanced Features` section into explicit `Hotkey` and `Features` groups and tightened hotkey/checkbox/action-button styling to align with the compact mock presentation, while preserving all existing control IDs and handlers.
+- Updated template catalog button logic to mock semantics: cards now show `Installed!` for templates already present in tools and `Install` for not-yet-installed templates, with installed buttons rendered disabled and catalog state refreshed after template changes.
+- Fixed catalog installed-state labeling bug: replaced state-module template lookup with live `getTemplates` IPC cache refresh on catalog open, on install, and on `templates-changed`, so `Installed!/Install` button text now reflects current palette state reliably.
+- Added template-name uniqueness enforcement in `electron/database.js` (case-insensitive + trimmed) for add/update operations so duplicate tool names are rejected app-wide.
+- Updated catalog installed identity to name-only and changed installed action rendering from button to a green `Installed!` status label style.
+
+- Refactored response review modal to match Direction C C3 chat surface:
+  - replaced single-response textarea/read-view layout with transcript-style chat messages and C3 context/composer structure,
+  - kept existing footer workflow actions (`Replace`, `To App`, `Close`) and existing IPC/query contracts,
+  - removed review-specific top response toolbar/header controls,
+  - added per-message transcript toolbar actions (edit/read toggle + copy) in review chat,
+  - updated default review edit behavior: when `allowReplace=1`, newest assistant message auto-enters edit mode on open and after each completed assistant turn; when `allowReplace=0`, all messages default to read mode while edit controls remain available.
+- Fixed response-review composer parity gaps introduced during C3 migration:
+  - composer input now explicitly uses Inter typography,
+  - toolbar now keeps `Attach`, `Params`, and `Web` buttons visible with model selection added after these controls,
+  - model selection now uses the same custom pill/dropdown UI pattern as main chat (no native `<select>`),
+  - params popover keeps working even when a tool has no placeholders and shows `No parameters for this tool.` instead of hiding the `Params` button.
+
+- Updated template context feature-chip rendering in `src/renderer/app.js`:
+  - tool feature support is now resolved from template metadata (explicit `supportedFeatures`/`supported_features` when present, with compatibility fallback to existing boolean fields and template hotkey),
+  - tools with at least one supported feature now render the full chip set (`Chat`, `Screenshot`, `Web Search`, `Shortcut`) with active/inactive styling,
+  - tools with no supported features now render only a `Basic` fallback chip,
+  - shortcut chips now use active styling when a valid template hotkey is present.
+- Updated main-window empty chat-state shortcut guidance to use the active global hotkey dynamically (rendered as keycaps) instead of a hardcoded `Ctrl+Space`.
+- Added app-shell `hotkey-updated` event handling so shortcut changes from Settings immediately refresh both the top-right hotkey chip and the empty-state shortcut hint.
+- Added a main-window menubar theme switcher (`Light`/`Dark`) so users can toggle color mode directly from top-right chat UI without opening Settings.
+- Wired header theme switching to existing persisted appearance IPC (`set-app-theme`) and synchronized button state updates on runtime theme broadcasts.
+- Added main-window composer autosize behavior for `#detailComposerInput`: the textarea grows automatically while typing up to 10 visible lines, then remains capped and enables vertical scrolling for overflow content.
+- Added main-window message edit autosize behavior for `.chat-msg-editor`: edit-mode textareas now grow while typing up to 10 visible lines, then remain capped and enable vertical scrolling for overflow content.
+- Updated main-window C3 composer visual parity:
+  - enforced non-resizable composer textarea presentation and added focus border highlight on `.panel-composer-input-box:focus-within`,
+  - aligned sidebar footer action button styling (`New Tool`, `Library`) to transparent dotted-outline treatment and added the library book-stack icon label.
+- Fixed params popover anchoring in main chat so the overlay appears above and horizontally centered to the `Params` button instead of drifting to the right.
+- Fixed sidebar collapse/expand scroll stability by preserving tool/history list scroll positions across state changes and reducing the collapse handle hit-area to a bounded vertical segment so it no longer blocks sidebar list scrolling.
+- Updated sidebar collapse affordance visibility and placement: moved toggle into the `Tools/History` row and made its background always opaque while preserving non-overlapping tab click targets.
+- Kept main-window sidebar pinning strict single-pin via `default_template_id` (matching `tryRunPinnedDefaultTemplate` in main process), and render the pinned default tool at the top of the list.
+- Updated sidebar tool-row metadata rendering to show shortcut labels in a consistent right-aligned slot and only when shortcut values are valid display strings.
+- Updated sidebar tool-row action visibility so pinned-star icons remain visible even when rows are not hovered or selected.
+- Updated sidebar tool-row action visuals to match the C3 mock using inline SVG pin/edit icons and adjusted visibility behavior: pin is shown on hover/active and always when pinned, edit is shown only on hover/active.
+- Updated sidebar history item rendering to remove chat text snippets and show compact metadata in C3 style (`timestamp · model`) while keeping row click and delete interactions unchanged.
+- Restored main-window history real-time sync in `src/renderer/app.js` by wiring renderer subscriptions to `onInteractionCreated` and `onInteractionUpdated`.
+- Added conversation-aware local history upsert logic in main renderer state (`conversation_id`, `turn_index`, interaction-id preference) so new chats and updates appear instantly without waiting for app restart.
+- Added search-mode guard for event-driven history sync: active queries now trigger `refreshHistoryList(activeHistoryQuery)` instead of local upserts to keep search results consistent.
+- Fixed unified review hotkey conversation reuse regression by threading explicit invocation intent through hotkey -> workflow -> renderer:
+  - hidden/tray hotkey launches now force a new conversation every time,
+  - visible main-window hotkey launches now reuse the currently opened chat context,
+  - review enter/background handlers now apply the intent before request dispatch to avoid state-order races that could hide prior messages in the chat surface while history still contained them.
+- Implemented Settings modal redesign to Direction C mock style with:
+  - in-modal sidebar navigation + scrollable settings content layout,
+  - section nav click-to-scroll and active-item sync on manual content scroll,
+  - preserved functionality for Hotkey, Startup, Appearance, OpenRouter, Provider Model Overrides, LLM Parameters, Import / Export, and History Cleanup.
+
 ### March 2026
 
+- Implemented Direction C C3 main-window redesign as a unified chat-centric shell:
+  - removed renderer split workspace (`tools palette` + separate detail pane) in favor of one persistent chat view,
+  - app now defaults to first tool context on launch and opens in empty-chat state,
+  - deprecated tile-view entry paths in main-window markup/state logic.
+- Reworked sidebar IA to match mock behavior:
+  - added `Tools`/`History` tabs in sidebar,
+  - added tool-row inline actions (`pin default`, `edit`),
+  - added tools footer actions (`+ New Tool`, `Library`),
+  - persisted sidebar collapsed state across session.
+- Added unified template context panel behavior in main chat:
+  - displays prompt template preview + mode/shortcut tags,
+  - default expanded in empty chat,
+  - auto-collapses after first send/receive,
+  - manual toggle state overrides auto behavior and persists for session.
+- Added empty-state guidance caption between context panel and composer, auto-replaced by message transcript on first message.
+- Added in-place transcript controls in main chat:
+  - default message rendering is sanitized markdown read mode,
+  - per-message edit/read toggle switches one message at a time to raw markdown textarea,
+  - per-message copy action via clipboard IPC.
+- Added in-place composer controls to match mock:
+  - attachment button and chip list,
+  - parameters popover using prompt parameter parsing with per-template persistence,
+  - per-session web-search toggle override without mutating template settings.
+- Updated `src/renderer/index.html`, `src/renderer/styles.css`, `src/renderer/app.js`, and `src/renderer/modules/dom.js` to support the redesigned structure and interactions.
+
+- Refactored main renderer composition to decouple overlays from the main shell:
+  - moved onboarding/settings/template/catalog modal markup out of `src/renderer/index.html` into dedicated partial files under `src/renderer/modals/`,
+  - added renderer bootstrap partial injection (`loadModalPartials`) before modal module setup,
+  - added whitelisted partial-loading IPC bridge (`get-renderer-partial`) in preload/main.
+- Split main-window and overlay styling into separate files:
+  - `src/renderer/styles.css` now contains main workspace styles,
+  - new `src/renderer/modals.css` contains modal/onboarding/provider-popover/notification styles under `.modal-root` scope for cross-surface isolation.
+- Updated notification rendering to mount under `#modalRoot`, keeping notification styling within the modal-layer stylesheet boundary.
+- Applied a targeted rollback in `src/renderer/styles.css` to restore pre-redesign modal visuals (`Settings`, `Template`, `Catalog`, onboarding overlay, notifications) using HEAD-equivalent modal/form/settings/catalog selectors while keeping the new tools-first main-window layout unchanged.
+- Added a parity hotfix for modal visuals in `src/renderer/styles.css`: light-theme modal containers are now opaque white again and checkbox rows in modal forms were fixed by resetting `.form-group input[type="checkbox"]` away from full-width input styling.
 - Updated bundled prompt templates to replace `Output format:` clauses with `Reply with:` instructions for clearer model behavior.
 - Removed numbered output scaffolding from `Reply with:` prompt instructions across the catalog so templates no longer bias model responses toward numbered lists.
 - Replaced `Reply with:` bullet lists with sentence-form guidance across templates to reduce response list formatting and keep instructions conversational.
@@ -116,6 +252,39 @@ Functional and stable on the OpenRouter API flow.
 - Added Settings `Appearance` section with immediate theme switching (`Light`/`Dark`) and main-process IPC broadcast for live cross-window updates.
 - Refactored `src/renderer/styles.css`, `src/renderer/template-selector.css`, and `src/renderer/response-review.css` to token-based theme variables with light defaults and dark overrides.
 - Added renderer theme utilities and startup theme hydration/subscription in main window, template selector, and response review windows.
+- Refactored main window into a tools-first workspace layout with a collapsible left rail (`Tools` / `History`) and tools palette default landing view.
+- Replaced tile run/edit controls with detail-first behavior: clicking a tile opens tool detail, where chat can start immediately and edits are handled in a side drawer.
+- Added left-rail history list + search rendering and inline conversation continuation from history into tool-detail chat surface.
+- Added inline main-window chat streaming flow backed by existing LLM orchestration/history persistence, with new targeted stream events (`main-response-update`, `main-response-complete`).
+- Added stream-target metadata (`streamTarget`) to request routing so the same backend flow can stream either to response-review modal or main-window inline chat.
+- Added settings deep-link support (`openSettingsModal({ section })`) and wired top-level Connect Status to open the OpenRouter settings section directly.
+- Updated response-review footer wording from `Open History` to `To App` while preserving existing behavior.
+- Stabilized post-redesign main-window UI after regression testing:
+  - restored visible deterministic icons for rail toggle/settings/pin controls (removed placeholder `?` glyphs),
+  - replaced tool-detail side edit drawer with inline description-area edit mode (`Save`/`Cancel`) to avoid stuck drawer behavior,
+  - reintroduced conversation delete action in left-rail history list using existing conversation-delete IPC,
+  - fixed tools grid responsiveness and overflow clipping so all tools remain reachable on common window sizes,
+  - restored main-window tile/composer typography and input styling toward previous baseline while keeping tools-first IA.
+- Simplified tool-detail editing model and summary view:
+  - removed inline detail edit/delete controls and routed detail `Edit` to the shared template modal (`openEditModal`),
+  - replaced disabled mode toggles with read-only metadata badges in detail summary,
+  - clamped prompt preview to a 2-line excerpt in detail summary before first message,
+  - hardened detail layout rows so composer remains visible in expanded and collapsed rail states.
+- Fixed post-redesign detail/rail visibility regressions:
+  - added explicit `[hidden]` CSS enforcement so `Tools` tab no longer shows the `History` panel content,
+  - removed summary-pane scrollbar gutter artifact on the right side by disabling container scroll there,
+  - preserved overflow handling by enabling scroll on detail chat messages and detail view container fallback.
+- Improved history-mode usability in tools-first workspace:
+  - `History` tab now keeps/opens detail view so prompt composer remains visible while browsing history,
+  - history conversation open flow now preserves `History` rail selection,
+  - rail history list scrolling was hardened with explicit bounded container overflow rules.
+- Simplified left-rail behavior to history-only:
+  - replaced dual rail tabs (`Tools`/`History`) with one `Tools` navigation button plus always-visible history list,
+  - removed renderer rail-mode switching paths and history-tab orchestration logic,
+  - retained `Tools` navigation entry point while keeping tool cards out of the rail.
+- Fixed follow-up layout regressions from history-only rail:
+  - restored independent rail history scrolling using bounded flex containers,
+  - restored pinned prompt composer visibility in detail workspace by moving overflow back to the content pane above composer.
 
 ### February 2026
 
@@ -137,7 +306,7 @@ Functional and stable on the OpenRouter API flow.
 ## What Works
 
 - Global hotkey capture and reliable clipboard automation.
-- Modal workflow (template selector + response review).
+- Workflow shell with template selector modal + standalone response review window.
 - OpenRouter streaming requests with abort and retries.
 - Model selection and provider resolution.
 - Template CRUD and parameter placeholders.

@@ -1,34 +1,39 @@
 
-import { containsInputPlaceholder, extractParameters, replaceInputPlaceholder, replaceParameters } from './modules/utils.js';
+import {
+  containsInputPlaceholder,
+  extractParameters,
+  formatHotkeyForDisplay,
+  replaceInputPlaceholder,
+  replaceParameters
+} from './modules/utils.js';
 import { getTemplateParams, setTemplateParams } from './modules/state.js';
 import { setupDebugLogging } from './modules/debug-logging.js';
 import { MODEL_OPTIONS } from './config/model-options.js';
 import { renderMarkdownToSafeHtml } from './modules/markdown.js';
 import { loadAndApplyTheme, subscribeToThemeChanges } from './modules/theme.js';
 
-// Response Review Window Logic
-
-const templateNameElement = document.getElementById('templateName');
-const responseTextArea = document.getElementById('responseText');
-const responseReadView = document.getElementById('responseReadView');
-const copyResponseBtn = document.getElementById('copyResponseBtn');
-const editModeBtn = document.getElementById('editModeBtn');
-const readModeBtn = document.getElementById('readModeBtn');
-const responseHint = document.querySelector('.hint');
+const contextToolNameEl = document.getElementById('contextToolName');
+const contextPromptPreviewEl = document.getElementById('contextPromptPreview');
+const contextMetaTagsEl = document.getElementById('contextMetaTags');
+const contextCollapsedChipsEl = document.getElementById('contextCollapsedChips');
+const templateContextPanel = document.getElementById('templateContextPanel');
+const templateContextToggleBtn = document.getElementById('templateContextToggleBtn');
+const chatMessagesEl = document.getElementById('chatMessages');
 const replaceBtn = document.getElementById('replaceBtn');
 const continueBtn = document.getElementById('continueBtn');
 const cancelBtn = document.getElementById('cancelBtn');
-const closeBtn = document.getElementById('closeBtn');
 const streamingIndicator = document.getElementById('streamingIndicator');
 const parameterContainer = document.getElementById('parameterContainer');
 const modelContainer = document.getElementById('modelContainer');
+const modelPill = document.getElementById('modelPill');
+const modelPillText = document.getElementById('modelPillText');
+const modelDropdown = document.getElementById('modelDropdown');
 const followupTextArea = document.getElementById('followupText');
-const followupLabel = document.getElementById('followupLabel');
 const sendFollowupBtn = document.getElementById('sendFollowupBtn');
 const addAttachmentBtn = document.getElementById('addAttachmentBtn');
 const attachmentInput = document.getElementById('attachmentInput');
 const attachmentList = document.getElementById('attachmentList');
-const composerShell = document.querySelector('.composer-shell');
+const composerShell = document.querySelector('.panel-composer');
 const parameterToggleBtn = document.getElementById('parameterToggleBtn');
 const webSearchToggleBtn = document.getElementById('webSearchToggleBtn');
 const parameterPopover = document.getElementById('parameterPopover');
@@ -56,295 +61,229 @@ let activeRequestMessages = [];
 let currentConversationId = '';
 let currentTurnIndex = 0;
 let hasTemplateParameters = false;
-let currentViewMode = 'edit';
-let copySuccessTimeout = null;
 let resumeConversationMode = false;
 let resumeHydrationFailed = false;
 let runtimeWebSearchEnabled = false;
+let initialTemplateName = 'Unknown Action';
+let contextCollapsed = true;
+let activeMessageEditId = '';
+let localMessageCounter = 0;
+let hasBoundModelDropdown = false;
+
+const TOOL_FEATURE_IDS = ['chat', 'screenshot', 'web_search', 'shortcut'];
 
 /**
- * Determine whether this launch should use deferred input composition behavior.
- * @param {Object} template - Active template
+ * Create one local chat message model.
+ * @param {'user'|'assistant'} role
+ * @param {string} content
+ * @param {string} [timestampIso]
+ * @returns {{id: string, role: string, content: string, timestampIso: string}}
+ */
+function createChatMessage(role, content, timestampIso) {
+  localMessageCounter += 1;
+  return {
+    id: `msg-${Date.now()}-${localMessageCounter}`,
+    role: role === 'assistant' ? 'assistant' : 'user',
+    content: typeof content === 'string' ? content : '',
+    timestampIso: timestampIso || new Date().toISOString()
+  };
+}
+
+/**
+ * Clone chat messages preserving local metadata.
+ * @param {Array<{id: string, role: string, content: string, timestampIso: string}>} messages
+ * @returns {Array<{id: string, role: string, content: string, timestampIso: string}>}
+ */
+function cloneChatMessages(messages) {
+  if (!Array.isArray(messages)) return [];
+  return messages.map((message) => ({
+    id: message.id,
+    role: message.role,
+    content: message.content,
+    timestampIso: message.timestampIso
+  }));
+}
+
+/**
+ * Convert chat messages into request payload messages.
+ * @param {Array<{role: string, content: string}>} messages
+ * @returns {Array<{role: string, content: string}>}
+ */
+function toRequestMessages(messages) {
+  if (!Array.isArray(messages)) return [];
+  return messages.map((message) => ({
+    role: message.role,
+    content: message.content
+  }));
+}
+
+/**
+ * Normalize message content into a safe string.
+ * @param {unknown} value
+ * @returns {string}
+ */
+function normalizeMessageContent(value) {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+/**
+ * Create one formatted time label for transcript toolbars.
+ * @param {string} timestampIso
+ * @returns {string}
+ */
+function formatTimeLabel(timestampIso) {
+  const date = timestampIso ? new Date(timestampIso) : new Date();
+  if (Number.isNaN(date.getTime())) return '';
+  const hours = String(date.getHours()).padStart(2, '0');
+  const minutes = String(date.getMinutes()).padStart(2, '0');
+  return `${hours}:${minutes}`;
+}
+
+/**
+ * Find the last assistant message in one message list.
+ * @param {Array<{role: string}>} messages
+ * @returns {{id: string, role: string, content: string, timestampIso: string}|null}
+ */
+function findLastAssistantMessage(messages) {
+  if (!Array.isArray(messages) || messages.length === 0) return null;
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const item = messages[index];
+    if (item?.role === 'assistant') {
+      return item;
+    }
+  }
+  return null;
+}
+
+/**
+ * Toggle context panel collapsed state.
+ * @param {boolean} collapsed
+ * @returns {void}
+ */
+function setContextCollapsed(collapsed) {
+  contextCollapsed = Boolean(collapsed);
+  if (!templateContextPanel || !templateContextToggleBtn) return;
+  templateContextPanel.dataset.collapsed = contextCollapsed ? 'true' : 'false';
+  templateContextToggleBtn.title = contextCollapsed ? 'Expand context' : 'Collapse context';
+  templateContextToggleBtn.setAttribute('aria-label', contextCollapsed ? 'Expand context' : 'Collapse context');
+}
+
+/**
+ * Normalize one tool feature id for chip rendering.
+ * @param {unknown} value
+ * @returns {string}
+ */
+function normalizeToolFeatureId(value) {
+  if (typeof value !== 'string') return '';
+  const normalized = value.trim().toLowerCase().replace(/\s+/g, '_');
+  if (!normalized) return '';
+  if (normalized === 'websearch') return 'web_search';
+  if (normalized === 'presend' || normalized === 'pre_send_input') return 'chat';
+  if (normalized === 'hotkey' || normalized === 'template_hotkey') return 'shortcut';
+  return normalized;
+}
+
+/**
+ * Resolve one tool shortcut display label.
+ * @param {object} tool
+ * @returns {string}
+ */
+function getToolShortcutLabel(tool) {
+  const hotkey = String(tool?.templateHotkey ?? tool?.template_hotkey ?? '').trim();
+  if (!hotkey) return '';
+  const formatted = formatHotkeyForDisplay(hotkey).trim();
+  if (!formatted) return '';
+  const isValid = /^[A-Za-z0-9]+(?:\+[A-Za-z0-9]+)*$/.test(formatted);
+  return isValid ? formatted : '';
+}
+/**
+ * Resolve normalized feature support from one tool object.
+ * @param {object} tool
+ * @returns {Set<string>}
+ */
+function getSupportedToolFeatures(tool) {
+  const features = new Set();
+  if (!tool || typeof tool !== 'object') return features;
+
+  const explicitFeatures = Array.isArray(tool.supportedFeatures)
+    ? tool.supportedFeatures
+    : (Array.isArray(tool.supported_features) ? tool.supported_features : []);
+
+  explicitFeatures.forEach((feature) => {
+    const normalized = normalizeToolFeatureId(feature);
+    if (normalized) {
+      features.add(normalized);
+    }
+  });
+
+  if (Boolean(tool.allowPreSendInput ?? tool.allow_pre_send_input)) features.add('chat');
+  if (Boolean(tool.allowScreenshotInput ?? tool.allow_screenshot_input)) features.add('screenshot');
+  if (Boolean(tool.enableWebSearch ?? tool.enable_web_search)) features.add('web_search');
+  if (getToolShortcutLabel(tool)) features.add('shortcut');
+
+  return features;
+}
+
+/**
+ * Build feature tags for the context panel.
+ * @param {object|null} tool
+ * @returns {Array<{label: string, active: boolean}>}
+ */
+function buildToolFeatureTags(tool) {
+  if (!tool) return [{ label: 'Basic', active: true }];
+
+  const supportedFeatures = getSupportedToolFeatures(tool);
+  const shortcutLabel = getToolShortcutLabel(tool);
+  const supportsCoreFeature = ['chat', 'screenshot', 'web_search']
+    .some((featureId) => supportedFeatures.has(featureId));
+
+  if (!supportsCoreFeature) {
+    return [
+      { label: 'Basic', active: true },
+      ...(shortcutLabel ? [{ label: shortcutLabel, active: true }] : [])
+    ];
+  }
+
+  return TOOL_FEATURE_IDS.map((id) => {
+    if (id === 'chat') return { label: 'Chat', active: supportedFeatures.has('chat') };
+    if (id === 'screenshot') return { label: 'Screenshot', active: supportedFeatures.has('screenshot') };
+    if (id === 'web_search') return { label: 'Web Search', active: supportedFeatures.has('web_search') };
+    return { label: shortcutLabel || 'Shortcut', active: supportedFeatures.has('shortcut') };
+  });
+}
+
+/**
+ * Render context panel values from current template.
+ * @returns {void}
+ */
+function renderContextPanel() {
+  if (!contextToolNameEl || !contextPromptPreviewEl || !contextMetaTagsEl || !contextCollapsedChipsEl) return;
+
+  if (!currentTemplate) {
+    contextToolNameEl.textContent = initialTemplateName || 'Action';
+    contextPromptPreviewEl.textContent = '';
+    contextMetaTagsEl.innerHTML = '';
+    contextCollapsedChipsEl.innerHTML = '';
+    return;
+  }
+
+  contextToolNameEl.textContent = String(currentTemplate.name || initialTemplateName || 'Action');
+  contextPromptPreviewEl.textContent = String(currentTemplate.prompt || '').trim();
+  const tags = buildToolFeatureTags(currentTemplate);
+  const renderTag = (tag) => `<span class="template-tag${tag.active ? ' is-active' : ''}">${tag.label}</span>`;
+  contextMetaTagsEl.innerHTML = tags.map(renderTag).join('');
+  contextCollapsedChipsEl.innerHTML = tags.map(renderTag).join('');
+}
+
+/**
+ * Determine whether launch should force deferred input mode.
+ * @param {Object} template
  * @returns {boolean}
  */
 function shouldUseForcedInitialInputMode(template) {
   if (!deferInitialLlmStart || hasStartedInitialRequest) return false;
   if (templateAllowsPreSendInput(template)) return false;
   return normalizeMessageContent(capturedText).length === 0;
-}
-
-/**
- * Build the text currently shown in the response pane.
- * @returns {string}
- */
-function getDisplayedResponseText() {
-  return waitingPlaceholderText || currentResponseText || '';
-}
-
-/**
- * Render markdown output into the read-only view.
- * @param {string} sourceText - Raw markdown input
- */
-function renderReadModeContent(sourceText) {
-  if (!responseReadView) return;
-  const markdownText = typeof sourceText === 'string' ? sourceText : '';
-  if (!markdownText.trim()) {
-    responseReadView.innerHTML = '<p class="read-placeholder">No response yet.</p>';
-    return;
-  }
-
-  responseReadView.innerHTML = renderMarkdownToSafeHtml(markdownText);
-}
-
-/**
- * Open a clicked markdown link in the system browser and block in-window navigation.
- * @param {MouseEvent} event - Click event from read mode container.
- * @returns {Promise<void>}
- */
-async function handleReadModeLinkClick(event) {
-  const anchor = event?.target?.closest?.('a[href]');
-  if (!anchor) return;
-
-  event.preventDefault();
-  event.stopPropagation();
-
-  const href = anchor.getAttribute('href') || '';
-  if (!href || !window.electronAPI?.openExternalUrl) {
-    return;
-  }
-
-  try {
-    await window.electronAPI.openExternalUrl(href);
-  } catch (error) {
-    console.warn('[ResponseReview] Failed to open external link:', error?.message || error);
-  }
-}
-
-/**
- * Synchronize response text across edit and read surfaces.
- * @returns {void}
- */
-function syncResponseDisplays() {
-  const displayText = getDisplayedResponseText();
-  if (responseTextArea && responseTextArea.value !== displayText) {
-    responseTextArea.value = displayText;
-  }
-  renderReadModeContent(displayText);
-  updateCopyResponseButtonState();
-}
-
-/**
- * Update availability and labeling for response-copy action.
- * @returns {void}
- */
-function updateCopyResponseButtonState() {
-  if (!copyResponseBtn) return;
-  const hasCopyableResponse = typeof currentResponseText === 'string' && currentResponseText.length > 0;
-  copyResponseBtn.disabled = !hasCopyableResponse;
-  if (!hasCopyableResponse) {
-    clearCopySuccessState();
-  }
-  if (!copyResponseBtn.classList.contains('is-copied')) {
-    copyResponseBtn.title = 'Copy response';
-    copyResponseBtn.setAttribute('aria-label', 'Copy response');
-  }
-}
-
-/**
- * Clear temporary copied-state visuals for response-copy action.
- * @returns {void}
- */
-function clearCopySuccessState() {
-  if (!copyResponseBtn) return;
-  if (copySuccessTimeout) {
-    clearTimeout(copySuccessTimeout);
-    copySuccessTimeout = null;
-  }
-
-  copyResponseBtn.classList.remove('is-copied');
-  copyResponseBtn.title = 'Copy response';
-  copyResponseBtn.setAttribute('aria-label', 'Copy response');
-}
-
-/**
- * Enter temporary copied-state visuals for response-copy action.
- * @returns {void}
- */
-function setCopySuccessState() {
-  if (!copyResponseBtn) return;
-  clearCopySuccessState();
-  copyResponseBtn.classList.add('is-copied');
-  copyResponseBtn.title = 'Copied';
-  copyResponseBtn.setAttribute('aria-label', 'Copied');
-  copySuccessTimeout = setTimeout(() => {
-    copySuccessTimeout = null;
-    if (!copyResponseBtn) return;
-    copyResponseBtn.classList.remove('is-copied');
-    copyResponseBtn.title = 'Copy response';
-    copyResponseBtn.setAttribute('aria-label', 'Copy response');
-  }, 1400);
-}
-
-/**
- * Copy the raw response text to system clipboard.
- * @returns {Promise<void>}
- */
-async function handleCopyResponse() {
-  const responseText = typeof currentResponseText === 'string' ? currentResponseText : '';
-  if (!responseText.length || copyResponseBtn?.disabled) {
-    updateCopyResponseButtonState();
-    return;
-  }
-
-  try {
-    if (!window.electronAPI?.copyTextToClipboard) {
-      throw new Error('Clipboard bridge is unavailable.');
-    }
-
-    const result = await window.electronAPI.copyTextToClipboard(responseText);
-    const success = typeof result === 'boolean' ? result : Boolean(result?.success);
-    if (!success) {
-      throw new Error(result?.error || 'Failed to copy response.');
-    }
-
-    setCopySuccessState();
-  } catch (error) {
-    clearCopySuccessState();
-    console.warn('[ResponseReview] Failed to copy response:', error?.message || error);
-  }
-}
-
-/**
- * Update visibility and accessibility state for the response view mode.
- * @param {'edit'|'read'} mode - Target mode
- * @returns {void}
- */
-function setResponseViewMode(mode) {
-  const nextMode = mode === 'read' ? 'read' : 'edit';
-  currentViewMode = nextMode;
-  const isEditMode = nextMode === 'edit';
-
-  if (editModeBtn) {
-    editModeBtn.classList.toggle('is-active', isEditMode);
-    editModeBtn.setAttribute('aria-pressed', String(isEditMode));
-  }
-  if (readModeBtn) {
-    readModeBtn.classList.toggle('is-active', !isEditMode);
-    readModeBtn.setAttribute('aria-pressed', String(!isEditMode));
-  }
-  if (responseTextArea) {
-    responseTextArea.hidden = !isEditMode;
-    responseTextArea.setAttribute('aria-hidden', String(!isEditMode));
-  }
-  if (responseReadView) {
-    responseReadView.hidden = isEditMode;
-    responseReadView.setAttribute('aria-hidden', String(isEditMode));
-  }
-  if (responseHint) {
-    responseHint.textContent = isEditMode
-      ? 'You can edit the response before applying it'
-      : 'Read mode renders markdown and prevents editing';
-  }
-
-  syncResponseDisplays();
-}
-
-/**
- * Initialize the response review window
- */
-async function init() {
-  setupDebugLogging({ label: 'ResponseReview' });
-  await loadAndApplyTheme();
-  subscribeToThemeChanges();
-
-  // Get data from URL parameters
-  const urlParams = new URLSearchParams(window.location.search);
-  const templateId = Number(urlParams.get('templateId')) || null;
-  const encodedConversationId = urlParams.get('conversationId') || '';
-  const parsedTurnIndex = Number(urlParams.get('turnIndex')) || 0;
-  const encodedTemplateName = urlParams.get('template') || 'Unknown Template';
-  const responseText = urlParams.get('response') || '';
-  const encodedCapturedText = urlParams.get('text') || '';
-  deferInitialLlmStart = urlParams.get('deferInitialLlmStart') === '1';
-  allowReplaceAction = urlParams.get('allowReplace') !== '0';
-  resumeConversationMode = urlParams.get('resumeConversation') === '1';
-  
-  // Decode parameters
-  const templateName = encodedTemplateName !== 'Unknown Template' 
-    ? decodeURIComponent(encodedTemplateName) 
-    : encodedTemplateName;
-  
-  currentResponseText = decodeURIComponent(responseText);
-  capturedText = decodeURIComponent(encodedCapturedText);
-  currentConversationId = encodedConversationId ? decodeURIComponent(encodedConversationId) : '';
-  currentTurnIndex = Number.isInteger(parsedTurnIndex) && parsedTurnIndex > 0 ? parsedTurnIndex : 0;
-  hasStartedInitialRequest = !deferInitialLlmStart;
-  
-  // Set the template name
-  templateNameElement.textContent = templateName;
-  
-  // Set the response text
-  responseTextArea.value = currentResponseText;
-  const initialMode = allowReplaceAction ? 'edit' : 'read';
-  setResponseViewMode(initialMode);
-  
-  // Check if we're in streaming mode (empty initial response)
-  if (!resumeConversationMode && !deferInitialLlmStart && (!currentResponseText || currentResponseText.trim() === '')) {
-    startStreamingMode();
-  }
-  
-  // Setup event listeners
-  setupEventListeners();
-  await hydrateInitialSelectedAttachmentsFromBootstrap();
-
-  if (!allowReplaceAction) {
-    replaceBtn.disabled = true;
-  }
-  
-  console.log('Initialized with template:', templateName);
-
-  if (resumeConversationMode && currentConversationId) {
-    await hydrateResumedConversationState();
-  }
-
-  // Load templates and render parameters
-  try {
-    await renderModelSelector();
-    templates = await window.electronAPI.getTemplates();
-    currentTemplate = templates.find(t => Number(t.id) === templateId) || templates.find(t => t.name === templateName);
-    if (currentTemplate) {
-      const templatePreSendInputEnabled = templateAllowsPreSendInput(currentTemplate);
-      supportsPreSendInput = templatePreSendInputEnabled || shouldUseForcedInitialInputMode(currentTemplate);
-      initializeRuntimeWebSearchState(currentTemplate);
-      setupAttachmentUi();
-      renderParameters(currentTemplate);
-      initializeChatContext();
-    } else {
-      supportsPreSendInput = false;
-      initializeRuntimeWebSearchState(null);
-      setupAttachmentUi();
-      renderParameters(null);
-      initializeChatContext();
-      console.warn('Template object not found for:', templateName);
-    }
-  } catch (err) {
-    initializeRuntimeWebSearchState(null);
-    console.error('Failed to load templates:', err);
-  }
-
-  prefillDeferredInitialInput();
-  updateFollowupAvailability();
-  syncResponseDisplays();
-
-  if (deferInitialLlmStart && !hasStartedInitialRequest && followupTextArea) {
-    followupTextArea.focus();
-  } else {
-    if (currentViewMode === 'edit') {
-      responseTextArea.focus();
-    } else {
-      responseReadView?.focus();
-    }
-  }
 }
 
 /**
@@ -386,9 +325,9 @@ async function hydrateInitialSelectedAttachmentsFromBootstrap() {
 }
 
 /**
- * Convert persisted turns into chat messages for follow-up continuation.
- * @param {Array<Object>} turns - Ordered interaction turns.
- * @returns {Array<{role: string, content: string}>}
+ * Convert persisted turns into chat messages.
+ * @param {Array<Object>} turns
+ * @returns {Array<{id: string, role: string, content: string, timestampIso: string}>}
  */
 function buildConversationMessagesFromTurns(turns) {
   if (!Array.isArray(turns)) return [];
@@ -397,14 +336,16 @@ function buildConversationMessagesFromTurns(turns) {
   turns.forEach((turn) => {
     const promptText = normalizeMessageContent(turn?.prompt_text);
     const responseText = normalizeMessageContent(turn?.response_text);
+    const timestampIso = turn?.updated_at || turn?.created_at || new Date().toISOString();
 
     if (promptText) {
-      messages.push({ role: 'user', content: promptText });
+      messages.push(createChatMessage('user', promptText, timestampIso));
     }
     if (responseText) {
-      messages.push({ role: 'assistant', content: responseText });
+      messages.push(createChatMessage('assistant', responseText, timestampIso));
     }
   });
+
   return messages;
 }
 
@@ -427,7 +368,7 @@ async function hydrateResumedConversationState() {
     const latest = turns[turns.length - 1];
     const restoredTemplateName = normalizeMessageContent(latest?.template_name);
     if (restoredTemplateName) {
-      templateNameElement.textContent = restoredTemplateName;
+      initialTemplateName = restoredTemplateName;
     }
 
     if (typeof latest?.model === 'string' && latest.model.trim().length > 0) {
@@ -437,6 +378,7 @@ async function hydrateResumedConversationState() {
     currentTurnIndex = Number.isInteger(latest?.turn_index) && latest.turn_index > 0
       ? latest.turn_index
       : turns.length;
+
     currentResponseText = typeof latest?.response_text === 'string' ? latest.response_text : '';
     initialPromptText = normalizeMessageContent(turns[0]?.prompt_text || '');
     chatHistoryMessages = buildConversationMessagesFromTurns(turns);
@@ -445,14 +387,214 @@ async function hydrateResumedConversationState() {
   } catch (error) {
     resumeHydrationFailed = true;
     currentResponseText = 'Unable to restore this conversation. Select a different chat from history.';
-    chatHistoryMessages = [];
+    chatHistoryMessages = [createChatMessage('assistant', currentResponseText)];
     activeRequestMessages = [];
     console.warn('[ResponseReview] Failed to hydrate resumed conversation:', error?.message || error);
   }
 }
 
-function populateModelOptions(selectEl, options, selectedModel) {
-  selectEl.innerHTML = '';
+/**
+ * Build text currently shown for the streaming assistant.
+ * @returns {string}
+ */
+function getDisplayedResponseText() {
+  return waitingPlaceholderText || currentResponseText || '';
+}
+
+/**
+ * Scroll response-review chat viewport to the latest message.
+ * @returns {void}
+ */
+function scrollReviewChatToBottom() {
+  if (!chatMessagesEl) return;
+  chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
+}
+
+/**
+ * Render one message list into transcript UI.
+ * @returns {void}
+ */
+function renderChatView() {
+  if (!chatMessagesEl) return;
+
+  const renderMessages = cloneChatMessages(chatHistoryMessages);
+
+  if (isStreaming && activeRequestMessages.length > 0) {
+    const lastRequest = activeRequestMessages[activeRequestMessages.length - 1];
+    const lastExisting = renderMessages[renderMessages.length - 1];
+    if (!lastExisting || lastExisting.role !== 'user' || lastExisting.content !== lastRequest.content) {
+      renderMessages.push(createChatMessage('user', lastRequest.content));
+    }
+    const streamingText = getDisplayedResponseText();
+    renderMessages.push(createChatMessage('assistant', streamingText || '...'));
+  }
+
+  chatMessagesEl.innerHTML = '';
+
+  renderMessages.forEach((message, index) => {
+    if (index > 0) {
+      const prevMessage = renderMessages[index - 1];
+      if (prevMessage?.role === 'assistant' && message.role === 'user') {
+        const separator = document.createElement('div');
+        separator.className = 'chat-turn-separator';
+        chatMessagesEl.appendChild(separator);
+      }
+    }
+
+    const wrapper = document.createElement('div');
+    wrapper.className = `chat-msg ${message.role === 'assistant' ? 'assistant' : 'user'}`;
+
+    const body = document.createElement('div');
+    body.className = 'chat-msg-body';
+
+    const isEditing = activeMessageEditId === message.id;
+    if (isEditing) {
+      const editor = document.createElement('textarea');
+      editor.className = 'chat-msg-editor';
+      editor.value = message.content;
+      editor.rows = 3;
+      editor.dataset.messageId = message.id;
+      configureMessageEditor(editor);
+      body.appendChild(editor);
+    } else {
+      const content = document.createElement('div');
+      content.className = 'chat-msg-content';
+      content.dataset.messageId = message.id;
+      content.innerHTML = renderMarkdownToSafeHtml(message.content || '');
+      body.appendChild(content);
+    }
+
+    const toolbar = document.createElement('div');
+    toolbar.className = 'chat-msg-toolbar';
+    toolbar.innerHTML = `
+      <button class="msg-toolbar-btn msg-edit-btn${isEditing ? ' is-active' : ''}" type="button" data-message-id="${message.id}" title="${isEditing ? 'Read mode' : 'Edit mode'}" aria-label="${isEditing ? 'Read mode' : 'Edit mode'}">${isEditing ? '&#10003;' : '&#9998;'}</button>
+      <button class="msg-toolbar-btn msg-copy-btn" type="button" data-message-id="${message.id}" title="Copy message" aria-label="Copy message">&#10697;</button>
+      <span class="msg-toolbar-time">${formatTimeLabel(message.timestampIso)}</span>
+    `;
+
+    wrapper.appendChild(body);
+    wrapper.appendChild(toolbar);
+    chatMessagesEl.appendChild(wrapper);
+  });
+
+  if (isStreaming) {
+    scrollReviewChatToBottom();
+  }
+}
+
+/**
+ * Configure one message editor with bounded auto-resize.
+ * @param {HTMLTextAreaElement} editor
+ * @returns {void}
+ */
+function configureMessageEditor(editor) {
+  if (!(editor instanceof HTMLTextAreaElement)) return;
+  editor.addEventListener('input', () => {
+    autoResizeTextarea(editor);
+  });
+  autoResizeTextarea(editor);
+}
+
+/**
+ * Auto-resize one textarea within 2-10 lines.
+ * @param {HTMLTextAreaElement} textarea
+ * @returns {void}
+ */
+function autoResizeTextarea(textarea) {
+  if (!(textarea instanceof HTMLTextAreaElement)) return;
+  const styles = window.getComputedStyle(textarea);
+  const lineHeight = Number.parseFloat(styles.lineHeight) || 18;
+  const minHeight = lineHeight * 2;
+  const maxHeight = lineHeight * 10;
+  textarea.style.height = 'auto';
+  const nextHeight = Math.min(Math.max(textarea.scrollHeight, minHeight), maxHeight);
+  textarea.style.height = `${nextHeight}px`;
+  textarea.style.overflowY = textarea.scrollHeight > maxHeight ? 'auto' : 'hidden';
+}
+
+/**
+ * Save one edited message and switch to read mode.
+ * @param {string} messageId
+ * @returns {void}
+ */
+function commitMessageEdit(messageId) {
+  if (!messageId) return;
+  const editor = document.querySelector(`.chat-msg-editor[data-message-id="${messageId}"]`);
+  const nextContent = editor instanceof HTMLTextAreaElement ? editor.value : '';
+
+  const applyEdit = (list) => list.map((item) => {
+    if (item.id !== messageId) return item;
+    return { ...item, content: nextContent };
+  });
+
+  chatHistoryMessages = applyEdit(chatHistoryMessages);
+  activeRequestMessages = applyEdit(activeRequestMessages);
+
+  const latestAssistant = findLastAssistantMessage(chatHistoryMessages);
+  if (latestAssistant) {
+    currentResponseText = latestAssistant.content;
+  }
+
+  activeMessageEditId = '';
+  renderChatView();
+}
+
+/**
+ * Toggle edit mode for one message.
+ * @param {string} messageId
+ * @returns {void}
+ */
+function toggleMessageEdit(messageId) {
+  if (!messageId) return;
+  if (activeMessageEditId === messageId) {
+    commitMessageEdit(messageId);
+    return;
+  }
+
+  if (isStreaming) return;
+
+  activeMessageEditId = messageId;
+  renderChatView();
+  const editor = document.querySelector(`.chat-msg-editor[data-message-id="${messageId}"]`);
+  if (editor instanceof HTMLTextAreaElement) {
+    autoResizeTextarea(editor);
+    editor.focus();
+    editor.setSelectionRange(editor.value.length, editor.value.length);
+  }
+}
+
+/**
+ * Copy one message content to clipboard.
+ * @param {string} messageId
+ * @returns {Promise<void>}
+ */
+async function copyMessage(messageId) {
+  const source = [...chatHistoryMessages, ...activeRequestMessages].find((item) => item.id === messageId);
+  if (!source) return;
+  const text = String(source.content || '');
+  if (!text) return;
+
+  try {
+    const result = await window.electronAPI.copyTextToClipboard(text);
+    const success = typeof result === 'boolean' ? result : Boolean(result?.success);
+    if (!success) {
+      throw new Error(result?.error || 'Failed to copy message.');
+    }
+  } catch (error) {
+    console.warn('[ResponseReview] Failed to copy message:', error?.message || error);
+  }
+}
+
+/**
+ * Populate model selector options.
+ * @param {HTMLElement} dropdownEl
+ * @param {Array<{id: string, label: string}>} options
+ * @param {string|null} selectedModel
+ * @returns {void}
+ */
+function populateModelOptions(dropdownEl, options, selectedModel) {
+  if (!dropdownEl) return;
+  dropdownEl.innerHTML = '';
 
   const knownIds = new Set(options.map((opt) => opt.id));
   const finalOptions = [...options];
@@ -461,28 +603,52 @@ function populateModelOptions(selectEl, options, selectedModel) {
   }
 
   finalOptions.forEach((option) => {
-    const optEl = document.createElement('option');
-    optEl.value = option.id;
-    optEl.textContent = `Model: ${option.label}`;
-    selectEl.appendChild(optEl);
+    const item = document.createElement('div');
+    item.className = `model-dropdown-item${option.id === selectedModel ? ' active' : ''}`;
+    item.dataset.modelId = option.id;
+    item.innerHTML = `
+      <span class="check">${option.id === selectedModel ? '&#10003;' : ''}</span>
+      <span class="label">${option.label}</span>
+    `;
+    dropdownEl.appendChild(item);
   });
 }
 
 /**
- * Close the template-parameter popover if open.
+ * Resolve one display label for a model id.
+ * @param {string|null} modelId
+ * @returns {string}
+ */
+function getModelLabel(modelId) {
+  if (!modelId) return 'Select Model';
+  const option = MODEL_OPTIONS.find((item) => item.id === modelId);
+  return option?.label || modelId;
+}
+
+/**
+ * Close the model selector dropdown.
+ * @returns {void}
+ */
+function closeModelDropdown() {
+  if (!modelDropdown) return;
+  modelDropdown.classList.remove('visible');
+}
+
+/**
+ * Close the parameter popover.
  * @returns {void}
  */
 function closeParameterPopover() {
   if (!parameterPopover) return;
   parameterPopover.style.display = 'none';
 }
-
 /**
- * Position the template-parameter popover near the toggle button.
+ * Position parameter popover above the toggle button.
  * @returns {void}
  */
 function positionParameterPopover() {
   if (!parameterPopover || !parameterToggleBtn) return;
+
   const toggleRect = parameterToggleBtn.getBoundingClientRect();
   const popoverRect = parameterPopover.getBoundingClientRect();
   const viewportWidth = window.innerWidth || document.documentElement.clientWidth || 0;
@@ -496,11 +662,11 @@ function positionParameterPopover() {
 }
 
 /**
- * Toggle template-parameter popover visibility.
+ * Toggle the parameter popover.
  * @returns {void}
  */
 function toggleParameterPopover() {
-  if (!parameterPopover || !hasTemplateParameters) return;
+  if (!parameterPopover) return;
   const isOpen = parameterPopover.style.display !== 'none';
   if (isOpen) {
     closeParameterPopover();
@@ -511,14 +677,12 @@ function toggleParameterPopover() {
   positionParameterPopover();
 }
 
+/**
+ * Render the model selector.
+ * @returns {Promise<void>}
+ */
 async function renderModelSelector() {
-  if (!modelContainer) return;
-
-  modelContainer.innerHTML = '';
-
-  const select = document.createElement('select');
-  select.className = 'parameter-select';
-  select.title = 'Model';
+  if (!modelContainer || !modelPill || !modelPillText || !modelDropdown) return;
 
   try {
     const settings = await window.electronAPI.getLlmSettings();
@@ -532,43 +696,60 @@ async function renderModelSelector() {
     }
   }
 
-  populateModelOptions(select, MODEL_OPTIONS, currentModel);
-  if (currentModel) {
-    select.value = currentModel;
-  }
+  modelPillText.textContent = getModelLabel(currentModel);
+  populateModelOptions(modelDropdown, MODEL_OPTIONS, currentModel);
 
-  select.addEventListener('change', async (event) => {
-    const newModel = event.target.value;
-    if (!newModel || newModel === currentModel) return;
+  if (hasBoundModelDropdown) return;
+
+  modelPill.addEventListener('click', (event) => {
+    event.stopPropagation();
+    const isVisible = modelDropdown.classList.contains('visible');
+    modelDropdown.classList.toggle('visible', !isVisible);
+  });
+
+  modelDropdown.addEventListener('click', async (event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const item = target.closest('.model-dropdown-item');
+    if (!item) return;
+
+    const newModel = String(item.dataset.modelId || '').trim();
+    if (!newModel || newModel === currentModel) {
+      closeModelDropdown();
+      return;
+    }
 
     currentModel = newModel;
+    modelPillText.textContent = getModelLabel(newModel);
+    populateModelOptions(modelDropdown, MODEL_OPTIONS, currentModel);
+    closeModelDropdown();
 
     try {
       await window.electronAPI.setSelectedModel(newModel);
-      if (deferInitialLlmStart && !hasStartedInitialRequest) {
-        return;
-      }
+      if (deferInitialLlmStart && !hasStartedInitialRequest) return;
       await rerunPromptWithCurrentTemplate(newModel);
     } catch (err) {
       console.error('[ResponseReview] Failed to change model:', err);
     }
   });
 
-  modelContainer.appendChild(select);
+  hasBoundModelDropdown = true;
 }
 
+/**
+ * Configure attachment input and drag-drop behavior.
+ * @returns {void}
+ */
 function setupAttachmentUi() {
   if (!attachmentInput) return;
 
-  const attachmentsEnabled = true;
   if (addAttachmentBtn) {
-    addAttachmentBtn.style.display = attachmentsEnabled ? 'inline-flex' : 'none';
+    addAttachmentBtn.style.display = 'inline-flex';
   }
-  if (attachmentsEnabled) {
-    attachmentInput.accept = getAttachmentAcceptValue();
-    attachmentInput.addEventListener('change', handleAttachmentSelection);
-    setupAttachmentDropTarget();
-  }
+
+  attachmentInput.accept = getAttachmentAcceptValue();
+  attachmentInput.addEventListener('change', handleAttachmentSelection);
+  setupAttachmentDropTarget();
 
   if (deferInitialLlmStart && !hasStartedInitialRequest) {
     replaceBtn.disabled = true;
@@ -580,7 +761,7 @@ function setupAttachmentUi() {
 }
 
 /**
- * Register composer drag-and-drop listeners for file attachments.
+ * Register drag-and-drop listeners for attachments.
  * @returns {void}
  */
 function setupAttachmentDropTarget() {
@@ -592,12 +773,24 @@ function setupAttachmentDropTarget() {
   composerShell.addEventListener('drop', handleAttachmentDrop);
 }
 
+/**
+ * Build prompt text from template and selected input.
+ * @param {Object} template
+ * @param {string} inputText
+ * @returns {string}
+ */
 function buildPromptText(template, inputText) {
   const withInput = replaceInputPlaceholder(template?.prompt || '', inputText || '');
   const templateParams = getTemplateParams(template?.id);
   return replaceParameters(withInput, templateParams);
 }
 
+/**
+ * Build initial prompt text for deferred input mode.
+ * @param {Object} template
+ * @param {string} composedInputText
+ * @returns {string}
+ */
 function buildInitialPromptText(template, composedInputText) {
   const templateParams = getTemplateParams(template?.id);
   const promptWithParams = replaceParameters(template?.prompt || '', templateParams);
@@ -619,6 +812,11 @@ function buildInitialPromptText(template, composedInputText) {
   return `${promptWithParams}${separator}${normalizedComposedInput}`;
 }
 
+/**
+ * Determine whether template supports pre-send input mode.
+ * @param {Object} template
+ * @returns {boolean}
+ */
 function templateAllowsPreSendInput(template) {
   return !!(
     template?.allowPreSendInput ??
@@ -630,12 +828,17 @@ function templateAllowsPreSendInput(template) {
   );
 }
 
+/**
+ * Determine whether template defaults web search to enabled.
+ * @param {Object} template
+ * @returns {boolean}
+ */
 function templateHasWebSearch(template) {
   return !!(template?.enableWebSearch ?? template?.enable_web_search);
 }
 
 /**
- * Synchronize visual and accessibility state for runtime web-search toggle.
+ * Update web search toggle visual state.
  * @returns {void}
  */
 function updateWebSearchToggleUi() {
@@ -649,8 +852,8 @@ function updateWebSearchToggleUi() {
 }
 
 /**
- * Initialize session-level web-search state from template defaults.
- * @param {Object|null} template - Active template object
+ * Initialize runtime web search state.
+ * @param {Object|null} template
  * @returns {void}
  */
 function initializeRuntimeWebSearchState(template) {
@@ -659,7 +862,7 @@ function initializeRuntimeWebSearchState(template) {
 }
 
 /**
- * Handle runtime web-search toggle interaction.
+ * Toggle runtime web search state.
  * @returns {void}
  */
 function handleWebSearchToggle() {
@@ -668,7 +871,7 @@ function handleWebSearchToggle() {
 }
 
 /**
- * Reset web-search toggle after a completed turn so follow-ups default to off.
+ * Reset runtime web search after one completed turn.
  * @returns {void}
  */
 function resetWebSearchForFollowups() {
@@ -689,7 +892,7 @@ function getAttachmentType(file) {
 }
 
 /**
- * Prefill deferred initial input with captured selection so users can edit the exact message.
+ * Prefill deferred initial composer text with captured selection.
  * @returns {void}
  */
 function prefillDeferredInitialInput() {
@@ -704,9 +907,8 @@ function prefillDeferredInitialInput() {
 
   followupTextArea.value = selectedText;
 }
-
 /**
- * Build input text for a send action.
+ * Build composed input text for one send action.
  * @returns {string}
  */
 function buildComposedInputText() {
@@ -726,7 +928,7 @@ function buildComposedInputText() {
 }
 
 /**
- * Validate whether the deferred initial prompt can be sent.
+ * Validate whether deferred initial prompt can be sent.
  * @returns {boolean}
  */
 function canSendInitialPrompt() {
@@ -744,20 +946,23 @@ function canSendInitialPrompt() {
   return true;
 }
 
+/**
+ * Update composer placeholder and send affordances.
+ * @returns {void}
+ */
 function updateInputComposerUi() {
   const isBeforeInitialRequest = deferInitialLlmStart && !hasStartedInitialRequest;
-  if (!followupTextArea || !sendFollowupBtn || !followupLabel) return;
+  if (!followupTextArea || !sendFollowupBtn) return;
+
   sendFollowupBtn.textContent = '\u2191';
   sendFollowupBtn.title = 'Send';
   sendFollowupBtn.setAttribute('aria-label', 'Send');
 
   if (isBeforeInitialRequest) {
-    followupLabel.textContent = 'Provide initial input (optional unless prompt uses {{input}}):';
     followupTextArea.placeholder = 'Provide input, then press "Send".';
     return;
   }
 
-  followupLabel.textContent = 'Ask the model to revise this response:';
   followupTextArea.placeholder = 'e.g. Make it shorter and more direct.';
 }
 
@@ -770,50 +975,25 @@ function fileToDataUrl(file) {
   });
 }
 
-/**
- * Apply browser drag event safeguards to keep drop behavior local to the composer.
- * @param {DragEvent} event - Drag lifecycle event.
- * @returns {void}
- */
 function preventDefaultDragBehavior(event) {
   if (!event) return;
   event.preventDefault();
   event.stopPropagation();
 }
 
-/**
- * Set or clear active drag styling on the composer shell.
- * @param {boolean} isActive - Whether drag highlight should be visible.
- * @returns {void}
- */
 function setComposerDragState(isActive) {
   if (!composerShell) return;
   composerShell.classList.toggle('is-drag-active', Boolean(isActive));
 }
 
-/**
- * Get file list from attachment input events.
- * @param {Event} event - Input change event.
- * @returns {File[]}
- */
 function getFilesFromInputEvent(event) {
   return Array.from(event?.target?.files || []);
 }
 
-/**
- * Get file list from drag-and-drop events.
- * @param {DragEvent} event - Drop event.
- * @returns {File[]}
- */
 function getFilesFromDropEvent(event) {
   return Array.from(event?.dataTransfer?.files || []);
 }
 
-/**
- * Normalize and read supported attachments from a file list.
- * @param {File[]} files - Candidate files.
- * @returns {Promise<Array<{name: string, type: string, dataUrl: string}>>}
- */
 async function collectSupportedAttachments(files) {
   const normalizedFiles = Array.isArray(files) ? files : [];
   const nextAttachments = [];
@@ -833,16 +1013,10 @@ async function collectSupportedAttachments(files) {
   return nextAttachments;
 }
 
-/**
- * Append supported files to attachment state and refresh dependent UI.
- * @param {File[]} files - Candidate files from picker or drag-drop.
- * @returns {Promise<void>}
- */
 async function appendSupportedAttachments(files) {
   const nextAttachments = await collectSupportedAttachments(files);
 
   if (!nextAttachments.length) {
-    console.warn('[ResponseReview] No supported attachments were selected.');
     updateFollowupAvailability();
     return;
   }
@@ -852,32 +1026,17 @@ async function appendSupportedAttachments(files) {
   updateFollowupAvailability();
 }
 
-/**
- * Handle dragenter events for composer attachment drops.
- * @param {DragEvent} event - Drag enter event.
- * @returns {void}
- */
 function handleAttachmentDragEnter(event) {
   preventDefaultDragBehavior(event);
   composerDragDepth += 1;
   setComposerDragState(true);
 }
 
-/**
- * Handle dragover events for composer attachment drops.
- * @param {DragEvent} event - Drag over event.
- * @returns {void}
- */
 function handleAttachmentDragOver(event) {
   preventDefaultDragBehavior(event);
   setComposerDragState(true);
 }
 
-/**
- * Handle dragleave events for composer attachment drops.
- * @param {DragEvent} event - Drag leave event.
- * @returns {void}
- */
 function handleAttachmentDragLeave(event) {
   preventDefaultDragBehavior(event);
   composerDragDepth = Math.max(0, composerDragDepth - 1);
@@ -886,11 +1045,6 @@ function handleAttachmentDragLeave(event) {
   }
 }
 
-/**
- * Handle dropped files and append supported attachments.
- * @param {DragEvent} event - Drop event.
- * @returns {Promise<void>}
- */
 async function handleAttachmentDrop(event) {
   preventDefaultDragBehavior(event);
   composerDragDepth = 0;
@@ -951,15 +1105,10 @@ async function handleAttachmentSelection(event) {
   }
 }
 
-function normalizeMessageContent(value) {
-  return typeof value === 'string' ? value.trim() : '';
-}
-
 function createConversationId() {
   if (window.crypto && typeof window.crypto.randomUUID === 'function') {
     return window.crypto.randomUUID();
   }
-
   return `conversation-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
@@ -977,14 +1126,6 @@ function reserveNextTurnPayload() {
   };
 }
 
-function cloneMessages(messages) {
-  if (!Array.isArray(messages)) return [];
-  return messages.map((message) => ({
-    role: message.role,
-    content: message.content
-  }));
-}
-
 function initializeChatContext() {
   if (resumeConversationMode && chatHistoryMessages.length > 0) {
     activeRequestMessages = [];
@@ -998,6 +1139,7 @@ function initializeChatContext() {
     initialPromptText = '';
     chatHistoryMessages = [];
     activeRequestMessages = [];
+    currentResponseText = '';
     return;
   }
 
@@ -1006,36 +1148,40 @@ function initializeChatContext() {
   if (!initialPromptText || initialPromptText.trim().length === 0) return;
 
   if (isStreaming) {
-    activeRequestMessages = [{ role: 'user', content: initialPromptText }];
+    activeRequestMessages = [createChatMessage('user', initialPromptText)];
     chatHistoryMessages = [];
     return;
   }
 
-  const responseText = normalizeMessageContent(currentResponseText);
-  chatHistoryMessages = [{ role: 'user', content: initialPromptText }];
-  if (responseText) {
-    chatHistoryMessages.push({ role: 'assistant', content: responseText });
+  chatHistoryMessages = [createChatMessage('user', initialPromptText)];
+  if (normalizeMessageContent(currentResponseText)) {
+    chatHistoryMessages.push(createChatMessage('assistant', currentResponseText));
   }
   activeRequestMessages = [];
 }
 
 function syncLatestAssistantInHistory(messages) {
-  const next = cloneMessages(messages);
+  const next = cloneChatMessages(messages);
   const latestAssistantText = normalizeMessageContent(currentResponseText);
   if (!latestAssistantText) return next;
 
-  if (next.length > 0 && next[next.length - 1].role === 'assistant') {
-    next[next.length - 1].content = latestAssistantText;
-  } else {
-    next.push({ role: 'assistant', content: latestAssistantText });
+  const lastAssistant = findLastAssistantMessage(next);
+  if (lastAssistant) {
+    return next.map((item) => (item.id === lastAssistant.id ? { ...item, content: latestAssistantText } : item));
   }
 
+  next.push(createChatMessage('assistant', latestAssistantText));
   return next;
 }
 
 function finalizeActiveConversation() {
   if (!Array.isArray(activeRequestMessages) || activeRequestMessages.length === 0) return;
-  chatHistoryMessages = syncLatestAssistantInHistory(activeRequestMessages);
+  const nextHistory = cloneChatMessages(activeRequestMessages);
+  const latestAssistantText = normalizeMessageContent(currentResponseText);
+  if (latestAssistantText) {
+    nextHistory.push(createChatMessage('assistant', latestAssistantText));
+  }
+  chatHistoryMessages = nextHistory;
   activeRequestMessages = [];
 }
 
@@ -1045,8 +1191,10 @@ function updateFollowupAvailability() {
     sendFollowupBtn.disabled = true;
     return;
   }
+
   const isBeforeInitialRequest = deferInitialLlmStart && !hasStartedInitialRequest;
   updateInputComposerUi();
+
   if (isBeforeInitialRequest) {
     sendFollowupBtn.disabled = isStreaming || !canSendInitialPrompt();
     return;
@@ -1055,7 +1203,6 @@ function updateFollowupAvailability() {
   const hasText = normalizeMessageContent(followupTextArea?.value).length > 0;
   sendFollowupBtn.disabled = isStreaming || !hasText;
 }
-
 async function rerunPromptWithCurrentTemplate(modelId) {
   if (!currentTemplate) {
     console.warn('[ResponseReview] Cannot rerun prompt: template not loaded.');
@@ -1063,7 +1210,6 @@ async function rerunPromptWithCurrentTemplate(modelId) {
   }
 
   if (deferInitialLlmStart && !hasStartedInitialRequest) {
-    console.log('[ResponseReview] Rerun deferred until initial prompt is started.');
     return;
   }
 
@@ -1071,6 +1217,7 @@ async function rerunPromptWithCurrentTemplate(modelId) {
   const promptText = supportsPreSendInput
     ? buildInitialPromptText(currentTemplate, effectiveInputText)
     : buildPromptText(currentTemplate, capturedText);
+
   if (!promptText || promptText.trim().length === 0) {
     console.warn('[ResponseReview] Cannot rerun prompt: prompt is empty.');
     return;
@@ -1078,7 +1225,8 @@ async function rerunPromptWithCurrentTemplate(modelId) {
 
   initialPromptText = promptText;
   chatHistoryMessages = [];
-  activeRequestMessages = [{ role: 'user', content: promptText }];
+  activeRequestMessages = [createChatMessage('user', promptText)];
+  activeMessageEditId = '';
 
   const settings = await window.electronAPI.getLlmSettings();
   const effectiveModel = modelId || currentModel || settings?.selectedModel;
@@ -1088,7 +1236,7 @@ async function rerunPromptWithCurrentTemplate(modelId) {
   }
 
   currentResponseText = '';
-  syncResponseDisplays();
+  renderChatView();
   startStreamingMode();
 
   const attachments = buildAttachmentParts();
@@ -1098,7 +1246,7 @@ async function rerunPromptWithCurrentTemplate(modelId) {
     templateId: currentTemplate.id,
     templateName: currentTemplate.name,
     promptText,
-    messages: cloneMessages(activeRequestMessages),
+    messages: toRequestMessages(activeRequestMessages),
     inputText: effectiveInputText,
     model: effectiveModel,
     conversationId: nextTurn.conversationId,
@@ -1112,24 +1260,24 @@ async function rerunPromptWithCurrentTemplate(modelId) {
 
 function renderParameters(template) {
   if (!parameterContainer || !parameterToggleBtn) return;
-  
+
   parameterContainer.innerHTML = '';
   const params = extractParameters(template?.prompt || '');
   hasTemplateParameters = params.length > 0;
-  parameterToggleBtn.style.display = hasTemplateParameters ? 'inline-flex' : 'none';
+  parameterToggleBtn.style.display = 'inline-flex';
   if (!hasTemplateParameters) {
-    closeParameterPopover();
+    parameterContainer.innerHTML = '<div class="parameter-empty">No parameters for this action.</div>';
     return;
   }
 
   const currentParams = getTemplateParams(template.id);
-  
-  params.forEach(param => {
+
+  params.forEach((param) => {
     const select = document.createElement('select');
     select.className = 'parameter-select';
     select.title = param.name;
-    
-    param.options.forEach(opt => {
+
+    param.options.forEach((opt) => {
       const optEl = document.createElement('option');
       optEl.value = opt;
       optEl.textContent = `${param.name}: ${opt}`;
@@ -1143,21 +1291,14 @@ function renderParameters(template) {
       select.value = param.options[0];
     }
 
-    // Handle change - rerun request in-place in this review window
-    select.addEventListener('change', async (e) => {
-      const newValue = e.target.value;
-      
-      console.log(`Parameter ${param.name} changed to ${newValue} - Rerunning request`);
-      
-      // Update state persistence
+    select.addEventListener('change', async (event) => {
+      const newValue = event.target.value;
       const updatedParams = getTemplateParams(template.id);
       updatedParams[param.name] = newValue;
       setTemplateParams(template.id, updatedParams);
 
-      if (deferInitialLlmStart && !hasStartedInitialRequest) {
-        return;
-      }
-      
+      if (deferInitialLlmStart && !hasStartedInitialRequest) return;
+
       try {
         await rerunPromptWithCurrentTemplate(currentModel);
       } catch (err) {
@@ -1169,77 +1310,64 @@ function renderParameters(template) {
   });
 }
 
-/**
- * Start streaming mode
- */
 function startStreamingMode() {
+  if (!activeRequestMessages.length) {
+    const historyHasAssistant = chatHistoryMessages.some((item) => item.role === 'assistant');
+    if (!historyHasAssistant && chatHistoryMessages.length > 0) {
+      activeRequestMessages = cloneChatMessages(chatHistoryMessages);
+    } else if (initialPromptText) {
+      activeRequestMessages = [createChatMessage('user', initialPromptText)];
+    }
+  }
+
   isStreaming = true;
-  
-  // Show streaming indicator
+
   if (streamingIndicator) {
-    streamingIndicator.style.display = 'block';
+    streamingIndicator.hidden = false;
     startStreamingAnimation();
   }
-  
-  // Keep cancel/close available so long-running requests can always be aborted by user.
+
   replaceBtn.disabled = true;
   continueBtn.disabled = true;
   cancelBtn.disabled = false;
-  closeBtn.disabled = false;
   cancelBtn.textContent = 'Stop Streaming';
 
   startWaitingPlaceholder();
   updateFollowupAvailability();
-  
-  console.log('Started streaming mode');
 }
 
-/**
- * Stop streaming mode
- */
 function stopStreamingMode() {
   isStreaming = false;
-  
-  // Hide streaming indicator
+
   if (streamingIndicator) {
-    streamingIndicator.style.display = 'none';
+    streamingIndicator.hidden = true;
     stopStreamingAnimation();
   }
-  
-  // Enable buttons
+
   replaceBtn.disabled = !allowReplaceAction;
   continueBtn.disabled = false;
   cancelBtn.disabled = false;
-  closeBtn.disabled = false;
   cancelBtn.textContent = 'Close';
 
   stopWaitingPlaceholder();
   updateFollowupAvailability();
-  
-  console.log('Stopped streaming mode');
 }
 
-/**
- * Start streaming animation
- */
 function startStreamingAnimation() {
   if (!streamingIndicator) return;
-  
+
   let dots = 0;
   const interval = setInterval(() => {
     if (!isStreaming) {
       clearInterval(interval);
       return;
     }
-    
+
     dots = (dots + 1) % 4;
     streamingIndicator.textContent = 'Streaming response' + '.'.repeat(dots);
   }, 500);
 }
 
-/**
- * Stop streaming animation
- */
 function stopStreamingAnimation() {
   if (streamingIndicator) {
     streamingIndicator.textContent = '';
@@ -1252,7 +1380,7 @@ function startWaitingPlaceholder() {
 
   const baseText = 'Waiting for model';
   waitingPlaceholderText = baseText;
-  syncResponseDisplays();
+  renderChatView();
 
   waitingInterval = setInterval(() => {
     if (!isStreaming) {
@@ -1267,7 +1395,7 @@ function startWaitingPlaceholder() {
 
     waitingDots = (waitingDots + 1) % 4;
     waitingPlaceholderText = baseText + '.'.repeat(waitingDots);
-    syncResponseDisplays();
+    renderChatView();
   }, 400);
 }
 
@@ -1279,87 +1407,37 @@ function stopWaitingPlaceholder() {
 
   waitingDots = 0;
   waitingPlaceholderText = '';
-  syncResponseDisplays();
+  renderChatView();
 }
 
-/**
- * Update response text with streaming content
- * @param {string} newText - New text content
- */
 function updateResponseText(newText) {
   if (typeof newText !== 'string' || newText === currentResponseText) {
     return;
   }
-  
+
   if (!isStreaming) {
     startStreamingMode();
   }
 
-  const editWasAtBottom = responseTextArea
-    ? responseTextArea.scrollHeight - responseTextArea.scrollTop <= responseTextArea.clientHeight + 10
-    : false;
-  const readWasAtBottom = responseReadView
-    ? responseReadView.scrollHeight - responseReadView.scrollTop <= responseReadView.clientHeight + 10
-    : false;
-
   stopWaitingPlaceholder();
-  
   currentResponseText = newText;
-  syncResponseDisplays();
-  
-  if (responseTextArea && currentViewMode === 'edit') {
-    if (editWasAtBottom) {
-      responseTextArea.scrollTop = responseTextArea.scrollHeight;
-    }
-  }
-  if (responseReadView && currentViewMode === 'read') {
-    if (readWasAtBottom) {
-      responseReadView.scrollTop = responseReadView.scrollHeight;
-    }
-  }
-  
-  console.log('Updated response text, length:', newText.length);
+  renderChatView();
 }
 
-/**
- * Setup event listeners
- */
+function getReplacePayloadText() {
+  const latestAssistant = findLastAssistantMessage(chatHistoryMessages);
+  if (latestAssistant && typeof latestAssistant.content === 'string') {
+    return latestAssistant.content;
+  }
+  return currentResponseText || '';
+}
+
 function setupEventListeners() {
-  if (editModeBtn) {
-    editModeBtn.addEventListener('click', () => {
-      setResponseViewMode('edit');
-      responseTextArea?.focus();
+  if (templateContextToggleBtn) {
+    templateContextToggleBtn.addEventListener('click', () => {
+      setContextCollapsed(!contextCollapsed);
     });
   }
-
-  if (readModeBtn) {
-    readModeBtn.addEventListener('click', () => {
-      setResponseViewMode('read');
-      responseReadView?.focus();
-    });
-  }
-
-  if (responseTextArea) {
-    responseTextArea.addEventListener('input', () => {
-      waitingPlaceholderText = '';
-      currentResponseText = responseTextArea.value;
-      renderReadModeContent(currentResponseText);
-      updateCopyResponseButtonState();
-    });
-  }
-
-  if (copyResponseBtn) {
-    copyResponseBtn.addEventListener('click', handleCopyResponse);
-  }
-
-  if (responseReadView) {
-    responseReadView.addEventListener('click', (event) => {
-      void handleReadModeLinkClick(event);
-    });
-  }
-
-  // Replace text button
-  replaceBtn.addEventListener('click', handleReplaceText);
 
   if (sendFollowupBtn) {
     sendFollowupBtn.addEventListener('click', handleSendFollowup);
@@ -1383,41 +1461,59 @@ function setupEventListeners() {
   }
 
   if (followupTextArea) {
-    followupTextArea.addEventListener('input', updateFollowupAvailability);
-    followupTextArea.addEventListener('keydown', (e) => {
-      if (e.isComposing) return;
-      if (e.key !== 'Enter') return;
+    followupTextArea.addEventListener('input', () => {
+      autoResizeTextarea(followupTextArea);
+      updateFollowupAvailability();
+    });
 
-      if (e.shiftKey) {
-        // Shift+Enter keeps the default textarea newline behavior.
+    followupTextArea.addEventListener('keydown', (event) => {
+      if (event.isComposing) return;
+      if (event.key !== 'Enter') return;
+      if (event.shiftKey) return;
+
+      event.preventDefault();
+      void handleSendFollowup();
+    });
+  }
+
+  if (chatMessagesEl) {
+    chatMessagesEl.addEventListener('click', (event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLElement)) return;
+
+      const editBtn = target.closest('.msg-edit-btn');
+      if (editBtn instanceof HTMLElement) {
+        const messageId = String(editBtn.dataset.messageId || '').trim();
+        toggleMessageEdit(messageId);
         return;
       }
 
-      e.preventDefault();
-      handleSendFollowup();
+      const copyBtn = target.closest('.msg-copy-btn');
+      if (copyBtn instanceof HTMLElement) {
+        const messageId = String(copyBtn.dataset.messageId || '').trim();
+        void copyMessage(messageId);
+        return;
+      }
+
+      const anchor = target.closest('a[href]');
+      if (anchor instanceof HTMLAnchorElement && window.electronAPI?.openExternalUrl) {
+        event.preventDefault();
+        event.stopPropagation();
+        void window.electronAPI.openExternalUrl(anchor.href);
+      }
     });
   }
-  
-  // Open history button
+
+  replaceBtn.addEventListener('click', handleReplaceText);
   continueBtn.addEventListener('click', handleContinueInChatbot);
-  
-  // Cancel button cancels active streaming but keeps the review window open.
   cancelBtn.addEventListener('click', handleCancelStreaming);
-  // Close button always closes review window.
-  closeBtn.addEventListener('click', handleCloseReview);
-  
-  // Keyboard shortcuts
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
-      closeParameterPopover();
-      e.preventDefault();
-      handleCancelStreaming();
-    } else if (e.ctrlKey && e.key === 'Enter') {
-      e.preventDefault();
-      if (allowReplaceAction) {
-        handleReplaceText();
-      }
+
+  document.addEventListener('click', (event) => {
+    const target = event.target;
+    if (target instanceof Element && (target.closest('#modelDropdown') || target.closest('#modelPill'))) {
+      return;
     }
+    closeModelDropdown();
   });
 
   document.addEventListener('click', (event) => {
@@ -1425,32 +1521,46 @@ function setupEventListeners() {
     if (parameterPopover.contains(event.target) || parameterToggleBtn?.contains(event.target)) return;
     closeParameterPopover();
   });
-
   window.addEventListener('resize', () => {
     if (!parameterPopover || parameterPopover.style.display === 'none') return;
     positionParameterPopover();
   });
-  
-  // Listen for streaming updates from main process
-  if (window.electronAPI && window.electronAPI.onResponseUpdate) {
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      closeModelDropdown();
+      closeParameterPopover();
+      event.preventDefault();
+      void handleCancelStreaming();
+      return;
+    }
+
+    if (event.ctrlKey && event.key === 'Enter') {
+      event.preventDefault();
+      if (allowReplaceAction) {
+        handleReplaceText();
+      }
+    }
+  });
+
+  if (window.electronAPI?.onResponseUpdate) {
     window.electronAPI.onResponseUpdate((newText) => {
       updateResponseText(newText);
     });
   }
-  
-  // Listen for response completion
-  if (window.electronAPI && window.electronAPI.onResponseComplete) {
+
+  if (window.electronAPI?.onResponseComplete) {
     window.electronAPI.onResponseComplete(() => {
       stopStreamingMode();
       finalizeActiveConversation();
       resetWebSearchForFollowups();
+      activeMessageEditId = '';
+      renderChatView();
+      scrollReviewChatToBottom();
     });
   }
 }
 
-/**
- * Ask model to revise the current response while keeping hidden history.
- */
 async function handleRunPrompt() {
   if (isStreaming || !currentTemplate) return;
 
@@ -1476,14 +1586,17 @@ async function handleRunPrompt() {
   hasStartedInitialRequest = true;
   initialComposedInputText = composedInputText;
   initialPromptText = promptText;
-  activeRequestMessages = [{ role: 'user', content: promptText }];
+  activeRequestMessages = [createChatMessage('user', promptText)];
   chatHistoryMessages = [];
+  activeMessageEditId = '';
 
   currentResponseText = '';
-  syncResponseDisplays();
+  renderChatView();
   if (followupTextArea) {
     followupTextArea.value = '';
+    autoResizeTextarea(followupTextArea);
   }
+
   startStreamingMode();
   updateFollowupAvailability();
   const nextTurn = reserveNextTurnPayload();
@@ -1492,7 +1605,7 @@ async function handleRunPrompt() {
     templateId: currentTemplate.id,
     templateName: currentTemplate.name,
     promptText,
-    messages: cloneMessages(activeRequestMessages),
+    messages: toRequestMessages(activeRequestMessages),
     inputText: composedInputText,
     model: effectiveModel,
     conversationId: nextTurn.conversationId,
@@ -1507,6 +1620,7 @@ async function handleRunPrompt() {
 async function handleSendFollowup() {
   if (isStreaming) return;
   if (resumeHydrationFailed) return;
+
   if (deferInitialLlmStart && !hasStartedInitialRequest) {
     await handleRunPrompt();
     return;
@@ -1526,23 +1640,26 @@ async function handleSendFollowup() {
   }
 
   if (!chatHistoryMessages.length && initialPromptText) {
-    chatHistoryMessages = [{ role: 'user', content: initialPromptText }];
+    chatHistoryMessages = [createChatMessage('user', initialPromptText)];
   }
 
   const historyWithLatestAssistant = syncLatestAssistantInHistory(chatHistoryMessages);
   const nextMessages = [
     ...historyWithLatestAssistant,
-    { role: 'user', content: followupText }
+    createChatMessage('user', followupText)
   ];
 
   activeRequestMessages = nextMessages;
   chatHistoryMessages = historyWithLatestAssistant;
+  activeMessageEditId = '';
 
   currentResponseText = '';
-  syncResponseDisplays();
+  renderChatView();
   if (followupTextArea) {
     followupTextArea.value = '';
+    autoResizeTextarea(followupTextArea);
   }
+
   startStreamingMode();
   updateFollowupAvailability();
   const nextTurn = reserveNextTurnPayload();
@@ -1550,9 +1667,9 @@ async function handleSendFollowup() {
   try {
     await window.electronAPI.requestLlmResponse({
       templateId: currentTemplate?.id,
-      templateName: currentTemplate?.name || templateNameElement?.textContent || 'Follow-up',
+      templateName: currentTemplate?.name || initialTemplateName || 'Follow-up',
       promptText: followupText,
-      messages: cloneMessages(nextMessages),
+      messages: toRequestMessages(nextMessages),
       inputText: followupText,
       model: effectiveModel,
       conversationId: nextTurn.conversationId,
@@ -1568,38 +1685,29 @@ async function handleSendFollowup() {
   }
 }
 
-/**
- * Handle replace text action
- */
 function handleReplaceText() {
   if (!allowReplaceAction) return;
-  const editedText = currentResponseText;
-  console.log('Replace text action');
-  
-  // Send to main process
+  if (activeMessageEditId) {
+    commitMessageEdit(activeMessageEditId);
+  }
+
+  const editedText = getReplacePayloadText();
   window.electronAPI.replaceTextAndClose(editedText);
 }
 
-/**
- * Handle open history action
- */
 function handleContinueInChatbot() {
-  console.log('Open history action');
-  
-  // Send to main process
-  window.electronAPI.openMainWindow();
+  window.electronAPI.openMainWindow({
+    conversationId: currentConversationId || '',
+    templateId: Number.isFinite(Number(currentTemplate?.id)) ? Number(currentTemplate.id) : null,
+    templateName: String(currentTemplate?.name || initialTemplateName || '').trim()
+  });
 }
 
-/**
- * Handle cancel streaming action (without closing the window)
- */
 async function handleCancelStreaming() {
   if (!isStreaming) {
     handleCloseReview();
     return;
   }
-
-  console.log('Cancel streaming action');
 
   try {
     await window.electronAPI.cancelResponseStreaming();
@@ -1610,17 +1718,99 @@ async function handleCancelStreaming() {
   stopStreamingMode();
 }
 
-/**
- * Handle close review action
- */
 function handleCloseReview() {
-  console.log('Close review action');
   window.electronAPI.closeResponseReview();
 }
 
-// Initialize when DOM is ready
+async function init() {
+  setupDebugLogging({ label: 'ResponseReview' });
+  await loadAndApplyTheme();
+  subscribeToThemeChanges();
+
+  const urlParams = new URLSearchParams(window.location.search);
+  const templateId = Number(urlParams.get('templateId')) || null;
+  const encodedConversationId = urlParams.get('conversationId') || '';
+  const parsedTurnIndex = Number(urlParams.get('turnIndex')) || 0;
+  const encodedTemplateName = urlParams.get('template') || 'Unknown Action';
+  const responseText = urlParams.get('response') || '';
+  const encodedCapturedText = urlParams.get('text') || '';
+  deferInitialLlmStart = urlParams.get('deferInitialLlmStart') === '1';
+  allowReplaceAction = urlParams.get('allowReplace') !== '0';
+  resumeConversationMode = urlParams.get('resumeConversation') === '1';
+
+  initialTemplateName = encodedTemplateName !== 'Unknown Action'
+    ? decodeURIComponent(encodedTemplateName)
+    : encodedTemplateName;
+
+  currentResponseText = decodeURIComponent(responseText);
+  capturedText = decodeURIComponent(encodedCapturedText);
+  currentConversationId = encodedConversationId ? decodeURIComponent(encodedConversationId) : '';
+  currentTurnIndex = Number.isInteger(parsedTurnIndex) && parsedTurnIndex > 0 ? parsedTurnIndex : 0;
+  hasStartedInitialRequest = !deferInitialLlmStart;
+
+  setupEventListeners();
+  setContextCollapsed(true);
+
+  await hydrateInitialSelectedAttachmentsFromBootstrap();
+
+  if (!allowReplaceAction) {
+    replaceBtn.disabled = true;
+  }
+
+  if (resumeConversationMode && currentConversationId) {
+    await hydrateResumedConversationState();
+  }
+
+  try {
+    await renderModelSelector();
+    templates = await window.electronAPI.getTemplates();
+    currentTemplate = templates.find((t) => Number(t.id) === templateId) || templates.find((t) => t.name === initialTemplateName);
+
+    if (currentTemplate) {
+      const templatePreSendInputEnabled = templateAllowsPreSendInput(currentTemplate);
+      supportsPreSendInput = templatePreSendInputEnabled || shouldUseForcedInitialInputMode(currentTemplate);
+      initializeRuntimeWebSearchState(currentTemplate);
+      setupAttachmentUi();
+      renderParameters(currentTemplate);
+      renderContextPanel();
+      initializeChatContext();
+    } else {
+      supportsPreSendInput = false;
+      initializeRuntimeWebSearchState(null);
+      setupAttachmentUi();
+      renderParameters(null);
+      renderContextPanel();
+      initializeChatContext();
+    }
+  } catch (err) {
+    initializeRuntimeWebSearchState(null);
+    renderContextPanel();
+    console.error('[ResponseReview] Failed to load templates:', err);
+  }
+
+  prefillDeferredInitialInput();
+  if (followupTextArea) {
+    autoResizeTextarea(followupTextArea);
+  }
+
+  if (!resumeConversationMode && !deferInitialLlmStart && !normalizeMessageContent(currentResponseText)) {
+    startStreamingMode();
+  } else {
+    renderChatView();
+  }
+
+  updateFollowupAvailability();
+
+  activeMessageEditId = '';
+  renderChatView();
+
+  if (deferInitialLlmStart && !hasStartedInitialRequest && followupTextArea) {
+    followupTextArea.focus();
+  }
+}
+
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', init);
 } else {
-  init();
+  void init();
 }

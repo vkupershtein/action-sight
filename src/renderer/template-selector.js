@@ -22,7 +22,7 @@ const templateSearchInput = document.getElementById('templateSearchInput');
  * Initialize the template selector window.
  */
 async function init() {
-  setupDebugLogging({ label: 'Template Selector' });
+  setupDebugLogging({ label: 'Action Selector' });
   await loadAndApplyTheme();
   subscribeToThemeChanges();
 
@@ -179,14 +179,14 @@ function getCurrentSelectedTemplateId() {
  */
 function renderCarousel() {
   if (!allTemplates.length) {
-    carouselTrack.innerHTML = '<div class="no-templates">No templates available.<br>Please create templates first.</div>';
+    carouselTrack.innerHTML = '<div class="no-templates">No actions available.<br>Please create actions first.</div>';
     confirmBtn.disabled = true;
     updateNavigationButtons();
     return;
   }
 
   if (!filteredTemplates.length) {
-    carouselTrack.innerHTML = '<div class="no-templates">No matching templates.</div>';
+    carouselTrack.innerHTML = '<div class="no-templates">No matching actions.</div>';
     confirmBtn.disabled = true;
     updateNavigationButtons();
     return;
@@ -248,7 +248,7 @@ function createTemplateCard(template, index, isCenter) {
     <div class="template-card-preview">${escapeHtml(template.prompt)}</div>
     <div class="card-parameters"></div>
     <div class="template-card-footer">
-      <button class="default-btn" type="button" data-template-id="${template.id}" title="${isDefault ? 'Unpin default template' : 'Pin as default template'}">${isDefault ? 'Default (Pinned)' : 'Set default'}</button>
+      <button class="default-btn" type="button" data-template-id="${template.id}" title="${isDefault ? 'Unpin default action' : 'Pin as default action'}">${isDefault ? 'Default (Pinned)' : 'Set default'}</button>
     </div>
   `;
 
@@ -385,14 +385,14 @@ async function toggleDefault() {
     const result = await window.electronAPI.setDefaultTemplateId(nextId);
 
     if (!result?.success) {
-      console.warn('Failed to set default template:', result?.error);
+      console.warn('Failed to set default action:', result?.error);
       return;
     }
 
     defaultTemplateId = result.id ? Number(result.id) : null;
     localStorage.setItem('defaultTemplateId', result.id || '');
   } catch (error) {
-    console.error('Error toggling default template:', error);
+    console.error('Error toggling default action:', error);
   }
 }
 

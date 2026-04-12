@@ -1,0 +1,46 @@
+<div id="templateModal" class="modal">
+  <div class="modal-content">
+    <div class="modal-header">
+      <h3 id="modalTitle">Add Action</h3>
+      <button class="close-btn" id="closeModal">&times;</button>
+    </div>
+    <div class="modal-body">
+      <form id="templateForm">
+        <div class="form-group">
+          <label for="templateName">Action Name:</label>
+          <input type="text" id="templateName" required placeholder="e.g., Improve Text">
+        </div>
+        <div class="form-group">
+          <div class="template-prompt-header">
+            <label for="templatePrompt">Action Prompt:</label>
+            <div class="template-prompt-button-group">
+              <button type="button" id="insertInputPlaceholderBtn" class="btn btn-secondary btn-insert-placeholder" title="Insert {{input}}"><span class="btn-insert-placeholder-icon">+</span><span class="btn-insert-placeholder-text">Placeholder</span></button>
+              <button type="button" id="insertParameterPlaceholderBtn" class="btn btn-secondary btn-insert-placeholder" title="Insert {{Param: Option1, Option2}}"><span class="btn-insert-placeholder-icon">+</span><span class="btn-insert-placeholder-text">Parameter</span></button>
+            </div>
+          </div>
+          <textarea id="templatePrompt" rows="6" required placeholder="Enter your prompt. Use {{input}} where selected text should be inserted."></textarea>
+          <small>Tip: Use {{input}} to inject composed input (selected text + typed input when provided).</small>
+        </div>
+        <div class="form-group template-hotkey-group">
+          <label for="templateHotkeyInput">Hotkey</label>
+          <div class="hotkey-input-container template-hotkey-input-container">
+            <input type="text" id="templateHotkeyInput" readonly placeholder="Optional action hotkey">
+            <button type="button" id="recordTemplateHotkeyBtn" class="btn btn-secondary">Record</button>
+            <button type="button" id="clearTemplateHotkeyBtn" class="btn btn-secondary">Clear</button>
+          </div>
+          <div id="templateHotkeyStatus" class="hotkey-status"></div>
+        </div>
+        <div class="form-group template-features-group">
+          <label>Features</label>
+          <label class="checkbox-label"><input type="checkbox" id="templateAllowPreSendInput"> Chat mode</label>
+          <label class="checkbox-label"><input type="checkbox" id="templateAllowScreenshotInput"> Screenshot mode</label>
+          <label class="checkbox-label"><input type="checkbox" id="templateEnableWebSearch"> Web search mode</label>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">Save</button>
+          <button type="button" class="btn btn-secondary" id="cancelModal">Cancel</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>

@@ -63,7 +63,7 @@ function getTurnIndex(interaction) {
  * @returns {string}
  */
 function getTitle(interaction) {
-  return interaction?.template_name || 'Untitled template';
+  return interaction?.template_name || 'Untitled action';
 }
 
 /**
@@ -285,7 +285,7 @@ function renderList() {
   if (!conversations.length) {
     const emptyText = activeSearchQuery.trim()
       ? 'No chats matched your search.'
-      : 'No chats yet. Trigger a template to start.';
+      : 'No chats yet. Trigger an action to start.';
     dom.historyList.innerHTML = `<div class="history-empty">${emptyText}</div>`;
     renderDetail(null);
     return;

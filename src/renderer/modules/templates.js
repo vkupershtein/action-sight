@@ -79,6 +79,8 @@ export async function loadTemplates() {
       // Select the template (skip persistence since we're restoring from storage or doing initial selection)
       selectTemplate(templateToSelect, true);
     }
+
+    window.dispatchEvent(new CustomEvent('templates-changed'));
   } catch (error) {
     console.error('Error loading templates:', error);
   }
@@ -89,13 +91,14 @@ export async function loadTemplates() {
  */
 export function renderTemplates() {
   const dom = getDomElements();
+  if (!dom.templateList) return;
   const templates = getTemplates();
   const selectedTemplate = getSelectedTemplate();
   
   dom.templateList.innerHTML = '';
   
   if (templates.length === 0) {
-    dom.templateList.innerHTML = '<div style="padding: 20px; text-align: center; color: #888;">No templates yet.<br>Click "+ New" to create one.</div>';
+    dom.templateList.innerHTML = '<div style="padding: 20px; text-align: center; color: #888;">No actions yet.<br>Click "+ New" to create one.</div>';
     return;
   }
   
@@ -142,7 +145,7 @@ function createTemplateElement(template, selectedTemplate) {
       <div class="template-item-name">${escapeHtml(template.name)}</div>
       <div class="template-item-actions">
         <button class="pin-btn" data-id="${template.id}" title="${isPinned ? 'Unpin default' : 'Pin as default'}">${isPinned ? '⭐' : '✩'}</button>
-        <button class="run-btn" data-id="${template.id}" title="Run template">&#9654;</button>
+        <button class="run-btn" data-id="${template.id}" title="Run action">&#9654;</button>
         <button class="edit-btn" data-id="${template.id}" title="Edit">✎</button>
         <button class="delete-btn" data-id="${template.id}" title="Delete">🗑</button>
       </div>
@@ -172,7 +175,7 @@ function createTemplateElement(template, selectedTemplate) {
 
       const res = await window.electronAPI.setDefaultTemplateId(nextId);
       if (!res?.success) {
-        showNotification(res?.error || 'Failed to update default template', 'error');
+        showNotification(res?.error || 'Failed to update default action', 'error');
         return;
       }
 
@@ -181,7 +184,7 @@ function createTemplateElement(template, selectedTemplate) {
       renderTemplates();
     } catch (err) {
       console.error('[Templates] Failed to pin/unpin template:', err);
-      showNotification('Failed to update default template', 'error');
+      showNotification('Failed to update default action', 'error');
     }
   });
 
@@ -193,7 +196,7 @@ function createTemplateElement(template, selectedTemplate) {
       await runTemplateFromMain(template);
     } catch (err) {
       console.error('[Templates] Failed to run template from main window:', err);
-      showNotification('Failed to run template', 'error');
+      showNotification('Failed to run action', 'error');
     }
   });
 
@@ -207,7 +210,7 @@ function createTemplateElement(template, selectedTemplate) {
   // Delete button
   div.querySelector('.delete-btn').addEventListener('click', async (e) => {
     e.stopPropagation();
-    if (confirm(`Delete template "${template.name}"?`)) {
+    if (confirm(`Delete action "${template.name}"?`)) {
       await deleteTemplate(template.id);
     }
   });
@@ -240,6 +243,7 @@ export function selectTemplate(template, skipPersistence = false) {
 function renderParameters(template) {
   const dom = getDomElements();
   if (!dom.parameterContainer) return;
+  if (!template) return;
   
   dom.parameterContainer.innerHTML = '';
   
