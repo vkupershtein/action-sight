@@ -1776,6 +1776,13 @@ ipcMain.handle('cancel-response-streaming', async () => {
   return true;
 });
 
+ipcMain.handle('set-review-window-layout', async (_event, mode) => {
+  if (!workflowManager) {
+    return { success: false, mode: 'main', error: 'Workflow manager is not initialized.' };
+  }
+  return workflowManager.setReviewWindowLayout(mode);
+});
+
 ipcMain.handle('get-response-review-bootstrap', async () => {
   if (!workflowManager) {
     return {};

@@ -5,11 +5,27 @@
 Functional and stable on the OpenRouter API flow.
 
 **Version**: 2.3.0
-**Last Updated**: April 10, 2026
+**Last Updated**: April 12, 2026
 
 ## Recent Milestones
 
 ### April 2026
+
+- Implemented one-window embedded review architecture:
+  - removed runtime dependency on a dedicated response-review BrowserWindow in workflow orchestration,
+  - added main-window review entry/exit + stream events (`enter-review-mode`, `exit-review-mode`, `review-response-update`, `review-response-complete`),
+  - added review layout IPC (`set-review-window-layout`) with compact/expanded synchronization event (`review-layout-updated`).
+- Refactored main renderer to support unified chat UI modes (`main`, `review-compact`, `review-expanded`) inside `src/renderer/app.js`.
+- Added embedded-review controls in main shell:
+  - header `Expand/Compact` toggle,
+  - sticky bottom `Replace` action bar (no `To App` and no in-app `Close`),
+  - send button now switches to `Stop` during streaming and invokes `cancel-response-streaming`.
+- Migrated review behaviors into main renderer state:
+  - deferred first-send flow with captured-text prefill,
+  - resumed conversation hydration from persisted turns,
+  - review-target streaming update/completion rendering,
+  - review-mode attachment handling (file picker + drag/drop) and follow-up requests.
+- Preserved OS close behavior as tray-hide without forced stream cancellation to keep in-memory review sessions resumable on reopen.
 
 - Implemented deterministic streaming auto-follow scrolling across both chat surfaces:
   - main-window chat now scrolls the real viewport container (`#chatContainer`) to bottom on send, stream updates, and stream completion,

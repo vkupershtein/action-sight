@@ -760,6 +760,22 @@ body {
   outline-offset: 2px;
 }
 
+.review-mode-toggle-btn {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-surface);
+  color: var(--text-subtle);
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 6px 10px;
+}
+
+.review-mode-toggle-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 .template-context-wrap {
   background: var(--bg);
 }
@@ -1089,6 +1105,11 @@ body {
   position: relative;
 }
 
+.panel-composer.is-drag-active {
+  border-top-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent-border);
+}
+
 .panel-composer-wrap {
   display: flex;
   gap: 8px;
@@ -1176,6 +1197,23 @@ body {
 .panel-composer-send:hover {
   background: var(--accent);
   color: var(--bg-sidebar);
+}
+
+.panel-composer-send.is-stop {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 700;
+  border-color: var(--red);
+  color: var(--red);
+  background: rgba(243, 139, 168, 0.12);
+}
+
+.panel-composer-send.is-stop:hover {
+  border-color: var(--red);
+  color: #ffffff;
+  background: var(--red);
 }
 
 .attachment-list {
@@ -1283,6 +1321,18 @@ body {
   background: var(--bg-surface);
   color: var(--text-subtle);
   cursor: pointer;
+}
+
+.panel-composer-btn.review-replace-btn {
+  border-color: var(--green);
+  color: var(--green);
+  background: var(--green-soft);
+}
+
+.panel-composer-btn.review-replace-btn:hover {
+  border-color: var(--green);
+  background: var(--green);
+  color: #ffffff;
 }
 
 @media (max-width: 900px) {

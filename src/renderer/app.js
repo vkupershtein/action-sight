@@ -13,6 +13,7 @@ import { setupTemplateModalListeners } from './modules/modals/template-modal.js'
 import { setupSettingsModalListeners, openSettingsModal } from './modules/modals/settings-modal.js';
 import { initCatalogModal } from './modules/modals/catalog-modal.js';
 import {
+  containsInputPlaceholder,
   formatHotkeyForDisplay,
   replaceInputPlaceholder,
   replaceParameters,
@@ -37,10 +38,23 @@ let pendingRequestMessages = [];
 let pendingAssistantText = '';
 let detailAttachments = [];
 let isMainStreaming = false;
+let isReviewStreaming = false;
 let chatWebSearchEnabled = false;
 let hasManualContextOverride = false;
 let contextCollapsed = false;
 let activeMessageEditId = '';
+let uiMode = 'main';
+let isReviewSession = false;
+let reviewDeferInitialLlmStart = false;
+let reviewHasStartedInitialRequest = false;
+let reviewAllowReplace = false;
+let reviewCapturedText = '';
+let reviewInitialTemplateName = 'Unknown Template';
+let reviewInitialPromptText = '';
+let reviewResumeConversationMode = false;
+let reviewResumeHydrationFailed = false;
+let preReviewSidebarCollapsed = false;
+let composerDragDepth = 0;
 
 const MODAL_PARTIAL_NAMES = ['onboarding', 'settings-modal', 'template-modal', 'catalog-modal'];
 const SESSION_KEY_SIDEBAR_COLLAPSED = 'main.sidebarCollapsed';
@@ -424,6 +438,62 @@ function buildInitialPrompt(tool, inputText) {
 }
 
 /**
+ * Normalize one message input value.
+ * @param {unknown} value
+ * @returns {string}
+ */
+function normalizeMessageContent(value) {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+/**
+ * Build composed initial review input from captured and typed text.
+ * @param {string} typedText
+ * @returns {string}
+ */
+function buildReviewComposedInputText(typedText) {
+  const typed = normalizeMessageContent(typedText);
+  const captured = normalizeMessageContent(reviewCapturedText);
+
+  if (reviewDeferInitialLlmStart && !reviewHasStartedInitialRequest) {
+    return typed;
+  }
+
+  if (!captured) return typed;
+  if (!typed) return captured;
+  return `${captured}\n\n${typed}`;
+}
+
+/**
+ * Validate review initial-send requirements.
+ * @param {object|null} tool
+ * @param {string} composedInputText
+ * @returns {boolean}
+ */
+function canSendInitialReviewPrompt(tool, composedInputText) {
+  if (!tool) return false;
+  if (!containsInputPlaceholder(tool.prompt || '')) return true;
+  if (normalizeMessageContent(composedInputText).length > 0) return true;
+  return detailAttachments.length > 0;
+}
+
+/**
+ * Reserve conversation id and next turn index.
+ * @returns {{conversationId: string, turnIndex: number}}
+ */
+function reserveNextTurnPayload() {
+  if (!detailConversationId) {
+    detailConversationId = createConversationId();
+  }
+  const nextTurn = Number.isInteger(detailTurnIndex) && detailTurnIndex > 0 ? detailTurnIndex + 1 : 1;
+  detailTurnIndex = nextTurn;
+  return {
+    conversationId: detailConversationId,
+    turnIndex: nextTurn
+  };
+}
+
+/**
  * Build request attachments payload.
  * @returns {Array<object>}
  */
@@ -561,6 +631,42 @@ function setSidebarTab(tab) {
 }
 
 /**
+ * Resolve whether any active chat stream is in progress.
+ * @returns {boolean}
+ */
+function isAnyStreaming() {
+  return isMainStreaming || isReviewStreaming;
+}
+
+/**
+ * Apply one top-level UI mode.
+ * @param {'main'|'review-compact'|'review-expanded'} mode
+ * @returns {void}
+ */
+function setUiMode(mode) {
+  const nextMode = mode === 'review-expanded' || mode === 'review-compact' ? mode : 'main';
+  uiMode = nextMode;
+  document.body.dataset.uiMode = nextMode;
+
+  const reviewToggleBtn = document.getElementById('reviewModeToggleBtn');
+  if (reviewToggleBtn) {
+    const inReview = nextMode === 'review-compact' || nextMode === 'review-expanded';
+    reviewToggleBtn.hidden = !inReview;
+    reviewToggleBtn.textContent = nextMode === 'review-compact' ? 'Expand' : 'Compact';
+  }
+
+  if (nextMode === 'review-compact') {
+    setSidebarCollapsed(true);
+  } else if (nextMode === 'review-expanded') {
+    setSidebarCollapsed(false);
+  } else {
+    setSidebarCollapsed(preReviewSidebarCollapsed);
+  }
+
+  renderReviewReplaceBar();
+}
+
+/**
  * Apply context panel collapsed state.
  * @param {boolean} collapsed
  * @returns {void}
@@ -664,6 +770,75 @@ function renderAttachmentList() {
     });
     listEl.appendChild(chip);
   });
+}
+
+/**
+ * Prevent default browser drag/drop behavior.
+ * @param {DragEvent} event
+ * @returns {void}
+ */
+function preventDefaultDragBehavior(event) {
+  event.preventDefault();
+  event.stopPropagation();
+}
+
+/**
+ * Apply drag-active visual state for composer shell.
+ * @param {boolean} isActive
+ * @returns {void}
+ */
+function setComposerDragState(isActive) {
+  const composer = document.querySelector('.panel-composer');
+  if (!(composer instanceof HTMLElement)) return;
+  composer.classList.toggle('is-drag-active', Boolean(isActive));
+}
+
+/**
+ * Resolve latest assistant message text from transcript and pending stream buffer.
+ * @returns {string}
+ */
+function getLatestAssistantMessageText() {
+  if (normalizeMessageContent(pendingAssistantText)) {
+    return String(pendingAssistantText || '');
+  }
+  for (let index = detailMessages.length - 1; index >= 0; index -= 1) {
+    const message = detailMessages[index];
+    if (message?.role === 'assistant') {
+      return String(message.content || '');
+    }
+  }
+  return '';
+}
+
+/**
+ * Render review inline replace action visibility and state.
+ * @returns {void}
+ */
+function renderReviewReplaceBar() {
+  const button = document.getElementById('reviewReplaceBtn');
+  if (!button) return;
+
+  const shouldShow = isReviewSession && reviewAllowReplace;
+  button.hidden = !shouldShow;
+  if (!shouldShow) return;
+
+  const replaceText = normalizeMessageContent(getLatestAssistantMessageText());
+  button.disabled = isAnyStreaming() || replaceText.length === 0;
+}
+
+/**
+ * Render composer send/stop button state.
+ * @returns {void}
+ */
+function renderComposerSendButton() {
+  const sendBtn = document.getElementById('detailSendBtn');
+  if (!sendBtn) return;
+
+  const streaming = isAnyStreaming();
+  sendBtn.classList.toggle('is-stop', streaming);
+  sendBtn.textContent = streaming ? '■' : '↑';
+  sendBtn.setAttribute('aria-label', streaming ? 'Stop streaming' : 'Send');
+  sendBtn.title = streaming ? 'Stop streaming' : 'Send';
 }
 
 /**
@@ -849,7 +1024,7 @@ function renderChatView() {
   if (!emptyEl || !messagesEl) return;
 
   const renderMessages = [...detailMessages];
-  if (isMainStreaming && pendingRequestMessages.length > 0) {
+  if (isAnyStreaming() && pendingRequestMessages.length > 0) {
     const lastRequest = pendingRequestMessages[pendingRequestMessages.length - 1];
     const lastExisting = renderMessages[renderMessages.length - 1];
     if (!lastExisting || lastExisting.content !== lastRequest.content || lastExisting.role !== 'user') {
@@ -864,6 +1039,8 @@ function renderChatView() {
 
   if (!hasMessages) {
     messagesEl.innerHTML = '';
+    renderComposerSendButton();
+    renderReviewReplaceBar();
     return;
   }
 
@@ -911,6 +1088,9 @@ function renderChatView() {
     wrapper.appendChild(toolbar);
     messagesEl.appendChild(wrapper);
   });
+
+  renderComposerSendButton();
+  renderReviewReplaceBar();
 }
 
 /**
@@ -1152,6 +1332,7 @@ function openToolAsNewChat(toolId) {
   pendingAssistantText = '';
   detailAttachments = [];
   isMainStreaming = false;
+  isReviewStreaming = false;
   activeMessageEditId = '';
   chatWebSearchEnabled = Boolean(targetTool.enableWebSearch);
   closeParamsPopover();
@@ -1211,6 +1392,7 @@ async function openHistoryConversation(conversationId, options = {}) {
     pendingAssistantText = '';
     detailAttachments = [];
     isMainStreaming = false;
+    isReviewStreaming = false;
     activeMessageEditId = '';
     chatWebSearchEnabled = Boolean(tool.enableWebSearch);
 
@@ -1548,17 +1730,41 @@ async function toggleHeaderTheme() {
   }
 }
 /**
- * Send one message from main chat composer.
+ * Finalize one streamed assistant turn into transcript state.
+ * @param {string} responseText
+ * @returns {void}
+ */
+function finalizeStreamedTurn(responseText) {
+  const timestampIso = new Date().toISOString();
+  if (pendingRequestMessages.length > 0) {
+    detailMessages = pendingRequestMessages.map((item) => createChatMessage(item.role, item.content, timestampIso));
+  }
+  detailMessages.push(createChatMessage('assistant', responseText || '', timestampIso));
+}
+
+/**
+ * Cancel active stream from composer stop button.
  * @returns {Promise<void>}
  */
-async function sendDetailMessage() {
-  if (isMainStreaming) return;
+async function cancelActiveStreamFromComposer() {
+  if (!isAnyStreaming()) return;
+  try {
+    await window.electronAPI.cancelResponseStreaming();
+  } catch (error) {
+    showNotification(error?.message || 'Failed to stop streaming.', 'error');
+  }
+}
 
+/**
+ * Send one message for main-mode chat.
+ * @returns {Promise<void>}
+ */
+async function sendMainDetailMessage() {
   const tool = getSelectedTool();
   const inputEl = document.getElementById('detailComposerInput');
   if (!tool || !inputEl) return;
 
-  const userText = String(inputEl.value || '').trim();
+  const userText = normalizeMessageContent(inputEl.value);
   if (!userText && detailAttachments.length === 0) return;
 
   const settings = await window.electronAPI.getLlmSettings();
@@ -1586,6 +1792,7 @@ async function sendDetailMessage() {
   pendingRequestMessages = requestMessages;
   pendingAssistantText = '';
   isMainStreaming = true;
+  isReviewStreaming = false;
   inputEl.value = '';
   autoResizeComposerInput(inputEl);
   closeParamsPopover();
@@ -1611,6 +1818,7 @@ async function sendDetailMessage() {
     });
   } catch (error) {
     isMainStreaming = false;
+    isReviewStreaming = false;
     pendingRequestMessages = [];
     pendingAssistantText = '';
     renderChatView();
@@ -1619,11 +1827,162 @@ async function sendDetailMessage() {
 }
 
 /**
+ * Send one deferred initial review prompt.
+ * @returns {Promise<void>}
+ */
+async function sendReviewInitialMessage() {
+  const tool = getSelectedTool();
+  const inputEl = document.getElementById('detailComposerInput');
+  if (!tool || !inputEl) return;
+
+  const typedText = normalizeMessageContent(inputEl.value);
+  const composedInputText = buildReviewComposedInputText(typedText);
+  if (!canSendInitialReviewPrompt(tool, composedInputText)) {
+    showNotification('Initial prompt requires input text or at least one attachment.', 'error');
+    return;
+  }
+
+  const settings = await window.electronAPI.getLlmSettings();
+  const model = getSelectedModel() || settings?.selectedModel;
+  if (!model) {
+    showNotification('Please select a model before sending a message.', 'error');
+    return;
+  }
+
+  const promptText = buildInitialPrompt(tool, composedInputText);
+  if (!normalizeMessageContent(promptText)) {
+    showNotification('Prompt is empty.', 'error');
+    return;
+  }
+
+  reviewHasStartedInitialRequest = true;
+  reviewInitialPromptText = promptText;
+  pendingRequestMessages = [{ role: 'user', content: promptText }];
+  pendingAssistantText = '';
+  detailMessages = [];
+  isReviewStreaming = true;
+  isMainStreaming = false;
+  inputEl.value = '';
+  autoResizeComposerInput(inputEl);
+  maybeAutoCollapseContextPanel();
+  renderChatView();
+  scrollMainChatToBottom();
+
+  const nextTurn = reserveNextTurnPayload();
+  try {
+    await window.electronAPI.requestLlmResponse({
+      templateId: tool.id,
+      templateName: tool.name,
+      promptText,
+      messages: toRequestMessages(pendingRequestMessages),
+      inputText: composedInputText,
+      model,
+      conversationId: nextTurn.conversationId,
+      turnIndex: nextTurn.turnIndex,
+      attachments: buildAttachmentParts(),
+      enableWebSearch: Boolean(chatWebSearchEnabled),
+      temperature: settings?.temperature,
+      maxTokens: settings?.maxTokens,
+      streamTarget: 'review'
+    });
+  } catch (error) {
+    isReviewStreaming = false;
+    pendingRequestMessages = [];
+    pendingAssistantText = '';
+    renderChatView();
+    showNotification(error?.message || 'Failed to send review prompt.', 'error');
+  }
+}
+
+/**
+ * Send one follow-up message during review session.
+ * @returns {Promise<void>}
+ */
+async function sendReviewFollowupMessage() {
+  const tool = getSelectedTool();
+  const inputEl = document.getElementById('detailComposerInput');
+  if (!tool || !inputEl) return;
+  if (reviewResumeHydrationFailed) return;
+
+  const followupText = normalizeMessageContent(inputEl.value);
+  if (!followupText) return;
+
+  const settings = await window.electronAPI.getLlmSettings();
+  const model = getSelectedModel() || settings?.selectedModel;
+  if (!model) {
+    showNotification('Please select a model before sending a message.', 'error');
+    return;
+  }
+
+  const historyMessages = toRequestMessages(detailMessages);
+  const requestMessages = [...historyMessages, { role: 'user', content: followupText }];
+
+  pendingRequestMessages = requestMessages;
+  pendingAssistantText = '';
+  isReviewStreaming = true;
+  isMainStreaming = false;
+  inputEl.value = '';
+  autoResizeComposerInput(inputEl);
+  renderChatView();
+  scrollMainChatToBottom();
+
+  const nextTurn = reserveNextTurnPayload();
+  try {
+    await window.electronAPI.requestLlmResponse({
+      templateId: tool.id,
+      templateName: tool.name || reviewInitialTemplateName || 'Follow-up',
+      promptText: followupText,
+      messages: requestMessages,
+      inputText: followupText,
+      model,
+      conversationId: nextTurn.conversationId,
+      turnIndex: nextTurn.turnIndex,
+      attachments: buildAttachmentParts(),
+      enableWebSearch: Boolean(chatWebSearchEnabled),
+      temperature: settings?.temperature,
+      maxTokens: settings?.maxTokens,
+      streamTarget: 'review'
+    });
+  } catch (error) {
+    isReviewStreaming = false;
+    pendingRequestMessages = [];
+    pendingAssistantText = '';
+    renderChatView();
+    showNotification(error?.message || 'Failed to send follow-up.', 'error');
+  }
+}
+
+/**
+ * Send one message from the shared composer.
+ * @returns {Promise<void>}
+ */
+async function sendDetailMessage() {
+  if (isAnyStreaming()) {
+    await cancelActiveStreamFromComposer();
+    return;
+  }
+
+  if (!isReviewSession) {
+    await sendMainDetailMessage();
+    return;
+  }
+
+  if (reviewDeferInitialLlmStart && !reviewHasStartedInitialRequest) {
+    await sendReviewInitialMessage();
+    return;
+  }
+
+  await sendReviewFollowupMessage();
+}
+
+/**
  * Handle main-target stream update event.
  * @param {{responseText: string, conversationId: string, turnIndex: number}} payload
  * @returns {void}
  */
 function handleMainStreamUpdate(payload) {
+  isMainStreaming = true;
+  isReviewStreaming = false;
   pendingAssistantText = typeof payload?.responseText === 'string' ? payload.responseText : '';
   if (typeof payload?.conversationId === 'string' && payload.conversationId.trim()) detailConversationId = payload.conversationId;
   if (Number.isInteger(payload?.turnIndex) && payload.turnIndex > 0) detailTurnIndex = payload.turnIndex;
@@ -1638,15 +1997,13 @@ function handleMainStreamUpdate(payload) {
  */
 function handleMainStreamComplete(payload) {
   const responseText = typeof payload?.responseText === 'string' ? payload.responseText : pendingAssistantText;
-  const timestampIso = new Date().toISOString();
-
-  detailMessages = pendingRequestMessages.map((item) => createChatMessage(item.role, item.content, timestampIso));
-  detailMessages.push(createChatMessage('assistant', responseText || '', timestampIso));
+  finalizeStreamedTurn(responseText);
 
   if (typeof payload?.conversationId === 'string' && payload.conversationId.trim()) detailConversationId = payload.conversationId;
   if (Number.isInteger(payload?.turnIndex) && payload.turnIndex > 0) detailTurnIndex = payload.turnIndex;
 
   isMainStreaming = false;
+  isReviewStreaming = false;
   pendingAssistantText = '';
   pendingRequestMessages = [];
   detailAttachments = [];
@@ -1657,6 +2014,246 @@ function handleMainStreamComplete(payload) {
   renderChatView();
   scrollMainChatToBottom();
   void refreshHistoryList(activeHistoryQuery);
+}
+
+/**
+ * Validate one incoming review attachment item.
+ * @param {unknown} item
+ * @returns {{name: string, type: 'image'|'pdf', dataUrl: string}|null}
+ */
+function normalizeIncomingReviewAttachment(item) {
+  if (!item || typeof item !== 'object') return null;
+  const name = typeof item.name === 'string' && item.name.trim() ? item.name.trim() : 'attachment';
+  const type = item.type === 'image' ? 'image' : item.type === 'pdf' ? 'pdf' : null;
+  const dataUrl = typeof item.dataUrl === 'string' ? item.dataUrl : '';
+  if (!type || !dataUrl.startsWith('data:')) return null;
+  return { name, type, dataUrl };
+}
+
+/**
+ * Resolve tool id from one review-mode payload.
+ * @param {{templateId?: unknown, templateName?: unknown}} payload
+ * @returns {number|null}
+ */
+function resolveReviewToolId(payload) {
+  const directTemplateId = toTemplateId(payload?.templateId);
+  if (directTemplateId && templates.some((tool) => Number(tool.id) === directTemplateId)) {
+    return directTemplateId;
+  }
+
+  const templateName = String(payload?.templateName || '').trim().toLowerCase();
+  if (templateName) {
+    const byName = templates.find((tool) => String(tool?.name || '').trim().toLowerCase() === templateName);
+    if (byName) return Number(byName.id);
+  }
+
+  return toTemplateId(selectedToolId) || toTemplateId(templates[0]?.id);
+}
+
+/**
+ * Hydrate one resumed review conversation from persisted history.
+ * @param {string} conversationId
+ * @returns {Promise<void>}
+ */
+async function hydrateReviewResumedConversation(conversationId) {
+  reviewResumeHydrationFailed = false;
+  try {
+    const result = await window.electronAPI.getInteractionConversation(conversationId);
+    const turns = Array.isArray(result?.interactions) ? result.interactions : [];
+    if (!result?.success || turns.length === 0) {
+      throw new Error(result?.error || 'Conversation not found');
+    }
+
+    const latest = turns[turns.length - 1];
+    const templateId = toTemplateId(latest?.template_id);
+    if (templateId && templates.some((tool) => Number(tool.id) === templateId)) {
+      selectedToolId = templateId;
+    }
+
+    detailConversationId = conversationId;
+    detailTurnIndex = Number.isInteger(latest?.turn_index) && latest.turn_index > 0 ? latest.turn_index : turns.length;
+    detailMessages = buildMessagesFromTurns(turns);
+    pendingRequestMessages = [];
+    pendingAssistantText = '';
+    reviewHasStartedInitialRequest = true;
+  } catch (_error) {
+    reviewResumeHydrationFailed = true;
+    detailMessages = [createChatMessage('assistant', 'Unable to restore this conversation. Select a different chat from history.')];
+    pendingRequestMessages = [];
+    pendingAssistantText = '';
+  }
+}
+
+/**
+ * Enter embedded review session mode from workflow payload.
+ * @param {object} payload
+ * @returns {Promise<void>}
+ */
+async function handleEnterReviewMode(payload) {
+  if (!templates.length) {
+    await refreshTemplates();
+  }
+
+  isReviewSession = true;
+  reviewDeferInitialLlmStart = Boolean(payload?.deferInitialLlmStart);
+  reviewAllowReplace = Boolean(payload?.allowReplace);
+  reviewResumeConversationMode = Boolean(payload?.resumeConversation);
+  reviewCapturedText = String(payload?.capturedText || '');
+  reviewInitialTemplateName = String(payload?.templateName || 'Unknown Template');
+  reviewInitialPromptText = '';
+  reviewHasStartedInitialRequest = !reviewDeferInitialLlmStart;
+  reviewResumeHydrationFailed = false;
+  preReviewSidebarCollapsed = getSessionBool(SESSION_KEY_SIDEBAR_COLLAPSED);
+
+  const toolId = resolveReviewToolId(payload);
+  if (toolId) {
+    selectedToolId = toolId;
+  }
+  selectedHistoryConversationId = null;
+  detailConversationId = typeof payload?.conversationId === 'string' ? payload.conversationId.trim() : '';
+  detailTurnIndex = Number.isInteger(payload?.turnIndex) && payload.turnIndex > 0 ? payload.turnIndex : 0;
+  detailAttachments = (Array.isArray(payload?.initialSelectedAttachments) ? payload.initialSelectedAttachments : [])
+    .map((item) => normalizeIncomingReviewAttachment(item))
+    .filter((item) => !!item);
+  pendingRequestMessages = [];
+  pendingAssistantText = '';
+  isMainStreaming = false;
+  isReviewStreaming = false;
+  activeMessageEditId = '';
+  closeParamsPopover();
+
+  const tool = getSelectedTool();
+  chatWebSearchEnabled = Boolean(tool?.enableWebSearch ?? tool?.enable_web_search);
+
+  if (!hasManualContextOverride) {
+    setContextCollapsed(true);
+    setSessionBool(SESSION_KEY_CONTEXT_COLLAPSED, true);
+  }
+
+  setUiMode('review-compact');
+  const inputEl = document.getElementById('detailComposerInput');
+  if (inputEl instanceof HTMLTextAreaElement) {
+    inputEl.value = '';
+    autoResizeComposerInput(inputEl);
+  }
+
+  if (reviewResumeConversationMode && detailConversationId) {
+    await hydrateReviewResumedConversation(detailConversationId);
+  } else {
+    detailMessages = [];
+    const initialResponseText = normalizeMessageContent(payload?.initialResponseText);
+    if (initialResponseText) {
+      detailMessages.push(createChatMessage('assistant', initialResponseText));
+      reviewHasStartedInitialRequest = true;
+    } else if (!reviewDeferInitialLlmStart) {
+      isReviewStreaming = true;
+    }
+  }
+
+  renderToolsList();
+  renderHistoryRail();
+  renderContextPanel();
+  renderAttachmentList();
+  renderWebSearchToggle();
+  renderChatView();
+  scrollMainChatToBottom();
+
+  if (inputEl instanceof HTMLTextAreaElement && reviewDeferInitialLlmStart && !reviewHasStartedInitialRequest) {
+    if (reviewCapturedText) {
+      inputEl.value = reviewCapturedText;
+      autoResizeComposerInput(inputEl);
+    }
+    inputEl.focus();
+    inputEl.setSelectionRange(inputEl.value.length, inputEl.value.length);
+  }
+}
+
+/**
+ * Exit embedded review session mode.
+ * @param {{reason?: string, clearChat?: boolean}} payload
+ * @returns {void}
+ */
+function handleExitReviewMode(payload) {
+  isReviewSession = false;
+  reviewDeferInitialLlmStart = false;
+  reviewHasStartedInitialRequest = false;
+  reviewAllowReplace = false;
+  reviewCapturedText = '';
+  reviewInitialTemplateName = 'Unknown Template';
+  reviewInitialPromptText = '';
+  reviewResumeConversationMode = false;
+  reviewResumeHydrationFailed = false;
+  isReviewStreaming = false;
+  pendingAssistantText = '';
+  pendingRequestMessages = [];
+
+  const clearChat = Boolean(payload?.clearChat);
+  if (clearChat) {
+    detailConversationId = '';
+    detailTurnIndex = 0;
+    detailMessages = [];
+    detailAttachments = [];
+  }
+
+  setUiMode('main');
+  renderAttachmentList();
+  renderWebSearchToggle();
+  renderChatView();
+}
+
+/**
+ * Toggle compact/expanded review layout.
+ * @returns {Promise<void>}
+ */
+async function toggleReviewLayoutMode() {
+  if (!isReviewSession) return;
+  const nextMode = uiMode === 'review-compact' ? 'review-expanded' : 'review-compact';
+  setUiMode(nextMode);
+
+  const layout = nextMode === 'review-compact' ? 'compact' : 'expanded';
+  await window.electronAPI.setReviewWindowLayout(layout);
+}
+
+/**
+ * Handle review-target stream update event.
+ * @param {{responseText: string, conversationId: string, turnIndex: number}} payload
+ * @returns {void}
+ */
+function handleReviewStreamUpdate(payload) {
+  isReviewStreaming = true;
+  isMainStreaming = false;
+  pendingAssistantText = typeof payload?.responseText === 'string' ? payload.responseText : '';
+  if (typeof payload?.conversationId === 'string' && payload.conversationId.trim()) detailConversationId = payload.conversationId;
+  if (Number.isInteger(payload?.turnIndex) && payload.turnIndex > 0) detailTurnIndex = payload.turnIndex;
+  renderChatView();
+  scrollMainChatToBottom();
+}
+
+/**
+ * Handle review-target stream completion event.
+ * @param {{responseText: string, conversationId: string, turnIndex: number}} payload
+ * @returns {void}
+ */
+function handleReviewStreamComplete(payload) {
+  const responseText = typeof payload?.responseText === 'string' ? payload.responseText : pendingAssistantText;
+  if (normalizeMessageContent(responseText) || pendingRequestMessages.length > 0) {
+    finalizeStreamedTurn(responseText);
+  }
+  if (typeof payload?.conversationId === 'string' && payload.conversationId.trim()) detailConversationId = payload.conversationId;
+  if (Number.isInteger(payload?.turnIndex) && payload.turnIndex > 0) detailTurnIndex = payload.turnIndex;
+
+  isReviewStreaming = false;
+  pendingAssistantText = '';
+  pendingRequestMessages = [];
+  detailAttachments = [];
+  activeMessageEditId = '';
+  chatWebSearchEnabled = false;
+  reviewHasStartedInitialRequest = true;
+
+  renderAttachmentList();
+  renderWebSearchToggle();
+  renderChatView();
+  scrollMainChatToBottom();
 }
 
 /**
@@ -1684,24 +2281,49 @@ async function handleProcessTemplateBackground(data) {
 
   const model = getSelectedModel();
   if (!model) {
-    await window.electronAPI.openMainWindow();
     showNotification('Please select a model before sending a request.', 'error');
     return;
   }
 
+  selectedToolId = toTemplateId(template.id) || selectedToolId;
+  pendingRequestMessages = [{ role: 'user', content: buildPromptText(template, capturedText) }];
+  pendingAssistantText = '';
+  isReviewStreaming = true;
+  isMainStreaming = false;
+  reviewHasStartedInitialRequest = true;
+  reviewInitialPromptText = pendingRequestMessages[0].content;
+  if (initialAttachments.length > 0) {
+    detailAttachments = initialAttachments
+      .map((item) => normalizeIncomingReviewAttachment(item))
+      .filter((item) => !!item);
+  }
+  renderAttachmentList();
+  renderChatView();
+  scrollMainChatToBottom();
+
   const settings = await window.electronAPI.getLlmSettings();
-  await window.electronAPI.requestLlmResponse({
-    templateId: template.id,
-    templateName: template.name,
-    promptText: buildPromptText(template, capturedText),
-    inputText: capturedText,
-    model,
-    attachments: initialAttachments,
-    enableWebSearch: Boolean(template?.enableWebSearch ?? template?.enable_web_search),
-    temperature: settings?.temperature,
-    maxTokens: settings?.maxTokens,
-    streamTarget: 'review'
-  });
+  try {
+    await window.electronAPI.requestLlmResponse({
+      templateId: template.id,
+      templateName: template.name,
+      promptText: pendingRequestMessages[0].content,
+      inputText: capturedText,
+      model,
+      conversationId: detailConversationId || undefined,
+      turnIndex: detailTurnIndex > 0 ? detailTurnIndex + 1 : undefined,
+      attachments: initialAttachments,
+      enableWebSearch: Boolean(template?.enableWebSearch ?? template?.enable_web_search),
+      temperature: settings?.temperature,
+      maxTokens: settings?.maxTokens,
+      streamTarget: 'review'
+    });
+  } catch (error) {
+    isReviewStreaming = false;
+    pendingRequestMessages = [];
+    pendingAssistantText = '';
+    renderChatView();
+    showNotification(error?.message || 'Failed to send background review request.', 'error');
+  }
 }
 
 /**
@@ -1715,6 +2337,7 @@ function setupComposerListeners() {
   const attachmentInput = document.getElementById('detailAttachmentInput');
   const webBtn = document.getElementById('webSearchToggleBtn');
   const paramsBtn = document.getElementById('paramsBtn');
+  const replaceBtn = document.getElementById('reviewReplaceBtn');
 
   sendBtn?.addEventListener('click', () => {
     void sendDetailMessage();
@@ -1747,6 +2370,36 @@ function setupComposerListeners() {
     renderAttachmentList();
   });
 
+  const composer = document.querySelector('.panel-composer');
+  composer?.addEventListener('dragenter', (event) => {
+    preventDefaultDragBehavior(event);
+    composerDragDepth += 1;
+    setComposerDragState(true);
+  });
+  composer?.addEventListener('dragover', (event) => {
+    preventDefaultDragBehavior(event);
+    setComposerDragState(true);
+  });
+  composer?.addEventListener('dragleave', (event) => {
+    preventDefaultDragBehavior(event);
+    composerDragDepth = Math.max(0, composerDragDepth - 1);
+    if (composerDragDepth === 0) {
+      setComposerDragState(false);
+    }
+  });
+  composer?.addEventListener('drop', async (event) => {
+    preventDefaultDragBehavior(event);
+    composerDragDepth = 0;
+    setComposerDragState(false);
+
+    const files = Array.from(event.dataTransfer?.files || []);
+    for (const file of files) {
+      const normalized = await readAttachmentFile(file);
+      if (normalized) detailAttachments.push(normalized);
+    }
+    renderAttachmentList();
+  });
+
   webBtn?.addEventListener('click', () => {
     chatWebSearchEnabled = !chatWebSearchEnabled;
     renderWebSearchToggle();
@@ -1756,7 +2409,19 @@ function setupComposerListeners() {
     toggleParamsPopover();
   });
 
+  replaceBtn?.addEventListener('click', () => {
+    if (!isReviewSession || !reviewAllowReplace || isAnyStreaming()) return;
+    if (activeMessageEditId) {
+      commitMessageEdit(activeMessageEditId);
+    }
+    const replaceText = getLatestAssistantMessageText();
+    if (!normalizeMessageContent(replaceText)) return;
+    void window.electronAPI.replaceTextAndClose(replaceText);
+  });
+
   autoResizeComposerInput(inputEl);
+  renderComposerSendButton();
+  renderReviewReplaceBar();
 
   window.addEventListener('resize', () => {
     positionParamsPopover();
@@ -1775,6 +2440,7 @@ function setupNavigationListeners() {
   const settingsBtn = document.getElementById('settingsBtn');
   const connectStatusPill = document.getElementById('connectStatusPill');
   const themeToggleBtn = document.getElementById('themeToggleBtn');
+  const reviewModeToggleBtn = document.getElementById('reviewModeToggleBtn');
   const contextToggleBtn = document.getElementById('templateContextToggleBtn');
   const modelPill = document.getElementById('modelPill');
   const modelDropdown = document.getElementById('modelDropdown');
@@ -1809,6 +2475,10 @@ function setupNavigationListeners() {
 
   themeToggleBtn?.addEventListener('click', () => {
     void toggleHeaderTheme();
+  });
+
+  reviewModeToggleBtn?.addEventListener('click', () => {
+    void toggleReviewLayoutMode();
   });
 
   contextToggleBtn?.addEventListener('click', () => {
@@ -1943,6 +2613,30 @@ function setupRuntimeEvents() {
     handleMainStreamComplete(payload);
   });
 
+  window.electronAPI.onEnterReviewMode?.((payload) => {
+    void handleEnterReviewMode(payload);
+  });
+
+  window.electronAPI.onExitReviewMode?.((payload) => {
+    handleExitReviewMode(payload);
+  });
+
+  window.electronAPI.onReviewResponseUpdate?.((payload) => {
+    handleReviewStreamUpdate(payload);
+  });
+
+  window.electronAPI.onReviewResponseComplete?.((payload) => {
+    handleReviewStreamComplete(payload);
+  });
+
+  window.electronAPI.onReviewLayoutUpdated?.((payload) => {
+    const mode = payload?.mode === 'expanded' ? 'review-expanded' : 'review-compact';
+    if (isReviewSession) {
+      setUiMode(mode);
+      renderChatView();
+    }
+  });
+
   window.electronAPI.onOpenConversationInMain?.((payload) => {
     void handleOpenConversationInMain(payload);
   });
@@ -1956,8 +2650,9 @@ function setupRuntimeEvents() {
   });
 
   window.electronAPI.onLlmError((payload) => {
-    if (isMainStreaming) {
+    if (isAnyStreaming()) {
       isMainStreaming = false;
+      isReviewStreaming = false;
       pendingRequestMessages = [];
       pendingAssistantText = '';
       renderChatView();
@@ -2018,6 +2713,8 @@ async function init() {
   }
 
   loadSessionUiState();
+  preReviewSidebarCollapsed = getSessionBool(SESSION_KEY_SIDEBAR_COLLAPSED);
+  setUiMode('main');
   await refreshTemplates();
   await refreshHistoryList('');
   await refreshConnectStatus();

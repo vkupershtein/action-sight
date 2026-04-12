@@ -24,7 +24,7 @@ PromptCatcher uses a standard Electron split between main and renderer processes
 | - History and details        |
 | - Settings and onboarding    |
 | - Template selector modal    |
-| - Response review window     |
+| - Embedded review modes in main window |
 +-----------------------------+
 ```
 
@@ -34,7 +34,7 @@ PromptCatcher uses a standard Electron split between main and renderer processes
 
 Responsibilities:
 
-- Create and manage windows (main, template selector, response review).
+- Create and manage windows (main, template selector).
 - Delegate all shortcut registration/validation/dispatch to `hotkey-manager`.
 - Coordinate workflow state and modal lifecycle.
 - Own the OpenRouter streaming client and model resolution.
@@ -53,11 +53,10 @@ Responsibilities:
 
 ### 2. Workflow Manager (`electron/workflow-manager.js`)
 
-- Orchestrates template-selector modal + response-review window workflow.
-- Starts background LLM requests and streams updates to the response-review window.
-- Handles cancellation, replace text action, and opening the main window.
-- For `To App` transitions, forwards conversation-aware redirect context to the main renderer so the same chat thread can be reopened in-place.
-- Supports history-driven conversation resume that restores conversation metadata and reopens response review in continuation mode.
+- Orchestrates template-selector workflow plus embedded review-mode transitions in the main window.
+- Starts background LLM requests and streams updates to main renderer surfaces (`main` and `review` targets).
+- Handles cancellation and replace text actions while keeping a single-window lifecycle.
+- Supports history-driven conversation resume that restores conversation metadata into embedded review mode.
 - Creates interaction history entries and updates them during streaming.
 
 ### 3. Database (`electron/database.js`)
@@ -147,7 +146,7 @@ interactions:
 - Free probe winner cache (`best_free_model_id`) is hydrated into in-memory probe state at startup so requests can route immediately before fresh probing finishes.
 - When startup `/v1/models` prewarm is available, cached free winners are validated against current model IDs and invalid winners are discarded.
 - Successful probe winners are persisted back into settings storage for reuse on the next launch.
-- Free probing is explicitly isolated from workflow/history: no interaction records, no response-review updates, and no renderer chat mutations.
+- Free probing is explicitly isolated from workflow/history: no interaction records, no embedded-review updates, and no renderer chat mutations.
 - Free probe triggers are event-driven (startup and free-request failure/cancellation) with structured correlation-id logs for probe and routing decisions.
 
 ### 7. Renderer Modules (`src/renderer/modules/*`)
@@ -188,14 +187,15 @@ Select text -> hotkey
   -> default template? run now : open selector
   -> template selected
   -> main window sends OpenRouter request
-  -> streaming updates to response review
+  -> main window enters embedded review mode
+  -> streaming updates to review surface in main window
   -> user edits response
-  -> replace text OR open main window
+  -> replace text OR continue in expanded main layout
 ```
 
-If a template enables pre-send input, the response review window opens first so typed input and optional attachments can be added before the initial request is sent.
+If a template enables pre-send input, embedded review mode opens first so typed input and optional attachments can be added before the initial request is sent.
 
-If a chat is reopened from history, workflow opens response review with resume flags and the renderer hydrates prior turn messages from persisted interactions so follow-up sends continue the same chat thread.
+If a chat is reopened from history, workflow opens embedded review mode with resume flags and the renderer hydrates prior turn messages from persisted interactions so follow-up sends continue the same chat thread.
 
 If a template enables screenshot mode, workflow performs screenshot selection before initial send/deferred-input evaluation and injects the confirmed image into initial attachment state.
 
@@ -206,12 +206,13 @@ If a template enables screenshot mode, workflow performs screenshot selection be
 - Settings: `get-hotkey`, `update-hotkey`, `get-llm-settings`, `set-llm-params`, `set-selected-model`, `get-provider-model-overrides`, `set-provider-model-override`, `get-provider-model-catalog`.
 - Appearance: `get-app-theme`, `set-app-theme`, plus renderer broadcast event `app-theme-changed`.
 - Provider override settings UI uses one popover picker per provider row; selecting `Automatic` clears the stored override (`null` IPC payload), and selecting a model persists that model id.
-- Workflow: `template-selected`, `response-update`, `response-complete`, `replace-text-and-close`, `open-main-window`.
-- `open-main-window` now accepts optional redirect payload (`conversationId`, `templateId`, `templateName`) from response review.
+- Workflow: `template-selected`, `response-update`, `response-complete`, `replace-text-and-close`, `cancel-response-streaming`, `set-review-window-layout`.
+- Embedded review lifecycle events: `enter-review-mode`, `exit-review-mode`, `review-response-update`, `review-response-complete`, `review-layout-updated`.
+- `open-main-window`, `close-response-review`, and `get-response-review-bootstrap` remain available for backward compatibility but are deprecated for renderer usage.
 - Main-window redirect event: `open-conversation-in-main` (workflow -> main renderer) requests opening a specific conversation with fallback context.
 - LLM requests: `llm-request`, `get-openrouter-key-status`, `set-openrouter-api-key`.
 - LLM requests now support stream targeting metadata (`streamTarget`) so streaming updates can be routed to:
-  - response-review window events (`response-update`, `response-complete`)
+  - embedded review events (`review-response-update`, `review-response-complete`)
   - main-window inline chat events (`main-response-update`, `main-response-complete`)
 - History: `get-interactions`, `get-interaction-conversation`, `resume-interaction-conversation`, `delete-interaction`, `delete-interaction-conversation`, plus update events.
 - History bulk delete: `preview-delete-interactions-by-period`, `delete-interactions-by-period` for time-range chat cleanup using conversation last-activity timestamps.
