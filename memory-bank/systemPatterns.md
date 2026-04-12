@@ -24,7 +24,7 @@ PromptCatcher uses a standard Electron split between main and renderer processes
 | - History and details        |
 | - Settings and onboarding    |
 | - Template selector modal    |
-| - Response review modal      |
+| - Embedded review modes in main window |
 +-----------------------------+
 ```
 
@@ -34,7 +34,7 @@ PromptCatcher uses a standard Electron split between main and renderer processes
 
 Responsibilities:
 
-- Create and manage windows (main, template selector, response review).
+- Create and manage windows (main, template selector).
 - Delegate all shortcut registration/validation/dispatch to `hotkey-manager`.
 - Coordinate workflow state and modal lifecycle.
 - Own the OpenRouter streaming client and model resolution.
@@ -53,10 +53,10 @@ Responsibilities:
 
 ### 2. Workflow Manager (`electron/workflow-manager.js`)
 
-- Orchestrates the modal workflow.
-- Starts background LLM requests and streams updates to the response review modal.
-- Handles cancellation, replace text action, and opening the main window.
-- Supports history-driven conversation resume that restores conversation metadata and reopens response review in continuation mode.
+- Orchestrates template-selector workflow plus embedded review-mode transitions in the main window.
+- Starts background LLM requests and streams updates to main renderer surfaces (`main` and `review` targets).
+- Handles cancellation and replace text actions while keeping a single-window lifecycle.
+- Supports history-driven conversation resume that restores conversation metadata into embedded review mode.
 - Creates interaction history entries and updates them during streaming.
 
 ### 3. Database (`electron/database.js`)
@@ -112,6 +112,7 @@ interactions:
 - Sends streaming chat completions to OpenRouter.
 - Supports attachments, web search plugins, temperature, and max tokens.
 - Parses SSE responses and yields deltas to the workflow manager.
+- Main-process request handling normalizes renderer attachment shapes (`{ type: 'image'|'pdf', dataUrl }`) into OpenRouter content parts (`image_url`/`file`) before routing and streaming dispatch.
 
 ### 6. Model Routing (`electron/main.js` + `electron/openrouter-client.js` + `electron/openrouter-dynamic-routing.js`)
 
@@ -146,7 +147,7 @@ interactions:
 - Free probe winner cache (`best_free_model_id`) is hydrated into in-memory probe state at startup so requests can route immediately before fresh probing finishes.
 - When startup `/v1/models` prewarm is available, cached free winners are validated against current model IDs and invalid winners are discarded.
 - Successful probe winners are persisted back into settings storage for reuse on the next launch.
-- Free probing is explicitly isolated from workflow/history: no interaction records, no response-review updates, and no renderer chat mutations.
+- Free probing is explicitly isolated from workflow/history: no interaction records, no embedded-review updates, and no renderer chat mutations.
 - Free probe triggers are event-driven (startup and free-request failure/cancellation) with structured correlation-id logs for probe and routing decisions.
 
 ### 7. Renderer Modules (`src/renderer/modules/*`)
@@ -155,8 +156,18 @@ interactions:
 - Model selector and history UI.
 - Settings modal (hotkey, API key, LLM params, history cleanup by time range).
 - Template catalog modal (local file and optional remote cache).
+- Main renderer boot now loads modal partial HTML blocks (`src/renderer/modals/*.html`) into a dedicated `#modalRoot` container before modal listeners initialize.
 - Response review markdown Read mode intercepts anchor clicks and forwards URLs to main-process external opener IPC.
 - History module now supports debounced live query input and uses `search-interactions` IPC for non-empty query search.
+- Main-window shell now follows a tools-first workspace pattern:
+  - left rail with one `Tools` navigation button and persistent history list/search (no rail mode switching)
+  - tools palette grid as default landing surface
+  - tool detail workspace with inline chat + read-only summary metadata before first send
+  - detail `Edit` action delegates to the shared template modal flow (`openEditModal`) instead of inline editing
+- Streaming transcript rendering now enforces deterministic bottom-follow behavior:
+  - main chat scroll targeting uses `#chatContainer` (with `#chatMessages` fallback) instead of message-list-only scrolling,
+  - response review auto-scrolls to bottom for every streaming render tick and on stream completion.
+- Main-window sidebar tool ordering uses strict default-template pin semantics (`default_template_id`): the pinned default row is rendered first in `src/renderer/app.js`, and star toggles map directly to `get-default-template-id` / `set-default-template-id`.
 
 ### 8. History Search Service (`electron/history-search.js`)
 
@@ -176,26 +187,37 @@ interactions:
 Select text -> hotkey
   -> default template? run now : open selector
   -> template selected
+  -> invocation context decides chat routing:
+     - if main window was hidden/tray, force a new conversation id
+     - if main window was visible, reuse current opened chat context
   -> main window sends OpenRouter request
-  -> streaming updates to response review
+  -> main window enters embedded review mode
+  -> streaming updates to review surface in main window
   -> user edits response
-  -> replace text OR open main window
+  -> replace text OR continue in expanded main layout
 ```
 
-If a template enables pre-send input, the response review window opens first so typed input and optional attachments can be added before the initial request is sent.
+If a template enables pre-send input, embedded review mode opens first so typed input and optional attachments can be added before the initial request is sent.
 
-If a chat is reopened from history, workflow opens response review with resume flags and the renderer hydrates prior turn messages from persisted interactions so follow-up sends continue the same chat thread.
+If a chat is reopened from history, workflow opens embedded review mode with resume flags and the renderer hydrates prior turn messages from persisted interactions so follow-up sends continue the same chat thread.
 
 If a template enables screenshot mode, workflow performs screenshot selection before initial send/deferred-input evaluation and injects the confirmed image into initial attachment state.
 
 ## IPC Surface (high level)
 
 - Templates: `get-templates`, `add-template`, `update-template`, `delete-template`.
+- Renderer partial loading: `get-renderer-partial` (whitelisted modal partial HTML retrieval for main-window overlay composition).
 - Settings: `get-hotkey`, `update-hotkey`, `get-llm-settings`, `set-llm-params`, `set-selected-model`, `get-provider-model-overrides`, `set-provider-model-override`, `get-provider-model-catalog`.
 - Appearance: `get-app-theme`, `set-app-theme`, plus renderer broadcast event `app-theme-changed`.
 - Provider override settings UI uses one popover picker per provider row; selecting `Automatic` clears the stored override (`null` IPC payload), and selecting a model persists that model id.
-- Workflow: `template-selected`, `response-update`, `response-complete`, `replace-text-and-close`, `open-main-window`.
+- Workflow: `template-selected`, `response-update`, `response-complete`, `replace-text-and-close`, `cancel-response-streaming`, `set-review-window-layout`.
+- Embedded review lifecycle events: `enter-review-mode`, `exit-review-mode`, `review-response-update`, `review-response-complete`, `review-layout-updated`.
+- `open-main-window`, `close-response-review`, and `get-response-review-bootstrap` remain available for backward compatibility but are deprecated for renderer usage.
+- Main-window redirect event: `open-conversation-in-main` (workflow -> main renderer) requests opening a specific conversation with fallback context.
 - LLM requests: `llm-request`, `get-openrouter-key-status`, `set-openrouter-api-key`.
+- LLM requests now support stream targeting metadata (`streamTarget`) so streaming updates can be routed to:
+  - embedded review events (`review-response-update`, `review-response-complete`)
+  - main-window inline chat events (`main-response-update`, `main-response-complete`)
 - History: `get-interactions`, `get-interaction-conversation`, `resume-interaction-conversation`, `delete-interaction`, `delete-interaction-conversation`, plus update events.
 - History bulk delete: `preview-delete-interactions-by-period`, `delete-interactions-by-period` for time-range chat cleanup using conversation last-activity timestamps.
 - History search: `search-interactions` returns `{ query, interactions, matches }` where `matches` carries per-conversation score/snippet metadata.
@@ -206,7 +228,14 @@ If a template enables screenshot mode, workflow performs screenshot selection be
 - Main process owns persisted app theme state (`ui_theme`) through a dedicated theme settings adapter (`electron/ui-theme-settings.js`).
 - Startup initializes missing theme setting to `light`, ensuring both fresh installs and upgraded existing users converge to the same default.
 - Renderer windows apply theme by setting `document.documentElement.dataset.theme` to `light` or `dark`.
+- Main-window menubar now exposes a dedicated theme toggle control that calls `set-app-theme` directly and updates local button state from both immediate apply and `app-theme-changed` events.
 - Theme changes are event-driven: `set-app-theme` persists then broadcasts `app-theme-changed` to all open windows for live updates.
+
+## Settings Deep-Link Pattern
+
+- Settings modal opener now accepts an optional section identifier (`openSettingsModal({ section })`).
+- Section focus uses declarative `data-settings-section` markers in settings markup and scrolls to the relevant section on open.
+- Settings modal layout now follows a two-pane pattern with `settings-nav` and `settings-content`; sidebar items use `data-settings-nav-target` and active nav state syncs to manual content scrolling.
 
 ## Critical Design Decisions
 
@@ -220,7 +249,7 @@ If a template enables screenshot mode, workflow performs screenshot selection be
 - Reason: reliable clipboard capture and paste with precise timing.
 - Tradeoffs: Windows-only, requires build tools for native module compilation.
 
-### Modal-first workflow
+### Selector-modal + review-window workflow
 
 - Reason: keep users in their current app with minimal context switching.
 - Tradeoffs: more window coordination complexity.

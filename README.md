@@ -1,16 +1,16 @@
 ﻿# PromptCatcher
 
-PromptCatcher is a Windows desktop app that applies prompt templates to selected text and streams responses from OpenRouter. It runs in the background, surfaces a lightweight modal workflow, and lets you review or replace text without leaving your current app.
+PromptCatcher is a Windows desktop app that applies reusable actions to selected text and streams responses from OpenRouter. It runs in the background, surfaces a lightweight modal workflow, and lets you review or replace text without leaving your current app.
 
 ## Features
 
 - Global hotkey to capture selected text from any app.
-- Template system with `{{input}}` and parameter placeholders like `{{Tone: Formal, Casual}}`.
+- Action system with `{{input}}` and parameter placeholders like `{{Tone: Formal, Casual}}`.
 - OpenRouter API streaming with model selection (best free or provider based).
 - Response review modal with follow-ups and optional file attachments (images or PDFs).
-- Optional web search mode per template.
+- Optional web search mode per action.
 - Interaction history with prompt and response details.
-- Template catalog for fast starter templates.
+- Action library for fast starter actions.
 - System tray integration and background operation.
 - Local-first storage in SQLite.
 
@@ -54,24 +54,24 @@ npx electron-rebuild
 1. Open PromptCatcher from the system tray.
 2. Open Settings and add your OpenRouter API key (stored locally and encrypted).
 3. Pick a default model from the Model dropdown.
-4. Create or customize templates.
+4. Create or customize actions.
 
 ### Everyday flow
 
 1. Select text in any application.
 2. Press the global hotkey.
-3. Pick a template (or skip this if a default template is pinned).
+3. Pick an action (or skip this if a default action is pinned).
 4. Review the streamed response in the modal.
 5. Replace the original text or open the main window to continue.
 
-### Templates
+### Actions
 
 - Use `{{input}}` to inject captured text.
 - Use parameters like `{{Tone: Formal, Casual}}` for quick options.
-- Enable image or PDF input when a template needs files.
-- Enable web search mode when a template should use live context.
+- Enable image or PDF input when an action needs files.
+- Enable web search mode when an action should use live context.
 
-### Template catalog
+### Action library
 
 A built-in catalog is available in the main window. You can also provide a remote catalog file via:
 
@@ -108,8 +108,8 @@ Workflow triggers:
 ## Architecture
 
 - Main process: global hotkey, clipboard automation, OpenRouter streaming, model resolution, database, workflow manager.
-- Renderer: template management, history UI, settings, and modal views.
-- Database: templates, settings, and interaction history (SQLite).
+- Renderer: action management, history UI, settings, and modal views.
+- Database: actions, settings, and interaction history (SQLite).
 
 ## Project history
 

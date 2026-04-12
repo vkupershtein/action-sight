@@ -97,6 +97,12 @@ const FREE_PROBE_TIMEOUT_MS = Number.isFinite(Number(process.env.FREE_PROBE_TIME
 const FREE_PROBE_VERBOSE_LOGS = String(process.env.FREE_PROBE_VERBOSE_LOGS || '').trim().toLowerCase() === 'true';
 const FREE_PROBE_EXCLUDED_MODEL_IDS = new Set(['openrouter/free', 'openrouter/auto']);
 const APP_SYNC_FILE_SUFFIX = '.pcsync.json';
+const RENDERER_PARTIAL_FILES = Object.freeze({
+  onboarding: 'onboarding.html',
+  'settings-modal': 'settings-modal.html',
+  'template-modal': 'template-modal.html',
+  'catalog-modal': 'catalog-modal.html'
+});
 
 const SETTINGS_KEYS = {
   ONBOARDING_SEEN: 'onboarding_seen',
@@ -171,6 +177,21 @@ function buildOpenRouterAuthStatusPayload() {
     ...base,
     authInProgress: Boolean(openRouterOAuthSession)
   };
+}
+
+/**
+ * Resolve one whitelisted renderer partial absolute path.
+ * @param {string} partialName - Registered partial key.
+ * @returns {string|null}
+ */
+function resolveRendererPartialPath(partialName) {
+  const normalizedName = typeof partialName === 'string' ? partialName.trim() : '';
+  const fileName = RENDERER_PARTIAL_FILES[normalizedName];
+  if (!fileName) {
+    return null;
+  }
+
+  return path.join(__dirname, '..', 'src', 'renderer', 'modals', fileName);
 }
 
 function resolveOpenRouterApiKeyWithSource() {
@@ -326,6 +347,103 @@ function normalizeOptionalTimestamp(value) {
   const parsed = Date.parse(trimmed);
   if (Number.isNaN(parsed)) return null;
   return new Date(parsed).toISOString();
+}
+
+/**
+ * Normalize attachment display filename.
+ * @param {unknown} value - Raw filename candidate.
+ * @param {string} fallbackName - Fallback filename.
+ * @returns {string}
+ */
+function normalizeAttachmentFilename(value, fallbackName) {
+  if (typeof value !== 'string') return fallbackName;
+  const trimmed = value.trim();
+  return trimmed || fallbackName;
+}
+
+/**
+ * Ensure one filename has a `.pdf` suffix.
+ * @param {string} filename - Input filename.
+ * @returns {string}
+ */
+function ensurePdfFilename(filename) {
+  if (String(filename).toLowerCase().endsWith('.pdf')) return filename;
+  return `${filename}.pdf`;
+}
+
+/**
+ * Validate one data URL string.
+ * @param {unknown} value - Raw data URL value.
+ * @returns {string}
+ */
+function normalizeDataUrl(value) {
+  if (typeof value !== 'string') return '';
+  const trimmed = value.trim();
+  return trimmed.startsWith('data:') ? trimmed : '';
+}
+
+/**
+ * Normalize one renderer attachment entry into OpenRouter content-part format.
+ * @param {unknown} attachment - Raw attachment item from renderer/workflow.
+ * @returns {{type: 'image_url', image_url: {url: string}}|{type: 'file', file: {file_data: string, filename?: string}}|null}
+ */
+function normalizeRendererAttachmentPart(attachment) {
+  if (!attachment || typeof attachment !== 'object') return null;
+
+  const partType = String(attachment?.type || '').trim().toLowerCase();
+  const fallbackName = normalizeAttachmentFilename(attachment?.name, 'attachment');
+
+  if (partType === 'image_url') {
+    const url = normalizeDataUrl(attachment?.image_url?.url);
+    if (!url) return null;
+    return { type: 'image_url', image_url: { url } };
+  }
+
+  if (partType === 'file') {
+    const fileData = normalizeDataUrl(attachment?.file?.file_data);
+    if (!fileData) return null;
+    const rawFilename = normalizeAttachmentFilename(attachment?.file?.filename, '');
+    const filename = rawFilename || undefined;
+    return {
+      type: 'file',
+      file: {
+        file_data: fileData,
+        ...(filename ? { filename } : {})
+      }
+    };
+  }
+
+  const dataUrl = normalizeDataUrl(attachment?.dataUrl);
+  if (!dataUrl) return null;
+
+  if (partType === 'image' || dataUrl.startsWith('data:image/')) {
+    return { type: 'image_url', image_url: { url: dataUrl } };
+  }
+
+  if (partType === 'pdf' || dataUrl.startsWith('data:application/pdf')) {
+    const pdfFilename = ensurePdfFilename(normalizeAttachmentFilename(fallbackName, 'document.pdf'));
+    return {
+      type: 'file',
+      file: {
+        file_data: dataUrl,
+        filename: pdfFilename
+      }
+    };
+  }
+
+  return null;
+}
+
+/**
+ * Normalize renderer attachment payload into OpenRouter-compatible content parts.
+ * @param {unknown} attachments - Raw renderer attachment payload.
+ * @returns {Array<object>}
+ */
+function normalizeRendererAttachmentParts(attachments) {
+  if (!Array.isArray(attachments)) return [];
+  return attachments
+    .map((attachment) => normalizeRendererAttachmentPart(attachment))
+    .filter((attachment) => !!attachment);
 }
 
 /**
@@ -1056,9 +1174,10 @@ function showMainWindow() {
 /**
  * Attempts to run the pinned default template for a hotkey invocation.
  * @param {string} capturedText - Captured text passed into template execution
+ * @param {{forceNewConversation?: boolean, reuseCurrentChat?: boolean}} [options]
  * @returns {boolean} True when a default template was found and launched
  */
-function tryRunPinnedDefaultTemplate(capturedText) {
+function tryRunPinnedDefaultTemplate(capturedText, options = {}) {
   const defaultTemplateIdRaw = db?.getSetting(SETTINGS_KEYS.DEFAULT_TEMPLATE_ID);
   const defaultTemplateId = defaultTemplateIdRaw ? Number(defaultTemplateIdRaw) : null;
 
@@ -1069,7 +1188,7 @@ function tryRunPinnedDefaultTemplate(capturedText) {
   const template = db?.getTemplate(defaultTemplateId);
   if (template) {
     console.log('[Main] Default template pinned - skipping selector:', template.name);
-    workflowManager?.onTemplateSelected(template, capturedText);
+    workflowManager?.onTemplateSelected(template, capturedText, options);
     return true;
   }
 
@@ -1103,8 +1222,13 @@ async function handleHotkeyAsync(options = {}) {
     if (!workflowManager) return;
 
     const { capturedText, sourceHwnd } = await captureHotkeyInvocationContext();
+    const wasMainWindowVisible = Boolean(mainWindow && mainWindow.isVisible() && !mainWindow.isMinimized());
+    const invocationOptions = {
+      forceNewConversation: !wasMainWindowVisible,
+      reuseCurrentChat: wasMainWindowVisible
+    };
 
-    if (mainWindow) {
+    if (mainWindow && !wasMainWindowVisible) {
       mainWindow.hide();
     }
 
@@ -1114,7 +1238,7 @@ async function handleHotkeyAsync(options = {}) {
       const template = db?.getTemplate(numericTemplateId);
       if (template) {
         console.log('[Main] Template hotkey triggered:', template.name);
-        workflowManager.onTemplateSelected(template, capturedText);
+        workflowManager.onTemplateSelected(template, capturedText, invocationOptions);
         return;
       }
       console.warn('[Main] Template hotkey points to missing template:', numericTemplateId);
@@ -1122,11 +1246,11 @@ async function handleHotkeyAsync(options = {}) {
       return;
     }
 
-    if (tryRunPinnedDefaultTemplate(capturedText)) {
+    if (tryRunPinnedDefaultTemplate(capturedText, invocationOptions)) {
       return;
     }
 
-    workflowManager.startWorkflow(capturedText);
+    workflowManager.startWorkflow(capturedText, invocationOptions);
   } catch (err) {
     console.error('[Main] Error handling hotkey:', err);
   }
@@ -1342,6 +1466,15 @@ ipcMain.handle('get-templates', async () => {
   return db.getAllTemplates();
 });
 
+ipcMain.handle('get-renderer-partial', async (_event, partialName) => {
+  const partialPath = resolveRendererPartialPath(partialName);
+  if (!partialPath) {
+    throw new Error('Unknown renderer partial requested.');
+  }
+
+  return fs.readFileSync(partialPath, 'utf-8');
+});
+
 ipcMain.handle('get-prompt-template-catalog', async () => {
   return getPromptTemplateCatalog();
 });
@@ -1537,6 +1670,10 @@ ipcMain.handle('delete-template', async (event, id) => {
 });
 
 // Settings handlers
+ipcMain.handle('get-app-version', async () => {
+  return app.getVersion();
+});
+
 ipcMain.handle('get-hotkey', async () => {
   return db.getSetting('global_hotkey') || 'CommandOrControl+Space';
 });
@@ -1709,9 +1846,9 @@ ipcMain.handle('replace-text-and-close', async (event, text) => {
 });
 
 // Response review: open main window
-ipcMain.handle('open-main-window', async () => {
+ipcMain.handle('open-main-window', async (_event, payload) => {
   if (workflowManager) {
-    workflowManager.onOpenMainWindow();
+    workflowManager.onOpenMainWindow(payload);
   }
   return true;
 });
@@ -1744,6 +1881,13 @@ ipcMain.handle('cancel-response-streaming', async () => {
     });
   }
   return true;
+});
+
+ipcMain.handle('set-review-window-layout', async (_event, mode) => {
+  if (!workflowManager) {
+    return { success: false, mode: 'main', error: 'Workflow manager is not initialized.' };
+  }
+  return workflowManager.setReviewWindowLayout(mode);
 });
 
 ipcMain.handle('get-response-review-bootstrap', async () => {
@@ -1893,8 +2037,13 @@ ipcMain.handle('copy-text-to-clipboard', async (_event, rawText) => {
 ipcMain.handle('llm-request', async (_event, payload) => {
   const { apiKey, source: apiKeySource } = resolveOpenRouterApiKeyWithSource();
   const correlationId = createCorrelationId();
+  const normalizedAttachments = normalizeRendererAttachmentParts(payload?.attachments);
+  const normalizedPayload = {
+    ...(payload && typeof payload === 'object' ? payload : {}),
+    attachments: normalizedAttachments
+  };
   console.log('[Main] LLM request key source:', apiKeySource);
-  const routing = resolveRequestRouting(payload?.model, payload, { correlationId });
+  const routing = resolveRequestRouting(normalizedPayload?.model, normalizedPayload, { correlationId });
   const resolvedModel = routing.model;
   const modelCandidates = [
     resolvedModel,
@@ -1926,7 +2075,7 @@ ipcMain.handle('llm-request', async (_event, payload) => {
 
   if (workflowManager) {
     await workflowManager.startLlmRequest({
-      ...payload,
+      ...normalizedPayload,
       model: resolvedModel,
       modelCandidates,
       fallbackModels,

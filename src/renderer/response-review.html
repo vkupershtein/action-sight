@@ -4,67 +4,61 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';">
-  <title>Review Response</title>
+  <title>PromptCatcher</title>
   <link rel="stylesheet" href="response-review.css">
 </head>
 <body>
-  <div class="review-container">    
-    <div class="review-header">
-      <h3 class="template-info" id="templateName"></h3>
-      <div id="streamingIndicator" class="streaming-indicator" style="display: none;"></div>
-      <button class="close-btn" id="closeBtn" title="Close" aria-label="Close">&times;</button>
-    </div>
-
-    <div class="review-content">      
-      <div class="response-toolbar">
-        <div class="response-mode-toggle" role="group" aria-label="Response view mode">
-          <button class="mode-toggle-btn is-active" id="editModeBtn" type="button" aria-pressed="true" aria-label="Switch to edit mode">
-            <span aria-hidden="true">&#9998;</span>
-            <span>Edit</span>
-          </button>
-          <button class="mode-toggle-btn" id="readModeBtn" type="button" aria-pressed="false" aria-label="Switch to read mode">
-            <span aria-hidden="true">&#128214;</span>
-            <span>Read</span>
-          </button>
+  <div class="review-container">
+    <section class="template-context-wrap" id="templateContextWrap">
+      <div class="template-context" id="templateContextPanel" data-collapsed="true">
+        <div class="template-context-header">
+          <div class="template-context-name-wrap">
+            <span id="contextToolName" class="template-context-name">Action</span>
+            <div id="contextCollapsedChips" class="template-context-collapsed-chips"></div>
+          </div>
+          <div id="streamingIndicator" class="streaming-indicator" hidden></div>
+          <button id="templateContextToggleBtn" class="context-toggle-btn" type="button" title="Expand context" aria-label="Expand context">&#9662;</button>
         </div>
-        <button class="response-copy-btn" id="copyResponseBtn" type="button" aria-label="Copy response" title="Copy response">
-          <span class="copy-icon copy-icon-default" aria-hidden="true">&#128203;</span>
-          <span class="copy-icon copy-icon-success" aria-hidden="true">&#10003;</span>
-        </button>
+        <div id="templateContextBody" class="template-context-body">
+          <div id="contextPromptPreview" class="template-context-prompt"></div>
+          <div id="contextMetaTags" class="template-context-tags"></div>
+        </div>
       </div>
-      <textarea id="responseText" rows="12"></textarea>
-      <div id="responseReadView" class="response-read-view" role="region" aria-label="Rendered response" tabindex="0" hidden></div>
-      <small class="hint">You can edit the response before applying it</small>
+    </section>
 
-      <div class="followup-container">
-        <label id="followupLabel" for="followupText">Ask the model to revise this response:</label>
-        <div class="composer-shell">
-          <textarea id="followupText" rows="2" placeholder="e.g. Make it shorter and more direct."></textarea>
-          <div class="composer-actions">
-            <button class="btn btn-tertiary" id="addAttachmentBtn" title="Add files" aria-label="Add files" style="display: none;">+</button>
-            <div class="composer-controls">
-              <div id="modelContainer" class="parameter-container"></div>
-              <button class="btn btn-tertiary web-search-toggle-btn" id="webSearchToggleBtn" title="Web search: Off" aria-label="Web search: Off" aria-pressed="false">
-                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                  <path d="M12 2a10 10 0 100 20 10 10 0 000-20zm7.94 9h-3.1a15.9 15.9 0 00-1.31-5.05A8.02 8.02 0 0119.94 11zM12 4.06c.9 1.16 1.92 3.42 2.34 6.94H9.66C10.08 7.48 11.1 5.22 12 4.06zM4.06 13h3.1c.2 1.8.65 3.54 1.31 5.05A8.02 8.02 0 014.06 13zm3.1-2h-3.1a8.02 8.02 0 014.41-5.05A15.9 15.9 0 007.16 11zm4.84 8.94c-.9-1.16-1.92-3.42-2.34-6.94h4.68c-.42 3.52-1.44 5.78-2.34 6.94zM13 19.94a15.9 15.9 0 001.31-5.05h3.1A8.02 8.02 0 0113 19.94z"/>
-                </svg>
-              </button>
-              <button class="btn btn-tertiary params-toggle-btn" id="parameterToggleBtn" title="Prompt options" aria-label="Prompt options" style="display: none;">
-                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                  <path d="M4 7h10v2H4V7zm14 0h2v2h-2V7zM8 15h12v2H8v-2zm-4 0h2v2H4v-2zm9-4h7v2h-7v-2zM4 11h7v2H4v-2z"/>
-                </svg>
-              </button>
+    <section id="chatContainer" class="chat-container" aria-label="Chat messages">
+      <div id="chatMessages" class="chat-messages"></div>
+    </section>
+
+    <footer class="panel-composer">
+      <div id="attachmentList" class="attachment-list"></div>
+      <div class="panel-composer-wrap">
+        <div class="panel-composer-input-box">
+          <textarea id="followupText" class="panel-composer-input" rows="2" placeholder="Reply..."></textarea>
+        </div>
+      </div>
+      <div class="panel-composer-actions">
+        <div class="panel-composer-left">
+          <button id="addAttachmentBtn" class="panel-composer-btn" type="button" title="Attach files">+ Attach</button>
+          <button id="parameterToggleBtn" class="panel-composer-btn" type="button" title="Parameters">&#9776; Params</button>
+          <button id="webSearchToggleBtn" class="panel-composer-btn" type="button" title="Web search" aria-label="Web search: Off" aria-pressed="false">&#127760; Web</button>
+          <div class="model-dropdown-wrap" id="modelContainer">
+            <div class="model-pill" id="modelPill">
+              <span id="modelPillText">Select Model</span>
+              <svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
             </div>
-            <button class="btn btn-secondary" id="sendFollowupBtn" title="Send" aria-label="Send">&#8593;</button>
-          </div>
-          <div class="parameter-popover" id="parameterPopover" style="display: none;">
-            <div id="parameterContainer" class="parameter-container"></div>
+            <div class="model-dropdown" id="modelDropdown"></div>
           </div>
         </div>
-        <input id="attachmentInput" type="file" multiple style="display: none;" />
-        <div id="attachmentList" class="attachment-list"></div>
+        <div class="panel-composer-right">
+          <button id="sendFollowupBtn" class="panel-composer-send" type="button" aria-label="Send">&#8593;</button>
+        </div>
       </div>
-    </div>
+      <div class="parameter-popover" id="parameterPopover" style="display: none;">
+        <div id="parameterContainer" class="parameter-container"></div>
+      </div>
+      <input id="attachmentInput" type="file" multiple hidden />
+    </footer>
 
     <div class="review-footer">
       <button class="btn btn-primary" id="replaceBtn">
@@ -73,7 +67,7 @@
       </button>
       <button class="btn btn-secondary" id="continueBtn">
         <span class="btn-icon">&#8594;</span>
-        Open History
+        To App
       </button>
       <button class="btn btn-tertiary" id="cancelBtn">Close</button>
     </div>

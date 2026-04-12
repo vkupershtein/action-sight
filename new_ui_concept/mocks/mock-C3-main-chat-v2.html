@@ -1,0 +1,996 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Direction C v3 – Main Chat (refined)</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap');
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    [data-theme="dark"] {
+      --bg: #1e1e2e; --bg-sidebar: #181825; --bg-surface: #252536; --bg-hover: #2a2a3d;
+      --bg-active: rgba(137,180,250,0.08); --text: #cdd6f4; --text-subtle: #7f849c; --text-muted: #585b70;
+      --accent: #89b4fa; --accent-soft: rgba(137,180,250,0.1); --accent-border: rgba(137,180,250,0.25);
+      --green: #a6e3a1; --green-soft: rgba(166,227,161,0.12); --red: #f38ba8; --yellow: #f9e2af;
+      --border: #313244; --input-bg: #1e1e2e; --input-border: #313244;
+      --msg-user-bg: rgba(137,180,250,0.06); --msg-user-border: rgba(137,180,250,0.15);
+    }
+    [data-theme="light"] {
+      --bg: #f4f5f7; --bg-sidebar: #ffffff; --bg-surface: #ffffff; --bg-hover: #f0f1f5;
+      --bg-active: rgba(37,99,235,0.06); --text: #1a1a2e; --text-subtle: #5f6b7a; --text-muted: #8c95a4;
+      --accent: #2563eb; --accent-soft: rgba(37,99,235,0.06); --accent-border: rgba(37,99,235,0.2);
+      --green: #16a34a; --green-soft: rgba(22,163,74,0.08); --red: #dc2626; --yellow: #ca8a04;
+      --border: #e2e4ea; --input-bg: #ffffff; --input-border: #e2e4ea;
+      --msg-user-bg: rgba(37,99,235,0.04); --msg-user-border: rgba(37,99,235,0.12);
+    }
+    body { font-family: 'Inter', -apple-system, sans-serif; background: var(--bg); color: var(--text); height: 100vh; overflow: hidden; font-size: 13px; line-height: 1.5; }
+    .shell { display: flex; flex-direction: column; height: 100vh; }
+
+    /* Menu Bar */
+    .menubar { display: flex; align-items: center; justify-content: space-between; padding: 0 16px; height: 36px; background: var(--bg-sidebar); border-bottom: 1px solid var(--border); flex-shrink: 0; }
+    .menubar-right { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+    .status-pill { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 999px; font-size: 10px; font-weight: 600; background: var(--green-soft); color: var(--green); }
+    .status-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--green); }
+    .shortcut-chip { display: inline-flex; align-items: center; gap: 3px; padding: 3px 8px; border: 1px solid var(--border); border-radius: 999px; font-size: 10px; color: var(--text-subtle); background: var(--bg-surface); }
+    .shortcut-chip kbd { font-family: 'JetBrains Mono', monospace; font-size: 9px; font-weight: 600; padding: 0 3px; color: var(--text-muted); }
+    .status-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--green); }
+    .model-pill { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border: 1px solid var(--border); border-radius: 999px; font-size: 10px; color: var(--text-subtle); background: var(--bg-surface); cursor: pointer; position: relative; }
+    .model-pill:hover { border-color: var(--accent); color: var(--accent); }
+    .model-pill svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+
+    /* Model Dropdown */
+    .model-dropdown-wrap { position: relative; }
+    .model-dropdown {
+      position: absolute;
+      top: calc(100% + 6px);
+      right: 0;
+      min-width: 200px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      box-shadow: 0 12px 40px rgba(0,0,0,0.3);
+      padding: 6px;
+      z-index: 1000;
+      display: none;
+    }
+    .model-dropdown.visible { display: block; }
+    .model-dropdown-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 10px;
+      border-radius: 5px;
+      font-size: 11px;
+      color: var(--text-subtle);
+      cursor: pointer;
+      transition: all 0.1s ease;
+    }
+    .model-dropdown-item:hover { background: var(--bg-hover); color: var(--text); }
+    .model-dropdown-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+    .model-dropdown-item .check { width: 14px; text-align: center; font-size: 12px; }
+    .theme-toggle { width: 28px; height: 28px; border: 1px solid var(--border); border-radius: 50%; background: var(--bg-surface); color: var(--text-subtle); font-size: 13px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+    .theme-toggle:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* Split */
+    .split { display: flex; flex: 1; min-height: 0; }
+
+    /* === Sidebar === */
+    .sidebar {
+      width: 240px; background: var(--bg-sidebar);
+      display: flex; flex-direction: column; flex-shrink: 0; position: relative;
+      transition: width 0.25s ease; overflow: hidden;
+    }
+    .sidebar.is-collapsed { width: 48px; }
+    .sidebar.is-collapsed .sidebar-content,
+    .sidebar.is-collapsed .sidebar-tabs { opacity: 0; pointer-events: none; }
+
+    /* Sidebar header with title */
+    .sidebar.is-collapsed .sidebar-header { justify-content: center; }
+    .sidebar-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 10px; height: 36px; border-bottom: 1px solid var(--border); flex-shrink: 0;
+      min-width: 0;
+    }
+    .sidebar-title {
+      font-size: 13px; font-weight: 700; color: var(--text-subtle);
+      white-space: nowrap; overflow: hidden;
+    }
+    .sidebar-title-full, .sidebar-title-short { transition: opacity 0.15s ease; }
+    .sidebar-title-short { display: none; }
+    .sidebar.is-collapsed .sidebar-title-full { display: none; }
+    .sidebar.is-collapsed .sidebar-title-short { display: inline; }
+
+    /* Sidebar collapse/expand toggle — vertical grip on right edge */
+    .sidebar-collapse-toggle {
+      position: absolute; top: 0; right: 0; bottom: 0;
+      width: 16px; cursor: pointer; z-index: 5;
+      display: flex; align-items: center; justify-content: center;
+      transition: background 0.15s ease;
+    }
+    .sidebar-collapse-toggle:hover { background: var(--bg-hover); }
+    .sidebar-collapse-toggle .grip {
+      display: flex; flex-direction: column; gap: 3px; align-items: center;
+    }
+    .sidebar-collapse-toggle .grip-line {
+      width: 2px; height: 10px; border-radius: 1px; background: var(--text-muted);
+      transition: background 0.15s ease, transform 0.25s ease;
+    }
+    .sidebar-collapse-toggle .grip-line:nth-child(1) { transform: translateX(-3px); }
+    .sidebar-collapse-toggle .grip-line:nth-child(2) { transform: translateX(3px); }
+    .sidebar-collapse-toggle:hover .grip-line { background: var(--accent); }
+    .sidebar.is-collapsed .sidebar-collapse-toggle .grip-line:nth-child(1) { transform: translateX(1px); }
+    .sidebar.is-collapsed .sidebar-collapse-toggle .grip-line:nth-child(2) { transform: translateX(-1px); }
+    .sidebar-tabs { display: flex; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+    .sidebar-tab { flex: 1; padding: 12px 0; text-align: center; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); border: none; background: transparent; cursor: pointer; border-bottom: 2px solid transparent; transition: all 0.15s ease; }
+    .sidebar-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+    .sidebar-tab:hover:not(.active) { color: var(--text-subtle); }
+    .sidebar-search-wrap { padding: 8px; flex-shrink: 0; }
+    .sidebar-search { width: 100%; padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-surface); color: var(--text); font-family: inherit; font-size: 11px; outline: none; }
+    .sidebar-search:focus { border-color: var(--accent); }
+    .sidebar-content { flex: 1; overflow: auto; }
+    .sidebar-section-label { font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-muted); padding: 10px 12px 4px; }
+    .tool-item { display: flex; align-items: center; justify-content: space-between; padding: 7px 12px; cursor: pointer; transition: background 0.1s ease; border-left: 2px solid transparent; position: relative; }
+    .tool-item:hover { background: var(--bg-hover); }
+    .tool-item.active { background: var(--bg-active); }
+    .tool-item-name { font-size: 12px; font-weight: 500; }
+
+    /* Edit and Pin buttons on hover */
+    .tool-item-actions {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      opacity: 0;
+      transition: opacity 0.15s ease;
+      flex-shrink: 0;
+    }
+    .tool-item:hover .tool-item-actions { opacity: 1; }
+    .tool-item-pin,
+    .tool-item-edit {
+      width: 20px;
+      height: 20px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 11px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 4px;
+      transition: all 0.1s ease;
+    }
+    .tool-item-pin:hover,
+    .tool-item-edit:hover { background: var(--bg-surface); color: var(--accent); }
+    .tool-item-pin.pinned { color: var(--yellow); opacity: 1; }
+    .tool-item-pin.pinned svg { fill: var(--yellow); stroke: var(--yellow); }
+    .tool-item-pin svg {
+      width: 13px;
+      height: 13px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .tool-item-edit svg {
+      width: 12px;
+      height: 12px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    /* History item dismiss button */
+    .history-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 12px;
+      cursor: pointer;
+      transition: background 0.1s ease;
+      border-left: 2px solid transparent;
+      position: relative;
+    }
+    .history-item:hover { background: var(--bg-hover); }
+    .history-item.active { background: var(--bg-active); border-left-color: var(--accent); }
+    .history-item-info { flex: 1; min-width: 0; }
+    .history-item-title { font-size: 12px; font-weight: 500; margin-bottom: 2px; }
+    .history-item-meta { font-size: 10px; color: var(--text-muted); }
+    .history-item-dismiss {
+      opacity: 0;
+      width: 20px;
+      height: 20px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 13px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 4px;
+      transition: all 0.1s ease;
+      flex-shrink: 0;
+    }
+    .history-item:hover .history-item-dismiss { opacity: 1; }
+    .history-item-dismiss:hover { background: rgba(243,139,168,0.12); color: var(--red); }
+
+    /* Footer row: New Tool + Library */
+    .tool-item-footer {
+      display: flex;
+      align-items: center;
+      padding: 4px 8px 0;
+      gap: 6px;
+    }
+    .tool-item-add {
+      flex: 0 0 60%;
+      border: 1px dashed var(--border);
+      border-radius: 6px;
+      color: var(--text-muted);
+      cursor: pointer;
+      padding: 7px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.15s ease;
+    }
+    .tool-item-add:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .tool-item-add .tool-item-name {
+      font-weight: 500;
+    }
+    .tool-item-library {
+      flex: 0 0 20%;
+      font-size: 12px;
+      color: var(--text-muted);
+      cursor: pointer;
+      padding: 7px 10px;
+      border-radius: 6px;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .tool-item-library:hover {
+      color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .tool-item-hotkey { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--text-muted); padding: 2px 5px; background: var(--bg-surface); border-radius: 3px; border: 1px solid var(--border); }
+    .history-item { padding: 7px 12px; cursor: pointer; transition: background 0.1s ease; border-left: 2px solid transparent; }
+    .history-item:hover { background: var(--bg-hover); }
+    .history-item.active { background: var(--bg-active); border-left-color: var(--accent); }
+    .history-item-title { font-size: 12px; font-weight: 500; margin-bottom: 2px; }
+    .history-item-meta { font-size: 10px; color: var(--text-muted); }
+    .sidebar-bottom {
+      padding: 8px; flex-shrink: 0;
+      transition: opacity 0.25s ease;
+    }
+    .settings-btn {
+      width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 6px;
+      background: var(--bg-surface); color: var(--text-subtle); font-family: inherit;
+      font-size: 11px; cursor: pointer; text-align: center; white-space: nowrap; overflow: hidden;
+    }
+    .settings-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .settings-btn-text { transition: opacity 0.15s ease; }
+    .settings-btn-icon { display: none; font-size: 14px; }
+    .sidebar.is-collapsed .settings-btn { width: 28px; height: 28px; padding: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto; }
+    .sidebar.is-collapsed .settings-btn-text { display: none; }
+    .sidebar.is-collapsed .settings-btn-icon { display: inline; }
+
+    /* === Panel === */
+    .panel { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+
+    /* === Template Context — collapsible, single unified panel === */
+    .template-context-wrap {
+      background: var(--bg);
+      flex-shrink: 0;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+
+    /* Expanded */
+    .template-context {
+      padding: 0 20px;
+      max-height: 400px;
+      transition: max-height 0.25s ease, padding 0.25s ease;
+    }
+    .template-context.is-collapsed {
+      max-height: 38px;
+    }
+
+    .template-context-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 38px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .template-context.is-collapsed .template-context-header {
+      padding: 0;
+    }
+
+    /* Chips in header — visible only when collapsed */
+    .template-context-chips {
+      display: none;
+      gap: 4px;
+      align-items: center;
+      flex-shrink: 0;
+    }
+    .template-context.is-collapsed .template-context-chips {
+      display: flex;
+    }
+    .template-context-chips .template-tag {
+      padding: 1px 6px;
+    }
+
+    /* Meta tags below prompt — visible only when expanded */
+    .template-context-meta {
+      display: flex;
+      gap: 5px;
+      flex-wrap: wrap;
+      margin-top: 8px;
+    }
+    .template-context.is-collapsed .template-context-meta {
+      display: none;
+    }
+
+    .template-context-name {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+
+    .template-context-toggler {
+      width: 22px;
+      height: 22px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      background: var(--bg-surface);
+      color: var(--text-muted);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.15s ease;
+      flex-shrink: 0;
+    }
+    .template-context-toggler:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .template-context-toggler svg {
+      width: 12px;
+      height: 12px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      transition: transform 0.2s ease;
+    }
+    .template-context:not(.is-collapsed) .template-context-toggler svg {
+      transform: rotate(0deg);
+    }
+    .template-context.is-collapsed .template-context-toggler svg {
+      transform: rotate(-90deg);
+    }
+
+    .template-context-block {
+      padding: 10px 14px;
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
+      border-radius: 0 8px 8px 0;
+      background: var(--bg-active);
+      margin-bottom: 4px;
+      transition: opacity 0.2s ease, max-height 0.25s ease;
+      max-height: 500px;
+      opacity: 1;
+    }
+    .template-context.is-collapsed .template-context-block {
+      max-height: 0;
+      opacity: 0;
+      border-color: transparent;
+      padding: 0 14px;
+      margin-bottom: 0;
+    }
+    .template-context-prompt {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      line-height: 1.6;
+      color: var(--text-muted);
+      white-space: pre-wrap;
+      margin-bottom: 8px;
+      /* max 10 lines — overflow hidden, no scroll */
+      max-height: calc(1.6em * 8);
+      overflow: hidden;
+    }
+    .template-context-meta {
+      display: flex;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+    .template-tag {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 3px;
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      background: var(--bg-surface);
+    }
+    .template-tag.active {
+      border-color: var(--accent-border);
+      color: var(--accent);
+      background: var(--accent-soft);
+    }
+
+    /* Collapsed breadcrumb state */
+    .template-context-collapsed {
+      display: none;
+      padding: 0 20px;
+      height: 38px;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--text-subtle);
+      flex-shrink: 0;
+    }
+    .template-context-collapsed strong {
+      color: var(--text);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .template-context-collapsed-tags {
+      display: flex;
+      gap: 4px;
+      align-items: center;
+      flex-shrink: 0;
+    }
+    .template-context-collapsed .template-tag {
+      padding: 1px 6px;
+      font-size: 9px;
+    }
+    .template-context-collapsed-actions {
+      margin-left: auto;
+      display: flex;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .template-context-toggler-sm {
+      width: 22px;
+      height: 22px;
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      background: var(--bg-surface);
+      color: var(--text-muted);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.15s ease;
+      flex-shrink: 0;
+    }
+    .template-context-toggler-sm:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    /* === Chat Container === */
+    .chat-container { flex: 1; overflow-y: auto; padding: 16px 24px; display: flex; flex-direction: column; min-height: 0; }
+
+    /* Message content & editor */
+    .chat-msg-content {
+      width: 100%;
+      font-size: 13px;
+      line-height: 1.7;
+      white-space: pre-wrap;
+      color: var(--text);
+      padding: 8px 0;
+    }
+    .chat-msg.user .chat-msg-content {
+      width: calc(100% - 48px);
+      margin-left: 48px;
+      padding: 8px 14px;
+      background: var(--msg-user-bg);
+      border-left: 2px solid var(--msg-user-border);
+      border-radius: 0 6px 6px 0;
+    }
+
+    .chat-msg-editor {
+      width: 100%;
+      border: 1px dashed var(--accent-border);
+      border-radius: 6px;
+      padding: 10px 12px;
+      background: var(--accent-soft);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      line-height: 1.6;
+      color: var(--text);
+      resize: none;
+      outline: none;
+      min-height: 40px;
+      transition: border-color 0.15s ease;
+    }
+    .chat-msg.user .chat-msg-editor {
+      width: calc(100% - 48px);
+      margin-left: 48px;
+    }
+    .chat-msg-editor:focus {
+      border-style: solid;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px var(--accent-soft);
+    }
+
+    /* Edit mode state */
+    .chat-msg .chat-msg-editor { display: none; }
+    .chat-msg.is-editing .chat-msg-content { display: none; }
+    .chat-msg.is-editing .chat-msg-editor { display: block !important; }
+    .chat-msg.is-editing .msg-edit-btn { color: var(--accent); }
+
+    /* Message Toolbar */
+    .chat-msg-toolbar { display: flex; align-items: center; gap: 4px; padding: 3px 0; opacity: 0; transition: opacity 0.15s ease; }
+    .chat-msg:hover .chat-msg-toolbar { opacity: 1; }
+    .chat-msg.user .chat-msg-toolbar { padding-left: 48px; }
+    .msg-toolbar-btn { width: 22px; height: 22px; border: none; background: transparent; color: var(--text-muted); font-size: 11px; cursor: pointer; border-radius: 4px; display: inline-flex; align-items: center; justify-content: center; transition: all 0.1s ease; }
+    .msg-toolbar-btn:hover { background: var(--bg-hover); color: var(--text-subtle); }
+    .msg-toolbar-btn.active { color: var(--accent); }
+    .msg-toolbar-time { font-size: 9px; color: var(--text-muted); margin-left: 6px; font-family: 'JetBrains Mono', monospace; }
+
+    /* Separator */
+    .chat-turn-separator { height: 1px; background: var(--border); margin: 14px 0; opacity: 0.5; }
+
+    /* Composer */
+    .panel-composer { padding: 12px 24px; background: var(--bg-surface); flex-shrink: 0; }
+    .panel-composer-wrap { display: flex; align-items: end; gap: 8px; position: relative; }
+    .panel-composer-input-box { flex: 1; border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; background: var(--input-bg); transition: border-color 0.15s ease; }
+    .panel-composer-input-box:focus-within { border-color: var(--accent); }
+    .panel-composer-input { width: 100%; border: none; background: transparent; font-family: inherit; font-size: 12px; line-height: 1.5; color: var(--text); resize: none; outline: none; min-height: calc(1.5em * 2); max-height: calc(1.5em * 10); overflow-y: auto; }
+    .panel-composer-input::placeholder { color: var(--text-muted); }
+    .panel-composer-actions { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; }
+    .panel-composer-left { display: flex; align-items: center; gap: 4px; }
+    .panel-composer-btn { background: none; border: 1px solid var(--border); border-radius: 4px; color: var(--text-muted); font-size: 12px; padding: 6px 8px; cursor: pointer; font-family: inherit; display: inline-flex; align-items: center; gap: 3px; }
+    .panel-composer-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .panel-composer-btn.active { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+    .panel-composer-send { width: 32px; height: 32px; border: 1px solid var(--accent); border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-size: 16px; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .panel-composer-send:hover { background: var(--accent); color: var(--bg-sidebar); }
+
+    /* Param Popover */
+    .param-popover {
+      position: fixed;
+      min-width: 220px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      box-shadow: 0 12px 40px rgba(0,0,0,0.3);
+      padding: 10px;
+      z-index: 1000;
+      display: none;
+    }
+    .param-popover.visible { display: block; }
+    .param-row { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+    .param-row:last-child { margin-bottom: 0; }
+    .param-label { font-size: 10px; font-weight: 600; color: var(--text-subtle); min-width: 50px; }
+    .param-select { flex: 1; padding: 5px 8px; border: 1px solid var(--border); border-radius: 5px; background: var(--input-bg); color: var(--text); font-family: inherit; font-size: 11px; }
+
+    /* Status Bar */
+    .statusbar { display: flex; align-items: center; justify-content: space-between; padding: 0 12px; height: 24px; background: var(--bg-sidebar); border-top: 1px solid var(--border); flex-shrink: 0; }
+    .statusbar-left, .statusbar-right { display: flex; align-items: center; gap: 12px; }
+    .statusbar-item { font-size: 10px; color: var(--text-muted); display: flex; align-items: center; gap: 4px; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="split">
+      <aside class="sidebar" id="sidebar">
+        <div class="sidebar-header">
+          <span class="sidebar-title">
+            <span class="sidebar-title-full">PromptCatcher</span>
+            <span class="sidebar-title-short">PCr</span>
+          </span>
+        </div>
+        <div class="sidebar-tabs">
+          <button class="sidebar-tab active" data-tab="tools">Tools</button>
+          <button class="sidebar-tab" data-tab="history">History</button>
+        </div>
+        <div class="sidebar-content">
+          <div id="tabTools">
+            <div class="tool-item active">
+              <span class="tool-item-name">Improve Text</span>
+              <span class="tool-item-actions">
+                <button class="tool-item-pin" title="Pin as default"><svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 22 12 18.27 5.82 22 7 14.14l-5-4.87 6.91-1.01z"/></svg></button>
+                <button class="tool-item-edit" title="Edit"><svg viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
+              </span>
+            </div>
+            <div class="tool-item">
+              <span class="tool-item-name">Summarize</span>
+              <span class="tool-item-actions">
+                <button class="tool-item-pin pinned" title="Pin as default"><svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 22 12 18.27 5.82 22 7 14.14l-5-4.87 6.91-1.01z"/></svg></button>
+                <button class="tool-item-edit" title="Edit"><svg viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
+              </span>
+            </div>
+            <div class="tool-item">
+              <span class="tool-item-name">Translate to German</span>
+              <span class="tool-item-actions">
+                <button class="tool-item-pin" title="Pin as default"><svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 22 12 18.27 5.82 22 7 14.14l-5-4.87 6.91-1.01z"/></svg></button>
+                <button class="tool-item-edit" title="Edit"><svg viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
+              </span>
+            </div>
+            <div class="tool-item">
+              <span class="tool-item-name">Code Review</span>
+              <span class="tool-item-actions">
+                <button class="tool-item-pin" title="Pin as default"><svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 22 12 18.27 5.82 22 7 14.14l-5-4.87 6.91-1.01z"/></svg></button>
+                <button class="tool-item-edit" title="Edit"><svg viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
+              </span>
+            </div>
+            <div class="tool-item">
+              <span class="tool-item-name">Explain Code</span>
+              <span class="tool-item-actions">
+                <button class="tool-item-pin" title="Pin as default"><svg viewBox="0 0 24 24"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 22 12 18.27 5.82 22 7 14.14l-5-4.87 6.91-1.01z"/></svg></button>
+                <button class="tool-item-edit" title="Edit"><svg viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
+              </span>
+            </div>
+            <div class="tool-item-footer">
+              <div class="tool-item-add" id="newToolBtn"><span class="tool-item-name">+ New Tool</span></div>
+              <div class="tool-item-library" id="libraryBtn" title="Browse template library">&#128218; Library</div>
+            </div>
+          </div>
+          <div id="tabHistory" style="display: none;">
+            <div class="sidebar-search-wrap">
+              <input class="sidebar-search" type="search" placeholder="Search…">
+            </div>
+            <div class="sidebar-section-label">Today</div>
+            <div class="history-item">
+              <div class="history-item-info">
+                <div class="history-item-title">Summarize</div>
+                <div class="history-item-meta">11:20 · claude-sonnet-4</div>
+              </div>
+              <button class="history-item-dismiss" title="Dismiss">✕</button>
+            </div>
+            <div class="sidebar-section-label">Yesterday</div>
+            <div class="history-item">
+              <div class="history-item-info">
+                <div class="history-item-title">Translate to German</div>
+                <div class="history-item-meta">18:45 · gpt-4o</div>
+              </div>
+              <button class="history-item-dismiss" title="Dismiss">✕</button>
+            </div>
+            <div class="history-item">
+              <div class="history-item-info">
+                <div class="history-item-title">Code Review</div>
+                <div class="history-item-meta">09:12 · gpt-4o</div>
+              </div>
+              <button class="history-item-dismiss" title="Dismiss">✕</button>
+            </div>
+            <div class="sidebar-section-label">Last Week</div>
+            <div class="history-item">
+              <div class="history-item-info">
+                <div class="history-item-title">Explain Code</div>
+                <div class="history-item-meta">Mon · gemini-2.5-pro</div>
+              </div>
+              <button class="history-item-dismiss" title="Dismiss">✕</button>
+            </div>
+          </div>
+        </div>
+        <div class="sidebar-bottom">
+          <button class="settings-btn">
+            <span class="settings-btn-text">⚙ Settings</span>
+            <span class="settings-btn-icon">⚙</span>
+          </button>
+        </div>
+        <div class="sidebar-collapse-toggle" id="sidebarToggle" title="Collapse sidebar">
+          <div class="grip">
+            <div class="grip-line"></div>
+            <div class="grip-line"></div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Panel -->
+      <div class="panel">
+        <!-- Menubar -->
+        <div class="menubar">
+          <div class="menubar-right">
+            <div class="model-dropdown-wrap">
+              <div class="model-pill" id="modelSelector">gpt-4o <svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg></div>
+              <div class="model-dropdown" id="modelDropdown">
+                <div class="model-dropdown-item active" data-model="gpt-4o"><span class="check">✓</span> gpt-4o</div>
+                <div class="model-dropdown-item" data-model="claude-sonnet-4"><span class="check"></span> claude-sonnet-4</div>
+                <div class="model-dropdown-item" data-model="gemini-2.5-pro"><span class="check"></span> gemini-2.5-pro</div>
+                <div class="model-dropdown-item" data-model="gpt-4o-mini"><span class="check"></span> gpt-4o-mini</div>
+              </div>
+            </div>
+            <span class="shortcut-chip"><kbd>Ctrl</kbd>+<kbd>Space</kbd></span>
+            <div class="status-pill"><span class="status-dot"></span> Connected</div>            
+            <button class="theme-toggle" id="themeToggle">◐</button>
+          </div>
+        </div>        
+        <!-- Template Context — unified panel, same background -->
+        <div class="template-context-wrap" id="templateContextWrap">
+          <!-- Expanded -->
+          <div class="template-context is-collapsed" id="templateContextExpanded">
+            <div class="template-context-header" id="templateContextToggle">
+              <div style="display: flex; align-items: center; gap: 10px;">
+                <div class="template-context-name">Improve Text</div>
+                <div class="template-context-chips">
+                  <span class="template-tag active">Chat</span>
+                  <span class="template-tag">Screenshot</span>
+                  <span class="template-tag active">Web Search</span>
+                  <span class="template-tag">⌘⇧I</span>
+                </div>
+              </div>
+              <button class="template-context-toggler" title="Collapse/Expand">
+                <svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+              </button>
+            </div>
+            <div class="template-context-block">
+              <div class="template-context-prompt">Improve the following text for clarity and professionalism.
+Keep the original meaning intact, but make it more concise.
+
+{{input}}</div>
+              <div class="template-context-meta">
+                <span class="template-tag active">Chat</span>
+                <span class="template-tag">Screenshot</span>
+                <span class="template-tag active">Web Search</span>
+                <span class="template-tag">⌘⇧I</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Chat Messages -->
+        <div class="chat-container" id="chatContainer">
+          <!-- Turn 1: User -->
+          <div class="chat-msg user">
+            <div class="chat-msg-content">Please improve this paragraph:
+
+The new feature is really good and I think it will help users a lot because it makes things easier and faster to use.</div>
+            <textarea class="chat-msg-editor" rows="3">Please improve this paragraph:
+
+The new feature is really good and I think it will help users a lot because it makes things easier and faster to use.</textarea>
+            <div class="chat-msg-toolbar">
+              <button class="msg-toolbar-btn msg-edit-btn" title="Edit">&#9998;</button>
+              <button class="msg-toolbar-btn" title="Copy">&#128203;</button>
+              <span class="msg-toolbar-time">14:32</span>
+            </div>
+          </div>
+
+          <!-- Turn 1: Assistant -->
+          <div class="chat-msg assistant">
+            <div class="chat-msg-content">The new feature offers significant value to users by streamlining workflows and improving overall efficiency. Its intuitive design reduces complexity while accelerating task completion.</div>
+            <textarea class="chat-msg-editor" rows="2" style="display:none;">The new feature offers significant value to users by streamlining workflows and improving overall efficiency. Its intuitive design reduces complexity while accelerating task completion.</textarea>
+            <div class="chat-msg-toolbar">
+              <button class="msg-toolbar-btn msg-edit-btn" title="Edit">&#9998;</button>
+              <button class="msg-toolbar-btn" title="Copy">&#128203;</button>
+              <span class="msg-toolbar-time">14:32</span>
+            </div>
+          </div>
+
+          <div class="chat-turn-separator"></div>
+
+          <!-- Turn 2: User -->
+          <div class="chat-msg user">
+            <div class="chat-msg-content">Can you make it even shorter? One sentence max.</div>
+            <textarea class="chat-msg-editor" rows="2">Can you make it even shorter? One sentence max.</textarea>
+            <div class="chat-msg-toolbar">
+              <button class="msg-toolbar-btn msg-edit-btn" title="Edit">&#9998;</button>
+              <button class="msg-toolbar-btn" title="Copy">&#128203;</button>
+              <span class="msg-toolbar-time">14:33</span>
+            </div>
+          </div>
+
+          <!-- Turn 2: Assistant -->
+          <div class="chat-msg assistant">
+            <div class="chat-msg-content">The new feature streamlines workflows and accelerates task completion through its intuitive design.</div>
+            <textarea class="chat-msg-editor" rows="2" style="display:none;">The new feature streamlines workflows and accelerates task completion through its intuitive design.</textarea>
+            <div class="chat-msg-toolbar">
+              <button class="msg-toolbar-btn msg-edit-btn" title="Edit">&#9998;</button>
+              <button class="msg-toolbar-btn" title="Copy">&#128203;</button>
+              <span class="msg-toolbar-time">14:33</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Composer -->
+        <div class="panel-composer">
+          <div class="panel-composer-wrap">
+            <div class="panel-composer-input-box">
+              <textarea class="panel-composer-input" rows="2" placeholder="Reply…" id="composerInput"></textarea>
+            </div>            
+          </div>
+          <div class="panel-composer-actions">
+            <div class="panel-composer-left">
+              <button class="panel-composer-btn" title="Attach files">+ Attach</button>
+              <button class="panel-composer-btn" id="paramsBtn" title="Parameters">&#9776; Params</button>
+              <button class="panel-composer-btn active" title="Web search">&#127760; Web</button>
+            </div>
+            <div class="panel-composer-right">
+              <button class="panel-composer-send">&#8593;</button>
+            </div>
+          </div>
+          <div class="param-popover" id="paramPopover">
+            <div class="param-row">
+              <span class="param-label">Tone</span>
+              <select class="param-select"><option>Professional</option><option>Casual</option><option>Academic</option></select>
+            </div>
+            <div class="param-row">
+              <span class="param-label">Length</span>
+              <select class="param-select"><option>Concise</option><option>Medium</option><option>Detailed</option></select>
+            </div>
+          </div>          
+        </div>
+      </div>
+    </div>
+
+    <div class="statusbar">
+      <div class="statusbar-left"><span class="statusbar-item">4 tools</span><span class="statusbar-item">12 chats</span></div>
+      <div class="statusbar-right"><span class="statusbar-item">v2.9.0</span></div>
+    </div>
+  </div>
+
+  <script>
+    document.getElementById('themeToggle').addEventListener('click', () => {
+      document.documentElement.setAttribute('data-theme', document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+    });
+
+    // Sidebar tab switching
+    document.querySelectorAll('.sidebar-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        document.querySelectorAll('.sidebar-tab').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        const target = tab.dataset.tab;
+        document.getElementById('tabTools').style.display = target === 'tools' ? '' : 'none';
+        document.getElementById('tabHistory').style.display = target === 'history' ? '' : 'none';
+      });
+    });
+
+    // Param popover - positioned relative to the button
+    const paramsBtn = document.getElementById('paramsBtn');
+    const paramPopover = document.getElementById('paramPopover');
+
+    paramsBtn.addEventListener('click', () => {
+      const isVisible = paramPopover.classList.contains('visible');
+      if (isVisible) {
+        paramPopover.classList.remove('visible');
+        return;
+      }
+      // Position popover above the button
+      const rect = paramsBtn.getBoundingClientRect();
+      paramPopover.style.left = rect.left + 'px';
+      paramPopover.style.bottom = (window.innerHeight - rect.top + 8) + 'px';
+      paramPopover.classList.add('visible');
+    });
+
+    // Close popover when clicking outside
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('#paramPopover') && !e.target.closest('#paramsBtn')) {
+        paramPopover.classList.remove('visible');
+      }
+    });
+
+    // Toggle expand/collapse
+    const contextToggle = document.getElementById('templateContextToggle');
+    const expanded = document.getElementById('templateContextExpanded');
+    contextToggle.addEventListener('click', () => {
+      expanded.classList.toggle('is-collapsed');
+    });
+
+    // Sidebar action buttons
+    document.getElementById('newToolBtn')?.addEventListener('click', () => {
+      alert('Open template edit modal');
+    });
+    document.getElementById('libraryBtn')?.addEventListener('click', () => {
+      alert('Open library catalog modal');
+    });
+
+    // Edit mode toggle for assistant messages
+    document.querySelectorAll('.msg-edit-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const msg = btn.closest('.chat-msg');
+        msg.classList.toggle('is-editing');
+      });
+    });
+
+    // Pin/unpin tool as default
+    document.querySelectorAll('.tool-item-pin').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        btn.classList.toggle('pinned');
+        const toolName = btn.closest('.tool-item').querySelector('.tool-item-name').textContent;
+        const action = btn.classList.contains('pinned') ? 'pinned' : 'unpinned';
+        console.log(`Tool "${toolName}" ${action} as default`);
+      });
+    });
+
+    // Dismiss history items
+    document.querySelectorAll('.history-item-dismiss').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const historyItem = btn.closest('.history-item');
+        historyItem.style.transition = 'opacity 0.2s ease, transform 0.2s ease';
+        historyItem.style.opacity = '0';
+        historyItem.style.transform = 'translateX(-8px)';
+        setTimeout(() => historyItem.remove(), 200);
+      });
+    });
+
+    // Model selector dropdown
+    const modelSelector = document.getElementById('modelSelector');
+    const modelDropdown = document.getElementById('modelDropdown');
+
+    modelSelector.addEventListener('click', (e) => {
+      e.stopPropagation();
+      modelDropdown.classList.toggle('visible');
+    });
+
+    document.querySelectorAll('.model-dropdown-item').forEach(item => {
+      item.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const selectedModel = item.dataset.model;
+
+        // Update active state
+        document.querySelectorAll('.model-dropdown-item').forEach(i => {
+          i.classList.remove('active');
+          i.querySelector('.check').textContent = '';
+        });
+        item.classList.add('active');
+        item.querySelector('.check').textContent = '✓';
+
+        // Update displayed model name
+        modelSelector.innerHTML = `${selectedModel} <svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>`;
+        modelDropdown.classList.remove('visible');
+        console.log(`Model changed to: ${selectedModel}`);
+      });
+    });
+
+    // Close model dropdown when clicking outside
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.model-dropdown-wrap')) {
+        modelDropdown.classList.remove('visible');
+      }
+    });
+
+    // Auto-expand composer textarea (2-10 lines)
+    const composerInput = document.getElementById('composerInput');
+    const MIN_ROWS = 2;
+    const MAX_ROWS = 10;
+    const LINE_HEIGHT = parseFloat(getComputedStyle(composerInput).lineHeight) || 18;
+
+    function autoResize() {
+      // Reset to measure actual content
+      composerInput.style.height = 'auto';
+      const scrollHeight = composerInput.scrollHeight;
+      const minHeight = LINE_HEIGHT * MIN_ROWS;
+      const maxHeight = LINE_HEIGHT * MAX_ROWS;
+      const newHeight = Math.min(Math.max(scrollHeight, minHeight), maxHeight);
+      composerInput.style.height = newHeight + 'px';
+    }
+
+    composerInput.addEventListener('input', autoResize);
+    // Initialize on load
+    autoResize();
+
+    // Sidebar collapse/expand toggle
+    const sidebar = document.getElementById('sidebar');
+    const sidebarToggle = document.getElementById('sidebarToggle');
+
+    sidebarToggle.addEventListener('click', () => {
+      sidebar.classList.toggle('is-collapsed');
+      const isCollapsed = sidebar.classList.contains('is-collapsed');
+      sidebarToggle.title = isCollapsed ? 'Expand sidebar' : 'Collapse sidebar';
+    });
+  </script>
+</body>
+</html>

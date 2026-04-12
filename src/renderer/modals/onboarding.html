@@ -1,0 +1,31 @@
+<div id="onboardingOverlay" class="onboarding-overlay" aria-hidden="true">
+  <div class="onboarding-card" role="dialog" aria-modal="true" aria-labelledby="onboardingTitle">
+    <div class="onboarding-header">
+      <h3 id="onboardingTitle">Welcome to PromptCatcher</h3>
+      <button class="close-btn" id="closeOnboardingBtn" title="Close">&times;</button>
+    </div>
+    <div class="onboarding-body">
+      <p class="onboarding-subtitle">Quick start:</p>
+      <ol class="onboarding-steps">
+        <li><strong>Create or adjust actions</strong> (you already have a couple of defaults).</li>
+        <li>In any app: <strong>select text</strong> -> press <strong id="onboardingHotkey">your hotkey</strong>.</li>
+        <li>Closing the window keeps PromptCatcher running in the <strong>system tray</strong>.</li>
+        <li>
+          <strong>Optional: connect OpenRouter for more model choices</strong>.
+          <div class="onboarding-auth-actions">
+            <button id="onboardingConnectOpenRouterBtn" class="btn btn-primary btn-small">Connect OpenRouter (optional)</button>
+          </div>
+          <div id="onboardingAuthHint" class="onboarding-note">You can start now with free models. OpenRouter connection lets you use additional paid models.</div>
+        </li>
+      </ol>
+      <label class="checkbox-label onboarding-checkbox">
+        <input type="checkbox" id="dontShowOnboardingAgain" />
+        Don't show again
+      </label>
+      <div class="onboarding-actions">
+        <button id="onboardingOpenSettingsBtn" class="btn btn-secondary">Open Settings</button>
+        <button id="onboardingGotItBtn" class="btn btn-primary">Got it</button>
+      </div>
+    </div>
+  </div>
+</div>

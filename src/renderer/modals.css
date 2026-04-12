@@ -1,0 +1,1923 @@
+.modal-root {
+  position: relative;
+  z-index: 0;
+}
+
+.modal-root * {
+  box-sizing: border-box;
+}
+
+.modal-root .modal {
+  display: none;
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background-color: rgba(0, 0, 0, 0.7);
+  z-index: 1000;
+  align-items: center;
+  justify-content: center;
+}
+
+.modal-root .modal.active {
+  display: flex;
+}
+
+.modal-root .onboarding-overlay {
+  display: none;
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background-color: rgba(0, 0, 0, 0.72);
+  z-index: 3000;
+  align-items: center;
+  justify-content: center;
+}
+
+.modal-root .onboarding-overlay.active {
+  display: flex;
+}
+
+.modal-root .onboarding-card {
+  width: 92%;
+  max-width: 680px;
+  background-color: var(--pc-surface);
+  border: 1px solid var(--pc-border);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+}
+
+.modal-root .onboarding-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--pc-border);
+}
+
+.modal-root .onboarding-body {
+  padding: 18px;
+}
+
+.modal-root .onboarding-subtitle {
+  font-size: 13px;
+  color: color-mix(in srgb, var(--pc-muted) 70%, #ffffff 30%);
+  margin-bottom: 12px;
+}
+
+.modal-root .onboarding-steps {
+  margin-left: 18px;
+  display: grid;
+  gap: 10px;
+}
+
+.modal-root .onboarding-steps li {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--pc-text);
+}
+
+.modal-root .onboarding-note {
+  font-size: 12px;
+  color: var(--pc-muted);
+  margin-top: 4px;
+}
+
+.modal-root .onboarding-auth-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+.modal-root .onboarding-checkbox {
+  margin-top: 14px;
+  font-size: 13px;
+}
+
+.modal-root .onboarding-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.modal-root .modal-content {
+  background-color: var(--pc-surface);
+  border: 1px solid var(--pc-border);
+  border-radius: 8px;
+  width: 90%;
+  max-width: 600px;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.modal-root .catalog-modal-content {
+  max-width: 760px;
+}
+
+.modal-root .catalog-modal-content .modal-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background-color: var(--pc-surface);
+}
+
+.modal-root .modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 15px 20px;
+  border-bottom: 1px solid var(--pc-border);
+}
+
+.modal-root .modal-header h3 {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.modal-root .close-btn {
+  background: none;
+  border: none;
+  font-size: 28px;
+  color: var(--pc-text);
+  cursor: pointer;
+  padding: 0;
+  width: 30px;
+  height: 30px;
+  line-height: 30px;
+  text-align: center;
+}
+
+.modal-root .close-btn:hover {
+  color: var(--pc-accent);
+}
+
+.modal-root .modal-body {
+  padding: 20px;
+}
+
+.modal-root .form-group {
+  margin-bottom: 15px;
+}
+
+.modal-root .form-group label {
+  display: block;
+  margin-bottom: 5px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.modal-root .form-group input[type="text"],
+.modal-root .form-group textarea,
+.modal-root .form-group select {
+  width: 100%;
+  padding: 8px;
+  background-color: var(--pc-surface-2);
+  border: 1px solid var(--pc-border);
+  border-radius: 4px;
+  color: var(--pc-text);
+  font-size: 13px;
+  font-family: inherit;
+}
+
+.modal-root .catalog-toolbar input[type="text"],
+.modal-root .catalog-toolbar select,
+.modal-root .settings-data-transfer-select,
+.modal-root .settings-history-bulk-select,
+.modal-root .settings-history-bulk-date {
+  padding: 8px 10px;
+  background-color: var(--pc-surface-2);
+  border: 1px solid var(--pc-border);
+  border-radius: 4px;
+  color: var(--pc-text);
+  font-size: 13px;
+}
+
+.modal-root .form-group input:focus,
+.modal-root .form-group textarea:focus,
+.modal-root .form-group select:focus,
+.modal-root .catalog-toolbar input:focus,
+.modal-root .catalog-toolbar select:focus,
+.modal-root .settings-data-transfer-select:focus,
+.modal-root .settings-history-bulk-select:focus,
+.modal-root .settings-history-bulk-date:focus {
+  outline: none;
+  border-color: var(--pc-accent);
+}
+
+.modal-root .form-group small {
+  display: block;
+  margin-top: 5px;
+  font-size: 11px;
+  color: var(--pc-muted-2);
+}
+
+.modal-root .template-prompt-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.modal-root .template-prompt-header label {
+  margin-bottom: 0;
+}
+
+.modal-root .template-prompt-button-group {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.modal-root .checkbox-label {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.modal-root .checkbox-label input[type="checkbox"] {
+  margin-right: 8px;
+  cursor: pointer;
+  width: auto;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  appearance: auto;
+}
+
+.modal-root .form-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 20px;
+  justify-content: flex-end;
+}
+
+.modal-root .catalog-toolbar {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.modal-root .catalog-toolbar input {
+  flex: 1;
+}
+
+.modal-root .catalog-toolbar select {
+  min-width: 180px;
+}
+
+.modal-root .catalog-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.modal-root .catalog-category-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--pc-link);
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  margin-top: 4px;
+}
+
+.modal-root .catalog-item {
+  border: 1px solid var(--pc-border);
+  border-radius: 6px;
+  background-color: var(--pc-surface-2);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.modal-root .catalog-item-header {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: center;
+}
+
+.modal-root .catalog-item-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--pc-text);
+}
+
+.modal-root .catalog-item-description {
+  font-size: 12px;
+  color: color-mix(in srgb, var(--pc-text) 70%, var(--pc-bg) 30%);
+}
+
+.modal-root .catalog-item-prompt {
+  font-size: 12px;
+  color: var(--pc-muted-2);
+  white-space: pre-wrap;
+}
+
+.modal-root .catalog-item-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.modal-root .catalog-empty {
+  text-align: center;
+  color: var(--pc-muted-2);
+  padding: 24px 10px;
+}
+
+.modal-root .settings-section {
+  margin-bottom: 20px;
+}
+
+.modal-root .settings-section h4 {
+  font-size: 16px;
+  font-weight: 600;
+  margin-bottom: 10px;
+  color: var(--pc-text);
+}
+
+.modal-root .settings-description {
+  font-size: 13px;
+  color: var(--pc-muted);
+  margin-bottom: 15px;
+}
+
+.modal-root .hotkey-input-container {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.modal-root .hotkey-input-container input {
+  flex: 1;
+  font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+
+.modal-root .template-hotkey-input-container {
+  margin-bottom: 8px;
+}
+
+.modal-root .template-hotkey-input-container button {
+  min-width: 72px;
+}
+
+.modal-root .hotkey-hint {
+  display: block;
+  margin-top: 5px;
+  font-size: 11px;
+  color: var(--pc-muted-2);
+}
+
+.modal-root .hotkey-status,
+.modal-root .settings-status {
+  padding: 10px;
+  border-radius: 4px;
+  font-size: 12px;
+  margin-bottom: 12px;
+  margin-top: 12px;
+}
+
+.modal-root .hotkey-status {
+  display: none;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.modal-root .hotkey-status-info,
+.modal-root .settings-status-info {
+  background-color: var(--pc-info-soft);
+  border: 1px solid var(--pc-info);
+  color: color-mix(in srgb, var(--pc-info) 26%, #ffffff 74%);
+}
+
+.modal-root .hotkey-status-success,
+.modal-root .settings-status-success {
+  background-color: var(--pc-success-soft);
+  border: 1px solid var(--pc-success);
+  color: color-mix(in srgb, var(--pc-success) 28%, #ffffff 72%);
+}
+
+.modal-root .hotkey-status-error,
+.modal-root .settings-status-error {
+  background-color: var(--pc-danger-soft);
+  border: 1px solid var(--pc-danger);
+  color: color-mix(in srgb, var(--pc-danger) 25%, #ffffff 75%);
+}
+
+.modal-root .oauth-connect-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.modal-root .settings-history-bulk-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 130px 130px auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.modal-root .settings-data-transfer-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.modal-root .settings-data-transfer-select,
+.modal-root .settings-history-bulk-select,
+.modal-root .settings-history-bulk-date {
+  width: 100%;
+  font-family: inherit;
+}
+
+.modal-root .settings-data-transfer-result {
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px solid var(--pc-border);
+  border-radius: 4px;
+  background-color: var(--pc-bg);
+  color: color-mix(in srgb, var(--pc-text) 82%, #ffffff 18%);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.modal-root .settings-history-bulk-date:disabled {
+  opacity: 0.5;
+}
+
+.modal-root .settings-history-bulk-preview-btn {
+  white-space: nowrap;
+}
+
+.modal-root .settings-history-bulk-confirm-btn {
+  background-color: #8f3434;
+}
+
+.modal-root .settings-history-bulk-confirm-btn:hover {
+  background-color: #ad4545;
+}
+
+.modal-root #settingsModal .settings-modal-content {
+  display: flex;
+  flex-direction: column;
+  width: min(92vw, 700px);
+  max-width: 700px;
+  max-height: 88vh;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.modal-root #settingsModal .settings-modal-content,
+.modal-root #settingsModal .modal-header h3,
+.modal-root #settingsModal .settings-nav-item,
+.modal-root #settingsModal .settings-section h4,
+.modal-root #settingsModal .settings-description,
+.modal-root #settingsModal .form-group label,
+.modal-root #settingsModal .form-group small,
+.modal-root #settingsModal .checkbox-label,
+.modal-root #settingsModal .settings-status,
+.modal-root #settingsModal .hotkey-status,
+.modal-root #settingsModal .btn,
+.modal-root #settingsModal .provider-override-label,
+.modal-root #settingsModal .provider-override-model-btn,
+.modal-root #settingsModal .provider-model-popover-header,
+.modal-root #settingsModal .provider-model-card-id,
+.modal-root #settingsModal .provider-model-card-meta {
+  font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+}
+
+.modal-root #settingsModal .hotkey-input-container input,
+.modal-root #settingsModal #hotkeyInput {
+  font-family: 'JetBrains Mono', 'Consolas', 'Monaco', 'Courier New', monospace;
+}
+
+.modal-root #settingsModal .modal-header {
+  height: 40px;
+  padding: 0 18px;
+  background: var(--pc-surface-2);
+}
+
+.modal-root #settingsModal .modal-header h3 {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--pc-subtle);
+}
+
+.modal-root #settingsModal .modal-header > .close-btn {
+  width: 28px;
+  height: 28px;
+  line-height: 28px;
+  font-size: 20px;
+  border-radius: 5px;
+  color: var(--pc-muted-2);
+}
+
+.modal-root #settingsModal .modal-header > .close-btn:hover {
+  color: var(--pc-text);
+  background: var(--pc-surface);
+}
+
+.modal-root #settingsModal .settings-modal-layout {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.modal-root #settingsModal .settings-nav {
+  width: 186px;
+  flex-shrink: 0;
+  overflow-y: auto;
+  padding: 8px;
+  border-right: 1px solid var(--pc-border);
+  background: var(--pc-surface-2);
+}
+
+.modal-root #settingsModal .settings-nav-item {
+  width: 100%;
+  margin-bottom: 2px;
+  padding: 7px 10px;
+  border: none;
+  border-left: 2px solid transparent;
+  border-radius: 5px;
+  text-align: left;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--pc-subtle);
+  cursor: pointer;
+  background: transparent;
+  transition: background-color 0.12s ease;
+}
+
+.modal-root #settingsModal .settings-nav-item:hover {
+  background: var(--pc-surface);
+  color: var(--pc-text);
+}
+
+.modal-root #settingsModal .settings-nav-item.is-active {
+  background: var(--pc-accent-soft);
+  color: var(--pc-accent);
+  border-left-color: var(--pc-accent);
+}
+
+.modal-root #settingsModal .settings-content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 20px;
+}
+
+.modal-root #settingsModal .settings-section {
+  margin-bottom: 24px;
+  scroll-margin-top: 12px;
+}
+
+.modal-root #settingsModal .settings-section h4 {
+  margin-bottom: 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.modal-root #settingsModal .settings-description {
+  margin-bottom: 14px;
+  font-size: 11px;
+  color: var(--pc-muted-2);
+}
+
+.modal-root #settingsModal .form-group {
+  margin-bottom: 14px;
+}
+
+.modal-root #settingsModal .form-group label {
+  margin-bottom: 6px;
+  font-size: 11px;
+  color: var(--pc-subtle);
+}
+
+.modal-root #settingsModal .form-group input[type="text"],
+.modal-root #settingsModal .form-group textarea,
+.modal-root #settingsModal .form-group select,
+.modal-root #settingsModal .settings-data-transfer-select,
+.modal-root #settingsModal .settings-history-bulk-select,
+.modal-root #settingsModal .settings-history-bulk-date {
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  background: var(--pc-bg);
+  border-color: var(--pc-border);
+}
+
+.modal-root #settingsModal .form-group small {
+  margin-top: 4px;
+  font-size: 10px;
+}
+
+.modal-root #settingsModal .hotkey-input-container {
+  gap: 8px;
+}
+
+.modal-root #settingsModal .hotkey-input-container input {
+  font-size: 12px;
+}
+
+.modal-root #settingsModal .btn {
+  padding: 8px 14px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid #3a3d57;
+  background: #23263b;
+  color: #cdd6f4;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+
+.modal-root #settingsModal .btn:hover {
+  background: #2a2f49;
+  border-color: #89b4fa;
+  color: #e5edff;
+}
+
+.modal-root #settingsModal .btn-primary {
+  background: #89b4fa;
+  border-color: #89b4fa;
+  color: #0f172a;
+}
+
+.modal-root #settingsModal .btn-primary:hover {
+  background: #9ec1fb;
+  border-color: #9ec1fb;
+  color: #0f172a;
+}
+
+.modal-root #settingsModal .btn-secondary {
+  background: #23263b;
+  border-color: #3a3d57;
+  color: #b8bfd9;
+}
+
+.modal-root #settingsModal .checkbox-label {
+  gap: 6px;
+  font-size: 12px;
+}
+
+.modal-root #settingsModal .hotkey-status,
+.modal-root #settingsModal .settings-status {
+  border-radius: 6px;
+  font-size: 11px;
+}
+
+.modal-root #settingsModal .form-actions {
+  margin-top: 12px;
+  justify-content: flex-start;
+}
+
+.modal-root #settingsModal .settings-history-bulk-controls {
+  grid-template-columns: minmax(0, 1fr) 128px 128px auto;
+}
+
+.modal-root #settingsModal .settings-data-transfer-controls {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+
+:root[data-theme="dark"] .modal-root #settingsModal .settings-modal-content {
+  background: #252536;
+  border-color: #313244;
+}
+
+:root[data-theme="dark"] .modal-root #settingsModal .modal-header,
+:root[data-theme="dark"] .modal-root #settingsModal .settings-nav {
+  background: #181825;
+}
+
+:root[data-theme="dark"] .modal-root #settingsModal .settings-content {
+  background: #252536;
+}
+
+:root[data-theme="dark"] .modal-root #settingsModal .settings-nav-item:hover {
+  background: #2a2a3d;
+}
+
+:root[data-theme="dark"] .modal-root #settingsModal .form-group input[type="text"],
+:root[data-theme="dark"] .modal-root #settingsModal .form-group textarea,
+:root[data-theme="dark"] .modal-root #settingsModal .form-group select,
+:root[data-theme="dark"] .modal-root #settingsModal .settings-data-transfer-select,
+:root[data-theme="dark"] .modal-root #settingsModal .settings-history-bulk-select,
+:root[data-theme="dark"] .modal-root #settingsModal .settings-history-bulk-date {
+  background: #1e1e2e;
+}
+
+:root:not([data-theme="dark"]) .modal-root #settingsModal .settings-modal-content {
+  background: #ffffff;
+  border-color: #e2e4ea;
+}
+
+:root:not([data-theme="dark"]) .modal-root #settingsModal .modal-header,
+:root:not([data-theme="dark"]) .modal-root #settingsModal .settings-nav {
+  background: #f7f8fb;
+}
+
+:root:not([data-theme="dark"]) .modal-root #settingsModal .settings-content {
+  background: #fbfcff;
+}
+
+:root:not([data-theme="dark"]) .modal-root #settingsModal .settings-nav-item:hover {
+  background: #f0f1f5;
+}
+
+:root:not([data-theme="dark"]) .modal-root #settingsModal .btn {
+  background: #f1f4fb;
+  border-color: #d8deea;
+  color: #1f2937;
+  box-shadow: inset 0 1px 0 #ffffff;
+}
+
+:root:not([data-theme="dark"]) .modal-root #settingsModal .btn:hover {
+  background: #e8eefb;
+  border-color: #2563eb;
+  color: #0f172a;
+}
+
+:root:not([data-theme="dark"]) .modal-root #settingsModal .btn-primary {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+}
+
+:root:not([data-theme="dark"]) .modal-root #settingsModal .btn-primary:hover {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+  color: #ffffff;
+}
+
+:root:not([data-theme="dark"]) .modal-root #settingsModal .btn-secondary {
+  background: #f1f4fb;
+  border-color: #d8deea;
+  color: #334155;
+}
+
+:root:not([data-theme="dark"]) .modal-root #settingsModal .form-group input[type="text"],
+:root:not([data-theme="dark"]) .modal-root #settingsModal .form-group textarea,
+:root:not([data-theme="dark"]) .modal-root #settingsModal .form-group select,
+:root:not([data-theme="dark"]) .modal-root #settingsModal .settings-data-transfer-select,
+:root:not([data-theme="dark"]) .modal-root #settingsModal .settings-history-bulk-select,
+:root:not([data-theme="dark"]) .modal-root #settingsModal .settings-history-bulk-date {
+  background: #f5f7fb;
+}
+
+.modal-root #settingsModal #connectOpenrouterOAuthBtn {
+  color: #a6e3a1;
+  background: rgba(166, 227, 161, 0.1);
+  border-color: #a6e3a1;
+}
+
+.modal-root #settingsModal #connectOpenrouterOAuthBtn:hover {
+  color: #a6e3a1;
+  background: rgba(166, 227, 161, 0.16);
+  border-color: #a6e3a1;
+}
+
+:root:not([data-theme="dark"]) .modal-root #settingsModal #connectOpenrouterOAuthBtn {
+  color: #15803d;
+  background: rgba(22, 163, 74, 0.08);
+  border-color: #16a34a;
+}
+
+:root:not([data-theme="dark"]) .modal-root #settingsModal #connectOpenrouterOAuthBtn:hover {
+  color: #15803d;
+  background: rgba(22, 163, 74, 0.12);
+  border-color: #16a34a;
+}
+
+.modal-root #settingsModal .settings-status-success {
+  color: #a6e3a1;
+  border-color: #a6e3a1;
+  background: rgba(166, 227, 161, 0.1);
+}
+
+:root:not([data-theme="dark"]) .modal-root #settingsModal .settings-status-success {
+  color: #15803d;
+  border-color: #16a34a;
+  background: rgba(22, 163, 74, 0.08);
+}
+
+.modal-root #settingsModal .provider-model-popover {
+  background: #252536;
+  border-color: #313244;
+}
+
+.modal-root #settingsModal .provider-model-popover-header {
+  background: #181825;
+}
+
+.modal-root #settingsModal .provider-model-card {
+  background: #1e1e2e;
+}
+
+:root:not([data-theme="dark"]) .modal-root #settingsModal .provider-model-popover {
+  background: #ffffff;
+  border-color: #e2e4ea;
+}
+
+:root:not([data-theme="dark"]) .modal-root #settingsModal .provider-model-popover-header {
+  background: #f7f8fb;
+}
+
+:root:not([data-theme="dark"]) .modal-root #settingsModal .provider-model-card {
+  background: #f5f7fb;
+}
+
+.modal-root .provider-overrides-container {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.modal-root .provider-override-row {
+  display: grid;
+  grid-template-columns: 140px 1fr;
+  gap: 10px;
+  align-items: center;
+}
+
+.modal-root .provider-override-label {
+  font-size: 13px;
+  color: var(--pc-text);
+}
+
+.modal-root .provider-override-model-btn {
+  width: 100%;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.modal-root .provider-model-card-automatic {
+  border-style: dashed;
+}
+
+.modal-root .provider-model-popover {
+  position: fixed;
+  min-width: 540px;
+  max-width: 720px;
+  max-height: 420px;
+  overflow: hidden;
+  background-color: var(--pc-surface);
+  border: 1px solid var(--pc-border);
+  border-radius: 8px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+  z-index: 4000;
+}
+
+.modal-root .provider-model-popover-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--pc-border);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.modal-root .provider-model-popover-close {
+  width: 22px;
+  height: 22px;
+  line-height: 22px;
+  font-size: 20px;
+}
+
+.modal-root .provider-model-popover-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 12px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.modal-root .provider-model-card {
+  border: 1px solid var(--pc-border);
+  border-radius: 6px;
+  background: var(--pc-surface-2);
+  color: var(--pc-text);
+  text-align: left;
+  padding: 9px;
+  cursor: pointer;
+  min-height: 70px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.modal-root .provider-model-card:hover {
+  border-color: var(--pc-accent);
+}
+
+.modal-root .provider-model-card.is-active {
+  border-color: var(--pc-accent);
+  background: var(--pc-accent-soft);
+}
+
+.modal-root .provider-model-card-id {
+  font-size: 11px;
+  color: var(--pc-text);
+  line-height: 1.35;
+  word-break: break-word;
+}
+
+.modal-root .provider-model-card-meta {
+  font-size: 10px;
+  color: var(--pc-subtle);
+}
+
+.modal-root .btn {
+  border: 1px solid var(--pc-border);
+  background: var(--pc-surface-2);
+  color: var(--pc-text);
+  border-radius: var(--pc-radius-md);
+  padding: 9px 14px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.modal-root .btn:hover {
+  border-color: var(--pc-accent);
+}
+
+.modal-root .btn-primary {
+  background: var(--pc-accent);
+  color: #fff;
+  border-color: var(--pc-accent);
+}
+
+.modal-root .btn-primary:hover {
+  background: color-mix(in srgb, var(--pc-accent) 85%, #000 15%);
+}
+
+.modal-root .btn-secondary {
+  background: var(--pc-surface);
+  border-color: var(--pc-border);
+}
+
+.modal-root .btn-secondary:hover {
+  background: var(--pc-surface-2);
+}
+
+.modal-root .btn-small {
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+.modal-root .btn-insert-placeholder {
+  padding: 6px 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.modal-root .btn-insert-placeholder-icon {
+  font-weight: 900;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.modal-root .btn-insert-placeholder-text {
+  font-size: 12px;
+}
+
+.modal-root #cancelOpenrouterOAuthBtn {
+  display: none;
+}
+
+.modal-root .btn.recording {
+  background-color: var(--pc-danger);
+  animation: pulse 1.5s infinite;
+}
+
+.modal-root .btn.recording:hover {
+  background-color: #b71c1c;
+}
+
+.modal-root .notification {
+  position: fixed;
+  top: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 12px 20px;
+  background-color: var(--pc-surface-2);
+  border: 1px solid var(--pc-border);
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  max-width: 500px;
+  animation: slideDown 0.3s ease-out;
+}
+
+.modal-root .notification-error {
+  background-color: var(--pc-danger-soft);
+  border-color: var(--pc-danger);
+}
+
+.modal-root .notification-info {
+  background-color: var(--pc-info-soft);
+  border-color: var(--pc-info);
+}
+
+.modal-root .notification-success {
+  background-color: var(--pc-success-soft);
+  border-color: var(--pc-success);
+}
+
+.modal-root .notification span {
+  flex: 1;
+  font-size: 13px;
+  color: var(--pc-text);
+}
+
+.modal-root .notification-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.modal-root .notification-action-btn {
+  border: 1px solid var(--pc-border);
+  background: var(--pc-surface-2);
+  color: var(--pc-text);
+  border-radius: 4px;
+  font-size: 12px;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+
+.modal-root .notification-close {
+  background: none;
+  border: none;
+  color: var(--pc-text);
+  font-size: 18px;
+  cursor: pointer;
+  padding: 0;
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 3px;
+  transition: background-color 0.2s;
+}
+
+.modal-root .notification-close:hover {
+  background-color: rgba(255, 255, 255, 0.1);
+}
+
+:root:not([data-theme="dark"]) .modal-root .modal-content,
+:root:not([data-theme="dark"]) .modal-root .catalog-modal-content .modal-header,
+:root:not([data-theme="dark"]) .modal-root .onboarding-card,
+:root:not([data-theme="dark"]) .modal-root .provider-model-popover,
+:root:not([data-theme="dark"]) .modal-root .notification {
+  background-color: #ffffff;
+}
+
+:root:not([data-theme="dark"]) .modal-root .modal-body,
+:root:not([data-theme="dark"]) .modal-root .onboarding-body {
+  background-color: #ffffff;
+}
+
+.modal-root #templateModal .modal-content,
+.modal-root #catalogModal .modal-content,
+.modal-root #templateModal .modal-header h3,
+.modal-root #catalogModal .modal-header h3,
+.modal-root #templateModal .form-group label,
+.modal-root #catalogModal .catalog-toolbar input,
+.modal-root #catalogModal .catalog-toolbar select,
+.modal-root #catalogModal .catalog-category-title,
+.modal-root #catalogModal .catalog-item-name,
+.modal-root #catalogModal .catalog-item-description,
+.modal-root #catalogModal .catalog-item-prompt,
+.modal-root #catalogModal .catalog-empty,
+.modal-root #templateModal .checkbox-label,
+.modal-root #templateModal .hotkey-status,
+.modal-root #templateModal .btn,
+.modal-root #catalogModal .btn {
+  font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+}
+
+.modal-root #catalogModal,
+.modal-root #catalogModal * {
+  font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+}
+
+.modal-root #templateModal #templatePrompt,
+.modal-root #templateModal #templateHotkeyInput {
+  font-family: 'JetBrains Mono', 'Consolas', 'Monaco', 'Courier New', monospace;
+}
+
+.modal-root #templateModal .modal-content {
+  width: min(92vw, 640px);
+  max-width: 640px;
+  max-height: 90vh;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #252536;
+  border-color: #313244;
+}
+
+.modal-root #templateModal .modal-header {
+  height: 40px;
+  padding: 0 18px;
+  background: #181825;
+}
+
+.modal-root #templateModal .modal-header h3 {
+  font-size: 13px;
+  font-weight: 600;
+  color: #7f849c;
+}
+
+.modal-root #templateModal .close-btn {
+  width: 28px;
+  height: 28px;
+  line-height: 28px;
+  font-size: 20px;
+  border-radius: 5px;
+  color: #585b70;
+}
+
+.modal-root #templateModal .close-btn:hover {
+  color: #cdd6f4;
+  background: #2a2a3d;
+}
+
+.modal-root #templateModal .modal-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 20px;
+  background: #252536;
+}
+
+.modal-root #templateModal .form-group {
+  margin-bottom: 16px;
+}
+
+.modal-root #templateModal .form-group label {
+  margin-bottom: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #7f849c;
+}
+
+.modal-root #templateModal .form-group input[type="text"],
+.modal-root #templateModal .form-group textarea,
+.modal-root #templateModal .form-group select {
+  padding: 9px 12px;
+  font-size: 12px;
+  border-radius: 6px;
+  background: #1e1e2e;
+  color: #cdd6f4;
+  border-color: #313244;
+}
+
+.modal-root #templateModal .form-group input[type="text"]::placeholder,
+.modal-root #templateModal .form-group textarea::placeholder {
+  color: #7f849c;
+  opacity: 1;
+}
+
+.modal-root #templateModal .form-group input[type="text"]:focus,
+.modal-root #templateModal .form-group textarea:focus,
+.modal-root #templateModal .form-group select:focus {
+  border-color: #89b4fa;
+}
+
+.modal-root #templateModal .form-group small {
+  margin-top: 4px;
+  font-size: 10px;
+  color: #585b70;
+}
+
+.modal-root #templateModal #templatePrompt {
+  min-height: 120px;
+  line-height: 1.6;
+  font-size: 11px;
+}
+
+.modal-root #templateModal .template-prompt-button-group {
+  gap: 6px;
+}
+
+.modal-root #templateModal .btn-insert-placeholder {
+  padding: 4px 10px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  background: #1e1e2e;
+  border-color: #313244;
+  color: #7f849c;
+}
+
+.modal-root #templateModal .btn-insert-placeholder:hover {
+  border-color: #89b4fa;
+  color: #89b4fa;
+  background: #252536;
+}
+
+.modal-root #templateModal .btn-insert-placeholder-icon {
+  font-size: 13px;
+}
+
+.modal-root #templateModal .hotkey-input-container {
+  gap: 8px;
+}
+
+.modal-root #templateModal .template-hotkey-group {
+  margin-bottom: 14px;
+}
+
+.modal-root #templateModal .template-features-group {
+  margin-bottom: 0;
+}
+
+.modal-root #templateModal .template-hotkey-input-container {
+  margin-bottom: 0;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid #313244;
+  border-radius: 8px;
+  background: #252536;
+  align-items: center;
+}
+
+.modal-root #templateModal #templateHotkeyInput {
+  min-height: 34px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  box-shadow: none;
+}
+
+.modal-root #templateModal #templateHotkeyInput:focus {
+  border: none;
+  box-shadow: none;
+}
+
+.modal-root #templateModal .hotkey-input-container input {
+  min-height: 36px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.25px;
+  background: #1e1e2e;
+}
+
+.modal-root #templateModal .template-hotkey-input-container button {
+  min-width: 72px;
+  min-height: 32px;
+  padding: 6px 12px;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.modal-root #templateModal .hotkey-status {
+  margin-top: 8px;
+  margin-bottom: 0;
+  border-radius: 6px;
+  font-size: 11px;
+}
+
+.modal-root #templateModal .form-group .checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 10px;
+  font-size: 12px;
+  line-height: 1.35;
+  font-weight: 500;
+  color: #cdd6f4;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.modal-root #templateModal .form-group .checkbox-label input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  margin-right: 0;
+  margin-top: 0;
+  width: 15px;
+  height: 15px;
+  min-width: 15px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  border: 1px solid #7f849c;
+  border-radius: 4px;
+  background: #252536;
+  cursor: pointer;
+}
+
+.modal-root #templateModal .form-group .checkbox-label input[type="checkbox"]:checked {
+  border-color: #89b4fa;
+  background: #89b4fa;
+}
+
+.modal-root #templateModal .form-group .checkbox-label input[type="checkbox"]:checked::after {
+  content: '';
+  width: 7px;
+  height: 4px;
+  border-left: 2px solid #181825;
+  border-bottom: 2px solid #181825;
+  transform: rotate(-45deg) translateY(-1px);
+}
+
+.modal-root #templateModal .form-group .checkbox-label input[type="checkbox"]:focus-visible {
+  outline: 2px solid rgba(137, 180, 250, 0.35);
+  outline-offset: 1px;
+}
+
+.modal-root #templateModal .form-actions {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid #313244;
+  gap: 8px;
+}
+
+.modal-root #templateModal .btn {
+  padding: 9px 16px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  background: #1e1e2e;
+  border-color: #313244;
+  color: #7f849c;
+}
+
+.modal-root #templateModal .btn:hover {
+  border-color: #89b4fa;
+  color: #89b4fa;
+  background: #252536;
+}
+
+.modal-root #templateModal .btn-primary {
+  background: #89b4fa;
+  border-color: #89b4fa;
+  color: #181825;
+}
+
+.modal-root #templateModal .btn-primary:hover {
+  background: #9ec1fb;
+  border-color: #9ec1fb;
+  color: #181825;
+}
+
+.modal-root #templateModal .form-actions .btn {
+  min-height: 40px;
+  min-width: 100px;
+  padding: 9px 16px;
+  border-radius: 10px;
+  font-size: 12px;
+}
+
+.modal-root #templateModal .btn.recording {
+  background: #f38ba8;
+  border-color: #f38ba8;
+  color: #181825;
+}
+
+.modal-root #catalogModal .catalog-modal-content {
+  width: min(92vw, 720px);
+  max-width: 720px;
+  max-height: 88vh;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #252536;
+  border-color: #313244;
+}
+
+.modal-root #catalogModal .modal-header {
+  height: 40px;
+  padding: 0 18px;
+  background: #181825;
+  flex-shrink: 0;
+}
+
+.modal-root #catalogModal .modal-header h3 {
+  font-size: 13px;
+  font-weight: 600;
+  color: #7f849c;
+}
+
+.modal-root #catalogModal .close-btn {
+  width: 28px;
+  height: 28px;
+  line-height: 28px;
+  font-size: 20px;
+  border-radius: 5px;
+  color: #585b70;
+}
+
+.modal-root #catalogModal .close-btn:hover {
+  color: #cdd6f4;
+  background: #2a2a3d;
+}
+
+.modal-root #catalogModal .modal-body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  background: #252536;
+}
+
+.modal-root #catalogModal .catalog-toolbar {
+  flex-shrink: 0;
+  gap: 8px;
+  padding: 12px 18px;
+  margin-bottom: 0;
+  border-bottom: 1px solid #313244;
+}
+
+.modal-root #catalogModal .catalog-toolbar input[type="text"],
+.modal-root #catalogModal .catalog-toolbar select {
+  padding: 7px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: #cdd6f4;
+  background: #1e1e2e;
+  border-color: #313244;
+}
+
+.modal-root #catalogModal .catalog-toolbar input::placeholder {
+  color: #585b70;
+}
+
+.modal-root #catalogModal .catalog-toolbar input:focus,
+.modal-root #catalogModal .catalog-toolbar select:focus {
+  border-color: #89b4fa;
+}
+
+.modal-root #catalogModal .catalog-toolbar select {
+  min-width: 160px;
+  appearance: auto;
+}
+
+.modal-root #catalogModal .catalog-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 18px 16px;
+  gap: 8px;
+  background: #252536;
+}
+
+.modal-root #catalogModal .catalog-category-title {
+  margin-top: 4px;
+  margin-bottom: 6px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #585b70;
+}
+
+.modal-root #catalogModal .catalog-item {
+  border-radius: 8px;
+  gap: 7px;
+  padding: 12px 16px;
+  background: #1e1e2e;
+  border-color: #313244;
+}
+
+.modal-root #catalogModal .catalog-item:hover {
+  border-color: #89b4fa;
+  background: #2a2a3d;
+}
+
+.modal-root #catalogModal .catalog-item-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #cdd6f4;
+}
+
+.modal-root #catalogModal .catalog-item-preview {
+  font-size: 11px;
+  color: #7f849c;
+  line-height: 1.5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.modal-root #catalogModal .catalog-item-prompt {
+  font-size: 11px;
+  color: #585b70;
+}
+
+.modal-root #catalogModal .catalog-item-actions {
+  margin-top: 0;
+  flex-shrink: 0;
+}
+
+.modal-root #catalogModal .catalog-item-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.modal-root #catalogModal .catalog-tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 21px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  border: 1px solid #313244;
+  background: #252536;
+  color: #585b70;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.modal-root #catalogModal .catalog-tag.active {
+  border-color: #4f67a4;
+  background: rgba(137, 180, 250, 0.12);
+  color: #8bb8ff;
+}
+
+.modal-root #catalogModal .btn {
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #181825;
+  background: #89b4fa;
+  border-color: #89b4fa;
+}
+
+.modal-root #catalogModal .btn:hover {
+  color: #181825;
+  background: #9ec1fb;
+  border-color: #9ec1fb;
+}
+
+.modal-root #catalogModal .btn-installed {
+  background: #89b4fa;
+  border-color: #89b4fa;
+  color: #181825;
+  cursor: default;
+  opacity: 1;
+}
+
+.modal-root #catalogModal .btn-installed:hover {
+  background: #89b4fa;
+  border-color: #89b4fa;
+  color: #181825;
+}
+
+.modal-root #catalogModal .catalog-empty {
+  font-size: 12px;
+  color: #585b70;
+  padding: 24px 8px;
+}
+
+.modal-root #catalogModal .catalog-installed-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+  padding: 5px 12px;
+  border: 1px solid #a6e3a1;
+  border-radius: 8px;
+  background: rgba(166, 227, 161, 0.12);
+  color: #a6e3a1;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+:root:not([data-theme="dark"]) .modal-root #templateModal .modal-content {
+  background: #ffffff;
+  border-color: #e2e4ea;
+}
+
+:root:not([data-theme="dark"]) .modal-root #templateModal .modal-header {
+  background: #f7f8fb;
+}
+
+:root:not([data-theme="dark"]) .modal-root #templateModal .modal-header h3 {
+  color: #5f6b7a;
+}
+
+:root:not([data-theme="dark"]) .modal-root #templateModal .close-btn {
+  color: #8c95a4;
+}
+
+:root:not([data-theme="dark"]) .modal-root #templateModal .close-btn:hover {
+  color: #1a1a2e;
+  background: #f0f1f5;
+}
+
+:root:not([data-theme="dark"]) .modal-root #templateModal .modal-body {
+  background: #ffffff;
+}
+
+:root:not([data-theme="dark"]) .modal-root #templateModal .form-group label {
+  color: #5f6b7a;
+}
+
+:root:not([data-theme="dark"]) .modal-root #templateModal .form-group input[type="text"],
+:root:not([data-theme="dark"]) .modal-root #templateModal .form-group textarea,
+:root:not([data-theme="dark"]) .modal-root #templateModal .form-group select,
+:root:not([data-theme="dark"]) .modal-root #templateModal .hotkey-input-container input {
+  background: #f5f7fb;
+  color: #1a1a2e;
+  border-color: #e2e4ea;
+}
+
+:root:not([data-theme="dark"]) .modal-root #templateModal .form-group input[type="text"]::placeholder,
+:root:not([data-theme="dark"]) .modal-root #templateModal .form-group textarea::placeholder {
+  color: #5f6b7a;
+}
+
+:root:not([data-theme="dark"]) .modal-root #templateModal .form-group small {
+  color: #8c95a4;
+}
+
+:root:not([data-theme="dark"]) .modal-root #templateModal .btn-insert-placeholder,
+:root:not([data-theme="dark"]) .modal-root #templateModal .btn {
+  background: #f5f7fb;
+  border-color: #e2e4ea;
+  color: #5f6b7a;
+}
+
+:root:not([data-theme="dark"]) .modal-root #templateModal .btn-insert-placeholder:hover,
+:root:not([data-theme="dark"]) .modal-root #templateModal .btn:hover {
+  color: #2563eb;
+  border-color: #2563eb;
+  background: #f0f4ff;
+}
+
+:root:not([data-theme="dark"]) .modal-root #templateModal .btn-primary {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+}
+
+:root:not([data-theme="dark"]) .modal-root #templateModal .btn-primary:hover {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+  color: #ffffff;
+}
+
+:root:not([data-theme="dark"]) .modal-root #templateModal .btn.recording {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #ffffff;
+}
+
+:root:not([data-theme="dark"]) .modal-root #templateModal .template-hotkey-input-container {
+  border-color: #e2e4ea;
+  background: #f7f8fb;
+}
+
+:root:not([data-theme="dark"]) .modal-root #templateModal #templateHotkeyInput {
+  background: transparent;
+}
+
+:root:not([data-theme="dark"]) .modal-root #templateModal .form-group .checkbox-label {
+  color: #1a1a2e;
+}
+
+:root:not([data-theme="dark"]) .modal-root #templateModal .form-group .checkbox-label input[type="checkbox"] {
+  border-color: #5f6b7a;
+  background: #ffffff;
+}
+
+:root:not([data-theme="dark"]) .modal-root #templateModal .form-group .checkbox-label input[type="checkbox"]:checked {
+  border-color: #2563eb;
+  background: #2563eb;
+}
+
+:root:not([data-theme="dark"]) .modal-root #templateModal .form-group .checkbox-label input[type="checkbox"]:checked::after {
+  border-left-color: #ffffff;
+  border-bottom-color: #ffffff;
+}
+
+:root:not([data-theme="dark"]) .modal-root #templateModal .form-actions {
+  border-top-color: #e2e4ea;
+}
+
+:root:not([data-theme="dark"]) .modal-root #catalogModal .catalog-modal-content {
+  background: #ffffff;
+  border-color: #e2e4ea;
+}
+
+:root:not([data-theme="dark"]) .modal-root #catalogModal .modal-header {
+  background: #f7f8fb;
+}
+
+:root:not([data-theme="dark"]) .modal-root #catalogModal .modal-header h3 {
+  color: #5f6b7a;
+}
+
+:root:not([data-theme="dark"]) .modal-root #catalogModal .close-btn {
+  color: #8c95a4;
+}
+
+:root:not([data-theme="dark"]) .modal-root #catalogModal .close-btn:hover {
+  color: #1a1a2e;
+  background: #f0f1f5;
+}
+
+:root:not([data-theme="dark"]) .modal-root #catalogModal .modal-body,
+:root:not([data-theme="dark"]) .modal-root #catalogModal .catalog-list {
+  background: #ffffff;
+}
+
+:root:not([data-theme="dark"]) .modal-root #catalogModal .catalog-toolbar {
+  border-bottom-color: #e2e4ea;
+}
+
+:root:not([data-theme="dark"]) .modal-root #catalogModal .catalog-toolbar input[type="text"],
+:root:not([data-theme="dark"]) .modal-root #catalogModal .catalog-toolbar select {
+  background: #f5f7fb;
+  color: #1a1a2e;
+  border-color: #e2e4ea;
+}
+
+:root:not([data-theme="dark"]) .modal-root #catalogModal .catalog-toolbar input::placeholder,
+:root:not([data-theme="dark"]) .modal-root #catalogModal .catalog-category-title,
+:root:not([data-theme="dark"]) .modal-root #catalogModal .catalog-item-prompt,
+:root:not([data-theme="dark"]) .modal-root #catalogModal .catalog-empty {
+  color: #8c95a4;
+}
+
+:root:not([data-theme="dark"]) .modal-root #catalogModal .catalog-item {
+  background: #f5f7fb;
+  border-color: #e2e4ea;
+}
+
+:root:not([data-theme="dark"]) .modal-root #catalogModal .catalog-item:hover {
+  background: #eef2fa;
+  border-color: #2563eb;
+}
+
+:root:not([data-theme="dark"]) .modal-root #catalogModal .catalog-item-name {
+  color: #1a1a2e;
+}
+
+:root:not([data-theme="dark"]) .modal-root #catalogModal .catalog-item-preview {
+  color: #5f6b7a;
+}
+
+:root:not([data-theme="dark"]) .modal-root #catalogModal .catalog-tag {
+  border-color: #d8deea;
+  background: #eef2f9;
+  color: #6b7280;
+}
+
+:root:not([data-theme="dark"]) .modal-root #catalogModal .catalog-tag.active {
+  border-color: #93c5fd;
+  background: rgba(37, 99, 235, 0.12);
+  color: #2563eb;
+}
+
+:root:not([data-theme="dark"]) .modal-root #catalogModal .btn {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+}
+
+:root:not([data-theme="dark"]) .modal-root #catalogModal .btn:hover {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+  color: #ffffff;
+}
+
+:root:not([data-theme="dark"]) .modal-root #catalogModal .btn-installed {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+}
+
+:root:not([data-theme="dark"]) .modal-root #catalogModal .btn-installed:hover {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+}
+
+:root:not([data-theme="dark"]) .modal-root #catalogModal .catalog-installed-label {
+  border-color: #16a34a;
+  background: rgba(22, 163, 74, 0.1);
+  color: #15803d;
+}
+
+@keyframes pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.7;
+  }
+}
+
+@keyframes slideDown {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(-20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+}
+
+@media (max-width: 860px) {
+  .modal-root #settingsModal .settings-modal-content {
+    width: min(96vw, 700px);
+  }
+
+  .modal-root #settingsModal .settings-modal-layout {
+    flex-direction: column;
+  }
+
+  .modal-root #settingsModal .settings-nav {
+    width: 100%;
+    border-right: none;
+    border-bottom: 1px solid var(--pc-border);
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+    padding: 8px;
+    max-height: 148px;
+  }
+
+  .modal-root #settingsModal .settings-nav-item {
+    margin-bottom: 0;
+  }
+
+  .modal-root #settingsModal .settings-content {
+    padding: 16px;
+  }
+
+  .modal-root .provider-override-row {
+    grid-template-columns: 1fr;
+  }
+
+  .modal-root .settings-history-bulk-controls {
+    grid-template-columns: minmax(0, 1fr) 1fr;
+  }
+
+  .modal-root .settings-data-transfer-controls {
+    grid-template-columns: 1fr;
+  }
+
+  .modal-root #settingsModal .settings-history-bulk-controls,
+  .modal-root #settingsModal .settings-data-transfer-controls {
+    grid-template-columns: 1fr;
+  }
+
+  .modal-root .provider-model-popover {
+    min-width: 320px;
+    width: calc(100vw - 40px);
+  }
+
+  .modal-root .provider-model-popover-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

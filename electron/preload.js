@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   
   // Template management
   getTemplates: () => ipcRenderer.invoke('get-templates'),
+  getRendererPartial: (name) => ipcRenderer.invoke('get-renderer-partial', name),
   addTemplate: (template) => ipcRenderer.invoke('add-template', template),
   updateTemplate: (id, template) => ipcRenderer.invoke('update-template', id, template),
   deleteTemplate: (id) => ipcRenderer.invoke('delete-template', id),
@@ -36,6 +37,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   
   // Settings management
+  getAppVersion: () => ipcRenderer.invoke('get-app-version'),
   getHotkey: () => ipcRenderer.invoke('get-hotkey'),
   updateHotkey: (newHotkey) => ipcRenderer.invoke('update-hotkey', newHotkey),
   disableHotkey: () => ipcRenderer.invoke('disable-hotkey'),
@@ -73,9 +75,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
   
   // Response Review Window
   replaceTextAndClose: (text) => ipcRenderer.invoke('replace-text-and-close', text),
-  openMainWindow: () => ipcRenderer.invoke('open-main-window'),
+  openMainWindow: (payload) => ipcRenderer.invoke('open-main-window', payload),
   closeResponseReview: () => ipcRenderer.invoke('close-response-review'),
   cancelResponseStreaming: () => ipcRenderer.invoke('cancel-response-streaming'),
+  setReviewWindowLayout: (mode) => ipcRenderer.invoke('set-review-window-layout', mode),
   getResponseReviewBootstrap: () => ipcRenderer.invoke('get-response-review-bootstrap'),
 
   promptSendFailed: (error) => ipcRenderer.invoke('prompt-send-failed', error),
@@ -101,6 +104,30 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // Listen for completion signal in response review
   onResponseComplete: (callback) => {
     ipcRenderer.on('response-complete', () => callback());
+  },
+  onEnterReviewMode: (callback) => {
+    ipcRenderer.on('enter-review-mode', (_event, payload) => callback(payload));
+  },
+  onExitReviewMode: (callback) => {
+    ipcRenderer.on('exit-review-mode', (_event, payload) => callback(payload));
+  },
+  onReviewResponseUpdate: (callback) => {
+    ipcRenderer.on('review-response-update', (_event, payload) => callback(payload));
+  },
+  onReviewResponseComplete: (callback) => {
+    ipcRenderer.on('review-response-complete', (_event, payload) => callback(payload));
+  },
+  onReviewLayoutUpdated: (callback) => {
+    ipcRenderer.on('review-layout-updated', (_event, payload) => callback(payload));
+  },
+  onMainResponseUpdate: (callback) => {
+    ipcRenderer.on('main-response-update', (_event, payload) => callback(payload));
+  },
+  onMainResponseComplete: (callback) => {
+    ipcRenderer.on('main-response-complete', (_event, payload) => callback(payload));
+  },
+  onOpenConversationInMain: (callback) => {
+    ipcRenderer.on('open-conversation-in-main', (_event, payload) => callback(payload));
   },
   // ============= OPENROUTER SETTINGS API =============
 

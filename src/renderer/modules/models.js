@@ -1,9 +1,15 @@
 import { MODEL_OPTIONS } from '../config/model-options.js';
-import { getDomElements } from './dom.js';
 import { getSelectedModel, setSelectedModel } from './state.js';
 
-function populateOptions(selectEl, options, currentModel) {
-  selectEl.innerHTML = '';
+/**
+ * Populate the custom model dropdown with options.
+ * @param {HTMLElement} dropdownEl 
+ * @param {Array<{id: string, label: string}>} options 
+ * @param {string} currentModel 
+ */
+function populateDropdown(dropdownEl, options, currentModel) {
+  if (!dropdownEl) return;
+  dropdownEl.innerHTML = '';
 
   const knownIds = new Set(options.map((opt) => opt.id));
   const finalOptions = [...options];
@@ -13,16 +19,27 @@ function populateOptions(selectEl, options, currentModel) {
   }
 
   finalOptions.forEach((option) => {
-    const opt = document.createElement('option');
-    opt.value = option.id;
-    opt.textContent = option.label;
-    selectEl.appendChild(opt);
+    const item = document.createElement('div');
+    item.className = `model-dropdown-item${option.id === currentModel ? ' active' : ''}`;
+    item.innerHTML = `
+      <span class="check">${option.id === currentModel ? '✓' : ''}</span>
+      <span class="label">${option.label}</span>
+    `;
+    item.dataset.modelId = option.id;
+    dropdownEl.appendChild(item);
   });
 }
 
+/**
+ * Initialize the custom model selector with dropdown.
+ * @returns {Promise<void>}
+ */
 export async function initModelSelector() {
-  const dom = getDomElements();
-  if (!dom.modelSelect) return;
+  const modelPill = document.getElementById('modelPill');
+  const modelPillText = document.getElementById('modelPillText');
+  const modelDropdown = document.getElementById('modelDropdown');
+  
+  if (!modelPill || !modelPillText || !modelDropdown) return;
 
   let currentModel = getSelectedModel();
   if (!currentModel) {
@@ -35,15 +52,35 @@ export async function initModelSelector() {
     }
   }
 
-  populateOptions(dom.modelSelect, MODEL_OPTIONS, currentModel);
+  // Update pill text
+  const currentModelObj = MODEL_OPTIONS.find((opt) => opt.id === currentModel);
+  modelPillText.textContent = currentModelObj?.label || currentModel || 'Select Model';
 
-  if (currentModel) {
-    dom.modelSelect.value = currentModel;
-  }
+  // Populate dropdown
+  populateDropdown(modelDropdown, MODEL_OPTIONS, currentModel);
 
-  dom.modelSelect.addEventListener('change', async (e) => {
-    const modelId = e.target.value;
+  // Handle model selection
+  modelDropdown.addEventListener('click', async (e) => {
+    const item = e.target.closest('.model-dropdown-item');
+    if (!item) return;
+
+    const modelId = item.dataset.modelId;
+    if (!modelId) return;
+
     setSelectedModel(modelId);
+    const modelObj = MODEL_OPTIONS.find((opt) => opt.id === modelId);
+    modelPillText.textContent = modelObj?.label || modelId;
+
+    // Update active state
+    modelDropdown.querySelectorAll('.model-dropdown-item').forEach((el) => {
+      el.classList.toggle('active', el.dataset.modelId === modelId);
+      const check = el.querySelector('.check');
+      if (check) check.textContent = el.dataset.modelId === modelId ? '✓' : '';
+    });
+
+    // Close dropdown
+    modelDropdown.classList.remove('visible');
+
     try {
       await window.electronAPI.setSelectedModel(modelId);
     } catch (err) {
@@ -56,8 +93,9 @@ export async function initModelSelector() {
       if (!modelId || modelId === getSelectedModel()) return;
 
       setSelectedModel(modelId);
-      populateOptions(dom.modelSelect, MODEL_OPTIONS, modelId);
-      dom.modelSelect.value = modelId;
+      const modelObj = MODEL_OPTIONS.find((opt) => opt.id === modelId);
+      modelPillText.textContent = modelObj?.label || modelId;
+      populateDropdown(modelDropdown, MODEL_OPTIONS, modelId);
     });
   }
 }

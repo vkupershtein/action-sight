@@ -4,8 +4,8 @@
  * Flow:
  * 1. User presses hotkey → show template selector
  * 2. User selects template → process in background
- * 3. Response ready → show response review modal
- * 4. User chooses action → replace text OR open main window
+ * 3. Response ready → enter review mode in the main window
+ * 4. User chooses action → replace text OR continue in expanded main layout
  */
 const { randomUUID } = require('crypto');
 
@@ -22,7 +22,9 @@ class WorkflowManager {
     // Loading modal removed (streaming response review covers progress)
     // NOTE: kept as null for legacy references; no window is created.
     this.loadingWindow = null;
-    this.responseReviewWindow = null;
+    this.reviewModeActive = false;
+    this.reviewWindowLayout = 'main';
+    this.mainWindowBoundsBeforeReview = null;
     
     // Current workflow state
     this.currentTemplate = null;
@@ -42,9 +44,9 @@ class WorkflowManager {
     this.currentInitialSelectedAttachments = [];
     this.currentInitialAttachmentParts = [];
     this.responseReviewBootstrap = {};
-    
-    // Window state preservation
-    this.originalBounds = null;
+    this.currentStreamTarget = 'review';
+    this.pendingHotkeyInvocationOptions = this.buildInvocationOptions();
+    this.currentInvocationOptions = this.buildInvocationOptions();
   }
 
   /**
@@ -58,10 +60,12 @@ class WorkflowManager {
   /**
    * Start the workflow - show template selector
    * @param {string} capturedText - Text captured from clipboard
+   * @param {{forceNewConversation?: boolean, reuseCurrentChat?: boolean}} [options]
    */
-  startWorkflow(capturedText) {
+  startWorkflow(capturedText, options = {}) {
     console.log('[Workflow] Starting workflow with captured text');
-    this.currentCapturedText = capturedText;    
+    this.currentCapturedText = capturedText;
+    this.pendingHotkeyInvocationOptions = this.buildInvocationOptions(options);
     
     // Close any existing modals
     this.closeAllModals();
@@ -126,19 +130,28 @@ class WorkflowManager {
    * Handle template selection
    * @param {Object} template - Selected template
    * @param {string} capturedText - Captured text
+   * @param {{forceNewConversation?: boolean, reuseCurrentChat?: boolean}} [options]
    */
-  onTemplateSelected(template, capturedText) {
-    void this.onTemplateSelectedAsync(template, capturedText);
+  onTemplateSelected(template, capturedText, options = {}) {
+    void this.onTemplateSelectedAsync(template, capturedText, options);
   }
 
   /**
    * Handle template selection and optional screenshot capture asynchronously.
    * @param {Object} template - Selected template
    * @param {string} capturedText - Captured text
+   * @param {{forceNewConversation?: boolean, reuseCurrentChat?: boolean}} [options]
    * @returns {Promise<void>}
    */
-  async onTemplateSelectedAsync(template, capturedText) {
+  async onTemplateSelectedAsync(template, capturedText, options = {}) {
     console.log('[Workflow] Template selected:', template.name);
+
+    const incomingOptions = this.buildInvocationOptions(options);
+    const usePendingHotkeyOptions = !incomingOptions.forceNewConversation && !incomingOptions.reuseCurrentChat;
+    this.currentInvocationOptions = usePendingHotkeyOptions
+      ? this.pendingHotkeyInvocationOptions
+      : incomingOptions;
+    this.pendingHotkeyInvocationOptions = this.buildInvocationOptions();
 
     this.currentTemplate = template;
     this.currentCapturedText = capturedText;
@@ -167,13 +180,17 @@ class WorkflowManager {
       console.log('[Workflow] Template requires pre-send input, opening review before request.');
       this.showResponseReview('', template.name, {
         deferInitialLlmStart: true,
-        initialSelectedAttachments: this.currentInitialSelectedAttachments
+        initialSelectedAttachments: this.currentInitialSelectedAttachments,
+        forceNewConversation: this.currentInvocationOptions.forceNewConversation,
+        reuseCurrentChat: this.currentInvocationOptions.reuseCurrentChat
       });
       return;
     }
 
     this.processInBackground(template, capturedText, {
-      initialAttachments: this.currentInitialAttachmentParts
+      initialAttachments: this.currentInitialAttachmentParts,
+      forceNewConversation: this.currentInvocationOptions.forceNewConversation,
+      reuseCurrentChat: this.currentInvocationOptions.reuseCurrentChat
     });
   }
 
@@ -277,6 +294,7 @@ class WorkflowManager {
    */
   onTemplateSelectionCancelled() {
     console.log('[Workflow] Template selection cancelled');
+    this.pendingHotkeyInvocationOptions = this.buildInvocationOptions();
     
     // Close template selector
     if (this.templateSelectorWindow) {
@@ -301,6 +319,11 @@ class WorkflowManager {
       this.mainWindow.show();
       this.mainWindow.focus();
     }
+
+    if (this.reviewModeActive) {
+      this.sendToMainWindow('exit-review-mode', { reason: 'prompt-send-failed', clearChat: false });
+      this.applyReviewWindowLayout('main');
+    }
     
     // Reset workflow state
     this.resetWorkflowState();
@@ -319,15 +342,29 @@ class WorkflowManager {
    * Process template in background (main window)
    * @param {Object} template - Template to process
    * @param {string} capturedText - Text to process
+   * @param {{initialAttachments?: Array<object>, forceNewConversation?: boolean, reuseCurrentChat?: boolean}} [options]
    */
   processInBackground(template, capturedText, options = {}) {
     console.log('[Workflow] Processing in background...');
-    
-    // Send message to main window to process the template
+    const forceNewConversation = Boolean(options?.forceNewConversation);
+    const reuseCurrentChat = Boolean(options?.reuseCurrentChat) && !forceNewConversation;
+
+    this.showResponseReview('', template?.name || 'Unknown Template', {
+      deferInitialLlmStart: false,
+      allowReplace: this.currentAllowReplace,
+      initialSelectedAttachments: Array.isArray(options?.initialAttachments)
+        ? options.initialAttachments
+        : [],
+      forceNewConversation,
+      reuseCurrentChat
+    });
+
     this.mainWindow.webContents.send('process-template-background', {
       template,
       capturedText,
-      initialAttachments: Array.isArray(options?.initialAttachments) ? options.initialAttachments : []
+      initialAttachments: Array.isArray(options?.initialAttachments) ? options.initialAttachments : [],
+      forceNewConversation,
+      reuseCurrentChat
     });
   }
   
@@ -336,13 +373,20 @@ class WorkflowManager {
    * @param {string} responseText - Response from chatbot
    */
   onResponseReady(responseText) {
-    console.log('[Workflow] Response ready, showing review modal');
+    console.log('[Workflow] Response ready');
     
     this.currentResponse = responseText;
     this.flushInteraction(true);
-    
-    // Show response review modal
-    this.showResponseReview(responseText, this.currentTemplate?.name || 'Unknown Template'); 
+    if (this.currentStreamTarget === 'main') {
+      this.emitMainStreamUpdate(responseText);
+      return;
+    }
+    if (!this.reviewModeActive) {
+      this.showResponseReview(responseText, this.currentTemplate?.name || 'Unknown Template');
+      return;
+    }
+
+    this.emitReviewStreamUpdate(responseText);
     
   }
   
@@ -354,22 +398,18 @@ class WorkflowManager {
     this.currentResponse = responseText;
     this.currentResponseCompleted = false;
     this.flushInteraction(false);
-    
-    // If response review window doesn't exist yet, create it in streaming mode
-    if (!this.responseReviewWindow) {      
-      console.log('[Workflow] Creating response review window for streaming');
+
+    if (this.currentStreamTarget === 'main') {
+      this.emitMainStreamUpdate(responseText);
+      return;
+    }
+
+    if (!this.reviewModeActive) {
       this.showResponseReview(responseText, this.currentTemplate?.name || 'Unknown Template');
       return;
     }
-    
-    // Send update to existing response review window
-    if (this.responseReviewWindow && this.responseReviewWindow.webContents) {
-      try {
-        this.responseReviewWindow.webContents.send('response-update', responseText);
-      } catch (error) {
-        console.warn('[Workflow] Could not send streaming update:', error.message);
-      }
-    }
+
+    this.emitReviewStreamUpdate(responseText);
   }
   
   /**
@@ -379,118 +419,177 @@ class WorkflowManager {
     console.log('[Workflow] Response completed');
     this.currentResponseCompleted = true;
     this.flushInteraction(true);
-    
-    // Send completion signal to response review window
-    if (this.responseReviewWindow && this.responseReviewWindow.webContents) {
-      try {
-        this.responseReviewWindow.webContents.send('response-complete');
-        console.log('[Workflow] Sent completion signal to response review');
-      } catch (error) {
-        console.warn('[Workflow] Could not send completion signal:', error.message);
-      }
+
+    if (this.currentStreamTarget === 'main') {
+      this.emitMainStreamComplete();
+      return;
     }
+
+    this.emitReviewStreamComplete();
   }
   
   /**
    * Show response review modal
    * @param {string} responseText - Response text to review
    * @param {string} templateName - Template name
+   * @param {{deferInitialLlmStart?: boolean, allowReplace?: boolean, resumeConversation?: boolean, initialSelectedAttachments?: Array<object>, forceNewConversation?: boolean, reuseCurrentChat?: boolean}} [options]
    */
   showResponseReview(responseText, templateName, options = {}) {
-    const { BrowserWindow, screen } = require('electron');
-    const path = require('path');
     const deferInitialLlmStart = !!(options.deferInitialLlmStart ?? this.deferInitialLlmStart);
     const allowReplace = !!(options.allowReplace ?? this.currentAllowReplace);
     const resumeConversation = !!options.resumeConversation;
+    const forceNewConversation = !!(options.forceNewConversation ?? this.currentInvocationOptions.forceNewConversation);
+    const reuseCurrentChat = !!(options.reuseCurrentChat ?? this.currentInvocationOptions.reuseCurrentChat) && !forceNewConversation;
     const initialSelectedAttachments = Array.isArray(options.initialSelectedAttachments)
       ? options.initialSelectedAttachments
       : this.currentInitialSelectedAttachments;
     this.responseReviewBootstrap = {
       initialSelectedAttachments
     };
-    
-    if (this.responseReviewWindow) {
-      this.responseReviewWindow.focus();
-      if (this.responseReviewWindow.webContents && !this.responseReviewWindow.webContents.isDestroyed()) {
-        try {
-          this.responseReviewWindow.webContents.send('response-update', responseText ?? this.currentResponse ?? '');
-          if (this.currentResponseCompleted) {
-            this.responseReviewWindow.webContents.send('response-complete');
-          }
-        } catch (error) {
-          console.warn('[Workflow] Could not send response to existing review window:', error?.message || error);
-        }
-      }
+
+    this.ensureMainWindowVisible();
+    this.captureMainWindowBoundsForReview();
+    this.applyReviewWindowLayout('compact');
+
+    this.reviewModeActive = true;
+    this.reviewWindowLayout = 'compact';
+
+    const payload = {
+      templateId: this.currentTemplate?.id ?? null,
+      templateName: templateName || this.currentTemplate?.name || 'Unknown Template',
+      capturedText: this.currentCapturedText || '',
+      deferInitialLlmStart,
+      allowReplace,
+      resumeConversation,
+      forceNewConversation,
+      reuseCurrentChat,
+      conversationId: typeof this.currentConversationId === 'string' ? this.currentConversationId : '',
+      turnIndex: Number.isInteger(this.currentTurnIndex) && this.currentTurnIndex > 0 ? this.currentTurnIndex : 0,
+      initialResponseText: responseText ?? this.currentResponse ?? '',
+      initialSelectedAttachments
+    };
+
+    this.sendToMainWindow('enter-review-mode', payload);
+
+    if (this.currentResponseCompleted) {
+      this.emitReviewStreamComplete();
+    }
+  }
+
+  /**
+   * Ensure main window is visible and focused.
+   * @returns {void}
+   */
+  ensureMainWindowVisible() {
+    if (!this.mainWindow || this.mainWindow.isDestroyed()) {
       return;
     }
-    
-    // Get primary display dimensions
-    const primaryDisplay = screen.getPrimaryDisplay();
-    const { width, height } = primaryDisplay.workAreaSize;
-    
-    // Window dimensions
-    const windowWidth = 700;
-    const windowHeight = 680;
-    
-    this.responseReviewWindow = new BrowserWindow({
-      width: windowWidth,
-      height: windowHeight,
-      x: Math.floor((width - windowWidth) / 2),
-      y: Math.floor((height - windowHeight) / 2),
-      frame: false,
-      transparent: true,
-      movable: true,
-      resizable: false,
-      alwaysOnTop: true,
-      skipTaskbar: true,
-      icon: path.join(__dirname, '../assets/icon.ico'),
-      webPreferences: {
-        nodeIntegration: false,
-        contextIsolation: true,
-        preload: path.join(__dirname, 'preload.js')
-      }
-    });
-    
-    const encodedTemplate = encodeURIComponent(templateName);
-    const encodedResponse = encodeURIComponent(responseText);
-    const encodedCapturedText = encodeURIComponent(this.currentCapturedText || '');
-    const templateId = this.currentTemplate?.id != null ? String(this.currentTemplate.id) : '';
-    const conversationId = typeof this.currentConversationId === 'string' ? this.currentConversationId : '';
-    const turnIndex = Number.isInteger(this.currentTurnIndex) && this.currentTurnIndex > 0
-      ? String(this.currentTurnIndex)
-      : '';
 
-    this.responseReviewWindow.loadFile('src/renderer/response-review.html', {
-      query: { 
-        templateId,
-        conversationId,
-        turnIndex,
-        template: encodedTemplate,
-        response: encodedResponse,
-        text: encodedCapturedText,
-        deferInitialLlmStart: deferInitialLlmStart ? '1' : '0',
-        allowReplace: allowReplace ? '1' : '0',
-        resumeConversation: resumeConversation ? '1' : '0'
-      }
-    });
+    if (this.mainWindow.isMinimized()) {
+      this.mainWindow.restore();
+    }
+    this.mainWindow.show();
+    this.mainWindow.setSkipTaskbar(false);
+    this.mainWindow.focus();
+  }
 
-    this.responseReviewWindow.webContents.once('did-finish-load', () => {
-      if (!this.responseReviewWindow || this.responseReviewWindow.isDestroyed()) return;
+  /**
+   * Store main-window bounds before entering compact review mode.
+   * @returns {void}
+   */
+  captureMainWindowBoundsForReview() {
+    if (this.mainWindowBoundsBeforeReview) {
+      return;
+    }
+    if (!this.mainWindow || this.mainWindow.isDestroyed()) {
+      return;
+    }
+
+    try {
+      this.mainWindowBoundsBeforeReview = this.mainWindow.getBounds();
+    } catch (error) {
+      this.mainWindowBoundsBeforeReview = null;
+    }
+  }
+
+  /**
+   * Apply one review layout mode to the main window.
+   * @param {'compact'|'expanded'|'main'} mode
+   * @returns {void}
+   */
+  applyReviewWindowLayout(mode) {
+    if (!this.mainWindow || this.mainWindow.isDestroyed()) {
+      return;
+    }
+
+    if (mode === 'compact') {
+      const { screen } = require('electron');
+      const primaryDisplay = screen.getPrimaryDisplay();
+      const { width, height } = primaryDisplay.workAreaSize;
+      const windowWidth = 700;
+      const windowHeight = 680;
+
+      this.mainWindow.setMinimumSize(620, 560);
+      this.mainWindow.setBounds({
+        width: windowWidth,
+        height: windowHeight,
+        x: Math.floor((width - windowWidth) / 2),
+        y: Math.floor((height - windowHeight) / 2)
+      });
+      this.reviewWindowLayout = 'compact';
+      return;
+    }
+
+    if (mode === 'expanded') {
+      this.mainWindow.setMinimumSize(0, 0);
+      if (this.mainWindowBoundsBeforeReview) {
+        this.mainWindow.setBounds(this.mainWindowBoundsBeforeReview);
+      } else {
+        this.mainWindow.setSize(1280, 800);
+      }
+      this.reviewWindowLayout = 'expanded';
+      return;
+    }
+
+    this.mainWindow.setMinimumSize(0, 0);
+    if (this.mainWindowBoundsBeforeReview) {
+      this.mainWindow.setBounds(this.mainWindowBoundsBeforeReview);
+    }
+    this.reviewWindowLayout = 'main';
+  }
+
+  /**
+   * Send one IPC event to the main renderer.
+   * @param {string} eventName
+   * @param {object|string|number|boolean|null} payload
+   * @returns {void}
+   */
+  sendToMainWindow(eventName, payload = null) {
+    if (!this.mainWindow || this.mainWindow.isDestroyed()) {
+      return;
+    }
+    const webContents = this.mainWindow.webContents;
+    if (!webContents || webContents.isDestroyed()) {
+      return;
+    }
+
+    const sendEvent = () => {
+      if (!webContents || webContents.isDestroyed()) {
+        return;
+      }
       try {
-        this.responseReviewWindow.webContents.send('response-update', this.currentResponse || '');
-        if (this.currentResponseCompleted) {
-          this.responseReviewWindow.webContents.send('response-complete');
-        }
+        webContents.send(eventName, payload);
       } catch (error) {
-        console.warn('[Workflow] Could not hydrate response review after load:', error?.message || error);
+        console.warn(`[Workflow] Failed to send "${eventName}" to main window:`, error?.message || error);
       }
-    });
-    
-    this.responseReviewWindow.on('closed', () => {
-      this.responseReviewWindow = null;
-    });
-    
-    console.log('[Workflow] Response review shown');
+    };
+
+    if (webContents.isLoadingMainFrame()) {
+      webContents.once('did-finish-load', sendEvent);
+      return;
+    }
+
+    sendEvent();
   }
   
   
@@ -504,16 +603,13 @@ class WorkflowManager {
 
       this.mainWindow.hide();
       this.abortCurrentRequest('completed');
-
-      // Close response review window
-      if (this.responseReviewWindow) {
-        this.responseReviewWindow.close();
-        this.responseReviewWindow = null;
-      }    
       
       // Paste text to original application
       await this.clipboardManager.pasteTextToSourceWindow(text, this.currentSourceHwnd);   
 
+      this.sendToMainWindow('exit-review-mode', { reason: 'replace', clearChat: true });
+      this.reviewModeActive = false;
+      this.mainWindowBoundsBeforeReview = null;
       
       // Reset workflow state
       this.resetWorkflowState();
@@ -525,28 +621,76 @@ class WorkflowManager {
   
   /**
    * Handle open main window action
+   * @param {object} [options]
    */
-  onOpenMainWindow() {
+  onOpenMainWindow(options = {}) {
     console.log('[Workflow] Open main window');
-    
+
+    const redirectPayload = this.buildMainConversationRedirectPayload(options);
     this.abortCurrentRequest('completed');
 
-    // Close response review window
-    if (this.responseReviewWindow) {
-      this.responseReviewWindow.close();
-      this.responseReviewWindow = null;
+    if (!this.mainWindow || this.mainWindow.isDestroyed()) {
+      this.resetWorkflowState();
+      return;
     }
-    
-    // Show and focus main window
+
     if (this.mainWindow.isMinimized()) {
       this.mainWindow.restore();
     }
     this.mainWindow.show();
     this.mainWindow.setSkipTaskbar(false);
     this.mainWindow.focus();
-    
-    // Reset workflow state
+    this.applyReviewWindowLayout('main');
+    this.reviewModeActive = false;
+    this.sendToMainWindow('exit-review-mode', { reason: 'open-main-window', clearChat: false });
+
+    if (redirectPayload) {
+      this.emitOpenConversationInMain(redirectPayload);
+    }
+
+    this.mainWindowBoundsBeforeReview = null;
     this.resetWorkflowState();
+  }
+
+  /**
+   * Build conversation-redirect payload for the main window.
+   * @param {object} options
+   * @returns {{conversationId: string, templateId: number|null, templateName: string}|null}
+   */
+  buildMainConversationRedirectPayload(options) {
+    const source = options && typeof options === 'object' ? options : {};
+    const sourceConversationId = typeof source.conversationId === 'string' ? source.conversationId.trim() : '';
+    const sourceTemplateName = typeof source.templateName === 'string' ? source.templateName.trim() : '';
+    const sourceTemplateId = Number(source.templateId);
+    const currentTemplateId = Number(this.currentTemplate?.id);
+
+    const conversationId = sourceConversationId
+      || (typeof this.currentConversationId === 'string' ? this.currentConversationId.trim() : '');
+    const templateId = Number.isFinite(sourceTemplateId) && sourceTemplateId > 0
+      ? sourceTemplateId
+      : (Number.isFinite(currentTemplateId) && currentTemplateId > 0 ? currentTemplateId : null);
+    const templateName = sourceTemplateName
+      || (typeof this.currentTemplate?.name === 'string' ? this.currentTemplate.name.trim() : '');
+
+    if (!conversationId && !templateId && !templateName) {
+      return null;
+    }
+
+    return {
+      conversationId,
+      templateId,
+      templateName
+    };
+  }
+
+  /**
+   * Emit one main-window chat redirect request.
+   * @param {{conversationId: string, templateId: number|null, templateName: string}} payload
+   * @returns {void}
+   */
+  emitOpenConversationInMain(payload) {
+    if (!this.mainWindow || this.mainWindow.isDestroyed()) return;
+    this.mainWindow.webContents.send('open-conversation-in-main', payload);
   }
   
   /**
@@ -565,17 +709,17 @@ class WorkflowManager {
       this.updateInteraction({ status: 'completed' });
     }
 
-    this.mainWindow.setSkipTaskbar(false);
-    if (!this.keepMainWindowVisibleOnClose) {
-      this.mainWindow.hide();
+    if (this.mainWindow && !this.mainWindow.isDestroyed()) {
+      this.mainWindow.setSkipTaskbar(false);
+      if (!this.keepMainWindowVisibleOnClose) {
+        this.mainWindow.hide();
+      }
     }
-    
-    if (this.responseReviewWindow) {
-      this.responseReviewWindow.close();
-      this.responseReviewWindow = null;
-    }
+    this.reviewModeActive = false;
+    this.sendToMainWindow('exit-review-mode', { reason: 'close-review', clearChat: false });
     
     // Reset workflow state
+    this.mainWindowBoundsBeforeReview = null;
     this.resetWorkflowState();
   }
   
@@ -587,11 +731,23 @@ class WorkflowManager {
       this.templateSelectorWindow.close();
       this.templateSelectorWindow = null;
     }
-    
-    if (this.responseReviewWindow) {
-      this.responseReviewWindow.close();
-      this.responseReviewWindow = null;
+    if (this.reviewModeActive) {
+      this.sendToMainWindow('exit-review-mode', { reason: 'close-all-modals', clearChat: false });
+      this.applyReviewWindowLayout('main');
+      this.reviewModeActive = false;
+      this.mainWindowBoundsBeforeReview = null;
     }
+  }
+
+  /**
+   * Close response-review window without re-entering close handlers.
+   * @returns {void}
+   */
+  closeResponseReviewWindow() {
+    this.sendToMainWindow('exit-review-mode', { reason: 'close-review-window', clearChat: false });
+    this.applyReviewWindowLayout('main');
+    this.reviewModeActive = false;
+    this.mainWindowBoundsBeforeReview = null;
   }
   
   /**
@@ -614,6 +770,12 @@ class WorkflowManager {
     this.currentInitialSelectedAttachments = [];
     this.currentInitialAttachmentParts = [];
     this.responseReviewBootstrap = {};
+    this.currentStreamTarget = 'review';
+    this.pendingHotkeyInvocationOptions = this.buildInvocationOptions();
+    this.currentInvocationOptions = this.buildInvocationOptions();
+    this.reviewModeActive = false;
+    this.reviewWindowLayout = 'main';
+    this.mainWindowBoundsBeforeReview = null;
   }
   
   /**
@@ -631,13 +793,11 @@ class WorkflowManager {
     console.log('[Workflow] Cancel response streaming (keep review open)');
     this.abortCurrentRequest('cancelled');
 
-    if (this.responseReviewWindow && this.responseReviewWindow.webContents) {
-      try {
-        this.responseReviewWindow.webContents.send('response-complete');
-      } catch (error) {
-        console.warn('[Workflow] Could not send completion signal after cancellation:', error?.message || error);
-      }
+    if (this.currentStreamTarget === 'main') {
+      this.emitMainStreamComplete();
+      return;
     }
+    this.emitReviewStreamComplete();
   }
 
   /**
@@ -692,6 +852,7 @@ class WorkflowManager {
     turnIndex,
     temperature,
     maxTokens,
+    streamTarget,
     apiKey,
     onError
   }) {
@@ -728,6 +889,7 @@ class WorkflowManager {
     this.currentResponse = '';
     this.currentAbortController = new AbortController();
     this.currentResponseCompleted = false;
+    this.currentStreamTarget = streamTarget === 'main' ? 'main' : 'review';
     this.lastInteractionFlush = 0;
     this.lastInteractionLength = 0;
 
@@ -758,7 +920,7 @@ class WorkflowManager {
 
     this.currentInteractionId = interaction?.id || null;
     this.broadcastInteraction('interaction-created', interaction);
-    if (!this.responseReviewWindow) {
+    if (this.currentStreamTarget === 'review' && !this.reviewModeActive) {
       this.showResponseReview('', templateName || this.currentTemplate?.name || 'Unknown Template');
     }
 
@@ -777,12 +939,10 @@ class WorkflowManager {
 
       if (i > 0) {
         this.currentResponse = '';
-        if (this.responseReviewWindow?.webContents) {
-          try {
-            this.responseReviewWindow.webContents.send('response-update', '');
-          } catch (error) {
-            console.warn('[Workflow] Could not reset response view:', error?.message || error);
-          }
+        if (this.currentStreamTarget === 'main') {
+          this.emitMainStreamUpdate('');
+        } else {
+          this.emitReviewStreamUpdate('');
         }
       }
 
@@ -918,6 +1078,78 @@ class WorkflowManager {
     }
   }
 
+  /**
+   * Emit streaming update payload to main-window inline chat surface.
+   * @param {string} responseText - Current assistant response.
+   * @returns {void}
+   */
+  emitMainStreamUpdate(responseText) {
+    if (!this.mainWindow || this.mainWindow.isDestroyed()) return;
+    this.mainWindow.webContents.send('main-response-update', {
+      responseText: typeof responseText === 'string' ? responseText : this.currentResponse || '',
+      conversationId: this.currentConversationId || '',
+      turnIndex: Number.isInteger(this.currentTurnIndex) ? this.currentTurnIndex : 0,
+      templateId: this.currentTemplate?.id ?? null
+    });
+  }
+
+  /**
+   * Emit stream completion payload to main-window inline chat surface.
+   * @returns {void}
+   */
+  emitMainStreamComplete() {
+    if (!this.mainWindow || this.mainWindow.isDestroyed()) return;
+    this.mainWindow.webContents.send('main-response-complete', {
+      responseText: this.currentResponse || '',
+      conversationId: this.currentConversationId || '',
+      turnIndex: Number.isInteger(this.currentTurnIndex) ? this.currentTurnIndex : 0,
+      templateId: this.currentTemplate?.id ?? null
+    });
+  }
+
+  /**
+   * Emit streaming update payload to review-mode chat in main window.
+   * @param {string} responseText
+   * @returns {void}
+   */
+  emitReviewStreamUpdate(responseText) {
+    this.sendToMainWindow('review-response-update', {
+      responseText: typeof responseText === 'string' ? responseText : this.currentResponse || '',
+      conversationId: this.currentConversationId || '',
+      turnIndex: Number.isInteger(this.currentTurnIndex) ? this.currentTurnIndex : 0,
+      templateId: this.currentTemplate?.id ?? null
+    });
+  }
+
+  /**
+   * Emit review stream completion payload to main renderer.
+   * @returns {void}
+   */
+  emitReviewStreamComplete() {
+    this.sendToMainWindow('review-response-complete', {
+      responseText: this.currentResponse || '',
+      conversationId: this.currentConversationId || '',
+      turnIndex: Number.isInteger(this.currentTurnIndex) ? this.currentTurnIndex : 0,
+      templateId: this.currentTemplate?.id ?? null
+    });
+  }
+
+  /**
+   * Update review window layout mode.
+   * @param {'compact'|'expanded'} mode
+   * @returns {{success: boolean, mode: string}}
+   */
+  setReviewWindowLayout(mode) {
+    const resolvedMode = mode === 'expanded' ? 'expanded' : 'compact';
+    if (!this.reviewModeActive) {
+      return { success: false, mode: this.reviewWindowLayout };
+    }
+
+    this.applyReviewWindowLayout(resolvedMode);
+    this.sendToMainWindow('review-layout-updated', { mode: resolvedMode });
+    return { success: true, mode: resolvedMode };
+  }
+
   hasCapturedInput(capturedText) {
     return typeof capturedText === 'string' && capturedText.trim().length > 0;
   }
@@ -951,6 +1183,17 @@ class WorkflowManager {
     }
 
     return true;
+  }
+
+  /**
+   * Normalize one invocation options object.
+   * @param {object} options
+   * @returns {{forceNewConversation: boolean, reuseCurrentChat: boolean}}
+   */
+  buildInvocationOptions(options = {}) {
+    const forceNewConversation = Boolean(options?.forceNewConversation);
+    const reuseCurrentChat = Boolean(options?.reuseCurrentChat) && !forceNewConversation;
+    return { forceNewConversation, reuseCurrentChat };
   }
 
   resolveConversationId(conversationId) {

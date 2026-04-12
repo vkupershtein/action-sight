@@ -1,8 +1,8 @@
 import { getDomElements } from '../dom.js';
-import { loadTemplates } from '../templates.js';
 import { showNotification } from '../notifications.js';
 
 let catalog = { templates: [], categories: [] };
+let installedTemplateKeys = new Set();
 
 function normalizeCatalog(payload) {
   if (!payload || typeof payload !== 'object') {
@@ -63,7 +63,7 @@ function renderCatalogList() {
   dom.catalogList.innerHTML = '';
 
   if (items.length === 0) {
-    dom.catalogList.innerHTML = '<div class="catalog-empty">No templates match your filters.</div>';
+    dom.catalogList.innerHTML = '<div class="catalog-empty">No actions match your filters.</div>';
     return;
   }
 
@@ -83,22 +83,33 @@ function renderCatalogList() {
     groupItems.forEach((item) => {
       const card = document.createElement('div');
       card.className = 'catalog-item';
+      const chips = buildCatalogChips(item, groupName);
+      const previewText = buildCatalogPreview(item);
+      const isInstalled = isCatalogItemInstalled(item);
+      const chipsHtml = chips
+        .map((chip) => `<span class="catalog-tag${chip.active ? ' active' : ''}">${escapeHtml(chip.label)}</span>`)
+        .join('');
+      const actionHtml = isInstalled
+        ? '<span class="catalog-installed-label">Installed!</span>'
+        : `<button class="btn btn-primary btn-small" data-template-id="${escapeHtml(item.id)}">Install</button>`;
 
       card.innerHTML = `
         <div class="catalog-item-header">
           <div class="catalog-item-name">${escapeHtml(item.name)}</div>
+          <div class="catalog-item-actions">
+            ${actionHtml}
+          </div>
         </div>
-        <div class="catalog-item-description">${escapeHtml(item.description || '')}</div>
-        <div class="catalog-item-prompt">${escapeHtml(item.prompt || '')}</div>
-        <div class="catalog-item-actions">
-          <button class="btn btn-primary btn-small" data-template-id="${escapeHtml(item.id)}">Add to My Templates</button>
-        </div>
+        <div class="catalog-item-preview">${escapeHtml(previewText)}</div>
+        ${chipsHtml ? `<div class="catalog-item-tags">${chipsHtml}</div>` : ''}
       `;
 
       const addButton = card.querySelector('button');
-      addButton.addEventListener('click', async () => {
-        await addCatalogTemplate(item);
-      });
+      if (addButton && !isInstalled) {
+        addButton.addEventListener('click', async () => {
+          await addCatalogTemplate(item);
+        });
+      }
 
       dom.catalogList.appendChild(card);
     });
@@ -115,17 +126,101 @@ async function addCatalogTemplate(item) {
   try {
     const templateData = normalizeCatalogTemplateForAdd(item);
     if (!templateData) {
-      showNotification('Template entry is invalid and cannot be added.', 'error');
+      showNotification('Action entry is invalid and cannot be added.', 'error');
       return;
     }
 
     await window.electronAPI.addTemplate(templateData);
-    await loadTemplates();
-    showNotification(`Added template: ${item.name}`, 'info');
+    await refreshInstalledTemplates();
+    window.dispatchEvent(new CustomEvent('templates-changed'));
+    renderCatalogList();
+    showNotification(`Added action: ${item.name}`, 'info');
   } catch (error) {
-    console.error('[Catalog] Failed to add template:', error);
-    showNotification('Failed to add template from catalog', 'error');
+    console.error('[Catalog] Failed to add action:', error);
+    showNotification(error?.message || 'Failed to add action from library', 'error');
   }
+}
+
+/**
+ * Normalize one template identity key for installed-state matching.
+ * @param {object} template
+ * @returns {string}
+ */
+function buildTemplateIdentityKey(template) {
+  const name = String(template?.name || '').trim().toLowerCase();
+  return name;
+}
+
+/**
+ * Determine whether one catalog item is already installed in tools.
+ * @param {object} item
+ * @returns {boolean}
+ */
+function isCatalogItemInstalled(item) {
+  const catalogKey = buildTemplateIdentityKey(item);
+  if (!catalogKey) return false;
+  return installedTemplateKeys.has(catalogKey);
+}
+
+/**
+ * Refresh installed templates cache from live IPC source.
+ * @returns {Promise<void>}
+ */
+async function refreshInstalledTemplates() {
+  try {
+    const installed = await window.electronAPI.getTemplates();
+    const keys = new Set();
+    (Array.isArray(installed) ? installed : []).forEach((template) => {
+      const key = buildTemplateIdentityKey(template);
+      if (key) keys.add(key);
+    });
+    installedTemplateKeys = keys;
+  } catch (error) {
+    console.warn('[Catalog] Failed to refresh installed template cache:', error);
+  }
+}
+
+/**
+ * Build compact preview text for one catalog item.
+ * @param {object} item
+ * @returns {string}
+ */
+function buildCatalogPreview(item) {
+  const description = String(item?.description || '').trim();
+  if (description) return description;
+
+  const prompt = String(item?.prompt || '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!prompt) return '';
+  return prompt.length > 120 ? `${prompt.slice(0, 120)}...` : prompt;
+}
+
+/**
+ * Build visible chips for one catalog item.
+ * @param {object} item
+ * @param {string} groupName
+ * @returns {Array<{label: string, active: boolean}>}
+ */
+function buildCatalogChips(item, groupName) {
+  const chips = [];
+  const allowChat = !!(
+    item.allowPreSendInput ??
+    item.allow_pre_send_input ??
+    item.allowImageInput ??
+    item.allow_image_input ??
+    item.allowPdfInput ??
+    item.allow_pdf_input
+  );
+  const allowScreenshot = !!(item.allowScreenshotInput ?? item.allow_screenshot_input);
+  const allowWebSearch = !!(item.enableWebSearch ?? item.enable_web_search);
+
+  if (allowChat) chips.push({ label: 'Chat', active: true });
+  if (allowScreenshot) chips.push({ label: 'Screenshot', active: true });
+  if (allowWebSearch) chips.push({ label: 'Web Search', active: true });
+  if (groupName) chips.push({ label: groupName, active: false });
+
+  return chips;
 }
 
 /**
@@ -172,6 +267,8 @@ export async function initCatalogModal() {
   try {
     const data = await window.electronAPI.getPromptTemplateCatalog();
     setCatalogData(data);
+    await refreshInstalledTemplates();
+    renderCatalogList();
   } catch (error) {
     console.warn('[Catalog] Failed to load catalog:', error);
   }
@@ -185,7 +282,7 @@ export async function initCatalogModal() {
   }
 
   dom.catalogTemplateBtn?.addEventListener('click', () => {
-    openCatalogModal();
+    void openCatalogModal();
   });
 
   dom.closeCatalogModalBtn?.addEventListener('click', closeCatalogModal);
@@ -198,11 +295,17 @@ export async function initCatalogModal() {
 
   dom.catalogSearchInput?.addEventListener('input', renderCatalogList);
   dom.catalogCategorySelect?.addEventListener('change', renderCatalogList);
+  window.addEventListener('templates-changed', () => {
+    void refreshInstalledTemplates().then(() => {
+      renderCatalogList();
+    });
+  });
 }
 
-export function openCatalogModal() {
+export async function openCatalogModal() {
   const dom = getDomElements();
   if (!dom.catalogModal) return;
+  await refreshInstalledTemplates();
   dom.catalogModal.classList.add('active');
   renderCatalogList();
 }
