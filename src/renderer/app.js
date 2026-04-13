@@ -1,4 +1,4 @@
-
+﻿
 import {
   setCurrentSelectedText,
   getSelectedModel,
@@ -50,7 +50,6 @@ let reviewHasStartedInitialRequest = false;
 let reviewAllowReplace = false;
 let reviewCapturedText = '';
 let reviewInitialTemplateName = 'Unknown Action';
-let reviewInitialPromptText = '';
 let reviewResumeConversationMode = false;
 let reviewResumeHydrationFailed = false;
 let detailInitialInputSeed = '';
