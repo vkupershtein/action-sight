@@ -97,6 +97,20 @@ const FREE_PROBE_TIMEOUT_MS = Number.isFinite(Number(process.env.FREE_PROBE_TIME
 const FREE_PROBE_VERBOSE_LOGS = String(process.env.FREE_PROBE_VERBOSE_LOGS || '').trim().toLowerCase() === 'true';
 const FREE_PROBE_EXCLUDED_MODEL_IDS = new Set(['openrouter/free', 'openrouter/auto']);
 const APP_SYNC_FILE_SUFFIX = '.pcsync.json';
+const MAX_ATTACHMENT_FILE_BYTES = 20 * 1024 * 1024;
+const IMAGE_MIME_BY_EXTENSION = Object.freeze({
+  '.avif': 'image/avif',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.bmp': 'image/bmp',
+  '.svg': 'image/svg+xml',
+  '.tif': 'image/tiff',
+  '.tiff': 'image/tiff',
+  '.ico': 'image/x-icon'
+});
 const RENDERER_PARTIAL_FILES = Object.freeze({
   onboarding: 'onboarding.html',
   'settings-modal': 'settings-modal.html',
@@ -380,6 +394,106 @@ function normalizeDataUrl(value) {
   if (typeof value !== 'string') return '';
   const trimmed = value.trim();
   return trimmed.startsWith('data:') ? trimmed : '';
+}
+
+/**
+ * Normalize one local attachment path string.
+ * @param {unknown} value
+ * @returns {string}
+ */
+function normalizeAttachmentPath(value) {
+  if (typeof value !== 'string') return '';
+  const trimmed = value.trim();
+  if (!trimmed) return '';
+  if (!path.isAbsolute(trimmed)) return '';
+  return path.normalize(trimmed);
+}
+
+/**
+ * Resolve MIME type for one attachment path using expected attachment type.
+ * @param {string} filePath
+ * @param {string} expectedType
+ * @param {string} hintedMimeType
+ * @returns {string}
+ */
+function resolveAttachmentMimeType(filePath, expectedType, hintedMimeType) {
+  const extension = path.extname(String(filePath || '')).toLowerCase();
+  const normalizedExpectedType = expectedType === 'pdf' ? 'pdf' : expectedType === 'image' ? 'image' : '';
+  const normalizedHint = typeof hintedMimeType === 'string' ? hintedMimeType.trim().toLowerCase() : '';
+  const isImageHint = normalizedHint.startsWith('image/');
+  const isPdfHint = normalizedHint === 'application/pdf';
+
+  if (normalizedExpectedType === 'pdf') {
+    if (isPdfHint) return 'application/pdf';
+    return extension === '.pdf' ? 'application/pdf' : '';
+  }
+
+  if (normalizedExpectedType === 'image') {
+    if (IMAGE_MIME_BY_EXTENSION[extension]) return IMAGE_MIME_BY_EXTENSION[extension];
+    if (isImageHint) return normalizedHint;
+    return '';
+  }
+
+  if (extension === '.pdf') return 'application/pdf';
+  if (IMAGE_MIME_BY_EXTENSION[extension]) return IMAGE_MIME_BY_EXTENSION[extension];
+  if (isPdfHint) return 'application/pdf';
+  if (isImageHint) return normalizedHint;
+  return '';
+}
+
+/**
+ * Resolve one local file reference into renderer attachment payload.
+ * @param {unknown} payload
+ * @returns {{success: boolean, attachment?: {type: 'image'|'pdf', name: string, dataUrl: string}, error?: string}}
+ */
+function resolveAttachmentFilePayload(payload) {
+  try {
+    const attachmentPath = normalizeAttachmentPath(payload?.path);
+    if (!attachmentPath) {
+      return { success: false, error: 'Invalid attachment path.' };
+    }
+
+    if (!fs.existsSync(attachmentPath)) {
+      return { success: false, error: 'Attachment file was not found.' };
+    }
+
+    const stat = fs.statSync(attachmentPath);
+    if (!stat.isFile()) {
+      return { success: false, error: 'Attachment path is not a file.' };
+    }
+
+    if (!Number.isFinite(stat.size) || stat.size <= 0) {
+      return { success: false, error: 'Attachment file is empty.' };
+    }
+
+    if (stat.size > MAX_ATTACHMENT_FILE_BYTES) {
+      return { success: false, error: 'Attachment file is too large.' };
+    }
+
+    const expectedType = typeof payload?.type === 'string' ? payload.type.trim().toLowerCase() : '';
+    const hintedMimeType = typeof payload?.mimeType === 'string' ? payload.mimeType.trim().toLowerCase() : '';
+    const mimeType = resolveAttachmentMimeType(attachmentPath, expectedType, hintedMimeType);
+    if (!mimeType) {
+      return { success: false, error: 'Unsupported attachment type. Use image or PDF files.' };
+    }
+
+    const defaultName = path.basename(attachmentPath) || (mimeType === 'application/pdf' ? 'document.pdf' : 'image');
+    const requestedName = normalizeAttachmentFilename(payload?.name, defaultName);
+    const outputName = mimeType === 'application/pdf' ? ensurePdfFilename(requestedName) : requestedName;
+    const fileBuffer = fs.readFileSync(attachmentPath);
+    const base64 = fileBuffer.toString('base64');
+    const dataUrl = `data:${mimeType};base64,${base64}`;
+    return {
+      success: true,
+      attachment: {
+        type: mimeType === 'application/pdf' ? 'pdf' : 'image',
+        name: outputName,
+        dataUrl
+      }
+    };
+  } catch (error) {
+    return { success: false, error: error?.message || 'Failed to read attachment file.' };
+  }
 }
 
 /**
@@ -2031,6 +2145,10 @@ ipcMain.handle('copy-text-to-clipboard', async (_event, rawText) => {
   } catch (error) {
     return { success: false, error: error?.message || 'Failed to copy text.' };
   }
+});
+
+ipcMain.handle('resolve-attachment-file', async (_event, payload) => {
+  return resolveAttachmentFilePayload(payload);
 });
 
 // LLM request (renderer -> main)

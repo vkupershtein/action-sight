@@ -53,6 +53,8 @@ let reviewInitialTemplateName = 'Unknown Action';
 let reviewInitialPromptText = '';
 let reviewResumeConversationMode = false;
 let reviewResumeHydrationFailed = false;
+let detailInitialInputSeed = '';
+let detailInitialAttachmentsSeed = [];
 let preReviewSidebarCollapsed = false;
 let composerDragDepth = 0;
 
@@ -465,6 +467,18 @@ function buildReviewComposedInputText(typedText) {
 }
 
 /**
+ * Resolve initial input seed from one persisted turn list.
+ * @param {Array<object>} turns
+ * @returns {string|null}
+ */
+function resolveInitialInputSeedFromTurns(turns) {
+  const firstTurn = Array.isArray(turns) && turns.length > 0 ? turns[0] : null;
+  if (!firstTurn || typeof firstTurn !== 'object') return null;
+  if (typeof firstTurn.input_text === 'string') return normalizeMessageContent(firstTurn.input_text);
+  return null;
+}
+
+/**
  * Validate review initial-send requirements.
  * @param {object|null} tool
  * @param {string} composedInputText
@@ -475,6 +489,20 @@ function canSendInitialReviewPrompt(tool, composedInputText) {
   if (!containsInputPlaceholder(tool.prompt || '')) return true;
   if (normalizeMessageContent(composedInputText).length > 0) return true;
   return detailAttachments.length > 0;
+}
+
+/**
+ * Check whether one tool supports attachment input modes.
+ * @param {object|null} tool
+ * @returns {boolean}
+ */
+function supportsToolAttachments(tool) {
+  if (!tool || typeof tool !== 'object') return false;
+  return (
+    Boolean(tool.allowScreenshotInput ?? tool.allow_screenshot_input)
+    || Boolean(tool.allowImageInput ?? tool.allow_image_input)
+    || Boolean(tool.allowPdfInput ?? tool.allow_pdf_input)
+  );
 }
 
 /**
@@ -494,39 +522,114 @@ function reserveNextTurnPayload() {
 }
 
 /**
- * Build request attachments payload.
+ * Clone attachment entry models.
+ * @param {Array<object>|null} entries
  * @returns {Array<object>}
  */
-function buildAttachmentParts() {
-  return detailAttachments.map((item) => ({ type: item.type, dataUrl: item.dataUrl, name: item.name }));
+function cloneAttachmentEntries(entries) {
+  return (Array.isArray(entries) ? entries : [])
+    .filter((entry) => entry && typeof entry === 'object')
+    .map((entry) => ({ ...entry }));
 }
 
 /**
- * Convert one selected file to attachment payload.
- * @param {File} file
- * @returns {Promise<object|null>}
+ * Resolve one attachment entry into request payload part.
+ * @param {object} entry
+ * @returns {Promise<{type: 'image'|'pdf', dataUrl: string, name: string}|null>}
  */
-function readAttachmentFile(file) {
-  return new Promise((resolve) => {
-    const isImage = String(file?.type || '').toLowerCase().startsWith('image/');
-    const isPdf = String(file?.type || '').toLowerCase() === 'application/pdf';
-    if (!file || (!isImage && !isPdf)) {
-      resolve(null);
-      return;
+async function resolveAttachmentEntryToPart(entry) {
+  if (!entry || typeof entry !== 'object') return null;
+
+  const entryType = entry.type === 'pdf' ? 'pdf' : 'image';
+  const entryName = typeof entry.name === 'string' && entry.name.trim()
+    ? entry.name.trim()
+    : (entryType === 'pdf' ? 'document.pdf' : 'image');
+
+  if (entry.kind === 'inline') {
+    const dataUrl = typeof entry.dataUrl === 'string' ? entry.dataUrl.trim() : '';
+    if (!dataUrl.startsWith('data:')) return null;
+    return { type: entryType, dataUrl, name: entryName };
+  }
+
+  if (entry.kind === 'file-ref') {
+    const path = typeof entry.path === 'string' ? entry.path.trim() : '';
+    if (!path) return null;
+    if (!window.electronAPI?.resolveAttachmentFile) {
+      throw new Error('Attachment file resolution bridge is unavailable.');
     }
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = typeof reader.result === 'string' ? reader.result : '';
-      if (!dataUrl.startsWith('data:')) {
-        resolve(null);
-        return;
-      }
-      resolve({ name: file.name || (isImage ? 'image' : 'document.pdf'), type: isImage ? 'image' : 'pdf', dataUrl });
+    const result = await window.electronAPI.resolveAttachmentFile({
+      path,
+      type: entryType,
+      name: entryName,
+      mimeType: typeof entry.mimeType === 'string' ? entry.mimeType : ''
+    });
+
+    if (!result?.success) {
+      throw new Error(result?.error || `Failed to read attachment: ${entryName}`);
+    }
+
+    const normalizedDataUrl = typeof result?.attachment?.dataUrl === 'string'
+      ? result.attachment.dataUrl.trim()
+      : '';
+    if (!normalizedDataUrl.startsWith('data:')) {
+      throw new Error(`Attachment returned invalid data: ${entryName}`);
+    }
+
+    const normalizedName = typeof result?.attachment?.name === 'string' && result.attachment.name.trim()
+      ? result.attachment.name.trim()
+      : entryName;
+    const normalizedType = result?.attachment?.type === 'pdf' ? 'pdf' : 'image';
+    return {
+      type: normalizedType,
+      name: normalizedName,
+      dataUrl: normalizedDataUrl
     };
-    reader.onerror = () => resolve(null);
-    reader.readAsDataURL(file);
-  });
+  }
+
+  return null;
+}
+
+/**
+ * Build request attachments from attachment entries.
+ * @param {Array<object>} entries
+ * @returns {Promise<Array<{type: 'image'|'pdf', dataUrl: string, name: string}>>}
+ */
+async function buildAttachmentParts(entries) {
+  const resolved = [];
+  for (const entry of Array.isArray(entries) ? entries : []) {
+    const part = await resolveAttachmentEntryToPart(entry);
+    if (part) resolved.push(part);
+  }
+  return resolved;
+}
+
+/**
+ * Convert one selected local file to attachment reference entry.
+ * @param {File} file
+ * @returns {object|null}
+ */
+function readAttachmentFile(file) {
+  const isImage = String(file?.type || '').toLowerCase().startsWith('image/');
+  const isPdf = String(file?.type || '').toLowerCase() === 'application/pdf';
+  if (!file || (!isImage && !isPdf)) {
+    return null;
+  }
+
+  const filePath = typeof file?.path === 'string' ? file.path.trim() : '';
+  if (!filePath) {
+    return null;
+  }
+
+  return {
+    kind: 'file-ref',
+    path: filePath,
+    name: file.name || (isImage ? 'image' : 'document.pdf'),
+    type: isImage ? 'image' : 'pdf',
+    mimeType: String(file?.type || '').trim().toLowerCase(),
+    size: Number.isFinite(Number(file?.size)) ? Number(file.size) : 0,
+    mtimeMs: Number.isFinite(Number(file?.lastModified)) ? Number(file.lastModified) : 0
+  };
 }
 
 /**
@@ -1232,12 +1335,104 @@ function renderParamsPopover() {
       const next = getTemplateParams(tool.id);
       next[param.name] = select.value;
       setTemplateParams(tool.id, next);
+      if (isAnyStreaming()) return;
+      if (isReviewSession && reviewDeferInitialLlmStart && !reviewHasStartedInitialRequest) return;
+      if (detailMessages.length === 0) return;
+      void rerunInitialPromptWithUpdatedParams();
     });
 
     row.appendChild(label);
     row.appendChild(select);
     popover.appendChild(row);
   });
+}
+
+/**
+ * Rerun initial prompt with current parameter values.
+ * @returns {Promise<void>}
+ */
+async function rerunInitialPromptWithUpdatedParams() {
+  const tool = getSelectedTool();
+  if (!tool) return;
+  if (isAnyStreaming()) return;
+  if (isReviewSession && reviewDeferInitialLlmStart && !reviewHasStartedInitialRequest) return;
+  const inputSeed = detailInitialInputSeed === null ? '' : detailInitialInputSeed;
+  const promptRequiresInput = containsInputPlaceholder(tool.prompt || '');
+  if (detailInitialInputSeed === null && promptRequiresInput) {
+    showNotification('Cannot rerun with updated params: original input is unavailable for this chat.', 'error');
+    return;
+  }
+
+  const promptText = buildInitialPrompt(tool, inputSeed);
+  if (!normalizeMessageContent(promptText)) {
+    showNotification('Prompt is empty.', 'error');
+    return;
+  }
+
+  const settings = await window.electronAPI.getLlmSettings();
+  const model = getSelectedModel() || settings?.selectedModel;
+  if (!model) {
+    showNotification('Please select a model before sending a message.', 'error');
+    return;
+  }
+
+  let rerunAttachmentEntries = [];
+  if (Array.isArray(detailInitialAttachmentsSeed)) {
+    rerunAttachmentEntries = cloneAttachmentEntries(detailInitialAttachmentsSeed);
+  } else if (supportsToolAttachments(tool)) {
+    showNotification('Cannot rerun with updated params: original attachments are unavailable for this chat.', 'error');
+    return;
+  }
+
+  let rerunAttachments = [];
+  try {
+    rerunAttachments = await buildAttachmentParts(rerunAttachmentEntries);
+  } catch (error) {
+    showNotification(error?.message || 'Failed to prepare attachments for rerun.', 'error');
+    return;
+  }
+
+  pendingRequestMessages = [{ role: 'user', content: promptText }];
+  pendingAssistantText = '';
+  activeMessageEditId = '';
+  if (isReviewSession) {
+    isReviewStreaming = true;
+    isMainStreaming = false;
+    reviewHasStartedInitialRequest = true;
+    reviewInitialPromptText = promptText;
+  } else {
+    isMainStreaming = true;
+    isReviewStreaming = false;
+  }
+
+  renderChatView();
+  scrollMainChatToBottom();
+
+  const nextTurn = reserveNextTurnPayload();
+  try {
+    await window.electronAPI.requestLlmResponse({
+      templateId: tool.id,
+      templateName: tool.name,
+      promptText,
+      messages: toRequestMessages(pendingRequestMessages),
+      inputText: inputSeed,
+      model,
+      conversationId: nextTurn.conversationId,
+      turnIndex: nextTurn.turnIndex,
+      attachments: rerunAttachments,
+      enableWebSearch: Boolean(chatWebSearchEnabled),
+      temperature: settings?.temperature,
+      maxTokens: settings?.maxTokens,
+      streamTarget: isReviewSession ? 'review' : 'main'
+    });
+  } catch (error) {
+    isMainStreaming = false;
+    isReviewStreaming = false;
+    pendingRequestMessages = [];
+    pendingAssistantText = '';
+    renderChatView();
+    showNotification(error?.message || 'Failed to rerun prompt with updated params.', 'error');
+  }
 }
 
 /**
@@ -1352,6 +1547,8 @@ function openToolAsNewChat(toolId) {
   pendingRequestMessages = [];
   pendingAssistantText = '';
   detailAttachments = [];
+  detailInitialInputSeed = '';
+  detailInitialAttachmentsSeed = [];
   isMainStreaming = false;
   isReviewStreaming = false;
   activeMessageEditId = '';
@@ -1409,6 +1606,8 @@ async function openHistoryConversation(conversationId, options = {}) {
     detailConversationId = conversationId;
     detailTurnIndex = Number.isInteger(latest?.turn_index) && latest.turn_index > 0 ? latest.turn_index : turns.length;
     detailMessages = buildMessagesFromTurns(turns);
+    detailInitialInputSeed = resolveInitialInputSeedFromTurns(turns);
+    detailInitialAttachmentsSeed = null;
     pendingRequestMessages = [];
     pendingAssistantText = '';
     detailAttachments = [];
@@ -1433,6 +1632,36 @@ async function openHistoryConversation(conversationId, options = {}) {
     if (notifyOnError) {
       showNotification('Unable to open selected chat.', 'error');
     }
+    return false;
+  }
+}
+
+/**
+ * Restore active detail messages from one persisted conversation when available.
+ * @param {string} conversationId
+ * @returns {Promise<boolean>}
+ */
+async function restoreDetailMessagesFromConversation(conversationId) {
+  const id = String(conversationId || '').trim();
+  if (!id) return false;
+
+  try {
+    const result = await window.electronAPI.getInteractionConversation(id);
+    const turns = Array.isArray(result?.interactions) ? result.interactions : [];
+    if (!result?.success || turns.length === 0) {
+      return false;
+    }
+
+    const latest = turns[turns.length - 1];
+    detailConversationId = id;
+    detailTurnIndex = Number.isInteger(latest?.turn_index) && latest.turn_index > 0
+      ? latest.turn_index
+      : turns.length;
+    detailMessages = buildMessagesFromTurns(turns);
+    detailInitialInputSeed = resolveInitialInputSeedFromTurns(turns);
+    detailInitialAttachmentsSeed = null;
+    return detailMessages.length > 0;
+  } catch (_error) {
     return false;
   }
 }
@@ -1757,10 +1986,28 @@ async function toggleHeaderTheme() {
  */
 function finalizeStreamedTurn(responseText) {
   const timestampIso = new Date().toISOString();
+  const nextMessages = [...detailMessages];
+
   if (pendingRequestMessages.length > 0) {
-    detailMessages = pendingRequestMessages.map((item) => createChatMessage(item.role, item.content, timestampIso));
+    if (nextMessages.length === 0) {
+      pendingRequestMessages.forEach((item) => {
+        nextMessages.push(createChatMessage(item.role, item.content, timestampIso));
+      });
+    } else {
+      const lastPending = pendingRequestMessages[pendingRequestMessages.length - 1];
+      const lastExisting = nextMessages[nextMessages.length - 1];
+      if (
+        !lastExisting
+        || lastExisting.role !== lastPending.role
+        || lastExisting.content !== lastPending.content
+      ) {
+        nextMessages.push(createChatMessage(lastPending.role, lastPending.content, timestampIso));
+      }
+    }
   }
-  detailMessages.push(createChatMessage('assistant', responseText || '', timestampIso));
+
+  nextMessages.push(createChatMessage('assistant', responseText || '', timestampIso));
+  detailMessages = nextMessages;
 }
 
 /**
@@ -1797,9 +2044,21 @@ async function sendMainDetailMessage() {
 
   let promptText = userText;
   let requestMessages = [];
+  let requestAttachments = [];
+  if (!detailMessages.length && detailConversationId) {
+    await restoreDetailMessagesFromConversation(detailConversationId);
+  }
+  try {
+    requestAttachments = await buildAttachmentParts(detailAttachments);
+  } catch (error) {
+    showNotification(error?.message || 'Failed to prepare attachments.', 'error');
+    return;
+  }
 
   if (!detailMessages.length) {
     promptText = buildInitialPrompt(tool, userText);
+    detailInitialInputSeed = userText;
+    detailInitialAttachmentsSeed = cloneAttachmentEntries(detailAttachments);
     requestMessages = [{ role: 'user', content: promptText }];
   } else {
     requestMessages = [...toRequestMessages(detailMessages), { role: 'user', content: userText }];
@@ -1831,7 +2090,7 @@ async function sendMainDetailMessage() {
       model,
       conversationId: detailConversationId,
       turnIndex: detailTurnIndex > 0 ? detailTurnIndex + 1 : 1,
-      attachments: buildAttachmentParts(),
+      attachments: requestAttachments,
       enableWebSearch: Boolean(chatWebSearchEnabled),
       temperature: settings?.temperature,
       maxTokens: settings?.maxTokens,
@@ -1876,8 +2135,18 @@ async function sendReviewInitialMessage() {
     return;
   }
 
+  let requestAttachments = [];
+  try {
+    requestAttachments = await buildAttachmentParts(detailAttachments);
+  } catch (error) {
+    showNotification(error?.message || 'Failed to prepare attachments.', 'error');
+    return;
+  }
+
   reviewHasStartedInitialRequest = true;
   reviewInitialPromptText = promptText;
+  detailInitialInputSeed = composedInputText;
+  detailInitialAttachmentsSeed = cloneAttachmentEntries(detailAttachments);
   pendingRequestMessages = [{ role: 'user', content: promptText }];
   pendingAssistantText = '';
   detailMessages = [];
@@ -1900,7 +2169,7 @@ async function sendReviewInitialMessage() {
       model,
       conversationId: nextTurn.conversationId,
       turnIndex: nextTurn.turnIndex,
-      attachments: buildAttachmentParts(),
+      attachments: requestAttachments,
       enableWebSearch: Boolean(chatWebSearchEnabled),
       temperature: settings?.temperature,
       maxTokens: settings?.maxTokens,
@@ -1934,9 +2203,19 @@ async function sendReviewFollowupMessage() {
     showNotification('Please select a model before sending a message.', 'error');
     return;
   }
+  if (!detailMessages.length && detailConversationId) {
+    await restoreDetailMessagesFromConversation(detailConversationId);
+  }
 
   const historyMessages = toRequestMessages(detailMessages);
   const requestMessages = [...historyMessages, { role: 'user', content: followupText }];
+  let requestAttachments = [];
+  try {
+    requestAttachments = await buildAttachmentParts(detailAttachments);
+  } catch (error) {
+    showNotification(error?.message || 'Failed to prepare attachments.', 'error');
+    return;
+  }
 
   pendingRequestMessages = requestMessages;
   pendingAssistantText = '';
@@ -1958,7 +2237,7 @@ async function sendReviewFollowupMessage() {
       model,
       conversationId: nextTurn.conversationId,
       turnIndex: nextTurn.turnIndex,
-      attachments: buildAttachmentParts(),
+      attachments: requestAttachments,
       enableWebSearch: Boolean(chatWebSearchEnabled),
       temperature: settings?.temperature,
       maxTokens: settings?.maxTokens,
@@ -2040,7 +2319,7 @@ function handleMainStreamComplete(payload) {
 /**
  * Validate one incoming review attachment item.
  * @param {unknown} item
- * @returns {{name: string, type: 'image'|'pdf', dataUrl: string}|null}
+ * @returns {{kind: 'inline', name: string, type: 'image'|'pdf', dataUrl: string}|null}
  */
 function normalizeIncomingReviewAttachment(item) {
   if (!item || typeof item !== 'object') return null;
@@ -2048,13 +2327,14 @@ function normalizeIncomingReviewAttachment(item) {
   const localType = item.type === 'image' ? 'image' : item.type === 'pdf' ? 'pdf' : null;
   const localDataUrl = typeof item.dataUrl === 'string' ? item.dataUrl.trim() : '';
   if (localType && localDataUrl.startsWith('data:')) {
-    return { name: localName, type: localType, dataUrl: localDataUrl };
+    return { kind: 'inline', name: localName, type: localType, dataUrl: localDataUrl };
   }
 
   if (item.type === 'image_url') {
     const imageDataUrl = typeof item?.image_url?.url === 'string' ? item.image_url.url.trim() : '';
     if (imageDataUrl.startsWith('data:image/')) {
       return {
+        kind: 'inline',
         name: localName === 'attachment' ? 'image' : localName,
         type: 'image',
         dataUrl: imageDataUrl
@@ -2071,6 +2351,7 @@ function normalizeIncomingReviewAttachment(item) {
       : localName;
     const fileType = fileDataUrl.startsWith('data:image/') ? 'image' : 'pdf';
     return {
+      kind: 'inline',
       name: fileName,
       type: fileType,
       dataUrl: fileDataUrl
@@ -2123,11 +2404,15 @@ async function hydrateReviewResumedConversation(conversationId) {
     detailConversationId = conversationId;
     detailTurnIndex = Number.isInteger(latest?.turn_index) && latest.turn_index > 0 ? latest.turn_index : turns.length;
     detailMessages = buildMessagesFromTurns(turns);
+    detailInitialInputSeed = resolveInitialInputSeedFromTurns(turns);
+    detailInitialAttachmentsSeed = null;
     pendingRequestMessages = [];
     pendingAssistantText = '';
     reviewHasStartedInitialRequest = true;
   } catch (_error) {
     reviewResumeHydrationFailed = true;
+    detailInitialInputSeed = null;
+    detailInitialAttachmentsSeed = null;
     detailMessages = [createChatMessage('assistant', 'Unable to restore this conversation. Select a different chat from history.')];
     pendingRequestMessages = [];
     pendingAssistantText = '';
@@ -2161,6 +2446,7 @@ async function handleEnterReviewMode(payload) {
   reviewInitialPromptText = '';
   reviewHasStartedInitialRequest = !reviewDeferInitialLlmStart;
   reviewResumeHydrationFailed = false;
+  detailInitialInputSeed = normalizeMessageContent(reviewCapturedText);
   preReviewSidebarCollapsed = getSessionBool(SESSION_KEY_SIDEBAR_COLLAPSED);
 
   const toolId = resolveReviewToolId(payload);
@@ -2188,6 +2474,9 @@ async function handleEnterReviewMode(payload) {
   detailAttachments = (Array.isArray(payload?.initialSelectedAttachments) ? payload.initialSelectedAttachments : [])
     .map((item) => normalizeIncomingReviewAttachment(item))
     .filter((item) => !!item);
+  if (forceNewConversation || !reuseCurrentChat) {
+    detailInitialAttachmentsSeed = cloneAttachmentEntries(detailAttachments);
+  }
   if (!preserveInFlightReviewRequest) {
     pendingRequestMessages = [];
     pendingAssistantText = '';
@@ -2260,6 +2549,7 @@ function handleExitReviewMode(payload) {
   reviewInitialPromptText = '';
   reviewResumeConversationMode = false;
   reviewResumeHydrationFailed = false;
+  detailInitialInputSeed = '';
   isReviewStreaming = false;
   pendingAssistantText = '';
   pendingRequestMessages = [];
@@ -2270,6 +2560,7 @@ function handleExitReviewMode(payload) {
     detailTurnIndex = 0;
     detailMessages = [];
     detailAttachments = [];
+    detailInitialAttachmentsSeed = [];
   }
 
   setUiMode('main');
@@ -2371,21 +2662,32 @@ async function handleProcessTemplateBackground(data) {
     detailMessages = [];
   }
   pendingRequestMessages = [{ role: 'user', content: buildPromptText(template, capturedText) }];
+  detailInitialInputSeed = normalizeMessageContent(capturedText);
   pendingAssistantText = '';
   isReviewStreaming = true;
   isMainStreaming = false;
   reviewHasStartedInitialRequest = true;
   reviewInitialPromptText = pendingRequestMessages[0].content;
-  if (initialAttachments.length > 0) {
-    detailAttachments = initialAttachments
-      .map((item) => normalizeIncomingReviewAttachment(item))
-      .filter((item) => !!item);
-  }
+  detailAttachments = initialAttachments
+    .map((item) => normalizeIncomingReviewAttachment(item))
+    .filter((item) => !!item);
+  detailInitialAttachmentsSeed = cloneAttachmentEntries(detailAttachments);
   renderAttachmentList();
   renderChatView();
   scrollMainChatToBottom();
 
   const settings = await window.electronAPI.getLlmSettings();
+  let requestAttachments = [];
+  try {
+    requestAttachments = await buildAttachmentParts(detailAttachments);
+  } catch (error) {
+    isReviewStreaming = false;
+    pendingRequestMessages = [];
+    pendingAssistantText = '';
+    renderChatView();
+    showNotification(error?.message || 'Failed to prepare attachments for background request.', 'error');
+    return;
+  }
   try {
     await window.electronAPI.requestLlmResponse({
       templateId: template.id,
@@ -2395,7 +2697,7 @@ async function handleProcessTemplateBackground(data) {
       model,
       conversationId: detailConversationId || undefined,
       turnIndex: detailTurnIndex > 0 ? detailTurnIndex + 1 : undefined,
-      attachments: initialAttachments,
+      attachments: requestAttachments,
       enableWebSearch: Boolean(template?.enableWebSearch ?? template?.enable_web_search),
       temperature: settings?.temperature,
       maxTokens: settings?.maxTokens,
@@ -2446,7 +2748,7 @@ function setupComposerListeners() {
 
     const files = Array.from(input.files || []);
     for (const file of files) {
-      const normalized = await readAttachmentFile(file);
+      const normalized = readAttachmentFile(file);
       if (normalized) detailAttachments.push(normalized);
     }
 
@@ -2478,7 +2780,7 @@ function setupComposerListeners() {
 
     const files = Array.from(event.dataTransfer?.files || []);
     for (const file of files) {
-      const normalized = await readAttachmentFile(file);
+      const normalized = readAttachmentFile(file);
       if (normalized) detailAttachments.push(normalized);
     }
     renderAttachmentList();

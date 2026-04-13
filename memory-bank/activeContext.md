@@ -256,6 +256,14 @@ Template hotkey implementation and centralized global shortcut orchestration.
 - Interaction event handling now preserves search correctness by refreshing query results when history search is active instead of applying local upserts.
 - Hotkey-triggered runs now carry explicit conversation intent (`forceNewConversation` vs `reuseCurrentChat`) from main process into workflow/review payloads, preventing hidden/tray launches from reusing old chat threads while keeping visible-window launches on the currently opened chat.
 - Review entry and background-run handlers now apply conversation intent before request dispatch, removing race-driven chat-state resets that previously caused transcript disappearance in the unified review interface.
+- Restored immediate parameter-change reruns in the unified main renderer chat flow (`src/renderer/app.js`): changing a `Params` select after chat start now re-posts immediately using the original first-turn input seed with updated parameter values.
+- Fixed parameter-rerun transcript consistency in unified chat (`src/renderer/app.js`): reruns now preserve existing `detailMessages` and append the new rerun turn instead of clearing the visible transcript, matching persisted history.
+- Added first-input seed tracking for active chats in main renderer state, hydrated across new chats, review entry/background runs, and history/resume opens (from persisted first-turn `input_text` when present), with safe no-op error messaging when legacy chats lack reconstructable required input.
+- Added first-turn attachment seed tracking for parameter reruns in `src/renderer/app.js`: reruns now replay preserved initial attachments instead of mutable composer attachments, and reruns now fail fast with explicit guidance when original attachment context is unavailable.
+- Refined attachment caching strategy in `src/renderer/app.js` + `electron/main.js`: local file attachments are now stored as file-path references in renderer state and converted to data URLs only at send time through a dedicated IPC bridge (`resolve-attachment-file`), while screenshot/IPC-sourced attachments remain inline data URLs.
+- Parameter reruns now resolve attachments only from preserved first-turn attachment entries (not live composer state), preventing accidental attachment drift across turns.
+- Fixed transcript regression in unified chat finalization (`finalizeStreamedTurn`): stream completion now preserves existing `detailMessages` history and appends only the in-flight user turn plus assistant response, preventing first-turn disappearance on subsequent sends.
+- Added follow-up send-state recovery in unified chat: when local `detailMessages` is unexpectedly empty but a `detailConversationId` exists, renderer now rehydrates turn history from persisted conversation data before composing the next send, preventing UI-only turn replacement while history remains correct.
 
 ## Near-Term Notes
 
