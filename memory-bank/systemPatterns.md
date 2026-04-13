@@ -156,6 +156,14 @@ interactions:
 - Model selector and history UI.
 - Settings modal (hotkey, API key, LLM params, history cleanup by time range).
 - Template catalog modal (local file and optional remote cache).
+- Main-window renderer now follows a composition-root + controller pattern:
+  - `src/renderer/app.js` is startup-only wiring.
+  - `src/renderer/modules/main-window/main-window-controller.js` owns runtime orchestration.
+  - `src/renderer/modules/main-window/main-window-state.js` owns instance runtime state.
+  - `request-session-service.js` centralizes main/review send pipelines.
+  - `stream-session-service.js` centralizes main/review streaming state transitions.
+  - `history-conversation-service.js` centralizes conversation build/upsert/hydration utilities.
+  - `attachment-service.js` centralizes attachment normalization/build/resolution.
 - Main renderer boot now loads modal partial HTML blocks (`src/renderer/modals/*.html`) into a dedicated `#modalRoot` container before modal listeners initialize.
 - Response review markdown Read mode intercepts anchor clicks and forwards URLs to main-process external opener IPC.
 - History module now supports debounced live query input and uses `search-interactions` IPC for non-empty query search.

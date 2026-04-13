@@ -11,6 +11,14 @@ Functional and stable on the OpenRouter API flow.
 
 ### April 2026
 
+- Started Stage A-C modularization of renderer `app.js`:
+  - `src/renderer/app.js` now acts as a thin startup/composition root for a new `MainWindowController`,
+  - extracted instance-based renderer runtime state into `src/renderer/modules/main-window/main-window-state.js`,
+  - added `RequestSessionService` for unified main/review send pipelines (`sendMainMessage`, `sendReviewInitialMessage`, `sendReviewFollowupMessage`, `rerunInitialWithParams`),
+  - added `StreamSessionService` for unified main/review stream update/complete and LLM error reset behavior,
+  - added `HistoryConversationService` for deterministic conversation build/upsert/hydration and first-turn seed recovery,
+  - added `AttachmentService` for attachment normalization, cloning, file-ref resolution, and request-part building.
+
 - Updated user-facing terminology across renderer surfaces from `Tool`/`Template` to `Action` (main shell labels, selector copy, modal labels, catalog/library copy, onboarding text, history messages, and import/export summaries), while keeping internal `template*` and `tool*` identifiers unchanged for compatibility.
 - Fixed attachment delivery regression after review-surface refactors by normalizing renderer attachment payloads (`image`/`pdf` + `dataUrl`) into OpenRouter payload parts (`image_url`/`file`) in main-process request handling.
 - Updated review attachment hydration to accept both local attachment payloads and OpenRouter-native attachment parts so deferred first sends preserve screenshot/file chips and outgoing attachments.
