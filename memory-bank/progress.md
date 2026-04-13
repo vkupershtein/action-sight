@@ -105,6 +105,19 @@ Functional and stable on the OpenRouter API flow.
   - hidden/tray hotkey launches now force a new conversation every time,
   - visible main-window hotkey launches now reuse the currently opened chat context,
   - review enter/background handlers now apply the intent before request dispatch to avoid state-order races that could hide prior messages in the chat surface while history still contained them.
+- Restored parameter-change auto-rerun parity after the unified review redesign:
+  - changing `Params` after chat start now immediately re-dispatches the initial prompt with updated parameter values in both main chat and embedded review modes,
+  - renderer now tracks one first-turn input seed per active chat and reuses it for reruns (`src/renderer/app.js`),
+  - history/resume hydration now reads first-turn `input_text` as rerun seed when available and surfaces a safe user-visible error for legacy chats where required original input cannot be reconstructed.
+- Fixed unified main-chat rerun transcript consistency in `src/renderer/app.js`: parameter reruns no longer clear `detailMessages` before send, so reruns append as new turns and stay aligned with conversation history.
+- Fixed follow-up transcript loss regression in the unified renderer: `finalizeStreamedTurn` no longer replaces full chat history from `pendingRequestMessages` and now safely appends streamed turns to existing `detailMessages`, preventing earlier turns from disappearing after second sends.
+- Added send-time conversation rehydration fallback for renderer state: when local transcript is empty but a conversation id exists, follow-up send paths now restore `detailMessages` from `getInteractionConversation` before composing request messages, resolving UI-only first-turn replacement while history already contains full turns.
+- Fixed parameter-rerun attachment drift in `src/renderer/app.js`: rerun requests now prefer a preserved first-turn attachment snapshot and no longer depend on cleared/mutable composer attachment state.
+- Implemented path-based local attachment caching with lazy send-time resolution:
+  - renderer now stores local uploads as file references (path + metadata) instead of immediate data URLs,
+  - added main/preload IPC bridge (`resolve-attachment-file`) that validates and converts referenced image/PDF files to data URLs only when a request is sent,
+  - screenshot/IPC attachments remain inline data URLs and continue to work without filesystem paths.
+- Parameter reruns now resolve attachments strictly from first-turn cached entries, so reruns no longer accidentally reuse live composer attachments.
 - Implemented Settings modal redesign to Direction C mock style with:
   - in-modal sidebar navigation + scrollable settings content layout,
   - section nav click-to-scroll and active-item sync on manual content scroll,
