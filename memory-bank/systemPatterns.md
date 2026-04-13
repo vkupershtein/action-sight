@@ -164,6 +164,9 @@ interactions:
   - `stream-session-service.js` centralizes main/review streaming state transitions.
   - `history-conversation-service.js` centralizes conversation build/upsert/hydration utilities.
   - `attachment-service.js` centralizes attachment normalization/build/resolution.
+  - `ui-mode-controller.js` centralizes mode/session transitions and review lifecycle side effects.
+  - `main-window-renderer.js` owns view-model-driven DOM presentation for main-window surfaces.
+  - `main-window-event-binder.js` owns DOM + IPC listener registration/teardown lifecycle.
 - Main renderer boot now loads modal partial HTML blocks (`src/renderer/modals/*.html`) into a dedicated `#modalRoot` container before modal listeners initialize.
 - Response review markdown Read mode intercepts anchor clicks and forwards URLs to main-process external opener IPC.
 - History module now supports debounced live query input and uses `search-interactions` IPC for non-empty query search.

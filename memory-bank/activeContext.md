@@ -4,7 +4,7 @@
 
 Template hotkey implementation and centralized global shortcut orchestration.
 
-**Last Updated**: April 12, 2026
+**Last Updated**: April 13, 2026
 
 ## Current State Summary
 
@@ -191,6 +191,11 @@ Template hotkey implementation and centralized global shortcut orchestration.
   - unified main/review send entrypoints through `RequestSessionService`,
   - unified main/review stream update/complete/error handling through `StreamSessionService`,
   - routed conversation grouping/upsert/hydration and attachment normalization/build paths through dedicated services while preserving existing IPC contracts and UI behavior targets.
+- Continued Stage D-E modularization for main-window renderer:
+  - added `src/renderer/modules/main-window/ui-mode-controller.js` to centralize `main` / `review-compact` / `review-expanded` transitions, review-session flag lifecycle, sidebar/context session persistence, and mode-linked UI side effects,
+  - added `src/renderer/modules/main-window/main-window-renderer.js` as an input-driven presenter layer for context/tool/history/chat/composer/render surfaces,
+  - added `src/renderer/modules/main-window/main-window-event-binder.js` as one lifecycle owner for DOM + IPC subscriptions with guarded one-time binding and teardown support,
+  - rewired `main-window-controller.js` to delegate mode transitions, rendering, and listener registration to the new modules while preserving existing send/stream/history workflows.
 
 - Updated renderer-facing terminology from `Tool` / `Template` to `Action` across main window, selector, modal, catalog/library, onboarding, history empty states, and settings import/export copy; internal model/IPC/database keys remain template-based for backward compatibility.
 - Restored attachment delivery after the review refactor by normalizing renderer attachment payloads (`image`/`pdf` + `dataUrl`) into OpenRouter content parts (`image_url`/`file`) in `electron/main.js` before routing and request dispatch.

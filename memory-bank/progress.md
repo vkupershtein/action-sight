@@ -5,7 +5,7 @@
 Functional and stable on the OpenRouter API flow.
 
 **Version**: 2.3.0
-**Last Updated**: April 12, 2026
+**Last Updated**: April 13, 2026
 
 ## Recent Milestones
 
@@ -18,6 +18,11 @@ Functional and stable on the OpenRouter API flow.
   - added `StreamSessionService` for unified main/review stream update/complete and LLM error reset behavior,
   - added `HistoryConversationService` for deterministic conversation build/upsert/hydration and first-turn seed recovery,
   - added `AttachmentService` for attachment normalization, cloning, file-ref resolution, and request-part building.
+- Continued Stage D-E modularization of main-window renderer runtime:
+  - added `src/renderer/modules/main-window/ui-mode-controller.js` for centralized UI mode/session transitions and review lifecycle state control,
+  - added `src/renderer/modules/main-window/main-window-renderer.js` for input-driven presenter rendering with no in-render domain mutation,
+  - added `src/renderer/modules/main-window/main-window-event-binder.js` for centralized DOM + IPC listener lifecycle ownership with teardown support,
+  - rewired `main-window-controller.js` to delegate mode/session state transitions, rendering, and event wiring to the extracted modules.
 
 - Updated user-facing terminology across renderer surfaces from `Tool`/`Template` to `Action` (main shell labels, selector copy, modal labels, catalog/library copy, onboarding text, history messages, and import/export summaries), while keeping internal `template*` and `tool*` identifiers unchanged for compatibility.
 - Fixed attachment delivery regression after review-surface refactors by normalizing renderer attachment payloads (`image`/`pdf` + `dataUrl`) into OpenRouter payload parts (`image_url`/`file`) in main-process request handling.
