@@ -180,6 +180,18 @@ Template hotkey implementation and centralized global shortcut orchestration.
 
 ## Recent Changes (April 2026)
 
+- Began `app.js` Stage A-C modularization rollout for main-window renderer:
+  - reduced `src/renderer/app.js` to a thin composition root that instantiates and starts `MainWindowController`,
+  - moved runtime implementation into `src/renderer/modules/main-window/main-window-controller.js` with instance-owned `MainWindowState`,
+  - extracted send/stream/history/attachment logic into dedicated modules:
+    - `request-session-service.js`
+    - `stream-session-service.js`
+    - `history-conversation-service.js`
+    - `attachment-service.js`
+  - unified main/review send entrypoints through `RequestSessionService`,
+  - unified main/review stream update/complete/error handling through `StreamSessionService`,
+  - routed conversation grouping/upsert/hydration and attachment normalization/build paths through dedicated services while preserving existing IPC contracts and UI behavior targets.
+
 - Updated renderer-facing terminology from `Tool` / `Template` to `Action` across main window, selector, modal, catalog/library, onboarding, history empty states, and settings import/export copy; internal model/IPC/database keys remain template-based for backward compatibility.
 - Restored attachment delivery after the review refactor by normalizing renderer attachment payloads (`image`/`pdf` + `dataUrl`) into OpenRouter content parts (`image_url`/`file`) in `electron/main.js` before routing and request dispatch.
 - Review attachment hydration now accepts both renderer-local and OpenRouter-native attachment shapes, so screenshot-injected and deferred attachments remain visible in chips and are re-sent correctly.
