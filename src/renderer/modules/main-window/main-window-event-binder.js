@@ -1,0 +1,523 @@
+/**
+ * Owns DOM and IPC listener registration for the main window lifecycle.
+ */
+export class MainWindowEventBinder {
+  /**
+   * Create one event binder.
+   * @param {{windowRef?: Window, documentRef?: Document, electronAPI?: object}} deps
+   */
+  constructor(deps = {}) {
+    this.windowRef = deps.windowRef || window;
+    this.documentRef = deps.documentRef || document;
+    this.electronAPI = deps.electronAPI || window.electronAPI;
+    this.teardownCallbacks = [];
+    this.boundScopes = new Set();
+  }
+
+  /**
+   * Register one composer listener group once.
+   * @param {object} deps
+   * @returns {void}
+   */
+  bindComposerListeners(deps) {
+    this._bindOnce('composer', () => {
+      const sendBtn = this.documentRef.getElementById('detailSendBtn');
+      const inputEl = this.documentRef.getElementById('detailComposerInput');
+      const addAttachmentBtn = this.documentRef.getElementById('detailAddAttachmentBtn');
+      const attachmentInput = this.documentRef.getElementById('detailAttachmentInput');
+      const attachmentList = this.documentRef.getElementById('detailAttachmentList');
+      const webBtn = this.documentRef.getElementById('webSearchToggleBtn');
+      const paramsBtn = this.documentRef.getElementById('paramsBtn');
+      const paramsPopover = this.documentRef.getElementById('paramsPopover');
+      const replaceBtn = this.documentRef.getElementById('reviewReplaceBtn');
+      const composer = this.documentRef.querySelector('.panel-composer');
+
+      this._listen(sendBtn, 'click', () => {
+        void deps.sendDetailMessage();
+      });
+
+      this._listen(inputEl, 'keydown', (event) => {
+        if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+        event.preventDefault();
+        void deps.sendDetailMessage();
+      });
+
+      this._listen(inputEl, 'input', () => {
+        deps.autoResizeComposerInput(inputEl);
+      });
+
+      this._listen(addAttachmentBtn, 'click', () => {
+        if (attachmentInput instanceof HTMLInputElement) attachmentInput.click();
+      });
+
+      this._listen(attachmentInput, 'change', (event) => {
+        const input = event.target;
+        if (!(input instanceof HTMLInputElement)) return;
+
+        const files = Array.from(input.files || []);
+        deps.appendAttachments(files);
+
+        input.value = '';
+        deps.renderAttachmentList();
+      });
+
+      this._listen(attachmentList, 'click', (event) => {
+        const target = event.target;
+        if (!(target instanceof Element)) return;
+        const removeBtn = target.closest('button[data-attachment-index]');
+        if (!(removeBtn instanceof HTMLElement)) return;
+        const index = Number(removeBtn.dataset.attachmentIndex);
+        if (!Number.isInteger(index) || index < 0) return;
+        deps.removeAttachmentAt(index);
+      });
+
+      this._listen(composer, 'dragenter', (event) => {
+        deps.preventDefaultDragBehavior(event);
+        deps.state.composerDragDepth += 1;
+        deps.setComposerDragState(true);
+      });
+
+      this._listen(composer, 'dragover', (event) => {
+        deps.preventDefaultDragBehavior(event);
+        deps.setComposerDragState(true);
+      });
+
+      this._listen(composer, 'dragleave', (event) => {
+        deps.preventDefaultDragBehavior(event);
+        deps.state.composerDragDepth = Math.max(0, deps.state.composerDragDepth - 1);
+        if (deps.state.composerDragDepth === 0) {
+          deps.setComposerDragState(false);
+        }
+      });
+
+      this._listen(composer, 'drop', (event) => {
+        deps.preventDefaultDragBehavior(event);
+        deps.state.composerDragDepth = 0;
+        deps.setComposerDragState(false);
+
+        const files = Array.from(event.dataTransfer?.files || []);
+        deps.appendAttachments(files);
+        deps.renderAttachmentList();
+      });
+
+      this._listen(webBtn, 'click', () => {
+        deps.state.chatWebSearchEnabled = !deps.state.chatWebSearchEnabled;
+        deps.renderWebSearchToggle();
+      });
+
+      this._listen(paramsBtn, 'click', () => {
+        deps.toggleParamsPopover();
+      });
+
+      this._listen(paramsPopover, 'change', (event) => {
+        const target = event.target;
+        if (!(target instanceof HTMLSelectElement)) return;
+        if (!target.classList.contains('param-select')) return;
+        const paramName = String(target.dataset.paramName || '').trim();
+        deps.handleParamSelectChange(paramName, target.value);
+      });
+
+      this._listen(replaceBtn, 'click', () => {
+        if (!deps.state.isReviewSession || !deps.state.reviewAllowReplace || deps.isAnyStreaming()) return;
+        if (deps.state.activeMessageEditId) {
+          deps.commitMessageEdit(deps.state.activeMessageEditId);
+        }
+        const replaceText = deps.getLatestAssistantMessageText();
+        if (!deps.normalizeMessageContent(replaceText)) return;
+        void this.electronAPI.replaceTextAndClose(replaceText);
+      });
+
+      this._listen(this.windowRef, 'resize', () => {
+        deps.positionParamsPopover();
+      });
+
+      deps.autoResizeComposerInput(inputEl);
+      deps.renderComposerSendButton();
+      deps.renderReviewReplaceBar();
+    });
+  }
+
+  /**
+   * Register one navigation listener group once.
+   * @param {object} deps
+   * @returns {void}
+   */
+  bindNavigationListeners(deps) {
+    this._bindOnce('navigation', () => {
+      const sidebarCollapseToggle = this.documentRef.getElementById('sidebarCollapseToggle');
+      const railToolsBtn = this.documentRef.getElementById('railToolsBtn');
+      const railHistoryBtn = this.documentRef.getElementById('railHistoryBtn');
+      const historySearchInput = this.documentRef.getElementById('railHistorySearchInput');
+      const settingsBtn = this.documentRef.getElementById('settingsBtn');
+      const connectStatusPill = this.documentRef.getElementById('connectStatusPill');
+      const themeToggleBtn = this.documentRef.getElementById('themeToggleBtn');
+      const reviewModeToggleBtn = this.documentRef.getElementById('reviewModeToggleBtn');
+      const contextToggleBtn = this.documentRef.getElementById('templateContextToggleBtn');
+      const modelPill = this.documentRef.getElementById('modelPill');
+      const modelDropdown = this.documentRef.getElementById('modelDropdown');
+      const toolsList = this.documentRef.getElementById('toolsList');
+      const historyList = this.documentRef.getElementById('railHistoryList');
+
+      this._listen(sidebarCollapseToggle, 'click', () => {
+        const sidebar = this.documentRef.getElementById('leftRail');
+        if (!sidebar) return;
+        const collapsed = sidebar.dataset.collapsed === 'true';
+        deps.setSidebarCollapsed(!collapsed);
+      });
+
+      this._listen(railToolsBtn, 'click', () => {
+        deps.setSidebarTab('tools');
+      });
+
+      this._listen(railHistoryBtn, 'click', () => {
+        deps.setSidebarTab('history');
+      });
+
+      this._listen(historySearchInput, 'input', (event) => {
+        const value = event.target instanceof HTMLInputElement ? event.target.value : '';
+        void deps.refreshHistoryList(value);
+      });
+
+      this._listen(settingsBtn, 'click', () => {
+        void deps.openSettingsModal();
+      });
+
+      this._listen(connectStatusPill, 'click', () => {
+        void deps.openSettingsModal({ section: 'openrouter' });
+      });
+
+      this._listen(themeToggleBtn, 'click', () => {
+        void deps.toggleHeaderTheme();
+      });
+
+      this._listen(reviewModeToggleBtn, 'click', () => {
+        void deps.toggleReviewLayoutMode();
+      });
+
+      this._listen(contextToggleBtn, 'click', () => {
+        deps.toggleContextPanel(true);
+      });
+
+      this._listen(modelPill, 'click', (event) => {
+        event.stopPropagation();
+        if (!modelDropdown) return;
+        const isVisible = modelDropdown.classList.contains('visible');
+        modelDropdown.classList.toggle('visible', !isVisible);
+      });
+
+      this._listen(toolsList, 'click', (event) => {
+        const target = event.target;
+        if (!(target instanceof Element)) return;
+
+        const pinBtn = target.closest('button[data-tool-pin-id]');
+        if (pinBtn instanceof HTMLElement) {
+          const toolId = Number(pinBtn.dataset.toolPinId);
+          if (Number.isInteger(toolId) && toolId > 0) {
+            deps.onToolPinToggle(toolId);
+          }
+          return;
+        }
+
+        const editBtn = target.closest('button[data-tool-edit-id]');
+        if (editBtn instanceof HTMLElement) {
+          const toolId = Number(editBtn.dataset.toolEditId);
+          if (Number.isInteger(toolId) && toolId > 0) {
+            deps.onToolEdit(toolId);
+          }
+          return;
+        }
+
+        const item = target.closest('.tool-item[data-tool-id]');
+        if (!(item instanceof HTMLElement)) return;
+        const toolId = Number(item.dataset.toolId);
+        if (Number.isInteger(toolId) && toolId > 0) {
+          deps.onToolSelect(toolId);
+        }
+      });
+
+      this._listen(historyList, 'click', (event) => {
+        const target = event.target;
+        if (!(target instanceof Element)) return;
+
+        const deleteBtn = target.closest('button[data-conversation-delete-id]');
+        if (deleteBtn instanceof HTMLElement) {
+          const conversationId = String(deleteBtn.dataset.conversationDeleteId || '').trim();
+          const title = String(deleteBtn.dataset.conversationTitle || 'Untitled Chat');
+          if (conversationId) {
+            deps.onHistoryDelete(conversationId, title);
+          }
+          return;
+        }
+
+        const item = target.closest('.history-item[data-conversation-id]');
+        if (!(item instanceof HTMLElement)) return;
+        const conversationId = String(item.dataset.conversationId || '').trim();
+        if (conversationId) {
+          deps.onHistoryOpen(conversationId);
+        }
+      });
+
+      this._listen(this.documentRef, 'click', (event) => {
+        const target = event.target;
+        if (!(target instanceof Element)) return;
+        if (target.closest('#modelDropdown') || target.closest('#modelPill')) return;
+        const dropdown = this.documentRef.getElementById('modelDropdown');
+        if (dropdown) dropdown.classList.remove('visible');
+      });
+
+      this._listen(this.documentRef, 'click', (event) => {
+        const target = event.target;
+        if (!(target instanceof Element)) return;
+        if (target.closest('#paramsPopover') || target.closest('#paramsBtn')) return;
+        deps.closeParamsPopover();
+      });
+    });
+  }
+
+  /**
+   * Register one chat-action listener group once.
+   * @param {object} deps
+   * @returns {void}
+   */
+  bindChatActionListeners(deps) {
+    this._bindOnce('chat-actions', () => {
+      const chatMessages = this.documentRef.getElementById('chatMessages');
+      if (!chatMessages) return;
+
+      this._listen(chatMessages, 'click', (event) => {
+        const target = event.target;
+        if (!(target instanceof HTMLElement)) return;
+
+        const editBtn = target.closest('.msg-edit-btn');
+        if (editBtn instanceof HTMLElement) {
+          const messageId = String(editBtn.dataset.messageId || '').trim();
+          deps.toggleMessageEdit(messageId);
+          return;
+        }
+
+        const copyBtn = target.closest('.msg-copy-btn');
+        if (copyBtn instanceof HTMLElement) {
+          const messageId = String(copyBtn.dataset.messageId || '').trim();
+          void deps.copyMessage(messageId);
+        }
+      });
+
+      this._listen(chatMessages, 'input', (event) => {
+        const target = event.target;
+        if (!(target instanceof HTMLTextAreaElement)) return;
+        if (!target.classList.contains('chat-msg-editor')) return;
+        deps.autoResizeTextarea(target);
+      });
+    });
+  }
+
+  /**
+   * Register one onboarding listener group once.
+   * @param {object} deps
+   * @returns {void}
+   */
+  bindOnboardingListeners(deps) {
+    this._bindOnce('onboarding', () => {
+      const gotItBtn = this.documentRef.getElementById('onboardingGotItBtn');
+      const closeBtn = this.documentRef.getElementById('closeOnboardingBtn');
+      const openSettingsBtn = this.documentRef.getElementById('onboardingOpenSettingsBtn');
+      const connectBtn = this.documentRef.getElementById('onboardingConnectOpenRouterBtn');
+      const overlay = this.documentRef.getElementById('onboardingOverlay');
+
+      const hideOnboardingOverlay = async () => {
+        const dontShow = this.documentRef.getElementById('dontShowOnboardingAgain');
+        if (dontShow instanceof HTMLInputElement && dontShow.checked) {
+          await this.electronAPI.setOnboardingSeen(true);
+        }
+        overlay?.classList.remove('active');
+        overlay?.setAttribute('aria-hidden', 'true');
+      };
+
+      const showOnboardingOverlay = (hotkey) => {
+        const hotkeyEl = this.documentRef.getElementById('onboardingHotkey');
+        if (hotkeyEl) hotkeyEl.textContent = hotkey ? deps.formatHotkeyForDisplay(hotkey) : 'your hotkey';
+        overlay?.classList.add('active');
+        overlay?.setAttribute('aria-hidden', 'false');
+      };
+
+      this._listen(gotItBtn, 'click', () => {
+        void hideOnboardingOverlay();
+      });
+
+      this._listen(closeBtn, 'click', () => {
+        void hideOnboardingOverlay();
+      });
+
+      this._listen(openSettingsBtn, 'click', () => {
+        void hideOnboardingOverlay();
+        void deps.openSettingsModal({ section: 'openrouter' });
+      });
+
+      this._listen(connectBtn, 'click', async () => {
+        await hideOnboardingOverlay();
+        const result = await this.electronAPI.startOpenRouterOAuth();
+        if (!result?.success) deps.showNotification(result?.error || 'OpenRouter login failed.', 'error');
+        else deps.showNotification('OpenRouter connected.', 'success');
+        await deps.refreshConnectStatus();
+      });
+
+      this._listen(overlay, 'click', (event) => {
+        if (event.target === overlay) void hideOnboardingOverlay();
+      });
+
+      this._bindIpcListener(() => this.electronAPI.onShowOnboarding, async (payload) => {
+        const fallbackHotkey = await this.electronAPI.getHotkey().catch(() => null);
+        showOnboardingOverlay(payload?.hotkey || fallbackHotkey);
+      });
+    });
+  }
+
+  /**
+   * Register one runtime-events listener group once.
+   * @param {object} deps
+   * @returns {void}
+   */
+  bindRuntimeEvents(deps) {
+    this._bindOnce('runtime-events', () => {
+      this._bindIpcListener(() => this.electronAPI.onSelectedTextCaptured, (text) => {
+        deps.setCurrentSelectedText(text);
+        deps.hideNotification();
+      });
+
+      this._bindIpcListener(() => this.electronAPI.onTextCaptureFailed, () => {
+        deps.showNotification('Could not capture selected text. Please try the global hotkey again.', 'error');
+      });
+
+      this._bindIpcListener(() => this.electronAPI.onProcessTemplateBackground, (payload) => {
+        void deps.handleProcessTemplateBackground(payload);
+      });
+
+      this._bindIpcListener(() => this.electronAPI.onMainResponseUpdate, (payload) => {
+        deps.handleMainStreamUpdate(payload);
+      });
+
+      this._bindIpcListener(() => this.electronAPI.onMainResponseComplete, (payload) => {
+        deps.handleMainStreamComplete(payload);
+      });
+
+      this._bindIpcListener(() => this.electronAPI.onEnterReviewMode, (payload) => {
+        void deps.handleEnterReviewMode(payload);
+      });
+
+      this._bindIpcListener(() => this.electronAPI.onExitReviewMode, (payload) => {
+        deps.handleExitReviewMode(payload);
+      });
+
+      this._bindIpcListener(() => this.electronAPI.onReviewResponseUpdate, (payload) => {
+        deps.handleReviewStreamUpdate(payload);
+      });
+
+      this._bindIpcListener(() => this.electronAPI.onReviewResponseComplete, (payload) => {
+        deps.handleReviewStreamComplete(payload);
+      });
+
+      this._bindIpcListener(() => this.electronAPI.onReviewLayoutUpdated, (payload) => {
+        deps.handleReviewLayoutUpdated(payload);
+      });
+
+      this._bindIpcListener(() => this.electronAPI.onOpenConversationInMain, (payload) => {
+        void deps.handleOpenConversationInMain(payload);
+      });
+
+      this._bindIpcListener(() => this.electronAPI.onInteractionCreated, (interaction) => {
+        void deps.handleInteractionCreated(interaction);
+      });
+
+      this._bindIpcListener(() => this.electronAPI.onInteractionUpdated, (interaction) => {
+        void deps.handleInteractionUpdated(interaction);
+      });
+
+      this._bindIpcListener(() => this.electronAPI.onLlmError, (payload) => {
+        deps.handleLlmError(payload);
+      });
+
+      this._bindIpcListener(() => this.electronAPI.onOpenRouterAuthChanged, () => {
+        void deps.refreshConnectStatus();
+      });
+
+      this._bindIpcListener(() => this.electronAPI.onAppThemeChanged, () => {
+        deps.renderThemeToggle();
+      });
+
+      this._listen(this.windowRef, 'history-bulk-deleted', () => {
+        void deps.refreshHistoryList(deps.getActiveHistoryQuery());
+      });
+
+      this._listen(this.windowRef, 'history-imported', () => {
+        void deps.refreshHistoryList(deps.getActiveHistoryQuery());
+      });
+
+      this._listen(this.windowRef, 'templates-changed', () => {
+        void deps.refreshTemplates();
+      });
+
+      this._listen(this.windowRef, 'hotkey-updated', (event) => {
+        const hotkey = String(event?.detail?.hotkey || '').trim();
+        void deps.refreshHotkeyChip(hotkey);
+      });
+    });
+  }
+
+  /**
+   * Remove registered DOM listeners and supported IPC listeners.
+   * @returns {void}
+   */
+  teardown() {
+    while (this.teardownCallbacks.length > 0) {
+      const callback = this.teardownCallbacks.pop();
+      try {
+        callback?.();
+      } catch (_error) {
+      }
+    }
+    this.boundScopes.clear();
+  }
+
+  /**
+   * Register one listener only once for one logical scope key.
+   * @param {string} key
+   * @param {Function} bindFn
+   * @returns {void}
+   */
+  _bindOnce(key, bindFn) {
+    if (this.boundScopes.has(key)) return;
+    bindFn();
+    this.boundScopes.add(key);
+  }
+
+  /**
+   * Register one DOM listener with teardown support.
+   * @param {EventTarget|null|undefined} target
+   * @param {string} eventName
+   * @param {Function} handler
+   * @param {object|boolean} [options]
+   * @returns {void}
+   */
+  _listen(target, eventName, handler, options) {
+    if (!target || typeof target.addEventListener !== 'function') return;
+    target.addEventListener(eventName, handler, options);
+    this.teardownCallbacks.push(() => {
+      target.removeEventListener(eventName, handler, options);
+    });
+  }
+
+  /**
+   * Register one IPC callback and capture optional teardown when exposed.
+   * @param {Function} accessor
+   * @param {Function} handler
+   * @returns {void}
+   */
+  _bindIpcListener(accessor, handler) {
+    const register = typeof accessor === 'function' ? accessor() : null;
+    if (typeof register !== 'function') return;
+    const maybeTeardown = register(handler);
+    if (typeof maybeTeardown === 'function') {
+      this.teardownCallbacks.push(maybeTeardown);
+    }
+  }
+}
