@@ -521,11 +521,11 @@ export class MainWindowController {
         const lastRequest = this.state.pendingRequestMessages[this.state.pendingRequestMessages.length - 1];
         const lastExisting = renderMessages[renderMessages.length - 1];
         if (!lastExisting || lastExisting.content !== lastRequest.content || lastExisting.role !== 'user') {
-          renderMessages.push(this._createChatMessage('user', lastRequest.content));
+          renderMessages.push(this.createChatMessage('user', lastRequest.content));
         }
       }
       if (this.state.pendingRequestMessages.length > 0 || normalizeMessageContent(this.state.pendingAssistantText)) {
-        renderMessages.push(this._createChatMessage('assistant', this.state.pendingAssistantText || '...'));
+        renderMessages.push(this.createChatMessage('assistant', this.state.pendingAssistantText || '...'));
       }
     }
 
@@ -1159,7 +1159,7 @@ export class MainWindowController {
     if (this.state.pendingRequestMessages.length > 0) {
       if (nextMessages.length === 0) {
         this.state.pendingRequestMessages.forEach((item) => {
-          nextMessages.push(this._createChatMessage(item.role, item.content, timestampIso));
+          nextMessages.push(this.createChatMessage(item.role, item.content, timestampIso));
         });
       } else {
         const lastPending = this.state.pendingRequestMessages[this.state.pendingRequestMessages.length - 1];
@@ -1169,12 +1169,12 @@ export class MainWindowController {
           || lastExisting.role !== lastPending.role
           || lastExisting.content !== lastPending.content
         ) {
-          nextMessages.push(this._createChatMessage(lastPending.role, lastPending.content, timestampIso));
+          nextMessages.push(this.createChatMessage(lastPending.role, lastPending.content, timestampIso));
         }
       }
     }
 
-    nextMessages.push(this._createChatMessage('assistant', responseText || '', timestampIso));
+    nextMessages.push(this.createChatMessage('assistant', responseText || '', timestampIso));
     this.state.detailMessages = nextMessages;
   }
 
@@ -1356,7 +1356,7 @@ export class MainWindowController {
       this.state.reviewResumeHydrationFailed = true;
       this.state.detailInitialInputSeed = null;
       this.state.detailInitialAttachmentsSeed = null;
-      this.state.detailMessages = [this._createChatMessage('assistant', 'Unable to restore this conversation. Select a different chat from history.')];
+      this.state.detailMessages = [this.createChatMessage('assistant', 'Unable to restore this conversation. Select a different chat from history.')];
       this.state.pendingRequestMessages = [];
       this.state.pendingAssistantText = '';
       return;
@@ -1458,7 +1458,7 @@ export class MainWindowController {
       }
       const initialResponseText = normalizeMessageContent(payload?.initialResponseText);
       if (initialResponseText) {
-        this.state.detailMessages.push(this._createChatMessage('assistant', initialResponseText));
+        this.state.detailMessages.push(this.createChatMessage('assistant', initialResponseText));
         this.state.reviewHasStartedInitialRequest = true;
       } else if (!this.state.reviewDeferInitialLlmStart) {
         this.state.isReviewStreaming = true;
