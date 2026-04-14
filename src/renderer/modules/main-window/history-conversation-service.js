@@ -4,17 +4,39 @@
 export class HistoryConversationService {
   /**
    * Create one conversation service instance.
-   * @param {{electronAPI: object, createChatMessage: Function}} deps
+   * @param {{electronAPI: object, createChatMessageFactory?: Function}} deps
    */
   constructor(deps = {}) {
     this.electronAPI = deps.electronAPI || window.electronAPI;
-    this.createChatMessage = deps.createChatMessage || ((role, content, timestampIso = '') => ({
+    this._createChatMessageFactory = deps.createChatMessageFactory || this._defaultCreateChatMessage;
+  }
+
+  /**
+   * Default chat message factory fallback.
+   * @param {string} role
+   * @param {string} content
+   * @param {string} timestampIso
+   * @returns {{id: string, role: string, content: string, timestampIso: string}}
+   */
+  _defaultCreateChatMessage(role, content, timestampIso = '') {
+    return {
       id: `msg-${Date.now()}-${Math.random().toString(16).slice(2)}`,
       role,
       content,
       timestampIso,
       isEditing: false
-    }));
+    };
+  }
+
+  /**
+   * Create one chat message using injected factory.
+   * @param {string} role
+   * @param {string} content
+   * @param {string} [timestampIso]
+   * @returns {{id: string, role: string, content: string, timestampIso: string}}
+   */
+  createChatMessage(role, content, timestampIso = '') {
+    return this._createChatMessageFactory(role, content, timestampIso);
   }
 
   /**
