@@ -8,7 +8,7 @@ export class HistoryConversationService {
    */
   constructor(deps = {}) {
     this.electronAPI = deps.electronAPI || window.electronAPI;
-    this._createChatMessageFactory = deps.createChatMessageFactory || this._defaultCreateChatMessage;
+    this.createChatMessageFactory = deps.createChatMessageFactory || this.defaultCreateChatMessage;
   }
 
   /**
@@ -18,7 +18,7 @@ export class HistoryConversationService {
    * @param {string} timestampIso
    * @returns {{id: string, role: string, content: string, timestampIso: string}}
    */
-  _defaultCreateChatMessage(role, content, timestampIso = '') {
+  defaultCreateChatMessage(role, content, timestampIso = '') {
     return {
       id: `msg-${Date.now()}-${Math.random().toString(16).slice(2)}`,
       role,
@@ -36,7 +36,7 @@ export class HistoryConversationService {
    * @returns {{id: string, role: string, content: string, timestampIso: string}}
    */
   createChatMessage(role, content, timestampIso = '') {
-    return this._createChatMessageFactory(role, content, timestampIso);
+    return this.createChatMessageFactory(role, content, timestampIso);
   }
 
   /**
