@@ -35,7 +35,6 @@ import {
   toTemplateId,
   normalizeTemplate,
   getToolShortcutLabel,
-  normalizeToolFeatureId,
   getSupportedToolFeatures,
   normalizeMessageContent,
   toRequestMessages,
@@ -65,7 +64,7 @@ export class MainWindowController {
     this.attachmentService = new AttachmentService({ electronAPI: window.electronAPI });
     this.historyConversationService = new HistoryConversationService({
       electronAPI: window.electronAPI,
-      createChatMessageFactory: (role, content, timestampIso = '') => this._createChatMessage(role, content, timestampIso)
+      createChatMessageFactory: (role, content, timestampIso = '') => this.createChatMessage(role, content, timestampIso)
     });
     this.requestSessionService = new RequestSessionService();
     this.streamSessionService = new StreamSessionService();
@@ -86,7 +85,7 @@ export class MainWindowController {
       sessionKeys: SESSION_KEYS,
       sidebarScrollableIds: SIDEBAR_SCROLLABLE_IDS,
       onReviewReplaceStateChanged: () => {
-        this._renderReviewReplaceBar();
+        this.renderReviewReplaceBar();
       }
     });
   }
@@ -98,7 +97,7 @@ export class MainWindowController {
    * @param {string} [timestampIso]
    * @returns {{id: string, role: string, content: string, timestampIso: string}}
    */
-  _createChatMessage(role, content, timestampIso = '') {
+  createChatMessage(role, content, timestampIso = '') {
     return {
       id: `msg-${Date.now()}-${Math.random().toString(16).slice(2)}`,
       role: role === 'assistant' ? 'assistant' : 'user',
@@ -111,7 +110,7 @@ export class MainWindowController {
    * Get active selected tool object.
    * @returns {object|null}
    */
-  _getSelectedTool() {
+  getSelectedTool() {
     const id = toTemplateId(this.state.selectedToolId);
     if (!id) return null;
     return this.state.templates.find((template) => Number(template.id) === id) || null;
@@ -122,7 +121,7 @@ export class MainWindowController {
    * @param {object} tool
    * @returns {Array<{label: string, active: boolean}>}
    */
-  _buildToolFeatureTags(tool) {
+  buildToolFeatureTags(tool) {
     const supportedFeatures = getSupportedToolFeatures(tool);
     const shortcutLabel = getToolShortcutLabel(tool);
     const supportsCoreFeature = ['chat', 'screenshot', 'web_search']
@@ -147,7 +146,7 @@ export class MainWindowController {
    * Build sidebar tool order with pinned tools first.
    * @returns {Array<object>}
    */
-  _getOrderedToolsForSidebar() {
+  getOrderedToolsForSidebar() {
     return getOrderedToolsForSidebar(this.state.templates, this.state.defaultTemplateId);
   }
 
@@ -156,7 +155,7 @@ export class MainWindowController {
    * @param {object} interaction
    * @returns {boolean}
    */
-  _upsertHistoryInteraction(interaction) {
+  upsertHistoryInteraction(interaction) {
     const upserted = this.historyConversationService.upsertInteraction(this.state.historyConversations, interaction);
     if (!upserted.updated) return false;
     this.state.historyConversations = upserted.conversations;
@@ -164,19 +163,10 @@ export class MainWindowController {
   }
 
   /**
-   * Build sorted conversation groups from interaction rows.
-   * @param {Array<object>} rows
-   * @returns {Array<object>}
-   */
-  _buildConversations(rows) {
-    return this.historyConversationService.buildConversations(rows);
-  }
-
-  /**
    * Load and inject modal partial HTML blocks.
    * @returns {Promise<void>}
    */
-  async _loadModalPartials() {
+  async loadModalPartials() {
     const modalRoot = document.getElementById('modalRoot');
     if (!modalRoot || !window.electronAPI?.getRendererPartial) return;
 
@@ -192,7 +182,7 @@ export class MainWindowController {
    * @param {Date} right
    * @returns {boolean}
    */
-  _isSameCalendarDay(left, right) {
+  isSameCalendarDay(left, right) {
     return (
       left.getFullYear() === right.getFullYear()
       && left.getMonth() === right.getMonth()
@@ -205,7 +195,7 @@ export class MainWindowController {
    * @param {string} value
    * @returns {string}
    */
-  _formatHistoryRailTimestamp(value) {
+  formatHistoryRailTimestamp(value) {
     const timestamp = Date.parse(value || '');
     if (!Number.isFinite(timestamp)) return '';
 
@@ -214,10 +204,10 @@ export class MainWindowController {
     const yesterday = new Date(now);
     yesterday.setDate(now.getDate() - 1);
 
-    if (this._isSameCalendarDay(date, now)) {
+    if (this.isSameCalendarDay(date, now)) {
       return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     }
-    if (this._isSameCalendarDay(date, yesterday)) return 'Yesterday';
+    if (this.isSameCalendarDay(date, yesterday)) return 'Yesterday';
 
     const ageInDays = Math.floor(
       (
@@ -231,48 +221,12 @@ export class MainWindowController {
   }
 
   /**
-   * Normalize one template object from IPC.
-   * @param {object} template
-   * @returns {object}
-   */
-  _normalizeTemplate(template) {
-    return normalizeTemplate(template);
-  }
-
-  /**
-   * Extract display-ready shortcut label for one tool.
-   * @param {object} tool
-   * @returns {string}
-   */
-  _getToolShortcutLabel(tool) {
-    return getToolShortcutLabel(tool);
-  }
-
-  /**
-   * Normalize one raw feature key into canonical id.
-   * @param {unknown} value
-   * @returns {string}
-   */
-  _normalizeToolFeatureId(value) {
-    return normalizeToolFeatureId(value);
-  }
-
-  /**
-   * Resolve one normalized supported-feature id set from tool metadata.
-   * @param {object} tool
-   * @returns {Set<string>}
-   */
-  _getSupportedToolFeatures(tool) {
-    return getSupportedToolFeatures(tool);
-  }
-
-  /**
    * Build first-turn prompt from tool template.
    * @param {object} tool
    * @param {string} inputText
    * @returns {string}
    */
-  _buildInitialPrompt(tool, inputText) {
+  buildInitialPrompt(tool, inputText) {
     let promptText = replaceInputPlaceholder(tool.prompt || '', inputText || '');
     promptText = replaceParameters(promptText, getTemplateParams(tool.id));
     return promptText;
@@ -283,7 +237,7 @@ export class MainWindowController {
    * @param {string} typedText
    * @returns {string}
    */
-  _buildReviewComposedInputText(typedText) {
+  buildReviewComposedInputText(typedText) {
     const typed = normalizeMessageContent(typedText);
     const captured = normalizeMessageContent(this.state.reviewCapturedText);
 
@@ -302,7 +256,7 @@ export class MainWindowController {
    * @param {string} composedInputText
    * @returns {boolean}
    */
-  _canSendInitialReviewPrompt(tool, composedInputText) {
+  canSendInitialReviewPrompt(tool, composedInputText) {
     if (!tool) return false;
     if (!containsInputPlaceholder(tool.prompt || '')) return true;
     if (normalizeMessageContent(composedInputText).length > 0) return true;
@@ -313,7 +267,7 @@ export class MainWindowController {
    * Reserve conversation id and next turn index.
    * @returns {{conversationId: string, turnIndex: number}}
    */
-  _reserveNextTurnPayload() {
+  reserveNextTurnPayload() {
     if (!this.state.detailConversationId) {
       this.state.detailConversationId = createConversationId(window);
     }
@@ -330,7 +284,7 @@ export class MainWindowController {
    * @param {Array<File>} files
    * @returns {void}
    */
-  _appendComposerAttachments(files) {
+  appendComposerAttachments(files) {
     const selectedFiles = Array.isArray(files) ? files : [];
     selectedFiles.forEach((file) => {
       const normalized = this.attachmentService.normalizeLocalFile(file);
@@ -343,10 +297,10 @@ export class MainWindowController {
    * @param {number} index
    * @returns {void}
    */
-  _removeComposerAttachmentAt(index) {
+  removeComposerAttachmentAt(index) {
     if (!Number.isInteger(index) || index < 0) return;
     this.state.detailAttachments = this.state.detailAttachments.filter((_, itemIndex) => itemIndex !== index);
-    this._renderAttachmentList();
+    this.renderAttachmentList();
   }
 
   /**
@@ -355,8 +309,8 @@ export class MainWindowController {
    * @param {string} value
    * @returns {void}
    */
-  _handleParamPopoverSelectChange(paramName, value) {
-    const tool = this._getSelectedTool();
+  handleParamPopoverSelectChange(paramName, value) {
+    const tool = this.getSelectedTool();
     if (!tool) return;
     const name = String(paramName || '').trim();
     if (!name) return;
@@ -364,17 +318,17 @@ export class MainWindowController {
     const next = getTemplateParams(tool.id);
     next[name] = value;
     setTemplateParams(tool.id, next);
-    if (this._isAnyStreaming()) return;
+    if (this.isAnyStreaming()) return;
     if (this.state.isReviewSession && this.state.reviewDeferInitialLlmStart && !this.state.reviewHasStartedInitialRequest) return;
     if (this.state.detailMessages.length === 0) return;
-    void this._rerunInitialPromptWithUpdatedParams();
+    void this.rerunInitialPromptWithUpdatedParams();
   }
 
   /**
    * Resolve whether any active chat stream is in progress.
    * @returns {boolean}
    */
-  _isAnyStreaming() {
+  isAnyStreaming() {
     return this.state.isMainStreaming || this.state.isReviewStreaming;
   }
 
@@ -382,12 +336,12 @@ export class MainWindowController {
    * Render context panel metadata from current tool.
    * @returns {void}
    */
-  _renderContextPanel() {
-    const tool = this._getSelectedTool();
+  renderContextPanel() {
+    const tool = this.getSelectedTool();
     this.mainWindowRenderer.renderContextPanel({
       name: tool ? String(tool.name || '') : 'Action',
       prompt: tool ? String(tool.prompt || '').trim() : '',
-      tags: tool ? this._buildToolFeatureTags(tool) : []
+      tags: tool ? this.buildToolFeatureTags(tool) : []
     });
   }
 
@@ -395,7 +349,7 @@ export class MainWindowController {
    * Render attachment chips.
    * @returns {void}
    */
-  _renderAttachmentList() {
+  renderAttachmentList() {
     this.mainWindowRenderer.renderAttachmentList({
       attachments: this.state.detailAttachments
     });
@@ -406,7 +360,7 @@ export class MainWindowController {
    * @param {DragEvent} event
    * @returns {void}
    */
-  _preventDefaultDragBehavior(event) {
+  preventDefaultDragBehavior(event) {
     event.preventDefault();
     event.stopPropagation();
   }
@@ -416,7 +370,7 @@ export class MainWindowController {
    * @param {boolean} isActive
    * @returns {void}
    */
-  _setComposerDragState(isActive) {
+  setComposerDragState(isActive) {
     const composer = document.querySelector('.panel-composer');
     if (!(composer instanceof HTMLElement)) return;
     composer.classList.toggle('is-drag-active', Boolean(isActive));
@@ -426,7 +380,7 @@ export class MainWindowController {
    * Resolve latest assistant message text from transcript and pending stream buffer.
    * @returns {string}
    */
-  _getLatestAssistantMessageText() {
+  getLatestAssistantMessageText() {
     if (normalizeMessageContent(this.state.pendingAssistantText)) {
       return String(this.state.pendingAssistantText || '');
     }
@@ -443,11 +397,11 @@ export class MainWindowController {
    * Render review inline replace action visibility and state.
    * @returns {void}
    */
-  _renderReviewReplaceBar() {
-    const replaceText = normalizeMessageContent(this._getLatestAssistantMessageText());
+  renderReviewReplaceBar() {
+    const replaceText = normalizeMessageContent(this.getLatestAssistantMessageText());
     this.mainWindowRenderer.renderReviewReplaceBar({
       show: this.state.isReviewSession && this.state.reviewAllowReplace,
-      disabled: this._isAnyStreaming() || replaceText.length === 0
+      disabled: this.isAnyStreaming() || replaceText.length === 0
     });
   }
 
@@ -455,9 +409,9 @@ export class MainWindowController {
    * Render composer send/stop button state.
    * @returns {void}
    */
-  _renderComposerSendButton() {
+  renderComposerSendButton() {
     this.mainWindowRenderer.renderComposerSendButton({
-      streaming: this._isAnyStreaming()
+      streaming: this.isAnyStreaming()
     });
   }
 
@@ -465,15 +419,15 @@ export class MainWindowController {
    * Render tools list in sidebar tools tab.
    * @returns {void}
    */
-  _renderToolsList() {
-    const items = this._getOrderedToolsForSidebar().map((tool) => {
+  renderToolsList() {
+    const items = this.getOrderedToolsForSidebar().map((tool) => {
       const toolId = Number(tool.id);
       return {
         id: toolId,
         name: String(tool.name || ''),
         isPinned: Number(this.state.defaultTemplateId) === toolId,
         isActive: Number(this.state.selectedToolId) === toolId,
-        shortcutLabel: this._getToolShortcutLabel(tool)
+        shortcutLabel: getToolShortcutLabel(tool)
       };
     });
 
@@ -486,11 +440,11 @@ export class MainWindowController {
    * Render history list in sidebar history tab.
    * @returns {void}
    */
-  _renderHistoryRail() {
+  renderHistoryRail() {
     const items = this.state.historyConversations.map((conversation) => {
       const title = String(conversation?.latest?.template_name || '').trim() || 'Untitled Chat';
       const date = conversation?.latest?.updated_at || conversation?.latest?.created_at || '';
-      const dateText = this._formatHistoryRailTimestamp(date);
+      const dateText = this.formatHistoryRailTimestamp(date);
       const modelText = String(conversation?.latest?.model || '').trim() || 'Unknown model';
       const metaText = dateText ? `${dateText} - ${modelText}` : modelText;
       return {
@@ -510,7 +464,7 @@ export class MainWindowController {
    * Render web-search toggle state.
    * @returns {void}
    */
-  _renderWebSearchToggle() {
+  renderWebSearchToggle() {
     this.mainWindowRenderer.renderWebSearchToggle({
       enabled: this.state.chatWebSearchEnabled
     });
@@ -520,7 +474,7 @@ export class MainWindowController {
    * Render status bar with tool/chat counts.
    * @returns {void}
    */
-  _renderStatusBar() {
+  renderStatusBar() {
     this.mainWindowRenderer.renderStatusBar({
       toolsCount: this.state.templates.length,
       chatsCount: this.state.historyConversations.length
@@ -531,7 +485,7 @@ export class MainWindowController {
    * Render footer app version from main process metadata.
    * @returns {Promise<void>}
    */
-  async _renderStatusBarVersion() {
+  async renderStatusBarVersion() {
     const versionEl = document.getElementById('statusbarVersion');
     if (!versionEl) return;
     if (!window.electronAPI?.getAppVersion) return;
@@ -548,7 +502,7 @@ export class MainWindowController {
    * Scroll main chat viewport to the latest message.
    * @returns {void}
    */
-  _scrollMainChatToBottom() {
+  scrollMainChatToBottom() {
     const chatContainerEl = document.getElementById('chatContainer');
     const chatMessagesEl = document.getElementById('chatMessages');
     const scrollTarget = chatContainerEl || chatMessagesEl;
@@ -560,9 +514,9 @@ export class MainWindowController {
    * Render message stream or empty state.
    * @returns {void}
    */
-  _renderChatView() {
+  renderChatView() {
     const renderMessages = [...this.state.detailMessages];
-    if (this._isAnyStreaming()) {
+    if (this.isAnyStreaming()) {
       if (this.state.pendingRequestMessages.length > 0) {
         const lastRequest = this.state.pendingRequestMessages[this.state.pendingRequestMessages.length - 1];
         const lastExisting = renderMessages[renderMessages.length - 1];
@@ -582,8 +536,8 @@ export class MainWindowController {
       formatTimeLabel
     });
 
-    this._renderComposerSendButton();
-    this._renderReviewReplaceBar();
+    this.renderComposerSendButton();
+    this.renderReviewReplaceBar();
   }
 
   /**
@@ -591,7 +545,7 @@ export class MainWindowController {
    * @param {string} messageId
    * @returns {void}
    */
-  _commitMessageEdit(messageId) {
+  commitMessageEdit(messageId) {
     if (!messageId) return;
     const editor = document.querySelector(`.chat-msg-editor[data-message-id="${messageId}"]`);
     const nextContent = editor instanceof HTMLTextAreaElement ? editor.value : '';
@@ -600,7 +554,7 @@ export class MainWindowController {
       return { ...item, content: nextContent };
     });
     this.state.activeMessageEditId = '';
-    this._renderChatView();
+    this.renderChatView();
   }
 
   /**
@@ -608,17 +562,17 @@ export class MainWindowController {
    * @param {string} messageId
    * @returns {void}
    */
-  _toggleMessageEdit(messageId) {
+  toggleMessageEdit(messageId) {
     if (!messageId) return;
     if (this.state.activeMessageEditId === messageId) {
-      this._commitMessageEdit(messageId);
+      this.commitMessageEdit(messageId);
       return;
     }
     this.state.activeMessageEditId = messageId;
-    this._renderChatView();
+    this.renderChatView();
     const editor = document.querySelector(`.chat-msg-editor[data-message-id="${messageId}"]`);
     if (editor instanceof HTMLTextAreaElement) {
-      this._autoResizeTextarea(editor);
+      this.autoResizeTextarea(editor);
       editor.focus();
       editor.setSelectionRange(editor.value.length, editor.value.length);
     }
@@ -629,7 +583,7 @@ export class MainWindowController {
    * @param {string} messageId
    * @returns {Promise<void>}
    */
-  async _copyMessage(messageId) {
+  async copyMessage(messageId) {
     const message = this.state.detailMessages.find((item) => item.id === messageId);
     if (!message) return;
 
@@ -646,9 +600,9 @@ export class MainWindowController {
    * Render params popover content for active tool.
    * @returns {void}
    */
-  _renderParamsPopover() {
+  renderParamsPopover() {
     const popover = document.getElementById('paramsPopover');
-    const tool = this._getSelectedTool();
+    const tool = this.getSelectedTool();
     if (!popover) return;
 
     const params = tool ? extractParameters(tool.prompt || '') : [];
@@ -698,22 +652,22 @@ export class MainWindowController {
    * Rerun initial prompt with current parameter values.
    * @returns {Promise<void>}
    */
-  async _rerunInitialPromptWithUpdatedParams() {
+  async rerunInitialPromptWithUpdatedParams() {
     await this.requestSessionService.rerunInitialWithParams({
       state: this.state,
-      getSelectedTool: () => this._getSelectedTool(),
+      getSelectedTool: () => this.getSelectedTool(),
       normalizeMessageContent: (v) => normalizeMessageContent(v),
-      buildInitialPrompt: (tool, inputText) => this._buildInitialPrompt(tool, inputText),
+      buildInitialPrompt: (tool, inputText) => this.buildInitialPrompt(tool, inputText),
       toRequestMessages: (msgs) => toRequestMessages(msgs),
-      reserveNextTurnPayload: () => this._reserveNextTurnPayload(),
+      reserveNextTurnPayload: () => this.reserveNextTurnPayload(),
       attachmentService: this.attachmentService,
       supportsToolAttachments: (tool) => this.attachmentService.supportsToolAttachments(tool),
       getTemplateParams,
       replaceParameters,
       getSelectedModel,
       showNotification,
-      renderChatView: () => this._renderChatView(),
-      scrollMainChatToBottom: () => this._scrollMainChatToBottom()
+      renderChatView: () => this.renderChatView(),
+      scrollMainChatToBottom: () => this.scrollMainChatToBottom()
     });
   }
 
@@ -721,7 +675,7 @@ export class MainWindowController {
    * Toggle params popover visibility.
    * @returns {void}
    */
-  _toggleParamsPopover() {
+  toggleParamsPopover() {
     const button = document.getElementById('paramsBtn');
     const popover = document.getElementById('paramsPopover');
     if (!button || !popover) return;
@@ -732,16 +686,16 @@ export class MainWindowController {
       return;
     }
 
-    this._renderParamsPopover();
+    this.renderParamsPopover();
     popover.classList.add('is-visible');
-    this._positionParamsPopover();
+    this.positionParamsPopover();
   }
 
   /**
    * Close params popover when open.
    * @returns {void}
    */
-  _closeParamsPopover() {
+  closeParamsPopover() {
     const popover = document.getElementById('paramsPopover');
     if (!popover) return;
     popover.classList.remove('is-visible');
@@ -751,7 +705,7 @@ export class MainWindowController {
    * Position params popover above and horizontally centered to its trigger button.
    * @returns {void}
    */
-  _positionParamsPopover() {
+  positionParamsPopover() {
     const button = document.getElementById('paramsBtn');
     const popover = document.getElementById('paramsPopover');
     if (!button || !popover || !popover.classList.contains('is-visible')) return;
@@ -773,7 +727,7 @@ export class MainWindowController {
    * @param {HTMLTextAreaElement|null} textarea
    * @returns {void}
    */
-  _autoResizeTextarea(textarea) {
+  autoResizeTextarea(textarea) {
     if (!(textarea instanceof HTMLTextAreaElement)) return;
 
     const styles = window.getComputedStyle(textarea);
@@ -792,7 +746,7 @@ export class MainWindowController {
    * @param {number} toolId
    * @returns {void}
    */
-  _openToolAsNewChat(toolId) {
+  openToolAsNewChat(toolId) {
     const targetTool = this.state.templates.find((tool) => Number(tool.id) === Number(toolId));
     if (!targetTool) return;
 
@@ -810,7 +764,7 @@ export class MainWindowController {
     this.state.isReviewStreaming = false;
     this.state.activeMessageEditId = '';
     this.state.chatWebSearchEnabled = Boolean(targetTool.enableWebSearch);
-    this._closeParamsPopover();
+    this.closeParamsPopover();
 
     if (!this.state.hasManualContextOverride) {
       this.uiModeController.setContextCollapsed(false);
@@ -818,13 +772,13 @@ export class MainWindowController {
     }
 
     this.uiModeController.setSidebarTab('tools');
-    this._renderToolsList();
-    this._renderHistoryRail();
-    this._renderContextPanel();
-    this._renderAttachmentList();
-    this._renderWebSearchToggle();
-    this._renderStatusBar();
-    this._renderChatView();
+    this.renderToolsList();
+    this.renderHistoryRail();
+    this.renderContextPanel();
+    this.renderAttachmentList();
+    this.renderWebSearchToggle();
+    this.renderStatusBar();
+    this.renderChatView();
   }
 
   /**
@@ -833,7 +787,7 @@ export class MainWindowController {
    * @param {{notifyOnError?: boolean, focusComposer?: boolean}} [options]
    * @returns {Promise<boolean>}
    */
-  async _openHistoryConversation(conversationId, options = {}) {
+  async openHistoryConversation(conversationId, options = {}) {
     if (!conversationId) return false;
     const notifyOnError = options.notifyOnError !== false;
     const focusComposer = options.focusComposer !== false;
@@ -873,14 +827,14 @@ export class MainWindowController {
 
     this.uiModeController.maybeAutoCollapseContextPanel();
     this.uiModeController.setSidebarTab('history');
-    this._renderToolsList();
-    this._renderHistoryRail();
-    this._renderContextPanel();
-    this._renderAttachmentList();
-    this._renderWebSearchToggle();
-    this._renderChatView();
+    this.renderToolsList();
+    this.renderHistoryRail();
+    this.renderContextPanel();
+    this.renderAttachmentList();
+    this.renderWebSearchToggle();
+    this.renderChatView();
     if (focusComposer) {
-      this._focusDetailComposerInput();
+      this.focusDetailComposerInput();
     }
     return true;
   }
@@ -889,7 +843,7 @@ export class MainWindowController {
    * Focus the main composer input when available.
    * @returns {void}
    */
-  _focusDetailComposerInput() {
+  focusDetailComposerInput() {
     const inputEl = document.getElementById('detailComposerInput');
     if (!(inputEl instanceof HTMLTextAreaElement)) return;
     inputEl.focus();
@@ -902,7 +856,7 @@ export class MainWindowController {
    * @param {{templateId?: unknown, templateName?: unknown}} payload
    * @returns {number|null}
    */
-  _resolveRedirectToolId(payload) {
+  resolveRedirectToolId(payload) {
     const templateId = toTemplateId(payload?.templateId);
     if (templateId && this.state.templates.some((tool) => Number(tool.id) === templateId)) {
       return templateId;
@@ -924,20 +878,20 @@ export class MainWindowController {
    * @param {{conversationId?: unknown, templateId?: unknown, templateName?: unknown}} payload
    * @returns {Promise<void>}
    */
-  async _handleOpenConversationInMain(payload) {
+  async handleOpenConversationInMain(payload) {
     const conversationId = typeof payload?.conversationId === 'string' ? payload.conversationId.trim() : '';
 
     if (conversationId) {
-      const opened = await this._openHistoryConversation(conversationId, { notifyOnError: false, focusComposer: true });
+      const opened = await this.openHistoryConversation(conversationId, { notifyOnError: false, focusComposer: true });
       if (opened) {
         return;
       }
     }
 
-    const fallbackToolId = this._resolveRedirectToolId(payload);
+    const fallbackToolId = this.resolveRedirectToolId(payload);
     if (fallbackToolId) {
-      this._openToolAsNewChat(fallbackToolId);
-      this._focusDetailComposerInput();
+      this.openToolAsNewChat(fallbackToolId);
+      this.focusDetailComposerInput();
     }
 
     showNotification('Unable to open that chat. Opened the related action instead.', 'error');
@@ -949,7 +903,7 @@ export class MainWindowController {
    * @param {string} title
    * @returns {Promise<void>}
    */
-  async _handleDeleteHistoryConversation(conversationId, title) {
+  async handleDeleteHistoryConversation(conversationId, title) {
     if (!conversationId) return;
     if (!confirm(`Delete chat "${title}"?`)) return;
 
@@ -962,11 +916,11 @@ export class MainWindowController {
     if (this.state.selectedHistoryConversationId === conversationId) {
       const fallbackToolId = toTemplateId(this.state.selectedToolId) || toTemplateId(this.state.templates[0]?.id);
       if (fallbackToolId) {
-        this._openToolAsNewChat(fallbackToolId);
+        this.openToolAsNewChat(fallbackToolId);
       }
     }
 
-    await this._refreshHistoryList(this.state.activeHistoryQuery);
+    await this.refreshHistoryList(this.state.activeHistoryQuery);
     showNotification('Chat deleted.', 'info');
   }
 
@@ -974,9 +928,9 @@ export class MainWindowController {
    * Refresh templates and default pin status.
    * @returns {Promise<void>}
    */
-  async _refreshTemplates() {
+  async refreshTemplates() {
     const rawTemplates = await window.electronAPI.getTemplates();
-    this.state.templates = (Array.isArray(rawTemplates) ? rawTemplates : []).map((t) => this._normalizeTemplate(t));
+    this.state.templates = (Array.isArray(rawTemplates) ? rawTemplates : []).map((t) => normalizeTemplate(t));
     const rawDefault = await window.electronAPI.getDefaultTemplateId();
     this.state.defaultTemplateId = rawDefault ? Number(rawDefault) : null;
 
@@ -986,12 +940,12 @@ export class MainWindowController {
     }
 
     if (!currentStillExists && this.state.selectedToolId) {
-      this._openToolAsNewChat(this.state.selectedToolId);
+      this.openToolAsNewChat(this.state.selectedToolId);
     } else {
-      this._renderToolsList();
-      this._renderContextPanel();
+      this.renderToolsList();
+      this.renderContextPanel();
     }
-    this._renderStatusBar();
+    this.renderStatusBar();
   }
 
   /**
@@ -999,7 +953,7 @@ export class MainWindowController {
    * @param {number} toolId
    * @returns {Promise<void>}
    */
-  async _toggleDefaultTemplate(toolId) {
+  async toggleDefaultTemplate(toolId) {
     const nextId = Number(this.state.defaultTemplateId) === Number(toolId) ? '' : String(toolId);
     const result = await window.electronAPI.setDefaultTemplateId(nextId);
     if (!result?.success) {
@@ -1007,7 +961,7 @@ export class MainWindowController {
       return;
     }
     this.state.defaultTemplateId = result.id ? Number(result.id) : null;
-    this._renderToolsList();
+    this.renderToolsList();
   }
 
   /**
@@ -1015,20 +969,20 @@ export class MainWindowController {
    * @param {string} query
    * @returns {Promise<void>}
    */
-  async _refreshHistoryList(query = '') {
+  async refreshHistoryList(query = '') {
     this.state.activeHistoryQuery = query;
     const normalized = String(query || '').trim();
 
     if (normalized) {
       const result = await window.electronAPI.searchInteractions({ query: normalized, limit: 80, offset: 0 });
-      this.state.historyConversations = this._buildConversations(Array.isArray(result?.interactions) ? result.interactions : []);
+      this.state.historyConversations = this.historyConversationService.buildConversations(Array.isArray(result?.interactions) ? result.interactions : []);
     } else {
       const rows = await window.electronAPI.getInteractions(220);
-      this.state.historyConversations = this._buildConversations(rows);
+      this.state.historyConversations = this.historyConversationService.buildConversations(rows);
     }
 
-    this._renderHistoryRail();
-    this._renderStatusBar();
+    this.renderHistoryRail();
+    this.renderStatusBar();
   }
 
   /**
@@ -1036,15 +990,15 @@ export class MainWindowController {
    * @param {object} interaction
    * @returns {Promise<void>}
    */
-  async _handleInteractionCreated(interaction) {
+  async handleInteractionCreated(interaction) {
     if (String(this.state.activeHistoryQuery || '').trim()) {
-      await this._refreshHistoryList(this.state.activeHistoryQuery);
+      await this.refreshHistoryList(this.state.activeHistoryQuery);
       return;
     }
 
-    if (!this._upsertHistoryInteraction(interaction)) return;
-    this._renderHistoryRail();
-    this._renderStatusBar();
+    if (!this.upsertHistoryInteraction(interaction)) return;
+    this.renderHistoryRail();
+    this.renderStatusBar();
   }
 
   /**
@@ -1052,22 +1006,22 @@ export class MainWindowController {
    * @param {object} interaction
    * @returns {Promise<void>}
    */
-  async _handleInteractionUpdated(interaction) {
+  async handleInteractionUpdated(interaction) {
     if (String(this.state.activeHistoryQuery || '').trim()) {
-      await this._refreshHistoryList(this.state.activeHistoryQuery);
+      await this.refreshHistoryList(this.state.activeHistoryQuery);
       return;
     }
 
-    if (!this._upsertHistoryInteraction(interaction)) return;
-    this._renderHistoryRail();
-    this._renderStatusBar();
+    if (!this.upsertHistoryInteraction(interaction)) return;
+    this.renderHistoryRail();
+    this.renderStatusBar();
   }
 
   /**
    * Refresh connect status indicator text.
    * @returns {Promise<void>}
    */
-  async _refreshConnectStatus() {
+  async refreshConnectStatus() {
     const statusPill = document.getElementById('connectStatusPill');
     const statusDot = document.getElementById('statusDot');
     const statusText = document.getElementById('statusText');
@@ -1092,7 +1046,7 @@ export class MainWindowController {
    * @param {string} hotkey
    * @returns {string}
    */
-  _formatHotkeyLabel(hotkey) {
+  formatHotkeyLabel(hotkey) {
     const value = String(hotkey || '').trim();
     if (!value) return '';
     return formatHotkeyForDisplay(value).trim();
@@ -1103,7 +1057,7 @@ export class MainWindowController {
    * @param {string} formattedHotkey
    * @returns {void}
    */
-  _renderEmptyStateHotkeyHint(formattedHotkey) {
+  renderEmptyStateHotkeyHint(formattedHotkey) {
     const hintEl = document.getElementById('emptyStateHotkeyHint');
     if (!hintEl) return;
 
@@ -1134,23 +1088,23 @@ export class MainWindowController {
    * @param {string} [hotkeyOverride]
    * @returns {Promise<void>}
    */
-  async _refreshHotkeyChip(hotkeyOverride = '') {
+  async refreshHotkeyChip(hotkeyOverride = '') {
     const chip = document.getElementById('hotkey_chip');
     const override = String(hotkeyOverride || '').trim();
     if (!chip) {
-      this._renderEmptyStateHotkeyHint(this._formatHotkeyLabel(override));
+      this.renderEmptyStateHotkeyHint(this.formatHotkeyLabel(override));
       return;
     }
 
     try {
       const hotkey = override || await window.electronAPI.getHotkey();
-      const formattedHotkey = this._formatHotkeyLabel(hotkey);
+      const formattedHotkey = this.formatHotkeyLabel(hotkey);
       chip.textContent = formattedHotkey;
       chip.hidden = !formattedHotkey;
-      this._renderEmptyStateHotkeyHint(formattedHotkey);
+      this.renderEmptyStateHotkeyHint(formattedHotkey);
     } catch (_error) {
       chip.hidden = true;
-      this._renderEmptyStateHotkeyHint('');
+      this.renderEmptyStateHotkeyHint('');
     }
   }
 
@@ -1158,7 +1112,7 @@ export class MainWindowController {
    * Resolve current app theme from document state.
    * @returns {'light'|'dark'}
    */
-  _getCurrentAppTheme() {
+  getCurrentAppTheme() {
     return document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
   }
 
@@ -1166,9 +1120,9 @@ export class MainWindowController {
    * Render main-header theme toggle button state.
    * @returns {void}
    */
-  _renderThemeToggle() {
+  renderThemeToggle() {
     this.mainWindowRenderer.renderThemeToggle({
-      isDark: this._getCurrentAppTheme() === 'dark'
+      isDark: this.getCurrentAppTheme() === 'dark'
     });
   }
 
@@ -1176,20 +1130,20 @@ export class MainWindowController {
    * Toggle persisted app theme from main-header control.
    * @returns {Promise<void>}
    */
-  async _toggleHeaderTheme() {
-    const nextTheme = this._getCurrentAppTheme() === 'dark' ? 'light' : 'dark';
+  async toggleHeaderTheme() {
+    const nextTheme = this.getCurrentAppTheme() === 'dark' ? 'light' : 'dark';
     try {
       const result = await window.electronAPI.setAppTheme(nextTheme);
       if (!result?.success) {
         showNotification(result?.error || 'Failed to update app theme.', 'error');
-        this._renderThemeToggle();
+        this.renderThemeToggle();
         return;
       }
       applyThemeToDocument(result.theme || nextTheme);
-      this._renderThemeToggle();
+      this.renderThemeToggle();
     } catch (error) {
       showNotification(error?.message || 'Failed to update app theme.', 'error');
-      this._renderThemeToggle();
+      this.renderThemeToggle();
     }
   }
 
@@ -1198,7 +1152,7 @@ export class MainWindowController {
    * @param {string} responseText
    * @returns {void}
    */
-  _finalizeStreamedTurn(responseText) {
+  finalizeStreamedTurn(responseText) {
     const timestampIso = new Date().toISOString();
     const nextMessages = [...this.state.detailMessages];
 
@@ -1228,8 +1182,8 @@ export class MainWindowController {
    * Cancel active stream from composer stop button.
    * @returns {Promise<void>}
    */
-  async _cancelActiveStreamFromComposer() {
-    if (!this._isAnyStreaming()) return;
+  async cancelActiveStreamFromComposer() {
+    if (!this.isAnyStreaming()) return;
     try {
       await window.electronAPI.cancelResponseStreaming();
     } catch (error) {
@@ -1241,24 +1195,24 @@ export class MainWindowController {
    * Send one message for main-mode chat.
    * @returns {Promise<void>}
    */
-  async _sendMainDetailMessage() {
+  async sendMainDetailMessage() {
     const inputElement = document.getElementById('detailComposerInput');
     await this.requestSessionService.sendMainMessage({
       state: this.state,
-      getSelectedTool: () => this._getSelectedTool(),
+      getSelectedTool: () => this.getSelectedTool(),
       normalizeMessageContent: (v) => normalizeMessageContent(v),
-      buildInitialPrompt: (tool, inputText) => this._buildInitialPrompt(tool, inputText),
+      buildInitialPrompt: (tool, inputText) => this.buildInitialPrompt(tool, inputText),
       toRequestMessages: (msgs) => toRequestMessages(msgs),
       createConversationId: () => createConversationId(window),
       attachmentService: this.attachmentService,
       historyConversationService: this.historyConversationService,
       getSelectedModel,
       showNotification,
-      renderChatView: () => this._renderChatView(),
-      autoResizeComposerInput: (textarea) => this._autoResizeTextarea(textarea),
-      closeParamsPopover: () => this._closeParamsPopover(),
+      renderChatView: () => this.renderChatView(),
+      autoResizeComposerInput: (textarea) => this.autoResizeTextarea(textarea),
+      closeParamsPopover: () => this.closeParamsPopover(),
       maybeAutoCollapseContextPanel: () => this.uiModeController.maybeAutoCollapseContextPanel(),
-      scrollMainChatToBottom: () => this._scrollMainChatToBottom(),
+      scrollMainChatToBottom: () => this.scrollMainChatToBottom(),
       inputElement
     });
   }
@@ -1267,23 +1221,23 @@ export class MainWindowController {
    * Send one deferred initial review prompt.
    * @returns {Promise<void>}
    */
-  async _sendReviewInitialMessage() {
+  async sendReviewInitialMessage() {
     const inputElement = document.getElementById('detailComposerInput');
     await this.requestSessionService.sendReviewInitialMessage({
       state: this.state,
-      getSelectedTool: () => this._getSelectedTool(),
+      getSelectedTool: () => this.getSelectedTool(),
       normalizeMessageContent: (v) => normalizeMessageContent(v),
-      buildReviewComposedInputText: (typedText) => this._buildReviewComposedInputText(typedText),
-      canSendInitialReviewPrompt: (tool, composedInputText) => this._canSendInitialReviewPrompt(tool, composedInputText),
-      buildInitialPrompt: (tool, inputText) => this._buildInitialPrompt(tool, inputText),
-      reserveNextTurnPayload: () => this._reserveNextTurnPayload(),
+      buildReviewComposedInputText: (typedText) => this.buildReviewComposedInputText(typedText),
+      canSendInitialReviewPrompt: (tool, composedInputText) => this.canSendInitialReviewPrompt(tool, composedInputText),
+      buildInitialPrompt: (tool, inputText) => this.buildInitialPrompt(tool, inputText),
+      reserveNextTurnPayload: () => this.reserveNextTurnPayload(),
       attachmentService: this.attachmentService,
       getSelectedModel,
       showNotification,
-      renderChatView: () => this._renderChatView(),
-      autoResizeComposerInput: (textarea) => this._autoResizeTextarea(textarea),
+      renderChatView: () => this.renderChatView(),
+      autoResizeComposerInput: (textarea) => this.autoResizeTextarea(textarea),
       maybeAutoCollapseContextPanel: () => this.uiModeController.maybeAutoCollapseContextPanel(),
-      scrollMainChatToBottom: () => this._scrollMainChatToBottom(),
+      scrollMainChatToBottom: () => this.scrollMainChatToBottom(),
       inputElement
     });
   }
@@ -1292,21 +1246,21 @@ export class MainWindowController {
    * Send one follow-up message during review session.
    * @returns {Promise<void>}
    */
-  async _sendReviewFollowupMessage() {
+  async sendReviewFollowupMessage() {
     const inputElement = document.getElementById('detailComposerInput');
     await this.requestSessionService.sendReviewFollowupMessage({
       state: this.state,
-      getSelectedTool: () => this._getSelectedTool(),
+      getSelectedTool: () => this.getSelectedTool(),
       normalizeMessageContent: (v) => normalizeMessageContent(v),
       toRequestMessages: (msgs) => toRequestMessages(msgs),
-      reserveNextTurnPayload: () => this._reserveNextTurnPayload(),
+      reserveNextTurnPayload: () => this.reserveNextTurnPayload(),
       attachmentService: this.attachmentService,
       historyConversationService: this.historyConversationService,
       getSelectedModel,
       showNotification,
-      renderChatView: () => this._renderChatView(),
-      autoResizeComposerInput: (textarea) => this._autoResizeTextarea(textarea),
-      scrollMainChatToBottom: () => this._scrollMainChatToBottom(),
+      renderChatView: () => this.renderChatView(),
+      autoResizeComposerInput: (textarea) => this.autoResizeTextarea(textarea),
+      scrollMainChatToBottom: () => this.scrollMainChatToBottom(),
       inputElement
     });
   }
@@ -1315,23 +1269,23 @@ export class MainWindowController {
    * Send one message from the shared composer.
    * @returns {Promise<void>}
    */
-  async _sendDetailMessage() {
-    if (this._isAnyStreaming()) {
-      await this._cancelActiveStreamFromComposer();
+  async sendDetailMessage() {
+    if (this.isAnyStreaming()) {
+      await this.cancelActiveStreamFromComposer();
       return;
     }
 
     if (!this.state.isReviewSession) {
-      await this._sendMainDetailMessage();
+      await this.sendMainDetailMessage();
       return;
     }
 
     if (this.state.reviewDeferInitialLlmStart && !this.state.reviewHasStartedInitialRequest) {
-      await this._sendReviewInitialMessage();
+      await this.sendReviewInitialMessage();
       return;
     }
 
-    await this._sendReviewFollowupMessage();
+    await this.sendReviewFollowupMessage();
   }
 
   /**
@@ -1339,13 +1293,13 @@ export class MainWindowController {
    * @param {{responseText: string, conversationId: string, turnIndex: number}} payload
    * @returns {void}
    */
-  _handleMainStreamUpdate(payload) {
+  handleMainStreamUpdate(payload) {
     this.streamSessionService.handleUpdate({
       state: this.state,
       target: 'main',
       payload,
-      renderChatView: () => this._renderChatView(),
-      scrollMainChatToBottom: () => this._scrollMainChatToBottom()
+      renderChatView: () => this.renderChatView(),
+      scrollMainChatToBottom: () => this.scrollMainChatToBottom()
     });
   }
 
@@ -1354,19 +1308,19 @@ export class MainWindowController {
    * @param {{responseText: string, conversationId: string, turnIndex: number}} payload
    * @returns {void}
    */
-  _handleMainStreamComplete(payload) {
+  handleMainStreamComplete(payload) {
     void this.streamSessionService.handleComplete({
       state: this.state,
       target: 'main',
       payload,
       normalizeMessageContent: (v) => normalizeMessageContent(v),
-      finalizeStreamedTurn: (text) => this._finalizeStreamedTurn(text),
+      finalizeStreamedTurn: (text) => this.finalizeStreamedTurn(text),
       maybeAutoCollapseContextPanel: () => this.uiModeController.maybeAutoCollapseContextPanel(),
-      renderAttachmentList: () => this._renderAttachmentList(),
-      renderWebSearchToggle: () => this._renderWebSearchToggle(),
-      renderChatView: () => this._renderChatView(),
-      scrollMainChatToBottom: () => this._scrollMainChatToBottom(),
-      refreshHistoryList: (query) => this._refreshHistoryList(query)
+      renderAttachmentList: () => this.renderAttachmentList(),
+      renderWebSearchToggle: () => this.renderWebSearchToggle(),
+      renderChatView: () => this.renderChatView(),
+      scrollMainChatToBottom: () => this.scrollMainChatToBottom(),
+      refreshHistoryList: (query) => this.refreshHistoryList(query)
     });
   }
 
@@ -1375,7 +1329,7 @@ export class MainWindowController {
    * @param {{templateId?: unknown, templateName?: unknown}} payload
    * @returns {number|null}
    */
-  _resolveReviewToolId(payload) {
+  resolveReviewToolId(payload) {
     const directTemplateId = toTemplateId(payload?.templateId);
     if (directTemplateId && this.state.templates.some((tool) => Number(tool.id) === directTemplateId)) {
       return directTemplateId;
@@ -1395,7 +1349,7 @@ export class MainWindowController {
    * @param {string} conversationId
    * @returns {Promise<void>}
    */
-  async _hydrateReviewResumedConversation(conversationId) {
+  async hydrateReviewResumedConversation(conversationId) {
     this.state.reviewResumeHydrationFailed = false;
     const restored = await this.historyConversationService.restoreDetailState(conversationId);
     if (!restored.success || !restored.state) {
@@ -1428,13 +1382,13 @@ export class MainWindowController {
    * @param {object} payload
    * @returns {Promise<void>}
    */
-  async _handleEnterReviewMode(payload) {
+  async handleEnterReviewMode(payload) {
     if (!this.state.templates.length) {
-      await this._refreshTemplates();
+      await this.refreshTemplates();
     }
 
     const preserveInFlightReviewRequest = Boolean(
-      this._isAnyStreaming()
+      this.isAnyStreaming()
       && this.state.pendingRequestMessages.length > 0
       && !Boolean(payload?.deferInitialLlmStart)
       && !Boolean(payload?.resumeConversation)
@@ -1444,7 +1398,7 @@ export class MainWindowController {
     this.uiModeController.beginReviewSession(payload);
     this.state.detailInitialInputSeed = normalizeMessageContent(this.state.reviewCapturedText);
 
-    const toolId = this._resolveReviewToolId(payload);
+    const toolId = this.resolveReviewToolId(payload);
     if (toolId) {
       this.state.selectedToolId = toolId;
     }
@@ -1479,9 +1433,9 @@ export class MainWindowController {
       this.state.isReviewStreaming = false;
     }
     this.state.activeMessageEditId = '';
-    this._closeParamsPopover();
+    this.closeParamsPopover();
 
-    const tool = this._getSelectedTool();
+    const tool = this.getSelectedTool();
     this.state.chatWebSearchEnabled = Boolean(tool?.enableWebSearch ?? tool?.enable_web_search);
 
     if (!this.state.hasManualContextOverride) {
@@ -1493,11 +1447,11 @@ export class MainWindowController {
     const inputEl = document.getElementById('detailComposerInput');
     if (inputEl instanceof HTMLTextAreaElement) {
       inputEl.value = '';
-      this._autoResizeTextarea(inputEl);
+      this.autoResizeTextarea(inputEl);
     }
 
     if (this.state.reviewResumeConversationMode && this.state.detailConversationId) {
-      await this._hydrateReviewResumedConversation(this.state.detailConversationId);
+      await this.hydrateReviewResumedConversation(this.state.detailConversationId);
     } else {
       if (forceNewConversation || !reuseCurrentChat) {
         this.state.detailMessages = [];
@@ -1511,18 +1465,18 @@ export class MainWindowController {
       }
     }
 
-    this._renderToolsList();
-    this._renderHistoryRail();
-    this._renderContextPanel();
-    this._renderAttachmentList();
-    this._renderWebSearchToggle();
-    this._renderChatView();
-    this._scrollMainChatToBottom();
+    this.renderToolsList();
+    this.renderHistoryRail();
+    this.renderContextPanel();
+    this.renderAttachmentList();
+    this.renderWebSearchToggle();
+    this.renderChatView();
+    this.scrollMainChatToBottom();
 
     if (inputEl instanceof HTMLTextAreaElement && this.state.reviewDeferInitialLlmStart && !this.state.reviewHasStartedInitialRequest) {
       if (this.state.reviewCapturedText) {
         inputEl.value = this.state.reviewCapturedText;
-        this._autoResizeTextarea(inputEl);
+        this.autoResizeTextarea(inputEl);
       }
       inputEl.focus();
       inputEl.setSelectionRange(inputEl.value.length, inputEl.value.length);
@@ -1534,7 +1488,7 @@ export class MainWindowController {
    * @param {{reason?: string, clearChat?: boolean}} payload
    * @returns {void}
    */
-  _handleExitReviewMode(payload) {
+  handleExitReviewMode(payload) {
     this.uiModeController.endReviewSession();
 
     const clearChat = Boolean(payload?.clearChat);
@@ -1547,16 +1501,16 @@ export class MainWindowController {
     }
 
     this.uiModeController.setUiMode('main');
-    this._renderAttachmentList();
-    this._renderWebSearchToggle();
-    this._renderChatView();
+    this.renderAttachmentList();
+    this.renderWebSearchToggle();
+    this.renderChatView();
   }
 
   /**
    * Toggle compact/expanded review layout.
    * @returns {Promise<void>}
    */
-  async _toggleReviewLayoutMode() {
+  async toggleReviewLayoutMode() {
     if (!this.state.isReviewSession) return;
     const nextMode = this.state.uiMode === 'review-compact' ? 'review-expanded' : 'review-compact';
     this.uiModeController.setUiMode(nextMode);
@@ -1570,13 +1524,13 @@ export class MainWindowController {
    * @param {{responseText: string, conversationId: string, turnIndex: number}} payload
    * @returns {void}
    */
-  _handleReviewStreamUpdate(payload) {
+  handleReviewStreamUpdate(payload) {
     this.streamSessionService.handleUpdate({
       state: this.state,
       target: 'review',
       payload,
-      renderChatView: () => this._renderChatView(),
-      scrollMainChatToBottom: () => this._scrollMainChatToBottom()
+      renderChatView: () => this.renderChatView(),
+      scrollMainChatToBottom: () => this.scrollMainChatToBottom()
     });
   }
 
@@ -1585,18 +1539,18 @@ export class MainWindowController {
    * @param {{responseText: string, conversationId: string, turnIndex: number}} payload
    * @returns {void}
    */
-  _handleReviewStreamComplete(payload) {
+  handleReviewStreamComplete(payload) {
     void this.streamSessionService.handleComplete({
       state: this.state,
       target: 'review',
       payload,
       normalizeMessageContent: (v) => normalizeMessageContent(v),
-      finalizeStreamedTurn: (text) => this._finalizeStreamedTurn(text),
+      finalizeStreamedTurn: (text) => this.finalizeStreamedTurn(text),
       maybeAutoCollapseContextPanel: () => this.uiModeController.maybeAutoCollapseContextPanel(),
-      renderAttachmentList: () => this._renderAttachmentList(),
-      renderWebSearchToggle: () => this._renderWebSearchToggle(),
-      renderChatView: () => this._renderChatView(),
-      scrollMainChatToBottom: () => this._scrollMainChatToBottom()
+      renderAttachmentList: () => this.renderAttachmentList(),
+      renderWebSearchToggle: () => this.renderWebSearchToggle(),
+      renderChatView: () => this.renderChatView(),
+      scrollMainChatToBottom: () => this.scrollMainChatToBottom()
     });
   }
 
@@ -1606,7 +1560,7 @@ export class MainWindowController {
    * @param {string} capturedText
    * @returns {string}
    */
-  _buildPromptText(template, capturedText) {
+  buildPromptText(template, capturedText) {
     let promptText = replaceInputPlaceholder(template.prompt, capturedText);
     promptText = replaceParameters(promptText, getTemplateParams(template.id));
     return promptText;
@@ -1617,7 +1571,7 @@ export class MainWindowController {
    * @param {object} data
    * @returns {Promise<void>}
    */
-  async _handleProcessTemplateBackground(data) {
+  async handleProcessTemplateBackground(data) {
     const template = data?.template;
     const capturedText = data?.capturedText || '';
     const initialAttachments = Array.isArray(data?.initialAttachments) ? data.initialAttachments : [];
@@ -1637,7 +1591,7 @@ export class MainWindowController {
       this.state.detailTurnIndex = 0;
       this.state.detailMessages = [];
     }
-    this.state.pendingRequestMessages = [{ role: 'user', content: this._buildPromptText(template, capturedText) }];
+    this.state.pendingRequestMessages = [{ role: 'user', content: this.buildPromptText(template, capturedText) }];
     this.state.detailInitialInputSeed = normalizeMessageContent(capturedText);
     this.state.pendingAssistantText = '';
     this.state.isReviewStreaming = true;
@@ -1648,9 +1602,9 @@ export class MainWindowController {
       .map((item) => this.attachmentService.normalizeIncoming(item))
       .filter((item) => !!item);
     this.state.detailInitialAttachmentsSeed = this.attachmentService.cloneEntries(this.state.detailAttachments);
-    this._renderAttachmentList();
-    this._renderChatView();
-    this._scrollMainChatToBottom();
+    this.renderAttachmentList();
+    this.renderChatView();
+    this.scrollMainChatToBottom();
 
     const settings = await window.electronAPI.getLlmSettings();
     let requestAttachments = [];
@@ -1660,7 +1614,7 @@ export class MainWindowController {
       this.state.isReviewStreaming = false;
       this.state.pendingRequestMessages = [];
       this.state.pendingAssistantText = '';
-      this._renderChatView();
+      this.renderChatView();
       showNotification(error?.message || 'Failed to prepare attachments for background request.', 'error');
       return;
     }
@@ -1683,7 +1637,7 @@ export class MainWindowController {
       this.state.isReviewStreaming = false;
       this.state.pendingRequestMessages = [];
       this.state.pendingAssistantText = '';
-      this._renderChatView();
+      this.renderChatView();
       showNotification(error?.message || 'Failed to send background review request.', 'error');
     }
   }
@@ -1692,26 +1646,26 @@ export class MainWindowController {
    * Setup composer button and input listeners.
    * @returns {void}
    */
-  _setupComposerListeners() {
+  setupComposerListeners() {
     this.eventBinder.bindComposerListeners({
       state: this.state,
-      sendDetailMessage: () => this._sendDetailMessage(),
-      autoResizeComposerInput: (textarea) => this._autoResizeTextarea(textarea),
-      appendAttachments: (files) => this._appendComposerAttachments(files),
-      removeAttachmentAt: (index) => this._removeComposerAttachmentAt(index),
-      renderAttachmentList: () => this._renderAttachmentList(),
-      preventDefaultDragBehavior: (event) => this._preventDefaultDragBehavior(event),
-      setComposerDragState: (isActive) => this._setComposerDragState(isActive),
-      renderWebSearchToggle: () => this._renderWebSearchToggle(),
-      toggleParamsPopover: () => this._toggleParamsPopover(),
-      handleParamSelectChange: (paramName, value) => this._handleParamPopoverSelectChange(paramName, value),
-      commitMessageEdit: (messageId) => this._commitMessageEdit(messageId),
-      isAnyStreaming: () => this._isAnyStreaming(),
-      getLatestAssistantMessageText: () => this._getLatestAssistantMessageText(),
+      sendDetailMessage: () => this.sendDetailMessage(),
+      autoResizeComposerInput: (textarea) => this.autoResizeTextarea(textarea),
+      appendAttachments: (files) => this.appendComposerAttachments(files),
+      removeAttachmentAt: (index) => this.removeComposerAttachmentAt(index),
+      renderAttachmentList: () => this.renderAttachmentList(),
+      preventDefaultDragBehavior: (event) => this.preventDefaultDragBehavior(event),
+      setComposerDragState: (isActive) => this.setComposerDragState(isActive),
+      renderWebSearchToggle: () => this.renderWebSearchToggle(),
+      toggleParamsPopover: () => this.toggleParamsPopover(),
+      handleParamSelectChange: (paramName, value) => this.handleParamPopoverSelectChange(paramName, value),
+      commitMessageEdit: (messageId) => this.commitMessageEdit(messageId),
+      isAnyStreaming: () => this.isAnyStreaming(),
+      getLatestAssistantMessageText: () => this.getLatestAssistantMessageText(),
       normalizeMessageContent: (v) => normalizeMessageContent(v),
-      positionParamsPopover: () => this._positionParamsPopover(),
-      renderComposerSendButton: () => this._renderComposerSendButton(),
-      renderReviewReplaceBar: () => this._renderReviewReplaceBar()
+      positionParamsPopover: () => this.positionParamsPopover(),
+      renderComposerSendButton: () => this.renderComposerSendButton(),
+      renderReviewReplaceBar: () => this.renderReviewReplaceBar()
     });
   }
 
@@ -1719,21 +1673,21 @@ export class MainWindowController {
    * Setup sidebar and header listeners.
    * @returns {void}
    */
-  _setupNavigationListeners() {
+  setupNavigationListeners() {
     this.eventBinder.bindNavigationListeners({
       setSidebarCollapsed: (collapsed) => this.uiModeController.setSidebarCollapsed(collapsed),
       setSidebarTab: (tab) => this.uiModeController.setSidebarTab(tab),
-      refreshHistoryList: (query) => this._refreshHistoryList(query),
+      refreshHistoryList: (query) => this.refreshHistoryList(query),
       openSettingsModal,
-      toggleHeaderTheme: () => this._toggleHeaderTheme(),
-      toggleReviewLayoutMode: () => this._toggleReviewLayoutMode(),
+      toggleHeaderTheme: () => this.toggleHeaderTheme(),
+      toggleReviewLayoutMode: () => this.toggleReviewLayoutMode(),
       toggleContextPanel: (manual) => this.uiModeController.toggleContextPanel(manual),
-      closeParamsPopover: () => this._closeParamsPopover(),
+      closeParamsPopover: () => this.closeParamsPopover(),
       onToolSelect: (toolId) => {
-        this._openToolAsNewChat(toolId);
+        this.openToolAsNewChat(toolId);
       },
       onToolPinToggle: (toolId) => {
-        void this._toggleDefaultTemplate(toolId);
+        void this.toggleDefaultTemplate(toolId);
       },
       onToolEdit: (toolId) => {
         const tool = this.state.templates.find((item) => Number(item.id) === Number(toolId));
@@ -1741,10 +1695,10 @@ export class MainWindowController {
         window.dispatchEvent(new CustomEvent('openEditModal', { detail: tool }));
       },
       onHistoryOpen: (conversationId) => {
-        void this._openHistoryConversation(conversationId);
+        void this.openHistoryConversation(conversationId);
       },
       onHistoryDelete: (conversationId, title) => {
-        void this._handleDeleteHistoryConversation(conversationId, title);
+        void this.handleDeleteHistoryConversation(conversationId, title);
       }
     });
   }
@@ -1753,11 +1707,11 @@ export class MainWindowController {
    * Setup chat message action listeners via event delegation.
    * @returns {void}
    */
-  _setupChatActionListeners() {
+  setupChatActionListeners() {
     this.eventBinder.bindChatActionListeners({
-      toggleMessageEdit: (messageId) => this._toggleMessageEdit(messageId),
-      copyMessage: (messageId) => this._copyMessage(messageId),
-      autoResizeTextarea: (textarea) => this._autoResizeTextarea(textarea)
+      toggleMessageEdit: (messageId) => this.toggleMessageEdit(messageId),
+      copyMessage: (messageId) => this.copyMessage(messageId),
+      autoResizeTextarea: (textarea) => this.autoResizeTextarea(textarea)
     });
   }
 
@@ -1765,12 +1719,12 @@ export class MainWindowController {
    * Setup onboarding listeners.
    * @returns {void}
    */
-  _setupOnboardingListeners() {
+  setupOnboardingListeners() {
     this.eventBinder.bindOnboardingListeners({
       formatHotkeyForDisplay,
       openSettingsModal,
       showNotification,
-      refreshConnectStatus: () => this._refreshConnectStatus()
+      refreshConnectStatus: () => this.refreshConnectStatus()
     });
   }
 
@@ -1778,41 +1732,41 @@ export class MainWindowController {
    * Setup external events from main process and shared modules.
    * @returns {void}
    */
-  _setupRuntimeEvents() {
+  setupRuntimeEvents() {
     this.eventBinder.bindRuntimeEvents({
       setCurrentSelectedText,
       hideNotification,
       showNotification,
-      handleProcessTemplateBackground: (data) => this._handleProcessTemplateBackground(data),
-      handleMainStreamUpdate: (payload) => this._handleMainStreamUpdate(payload),
-      handleMainStreamComplete: (payload) => this._handleMainStreamComplete(payload),
-      handleEnterReviewMode: (payload) => this._handleEnterReviewMode(payload),
-      handleExitReviewMode: (payload) => this._handleExitReviewMode(payload),
-      handleReviewStreamUpdate: (payload) => this._handleReviewStreamUpdate(payload),
-      handleReviewStreamComplete: (payload) => this._handleReviewStreamComplete(payload),
+      handleProcessTemplateBackground: (data) => this.handleProcessTemplateBackground(data),
+      handleMainStreamUpdate: (payload) => this.handleMainStreamUpdate(payload),
+      handleMainStreamComplete: (payload) => this.handleMainStreamComplete(payload),
+      handleEnterReviewMode: (payload) => this.handleEnterReviewMode(payload),
+      handleExitReviewMode: (payload) => this.handleExitReviewMode(payload),
+      handleReviewStreamUpdate: (payload) => this.handleReviewStreamUpdate(payload),
+      handleReviewStreamComplete: (payload) => this.handleReviewStreamComplete(payload),
       handleReviewLayoutUpdated: (payload) => {
         const mode = payload?.mode === 'expanded' ? 'review-expanded' : 'review-compact';
         if (!this.state.isReviewSession) return;
         this.uiModeController.setUiMode(mode);
-        this._renderChatView();
+        this.renderChatView();
       },
-      handleOpenConversationInMain: (payload) => this._handleOpenConversationInMain(payload),
-      handleInteractionCreated: (interaction) => this._handleInteractionCreated(interaction),
-      handleInteractionUpdated: (interaction) => this._handleInteractionUpdated(interaction),
+      handleOpenConversationInMain: (payload) => this.handleOpenConversationInMain(payload),
+      handleInteractionCreated: (interaction) => this.handleInteractionCreated(interaction),
+      handleInteractionUpdated: (interaction) => this.handleInteractionUpdated(interaction),
       handleLlmError: (payload) => {
         this.streamSessionService.handleLlmError({
           state: this.state,
           payload,
           showNotification,
-          renderChatView: () => this._renderChatView()
+          renderChatView: () => this.renderChatView()
         });
       },
-      refreshConnectStatus: () => this._refreshConnectStatus(),
-      renderThemeToggle: () => this._renderThemeToggle(),
-      refreshHistoryList: (query) => this._refreshHistoryList(query),
+      refreshConnectStatus: () => this.refreshConnectStatus(),
+      renderThemeToggle: () => this.renderThemeToggle(),
+      refreshHistoryList: (query) => this.refreshHistoryList(query),
       getActiveHistoryQuery: () => this.state.activeHistoryQuery,
-      refreshTemplates: () => this._refreshTemplates(),
-      refreshHotkeyChip: (hotkeyOverride) => this._refreshHotkeyChip(hotkeyOverride)
+      refreshTemplates: () => this.refreshTemplates(),
+      refreshHotkeyChip: (hotkeyOverride) => this.refreshHotkeyChip(hotkeyOverride)
     });
   }
 
@@ -1824,15 +1778,15 @@ export class MainWindowController {
     setupDebugLogging({ label: 'MainWindow' });
     await loadAndApplyTheme();
     subscribeToThemeChanges();
-    await this._loadModalPartials();
+    await this.loadModalPartials();
 
     setupTemplateModalListeners();
     setupSettingsModalListeners();
     initCatalogModal();
-    this._setupNavigationListeners();
-    this._setupComposerListeners();
-    this._setupChatActionListeners();
-    this._setupOnboardingListeners();
+    this.setupNavigationListeners();
+    this.setupComposerListeners();
+    this.setupChatActionListeners();
+    this.setupOnboardingListeners();
 
     try {
       const settings = await window.electronAPI.getLlmSettings();
@@ -1845,25 +1799,25 @@ export class MainWindowController {
     this.uiModeController.loadSessionUiState();
     this.state.preReviewSidebarCollapsed = this.uiModeController.getSessionBool(SESSION_KEYS.sidebarCollapsed);
     this.uiModeController.setUiMode('main');
-    await this._refreshTemplates();
-    await this._refreshHistoryList('');
-    await this._refreshConnectStatus();
-    await this._refreshHotkeyChip();
-    await this._renderStatusBarVersion();
-    this._renderThemeToggle();
+    await this.refreshTemplates();
+    await this.refreshHistoryList('');
+    await this.refreshConnectStatus();
+    await this.refreshHotkeyChip();
+    await this.renderStatusBarVersion();
+    this.renderThemeToggle();
 
     initModelSelector();
-    this._renderAttachmentList();
-    this._renderWebSearchToggle();
-    this._renderStatusBar();
-    this._renderChatView();
+    this.renderAttachmentList();
+    this.renderWebSearchToggle();
+    this.renderStatusBar();
+    this.renderChatView();
     this.uiModeController.setSidebarTab('tools');
 
     if (this.state.selectedToolId) {
-      this._openToolAsNewChat(this.state.selectedToolId);
+      this.openToolAsNewChat(this.state.selectedToolId);
     }
 
-    this._setupRuntimeEvents();
+    this.setupRuntimeEvents();
   }
 
   /**
