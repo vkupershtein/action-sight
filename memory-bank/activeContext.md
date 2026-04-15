@@ -180,6 +180,10 @@ Template hotkey implementation and centralized global shortcut orchestration.
 
 ## Recent Changes (April 2026)
 
+- Main composer attach flow now opens an inline options popover (`File`, `Screenshot`) from `+ Attach` instead of opening the file picker immediately.
+- Added renderer screenshot attach action wiring in main chat/review composer; confirmed captures are normalized through `AttachmentService` and appended as standard attachment chips.
+- Added dedicated screenshot-capture IPC bridge (`capture-screenshot-attachment`) in main/preload so renderer can invoke the existing snipping overlay service on demand outside workflow pre-send capture.
+- On-demand composer screenshot capture now temporarily hides the main app window before opening snipping overlay and restores/focuses the window after completion/cancel/error, preventing self-capture crops.
 - Added `Model` as a synthetic parameter row in the main-window `Params` popover and wired it to immediate initial-prompt reruns (same chat/session) using existing rerun guards.
 - Main model picker and params-popover model selection are now bidirectionally synchronized through shared renderer model-selection helpers plus a local `model-selection-updated` window event.
 - Added project-level JavaScript IDE/lint baseline for VS Code: new `jsconfig.json` with `checkJs` enabled and scoped includes (`electron`, `src`, `scripts`), plus flat ESLint setup (`eslint.config.cjs`) and npm scripts (`lint`, `lint:fix`).

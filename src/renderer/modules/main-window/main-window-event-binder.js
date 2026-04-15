@@ -26,6 +26,7 @@ export class MainWindowEventBinder {
       const addAttachmentBtn = this.documentRef.getElementById('detailAddAttachmentBtn');
       const attachmentInput = this.documentRef.getElementById('detailAttachmentInput');
       const attachmentList = this.documentRef.getElementById('detailAttachmentList');
+      const attachOptionsPopover = this.documentRef.getElementById('attachOptionsPopover');
       const webBtn = this.documentRef.getElementById('webSearchToggleBtn');
       const paramsBtn = this.documentRef.getElementById('paramsBtn');
       const paramsPopover = this.documentRef.getElementById('paramsPopover');
@@ -47,7 +48,16 @@ export class MainWindowEventBinder {
       });
 
       this._listen(addAttachmentBtn, 'click', () => {
-        if (attachmentInput instanceof HTMLInputElement) attachmentInput.click();
+        deps.toggleAttachOptionsPopover();
+      });
+
+      this._listen(attachOptionsPopover, 'click', (event) => {
+        const target = event.target;
+        if (!(target instanceof Element)) return;
+        const actionBtn = target.closest('button[data-attach-action]');
+        if (!(actionBtn instanceof HTMLButtonElement)) return;
+        const action = String(actionBtn.dataset.attachAction || '').trim();
+        void deps.handleAttachAction(action);
       });
 
       this._listen(attachmentInput, 'change', (event) => {
@@ -129,6 +139,7 @@ export class MainWindowEventBinder {
 
       this._listen(this.windowRef, 'resize', () => {
         deps.positionParamsPopover();
+        deps.positionAttachOptionsPopover();
       });
 
       deps.autoResizeComposerInput(inputEl);
@@ -270,6 +281,18 @@ export class MainWindowEventBinder {
         if (!(target instanceof Element)) return;
         if (target.closest('#paramsPopover') || target.closest('#paramsBtn')) return;
         deps.closeParamsPopover();
+      });
+
+      this._listen(this.documentRef, 'click', (event) => {
+        const target = event.target;
+        if (!(target instanceof Element)) return;
+        if (target.closest('#attachOptionsPopover') || target.closest('#detailAddAttachmentBtn')) return;
+        deps.closeAttachOptionsPopover();
+      });
+
+      this._listen(this.documentRef, 'keydown', (event) => {
+        if (event.key !== 'Escape') return;
+        deps.closeAttachOptionsPopover();
       });
     });
   }

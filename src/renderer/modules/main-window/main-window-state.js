@@ -54,7 +54,8 @@ export class MainWindowState {
     this.ui = {
       uiMode: 'main',
       hasManualContextOverride: false,
-      contextCollapsed: false
+      contextCollapsed: false,
+      attachOptionsOpen: false
     };
   }
 
@@ -479,4 +480,13 @@ export class MainWindowState {
    * Set flat alias: contextCollapsed.
    */
   set contextCollapsed(value) { this.ui.contextCollapsed = value; }
+
+  /**
+   * Get flat alias: attachOptionsOpen.
+   */
+  get attachOptionsOpen() { return this.ui.attachOptionsOpen; }
+  /**
+   * Set flat alias: attachOptionsOpen.
+   */
+  set attachOptionsOpen(value) { this.ui.attachOptionsOpen = value; }
 }

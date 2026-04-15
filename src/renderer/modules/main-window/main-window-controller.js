@@ -387,6 +387,88 @@ export class MainWindowController {
   }
 
   /**
+   * Render attach-options popover state.
+   * @returns {void}
+   */
+  renderAttachOptionsPopover() {
+    this.mainWindowRenderer.renderAttachOptionsPopover({
+      visible: this.state.attachOptionsOpen
+    });
+  }
+
+  /**
+   * Toggle attach-options popover visibility.
+   * @returns {void}
+   */
+  toggleAttachOptionsPopover() {
+    this.state.attachOptionsOpen = !this.state.attachOptionsOpen;
+    this.renderAttachOptionsPopover();
+    this.closeParamsPopover();
+    this.positionAttachOptionsPopover();
+  }
+
+  /**
+   * Close attach-options popover when open.
+   * @returns {void}
+   */
+  closeAttachOptionsPopover() {
+    if (!this.state.attachOptionsOpen) return;
+    this.state.attachOptionsOpen = false;
+    this.renderAttachOptionsPopover();
+  }
+
+  /**
+   * Position attach-options popover above and horizontally centered to its trigger button.
+   * @returns {void}
+   */
+  positionAttachOptionsPopover() {
+    const button = document.getElementById('detailAddAttachmentBtn');
+    const popover = document.getElementById('attachOptionsPopover');
+    if (!button || !popover || !this.state.attachOptionsOpen) return;
+
+    const buttonRect = button.getBoundingClientRect();
+    const popoverRect = popover.getBoundingClientRect();
+    const margin = 8;
+    const maxLeft = window.innerWidth - popoverRect.width - margin;
+    const centeredLeft = buttonRect.left + (buttonRect.width / 2) - (popoverRect.width / 2);
+    const nextLeft = Math.min(Math.max(centeredLeft, margin), Math.max(margin, maxLeft));
+    const nextBottom = window.innerHeight - buttonRect.top + margin;
+
+    popover.style.left = `${nextLeft}px`;
+    popover.style.bottom = `${nextBottom}px`;
+  }
+
+  /**
+   * Handle one attach-options action.
+   * @param {string} action
+   * @returns {Promise<void>}
+   */
+  async handleAttachAction(action) {
+    const normalizedAction = String(action || '').trim().toLowerCase();
+    if (!normalizedAction) return;
+    this.closeAttachOptionsPopover();
+
+    if (normalizedAction === 'file') {
+      const attachmentInput = document.getElementById('detailAttachmentInput');
+      if (attachmentInput instanceof HTMLInputElement) {
+        attachmentInput.click();
+      }
+      return;
+    }
+
+    if (normalizedAction !== 'screenshot') return;
+
+    try {
+      const result = await this.attachmentService.captureScreenshotAttachment();
+      if (result?.cancelled || !result?.entry) return;
+      this.state.detailAttachments.push(result.entry);
+      this.renderAttachmentList();
+    } catch (error) {
+      showNotification(error?.message || 'Failed to capture screenshot.', 'error');
+    }
+  }
+
+  /**
    * Prevent default browser drag/drop behavior.
    * @param {DragEvent} event
    * @returns {void}
@@ -772,6 +854,7 @@ export class MainWindowController {
     const button = document.getElementById('paramsBtn');
     const popover = document.getElementById('paramsPopover');
     if (!button || !popover) return;
+    this.closeAttachOptionsPopover();
 
     const visible = popover.classList.contains('is-visible');
     if (visible) {
@@ -857,6 +940,7 @@ export class MainWindowController {
     this.state.isReviewStreaming = false;
     this.state.activeMessageEditId = '';
     this.state.chatWebSearchEnabled = Boolean(targetTool.enableWebSearch);
+    this.closeAttachOptionsPopover();
     this.closeParamsPopover();
 
     if (!this.state.hasManualContextOverride) {
@@ -1526,6 +1610,7 @@ export class MainWindowController {
       this.state.isReviewStreaming = false;
     }
     this.state.activeMessageEditId = '';
+    this.closeAttachOptionsPopover();
     this.closeParamsPopover();
 
     const tool = this.getSelectedTool();
@@ -1747,6 +1832,9 @@ export class MainWindowController {
       appendAttachments: (files) => this.appendComposerAttachments(files),
       removeAttachmentAt: (index) => this.removeComposerAttachmentAt(index),
       renderAttachmentList: () => this.renderAttachmentList(),
+      toggleAttachOptionsPopover: () => this.toggleAttachOptionsPopover(),
+      closeAttachOptionsPopover: () => this.closeAttachOptionsPopover(),
+      handleAttachAction: (action) => this.handleAttachAction(action),
       preventDefaultDragBehavior: (event) => this.preventDefaultDragBehavior(event),
       setComposerDragState: (isActive) => this.setComposerDragState(isActive),
       renderWebSearchToggle: () => this.renderWebSearchToggle(),
@@ -1759,6 +1847,7 @@ export class MainWindowController {
       getLatestAssistantMessageText: () => this.getLatestAssistantMessageText(),
       normalizeMessageContent: (v) => normalizeMessageContent(v),
       positionParamsPopover: () => this.positionParamsPopover(),
+      positionAttachOptionsPopover: () => this.positionAttachOptionsPopover(),
       renderComposerSendButton: () => this.renderComposerSendButton(),
       renderReviewReplaceBar: () => this.renderReviewReplaceBar()
     });
@@ -1778,6 +1867,7 @@ export class MainWindowController {
       toggleReviewLayoutMode: () => this.toggleReviewLayoutMode(),
       toggleContextPanel: (manual) => this.uiModeController.toggleContextPanel(manual),
       closeParamsPopover: () => this.closeParamsPopover(),
+      closeAttachOptionsPopover: () => this.closeAttachOptionsPopover(),
       onToolSelect: (toolId) => {
         this.openToolAsNewChat(toolId);
       },
@@ -1904,6 +1994,7 @@ export class MainWindowController {
 
     initModelSelector();
     this.renderAttachmentList();
+    this.renderAttachOptionsPopover();
     this.renderWebSearchToggle();
     this.renderStatusBar();
     this.renderChatView();

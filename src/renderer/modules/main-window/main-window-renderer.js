@@ -68,6 +68,20 @@ export class MainWindowRenderer {
   }
 
   /**
+   * Render attach-options popover visibility state.
+   * @param {{visible: boolean}} viewModel
+   * @returns {void}
+   */
+  renderAttachOptionsPopover(viewModel) {
+    const popoverEl = this.documentRef.getElementById('attachOptionsPopover');
+    if (!popoverEl) return;
+
+    const visible = Boolean(viewModel?.visible);
+    popoverEl.hidden = !visible;
+    popoverEl.classList.toggle('is-visible', visible);
+  }
+
+  /**
    * Render review replace action button state.
    * @param {{show: boolean, disabled: boolean}} viewModel
    * @returns {void}

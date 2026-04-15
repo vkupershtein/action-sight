@@ -227,6 +227,7 @@ If a template enables screenshot mode, workflow performs screenshot selection be
 - `open-main-window`, `close-response-review`, and `get-response-review-bootstrap` remain available for backward compatibility but are deprecated for renderer usage.
 - Main-window redirect event: `open-conversation-in-main` (workflow -> main renderer) requests opening a specific conversation with fallback context.
 - LLM requests: `llm-request`, `get-openrouter-key-status`, `set-openrouter-api-key`.
+- On-demand screenshot attach: `capture-screenshot-attachment` (renderer composer -> main snipping overlay -> normalized image attachment payload).
 - LLM requests now support stream targeting metadata (`streamTarget`) so streaming updates can be routed to:
   - embedded review events (`review-response-update`, `review-response-complete`)
   - main-window inline chat events (`main-response-update`, `main-response-complete`)

@@ -180,4 +180,29 @@ export class AttachmentService {
     }
     return result;
   }
+
+  /**
+   * Capture one screenshot attachment through main-process snipping flow.
+   * @returns {Promise<{cancelled: boolean, entry: object|null}>}
+   */
+  async captureScreenshotAttachment() {
+    if (typeof this.electronAPI?.captureScreenshotAttachment !== 'function') {
+      throw new Error('Screenshot capture is unavailable.');
+    }
+
+    const result = await this.electronAPI.captureScreenshotAttachment();
+    if (!result?.success) {
+      throw new Error(result?.error || 'Screenshot capture failed.');
+    }
+    if (result?.cancelled) {
+      return { cancelled: true, entry: null };
+    }
+
+    const normalized = this.normalizeIncoming(result?.attachment);
+    if (!normalized) {
+      throw new Error('Screenshot payload is invalid.');
+    }
+
+    return { cancelled: false, entry: normalized };
+  }
 }
