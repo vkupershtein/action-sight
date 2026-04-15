@@ -11,6 +11,17 @@ Functional and stable on the OpenRouter API flow.
 
 ### April 2026
 
+- Added modal-only inline-action execution to the global shortcut selector:
+  - selector now includes a synthetic `Inline Action` card that is always present while saved actions still filter by name,
+  - selector input now serves as both action search and inline instruction entry,
+  - Enter/confirm on inline action now requires non-empty instruction text and shows in-modal validation feedback when empty.
+- Extended selector execution IPC contract (`template-selected`) with optional metadata (`executionMode`, `inlineInstruction`) while preserving existing template-selection callers.
+- Added workflow support for inline execution mode:
+  - inline selections now build a transient non-persisted template payload (`template_id=null`, `template_name='Inline Action'`) with an instruction-wrapper prompt using `{{input}}`,
+  - inline runs preserve existing defer rules (`captured input -> immediate request`, no capture -> deferred review initial send),
+  - review/background workflow payloads now carry inline execution metadata/template data so renderer can continue inline chats without a saved template id.
+- Added main renderer review-session support for transient inline templates (`reviewInlineTemplate`) so deferred inline sends and follow-ups use inline prompt context instead of persisted template ids.
+
 - Added composer attach action chooser in the main renderer (`+ Attach` -> `File` or `Screenshot`) with popover open/close behavior (outside click, Escape, resize reposition).
 - Added renderer screenshot attach handling through `AttachmentService` so confirmed snips are normalized and appended to existing attachment chips in both main and review chat modes.
 - Added new main/preload screenshot IPC bridge (`capture-screenshot-attachment`) that reuses `ScreenshotCaptureService` snipping flow for on-demand attachment capture outside template workflow screenshot gating.

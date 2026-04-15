@@ -63,7 +63,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // ============= NEW WORKFLOW API =============
   
   // Template Selector Window
-  templateSelected: (template, capturedText) => ipcRenderer.invoke('template-selected', template, capturedText),
+  templateSelected: (template, capturedText, executionContext) => ipcRenderer.invoke('template-selected', template, capturedText, executionContext),
   templateSelectionCancelled: () => ipcRenderer.invoke('template-selection-cancelled'),
   runTemplateFromMain: (templateId) => ipcRenderer.invoke('run-template-from-main', templateId),
   

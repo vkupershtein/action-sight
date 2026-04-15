@@ -43,6 +43,7 @@ export class MainWindowState {
       reviewDeferInitialLlmStart: false,
       reviewHasStartedInitialRequest: false,
       reviewAllowReplace: false,
+      reviewInlineTemplate: null,
       reviewCapturedText: '',
       reviewInitialTemplateName: 'Unknown Action',
       reviewInitialPromptText: '',
@@ -104,6 +105,7 @@ export class MainWindowState {
     this.review.reviewDeferInitialLlmStart = false;
     this.review.reviewHasStartedInitialRequest = false;
     this.review.reviewAllowReplace = false;
+    this.review.reviewInlineTemplate = null;
     this.review.reviewCapturedText = '';
     this.review.reviewInitialTemplateName = 'Unknown Action';
     this.review.reviewInitialPromptText = '';
@@ -399,6 +401,15 @@ export class MainWindowState {
    * Set flat alias: reviewAllowReplace.
    */
   set reviewAllowReplace(value) { this.review.reviewAllowReplace = value; }
+
+  /**
+   * Get flat alias: reviewInlineTemplate.
+   */
+  get reviewInlineTemplate() { return this.review.reviewInlineTemplate; }
+  /**
+   * Set flat alias: reviewInlineTemplate.
+   */
+  set reviewInlineTemplate(value) { this.review.reviewInlineTemplate = value; }
 
   /**
    * Get flat alias: reviewCapturedText.
