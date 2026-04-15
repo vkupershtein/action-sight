@@ -11,6 +11,14 @@ Functional and stable on the OpenRouter API flow.
 
 ### April 2026
 
+- Added baseline JavaScript tooling for editor diagnostics and linting:
+  - introduced project `jsconfig.json` with `checkJs` for VS Code JS/TS language-service diagnostics,
+  - introduced flat ESLint configuration (`eslint.config.cjs`) with renderer/main-process scoped globals and standard ignore paths,
+  - added npm scripts `lint` and `lint:fix` in root `package.json`.
+- Adjusted JavaScript IDE defaults to reduce false-positive TS diagnostics in a non-TypeScript codebase:
+  - switched `jsconfig.json` `checkJs` to `false`,
+  - added declaration-file include coverage (`**/*.d.ts`),
+  - added renderer ambient declaration for `window.electronAPI` in `src/renderer/types/electron-api.d.ts`.
 - Started Stage A-C modularization of renderer `app.js`:
   - `src/renderer/app.js` now acts as a thin startup/composition root for a new `MainWindowController`,
   - extracted instance-based renderer runtime state into `src/renderer/modules/main-window/main-window-state.js`,

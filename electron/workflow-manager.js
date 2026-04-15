@@ -507,7 +507,7 @@ class WorkflowManager {
 
     try {
       this.mainWindowBoundsBeforeReview = this.mainWindow.getBounds();
-    } catch (error) {
+    } catch {
       this.mainWindowBoundsBeforeReview = null;
     }
   }
@@ -1006,7 +1006,7 @@ class WorkflowManager {
     if (this.currentAbortController) {
       try {
         this.currentAbortController.abort();
-      } catch (error) {
+      } catch {
         // Ignore abort errors
       }
     }

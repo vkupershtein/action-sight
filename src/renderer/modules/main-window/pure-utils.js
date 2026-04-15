@@ -116,9 +116,9 @@ export function getSupportedToolFeatures(tool) {
     if (normalized) features.add(normalized);
   });
 
-  if (Boolean(tool.allowPreSendInput ?? tool.allow_pre_send_input)) features.add('chat');
-  if (Boolean(tool.allowScreenshotInput ?? tool.allow_screenshot_input)) features.add('screenshot');
-  if (Boolean(tool.enableWebSearch ?? tool.enable_web_search)) features.add('web_search');
+  if (tool.allowPreSendInput ?? tool.allow_pre_send_input) features.add('chat');
+  if (tool.allowScreenshotInput ?? tool.allow_screenshot_input) features.add('screenshot');
+  if (tool.enableWebSearch ?? tool.enable_web_search) features.add('web_search');
   if (getToolShortcutLabel(tool)) features.add('shortcut');
 
   return features;

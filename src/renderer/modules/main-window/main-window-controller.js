@@ -493,7 +493,7 @@ export class MainWindowController {
     try {
       const version = String(await window.electronAPI.getAppVersion() || '').trim();
       versionEl.textContent = version ? `v${version}` : 'v-';
-    } catch (_error) {
+    } catch {
       versionEl.textContent = 'v-';
     }
   }
@@ -1033,7 +1033,7 @@ export class MainWindowController {
       statusText.textContent = isConnected ? 'Connected' : 'Not Connected';
       statusPill.style.background = isConnected ? 'var(--green-soft)' : 'rgba(243,139,168,0.12)';
       statusPill.style.color = isConnected ? 'var(--green)' : 'var(--red)';
-    } catch (_error) {
+    } catch {
       statusDot.style.background = 'var(--red)';
       statusText.textContent = 'Not Connected';
       statusPill.style.background = 'rgba(243,139,168,0.12)';
@@ -1102,7 +1102,7 @@ export class MainWindowController {
       chip.textContent = formattedHotkey;
       chip.hidden = !formattedHotkey;
       this.renderEmptyStateHotkeyHint(formattedHotkey);
-    } catch (_error) {
+    } catch {
       chip.hidden = true;
       this.renderEmptyStateHotkeyHint('');
     }
@@ -1390,8 +1390,8 @@ export class MainWindowController {
     const preserveInFlightReviewRequest = Boolean(
       this.isAnyStreaming()
       && this.state.pendingRequestMessages.length > 0
-      && !Boolean(payload?.deferInitialLlmStart)
-      && !Boolean(payload?.resumeConversation)
+      && !payload?.deferInitialLlmStart
+      && !payload?.resumeConversation
     );
     const forceNewConversation = Boolean(payload?.forceNewConversation);
     const reuseCurrentChat = Boolean(payload?.reuseCurrentChat) && !forceNewConversation;
@@ -1793,8 +1793,7 @@ export class MainWindowController {
       if (settings?.selectedModel) setSelectedModel(settings.selectedModel);
       if (typeof settings?.temperature === 'number') setTemperature(settings.temperature);
       if (typeof settings?.maxTokens === 'number') setMaxTokens(settings.maxTokens);
-    } catch (_error) {
-    }
+    } catch { /* empty */ }
 
     this.uiModeController.loadSessionUiState();
     this.state.preReviewSidebarCollapsed = this.uiModeController.getSessionBool(SESSION_KEYS.sidebarCollapsed);
