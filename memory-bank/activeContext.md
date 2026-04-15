@@ -180,6 +180,8 @@ Template hotkey implementation and centralized global shortcut orchestration.
 
 ## Recent Changes (April 2026)
 
+- Added `Model` as a synthetic parameter row in the main-window `Params` popover and wired it to immediate initial-prompt reruns (same chat/session) using existing rerun guards.
+- Main model picker and params-popover model selection are now bidirectionally synchronized through shared renderer model-selection helpers plus a local `model-selection-updated` window event.
 - Added project-level JavaScript IDE/lint baseline for VS Code: new `jsconfig.json` with `checkJs` enabled and scoped includes (`electron`, `src`, `scripts`), plus flat ESLint setup (`eslint.config.cjs`) and npm scripts (`lint`, `lint:fix`).
 - Tuned JS IDE baseline to avoid TypeScript-style diagnostics in this JavaScript codebase: set `checkJs` to `false`, expanded `jsconfig.json` includes to load `*.d.ts`, and added renderer global declaration for `window.electronAPI`.
 - Began `app.js` Stage A-C modularization rollout for main-window renderer:

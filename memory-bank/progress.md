@@ -11,6 +11,10 @@ Functional and stable on the OpenRouter API flow.
 
 ### April 2026
 
+- Added model-selection parity between chat controls:
+  - `Model` now appears inside the main-window params popover as a synthetic rerun-driving selector,
+  - selecting model from the params popover now updates the global selected model and immediately reuses the existing initial-prompt rerun pipeline when rerun preconditions are met,
+  - main header model picker and params popover stay synchronized in both directions using shared model-selection helpers and a renderer-local `model-selection-updated` event.
 - Added baseline JavaScript tooling for editor diagnostics and linting:
   - introduced project `jsconfig.json` with `checkJs` for VS Code JS/TS language-service diagnostics,
   - introduced flat ESLint configuration (`eslint.config.cjs`) with renderer/main-process scoped globals and standard ignore paths,
