@@ -472,8 +472,7 @@ export class MainWindowEventBinder {
       const callback = this.teardownCallbacks.pop();
       try {
         callback?.();
-      } catch (_error) {
-      }
+      } catch { /* empty */ }
     }
     this.boundScopes.clear();
   }

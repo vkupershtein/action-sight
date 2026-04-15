@@ -1379,7 +1379,7 @@ function createTray() {
   
   try {
     tray = new Tray(iconPath);
-  } catch (error) {
+  } catch {
     console.log('[Tray] Icon not found, using default');
     // Fallback: create tray without icon or skip
     // On Windows, we can create empty tray
@@ -1708,7 +1708,7 @@ ipcMain.handle('import-app-data', async (_event, payload) => {
     let parsed;
     try {
       parsed = JSON.parse(raw);
-    } catch (_parseError) {
+    } catch {
       return { success: false, error: 'Invalid import file: malformed JSON.' };
     }
 
@@ -1944,7 +1944,7 @@ ipcMain.handle('response-update', async (event, responseText) => {
 });
 
 // Main window: response completion
-ipcMain.handle('response-complete', async (event) => {
+ipcMain.handle('response-complete', async () => {
   if (workflowManager) {
     workflowManager.onResponseComplete();
   }

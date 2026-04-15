@@ -332,7 +332,7 @@ async function streamChatCompletion({ apiKey, model, fallbackModels, promptText,
           fullText += delta;
           if (onDelta) onDelta({ fullText, delta, model: resolvedModel });
         }
-      } catch (err) {
+      } catch {
         // Ignore malformed SSE chunks to keep streaming alive.
       }
     }

@@ -1,4 +1,3 @@
-const path = require('path');
 const { BrowserWindow, desktopCapturer, ipcMain, screen } = require('electron');
 const { randomUUID } = require('crypto');
 

@@ -282,7 +282,7 @@ async function refreshAppThemeSetting() {
   try {
     const theme = await window.electronAPI.getAppTheme();
     dom.appThemeSelect.value = normalizeTheme(theme);
-  } catch (_error) {
+  } catch {
     dom.appThemeSelect.value = 'light';
   }
 }
@@ -346,7 +346,7 @@ async function refreshLaunchAtLoginSetting() {
   try {
     const state = await window.electronAPI.getLaunchAtLogin();
     applyLaunchAtLoginStateToUi(state);
-  } catch (error) {
+  } catch {
     dom.launchAtLoginStatus.textContent = 'Failed to read startup setting.';
     dom.launchAtLoginStatus.className = 'settings-status settings-status-error';
   }
@@ -430,7 +430,7 @@ async function refreshOpenRouterAuthStatus() {
   try {
     const status = await window.electronAPI.getOpenRouterAuthStatus();
     applyOpenRouterAuthStatusToUi(status);
-  } catch (err) {
+  } catch {
     dom.openrouterKeyStatus.textContent = 'Failed to check key status.';
     dom.openrouterKeyStatus.className = 'settings-status settings-status-error';
   }
@@ -1295,7 +1295,7 @@ async function refreshProviderModelOverridesSection() {
     providerModelCatalog = catalogPayload?.modelCatalog || { providers: {}, free: [] };
     updateProviderCatalogStatus();
     renderProviderOverrideRows();
-  } catch (error) {
+  } catch {
     providerModelOverrides = {};
     providerModelCatalogSource = 'error';
     providerModelCatalog = { providers: {}, free: [] };

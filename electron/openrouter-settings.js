@@ -83,7 +83,7 @@ function getOpenRouterApiKey(db) {
   try {
     const buffer = Buffer.from(encrypted, 'base64');
     return safeStorage.decryptString(buffer);
-  } catch (error) {
+  } catch {
     return null;
   }
 }

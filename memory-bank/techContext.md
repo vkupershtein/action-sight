@@ -49,6 +49,8 @@ prompt-catcher/
 - `npm run dev` -> `electron . --dev`
 - `npm run package` -> `electron-forge package`
 - `npm run make` -> `electron-forge make`
+- `npm run lint` -> `eslint .`
+- `npm run lint:fix` -> `eslint . --fix`
 
 If native modules fail to load:
 

@@ -14,7 +14,7 @@ function normalizeTrustedExternalUrl(rawUrl) {
       return null;
     }
     return url.toString();
-  } catch (_error) {
+  } catch {
     return null;
   }
 }

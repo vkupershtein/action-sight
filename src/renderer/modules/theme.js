@@ -26,7 +26,7 @@ export async function loadAndApplyTheme() {
   try {
     const theme = await window.electronAPI.getAppTheme();
     return applyThemeToDocument(theme);
-  } catch (error) {
+  } catch {
     return applyThemeToDocument('light');
   }
 }
