@@ -19,7 +19,12 @@ import {
   extractParameters
 } from '../utils.js';
 import { setupDebugLogging } from '../debug-logging.js';
-import { initModelSelector } from '../models.js';
+import {
+  applyModelSelection,
+  getModelOptionsWithCurrent,
+  getModelSelectionUpdatedEventName,
+  initModelSelector
+} from '../models.js';
 import { applyThemeToDocument, loadAndApplyTheme, subscribeToThemeChanges } from '../theme.js';
 import { renderMarkdownToSafeHtml } from '../markdown.js';
 
@@ -51,6 +56,7 @@ const SESSION_KEYS = {
 };
 const SIDEBAR_SCROLLABLE_IDS = ['toolsList', 'railHistoryList'];
 const TOOL_FEATURE_IDS = ['chat', 'screenshot', 'web_search', 'shortcut'];
+const MODEL_PARAM_NAME = '__model__';
 
 /**
  * Main window runtime controller.
@@ -304,16 +310,41 @@ export class MainWindowController {
   }
 
   /**
+   * Handle one model change from the params popover.
+   * @param {string} value
+   * @returns {Promise<void>}
+   */
+  async handleParamPopoverModelChange(value) {
+    const modelId = String(value || '').trim();
+    if (!modelId) return;
+
+    await applyModelSelection(modelId, {
+      persist: true,
+      emitEvent: true,
+      closeDropdown: false
+    });
+
+    if (this.isAnyStreaming()) return;
+    if (this.state.isReviewSession && this.state.reviewDeferInitialLlmStart && !this.state.reviewHasStartedInitialRequest) return;
+    if (this.state.detailMessages.length === 0) return;
+    await this.rerunInitialPromptWithUpdatedParams();
+  }
+
+  /**
    * Handle parameter select changes from the params popover.
    * @param {string} paramName
    * @param {string} value
-   * @returns {void}
+   * @returns {Promise<void>}
    */
-  handleParamPopoverSelectChange(paramName, value) {
+  async handleParamPopoverSelectChange(paramName, value) {
     const tool = this.getSelectedTool();
     if (!tool) return;
     const name = String(paramName || '').trim();
     if (!name) return;
+    if (name === MODEL_PARAM_NAME) {
+      await this.handleParamPopoverModelChange(value);
+      return;
+    }
 
     const next = getTemplateParams(tool.id);
     next[name] = value;
@@ -321,7 +352,7 @@ export class MainWindowController {
     if (this.isAnyStreaming()) return;
     if (this.state.isReviewSession && this.state.reviewDeferInitialLlmStart && !this.state.reviewHasStartedInitialRequest) return;
     if (this.state.detailMessages.length === 0) return;
-    void this.rerunInitialPromptWithUpdatedParams();
+    await this.rerunInitialPromptWithUpdatedParams();
   }
 
   /**
@@ -605,14 +636,50 @@ export class MainWindowController {
     const tool = this.getSelectedTool();
     if (!popover) return;
 
-    const params = tool ? extractParameters(tool.prompt || '') : [];
-    if (!tool || params.length === 0) {
+    if (!tool) {
       popover.innerHTML = '<div class="param-label">No parameters for this action.</div>';
       return;
     }
 
+    const params = extractParameters(tool.prompt || '');
     const currentValues = getTemplateParams(tool.id);
+    const currentModel = String(getSelectedModel() || '').trim();
+    const modelOptions = getModelOptionsWithCurrent(currentModel);
+
     popover.innerHTML = '';
+
+    const modelRow = document.createElement('div');
+    modelRow.className = 'param-row';
+
+    const modelLabel = document.createElement('span');
+    modelLabel.className = 'param-label';
+    modelLabel.textContent = 'Model';
+
+    const modelSelect = document.createElement('select');
+    modelSelect.className = 'param-select';
+    modelSelect.dataset.paramName = MODEL_PARAM_NAME;
+
+    if (!currentModel) {
+      const placeholder = document.createElement('option');
+      placeholder.value = '';
+      placeholder.textContent = 'Select Model';
+      modelSelect.appendChild(placeholder);
+    }
+
+    modelOptions.forEach((option) => {
+      const opt = document.createElement('option');
+      opt.value = option.id;
+      opt.textContent = option.label;
+      modelSelect.appendChild(opt);
+    });
+
+    if (currentModel) {
+      modelSelect.value = currentModel;
+    }
+
+    modelRow.appendChild(modelLabel);
+    modelRow.appendChild(modelSelect);
+    popover.appendChild(modelRow);
 
     params.forEach((param) => {
       const row = document.createElement('div');
@@ -646,6 +713,32 @@ export class MainWindowController {
       row.appendChild(select);
       popover.appendChild(row);
     });
+  }
+
+  /**
+   * Synchronize params-popover model select with active selected model.
+   * @param {string} modelId
+   * @returns {void}
+   */
+  syncParamsPopoverModelSelection(modelId) {
+    const popover = document.getElementById('paramsPopover');
+    if (!popover || !popover.classList.contains('is-visible')) return;
+
+    const modelSelect = popover.querySelector(`.param-select[data-param-name="${MODEL_PARAM_NAME}"]`);
+    if (!(modelSelect instanceof HTMLSelectElement)) return;
+
+    const normalizedModelId = String(modelId || '').trim();
+    if (!normalizedModelId) return;
+
+    const hasOption = Array.from(modelSelect.options).some((option) => option.value === normalizedModelId);
+    if (!hasOption) {
+      const option = document.createElement('option');
+      option.value = normalizedModelId;
+      option.textContent = `Custom: ${normalizedModelId}`;
+      modelSelect.insertBefore(option, modelSelect.firstChild);
+    }
+
+    modelSelect.value = normalizedModelId;
   }
 
   /**
@@ -1658,7 +1751,9 @@ export class MainWindowController {
       setComposerDragState: (isActive) => this.setComposerDragState(isActive),
       renderWebSearchToggle: () => this.renderWebSearchToggle(),
       toggleParamsPopover: () => this.toggleParamsPopover(),
-      handleParamSelectChange: (paramName, value) => this.handleParamPopoverSelectChange(paramName, value),
+      handleParamSelectChange: (paramName, value) => {
+        void this.handleParamPopoverSelectChange(paramName, value);
+      },
       commitMessageEdit: (messageId) => this.commitMessageEdit(messageId),
       isAnyStreaming: () => this.isAnyStreaming(),
       getLatestAssistantMessageText: () => this.getLatestAssistantMessageText(),
@@ -1763,6 +1858,8 @@ export class MainWindowController {
       },
       refreshConnectStatus: () => this.refreshConnectStatus(),
       renderThemeToggle: () => this.renderThemeToggle(),
+      getModelSelectionUpdatedEventName,
+      handleModelSelectionUpdated: (modelId) => this.syncParamsPopoverModelSelection(modelId),
       refreshHistoryList: (query) => this.refreshHistoryList(query),
       getActiveHistoryQuery: () => this.state.activeHistoryQuery,
       refreshTemplates: () => this.refreshTemplates(),

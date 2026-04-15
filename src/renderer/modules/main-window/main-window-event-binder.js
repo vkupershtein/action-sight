@@ -114,7 +114,7 @@ export class MainWindowEventBinder {
         if (!(target instanceof HTMLSelectElement)) return;
         if (!target.classList.contains('param-select')) return;
         const paramName = String(target.dataset.paramName || '').trim();
-        deps.handleParamSelectChange(paramName, target.value);
+        void deps.handleParamSelectChange(paramName, target.value);
       });
 
       this._listen(replaceBtn, 'click', () => {
@@ -459,6 +459,12 @@ export class MainWindowEventBinder {
       this._listen(this.windowRef, 'hotkey-updated', (event) => {
         const hotkey = String(event?.detail?.hotkey || '').trim();
         void deps.refreshHotkeyChip(hotkey);
+      });
+
+      this._listen(this.windowRef, deps.getModelSelectionUpdatedEventName(), (event) => {
+        const modelId = String(event?.detail?.modelId || '').trim();
+        if (!modelId) return;
+        deps.handleModelSelectionUpdated(modelId);
       });
     });
   }
