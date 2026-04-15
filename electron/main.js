@@ -1946,9 +1946,9 @@ ipcMain.handle('set-default-template-id', async (_event, id) => {
 // ============= NEW WORKFLOW IPC HANDLERS =============
 
 // Template selector: template selected
-ipcMain.handle('template-selected', async (event, template, capturedText) => {
+ipcMain.handle('template-selected', async (event, template, capturedText, executionContext) => {
   if (workflowManager) {
-    workflowManager.onTemplateSelected(template, capturedText);
+    workflowManager.onTemplateSelected(template, capturedText, {}, executionContext || {});
   }
   return true;
 });

@@ -3,8 +3,11 @@ import { getTemplateParams, setTemplateParams } from './modules/state.js';
 import { setupDebugLogging } from './modules/debug-logging.js';
 import { loadAndApplyTheme, subscribeToThemeChanges } from './modules/theme.js';
 
+const INLINE_ACTION_LABEL = 'Inline Action';
+const INLINE_ACTION_OPTION_KEY = 'inline';
+
 let allTemplates = [];
-let filteredTemplates = [];
+let filteredOptions = [];
 let currentIndex = 0;
 let capturedText = '';
 let searchQuery = '';
@@ -17,6 +20,7 @@ const confirmBtn = document.getElementById('confirmBtn');
 const cancelBtn = document.getElementById('cancelBtn');
 const closeBtn = document.getElementById('closeBtn');
 const templateSearchInput = document.getElementById('templateSearchInput');
+const selectorStatus = document.getElementById('selectorStatus');
 
 /**
  * Initialize the template selector window.
@@ -33,7 +37,7 @@ async function init() {
   await loadTemplates();
   await loadDefaultTemplateId();
   setInitialTemplateSelection();
-  applyTemplateFilter({ selectedTemplateId: getSelectedTemplateIdFromAllTemplates() });
+  applyTemplateFilter({ selectedOptionKey: getSelectedOptionKeyFromUnfilteredTemplates() });
   setupEventListeners();
   renderCarousel();
 
@@ -88,25 +92,50 @@ function setInitialTemplateSelection() {
   const lastSelectedId = localStorage.getItem('lastSelectedTemplateId');
 
   if (!lastSelectedId) {
-    currentIndex = 0;
+    currentIndex = 1;
     return;
   }
 
   const lastSelectedIndex = allTemplates.findIndex((template) => template.id.toString() === lastSelectedId);
-  currentIndex = lastSelectedIndex >= 0 ? lastSelectedIndex : 0;
+  currentIndex = lastSelectedIndex >= 0 ? lastSelectedIndex + 1 : 1;
 }
 
 /**
- * Return selected template id from the unfiltered template set.
- * @returns {number|null}
+ * Return selected option key from the unfiltered option set.
+ * @returns {string}
  */
-function getSelectedTemplateIdFromAllTemplates() {
-  if (!allTemplates.length) {
-    return null;
+function getSelectedOptionKeyFromUnfilteredTemplates() {
+  if (currentIndex <= 0) {
+    return INLINE_ACTION_OPTION_KEY;
   }
 
-  const template = allTemplates[currentIndex];
-  return template?.id ?? null;
+  const template = allTemplates[currentIndex - 1];
+  if (!template?.id) {
+    return INLINE_ACTION_OPTION_KEY;
+  }
+
+  return toTemplateOptionKey(template.id);
+}
+
+/**
+ * Build one template-option key.
+ * @param {number} templateId
+ * @returns {string}
+ */
+function toTemplateOptionKey(templateId) {
+  return `template:${templateId}`;
+}
+
+/**
+ * Build one always-visible inline action option model.
+ * @returns {{kind: 'inline', key: string, name: string}}
+ */
+function createInlineActionOption() {
+  return {
+    kind: 'inline',
+    key: INLINE_ACTION_OPTION_KEY,
+    name: INLINE_ACTION_LABEL
+  };
 }
 
 /**
@@ -128,81 +157,145 @@ function filterTemplatesByName(query) {
 }
 
 /**
+ * Build filtered selector options.
+ * @returns {Array<object>}
+ */
+function buildFilteredOptions() {
+  const filteredTemplates = filterTemplatesByName(searchQuery).map((template) => ({
+    kind: 'template',
+    key: toTemplateOptionKey(template.id),
+    template
+  }));
+
+  return [createInlineActionOption(), ...filteredTemplates];
+}
+
+/**
  * Apply search filtering and maintain selection when possible.
  * @param {Object} options - Filter options
- * @param {number|null} options.selectedTemplateId - Template id to preserve if still present
+ * @param {string} options.selectedOptionKey - Option key to preserve if still present
  */
-function applyTemplateFilter({ selectedTemplateId = null } = {}) {
-  filteredTemplates = filterTemplatesByName(searchQuery);
+function applyTemplateFilter({ selectedOptionKey = INLINE_ACTION_OPTION_KEY } = {}) {
+  filteredOptions = buildFilteredOptions();
 
-  if (filteredTemplates.length === 0) {
+  if (filteredOptions.length === 0) {
     currentIndex = 0;
     return;
   }
 
-  if (selectedTemplateId != null) {
-    const preservedIndex = filteredTemplates.findIndex((template) => template.id === selectedTemplateId);
-    if (preservedIndex >= 0) {
-      currentIndex = preservedIndex;
-      return;
-    }
+  const preservedIndex = filteredOptions.findIndex((option) => option.key === selectedOptionKey);
+  if (preservedIndex >= 0) {
+    currentIndex = preservedIndex;
+    return;
   }
 
-  if (currentIndex < 0 || currentIndex >= filteredTemplates.length) {
+  if (currentIndex < 0 || currentIndex >= filteredOptions.length) {
     currentIndex = 0;
   }
 }
 
 /**
- * Read currently selected template from filtered set.
- * @returns {Object|null}
+ * Read currently selected option from filtered set.
+ * @returns {object|null}
  */
-function getCurrentSelectedTemplate() {
-  if (!filteredTemplates.length) {
+function getCurrentSelectedOption() {
+  if (!filteredOptions.length) {
     return null;
   }
 
-  return filteredTemplates[currentIndex] || null;
+  return filteredOptions[currentIndex] || null;
 }
 
 /**
- * Read currently selected template id from filtered set.
- * @returns {number|null}
+ * Determine whether one option is the inline action option.
+ * @param {object|null} option
+ * @returns {boolean}
  */
-function getCurrentSelectedTemplateId() {
-  const selectedTemplate = getCurrentSelectedTemplate();
-  return selectedTemplate?.id ?? null;
+function isInlineOption(option) {
+  return option?.kind === 'inline';
 }
 
 /**
- * Render the carousel view for filtered templates.
+ * Read currently selected option key.
+ * @returns {string}
+ */
+function getCurrentSelectedOptionKey() {
+  const selectedOption = getCurrentSelectedOption();
+  return typeof selectedOption?.key === 'string' ? selectedOption.key : INLINE_ACTION_OPTION_KEY;
+}
+
+/**
+ * Read current inline instruction text from the shared input field.
+ * @returns {string}
+ */
+function getInlineInstructionText() {
+  return String(searchQuery || '').trim();
+}
+
+/**
+ * Check whether the current selection can be confirmed.
+ * @returns {boolean}
+ */
+function canConfirmSelection() {
+  const selectedOption = getCurrentSelectedOption();
+  if (!selectedOption) {
+    return false;
+  }
+
+  if (isInlineOption(selectedOption)) {
+    return getInlineInstructionText().length > 0;
+  }
+
+  return Boolean(selectedOption.template);
+}
+
+/**
+ * Render confirm button state and label.
+ */
+function renderConfirmButtonState() {
+  const selectedOption = getCurrentSelectedOption();
+  const inlineSelected = isInlineOption(selectedOption);
+  confirmBtn.textContent = inlineSelected ? 'Run Inline Action' : 'Select Action';
+  confirmBtn.disabled = !canConfirmSelection();
+}
+
+/**
+ * Render one selector status message.
+ * @param {string} message
+ * @param {'error'|''} type
+ */
+function setSelectorStatus(message, type = '') {
+  if (!selectorStatus) {
+    return;
+  }
+
+  selectorStatus.textContent = typeof message === 'string' ? message : '';
+  selectorStatus.classList.toggle('error', type === 'error');
+}
+
+/**
+ * Render the carousel view for filtered options.
  */
 function renderCarousel() {
-  if (!allTemplates.length) {
-    carouselTrack.innerHTML = '<div class="no-templates">No actions available.<br>Please create actions first.</div>';
-    confirmBtn.disabled = true;
+  if (!filteredOptions.length) {
+    carouselTrack.innerHTML = '<div class="no-templates">No actions available.</div>';
+    renderConfirmButtonState();
     updateNavigationButtons();
     return;
   }
 
-  if (!filteredTemplates.length) {
-    carouselTrack.innerHTML = '<div class="no-templates">No matching actions.</div>';
-    confirmBtn.disabled = true;
-    updateNavigationButtons();
-    return;
-  }
-
-  confirmBtn.disabled = false;
+  setSelectorStatus('');
   carouselTrack.innerHTML = '';
 
   const indicesToShow = buildVisibleIndices();
   indicesToShow.forEach((index, position) => {
-    const template = filteredTemplates[index];
-    const isActive = filteredTemplates.length > 1 ? position === 1 : true;
-    const card = createTemplateCard(template, index, isActive);
+    const option = filteredOptions[index];
+    const isActive = filteredOptions.length > 1 ? position === 1 : true;
+    const card = createOptionCard(option, index, isActive);
     carouselTrack.appendChild(card);
   });
 
+  renderConfirmButtonState();
   updateNavigationButtons();
 }
 
@@ -211,25 +304,40 @@ function renderCarousel() {
  * @returns {number[]}
  */
 function buildVisibleIndices() {
-  const templateCount = filteredTemplates.length;
+  const optionCount = filteredOptions.length;
 
-  if (templateCount === 1) {
+  if (optionCount === 1) {
     return [0];
   }
 
-  if (templateCount === 2) {
-    return [(currentIndex + 1) % templateCount, currentIndex];
+  if (optionCount === 2) {
+    return [(currentIndex + 1) % optionCount, currentIndex];
   }
 
-  const prevIndex = (currentIndex - 1 + templateCount) % templateCount;
-  const nextIndex = (currentIndex + 1) % templateCount;
+  const prevIndex = (currentIndex - 1 + optionCount) % optionCount;
+  const nextIndex = (currentIndex + 1) % optionCount;
   return [prevIndex, currentIndex, nextIndex];
+}
+
+/**
+ * Create one carousel card node.
+ * @param {object} option - Selector option model
+ * @param {number} index - Position in filtered options array
+ * @param {boolean} isCenter - Whether card is active card
+ * @returns {HTMLDivElement}
+ */
+function createOptionCard(option, index, isCenter) {
+  if (isInlineOption(option)) {
+    return createInlineActionCard(index, isCenter);
+  }
+
+  return createTemplateCard(option.template, index, isCenter);
 }
 
 /**
  * Create a template card node.
  * @param {Object} template - Template data
- * @param {number} index - Position in filtered templates array
+ * @param {number} index - Position in filtered options array
  * @param {boolean} isCenter - Whether card is active card
  * @returns {HTMLDivElement}
  */
@@ -268,6 +376,38 @@ function createTemplateCard(template, index, isCenter) {
       renderCarousel();
     });
   }
+
+  return card;
+}
+
+/**
+ * Create the inline action card node.
+ * @param {number} index - Position in filtered options array
+ * @param {boolean} isCenter - Whether card is active card
+ * @returns {HTMLDivElement}
+ */
+function createInlineActionCard(index, isCenter) {
+  const card = document.createElement('div');
+  card.className = 'template-card';
+  card.classList.add(isCenter ? 'selected' : 'side');
+
+  const instruction = getInlineInstructionText();
+  const previewText = instruction || 'Type your instruction in the search field, then run this action.';
+
+  card.innerHTML = `
+    <div class="template-card-header">
+      <div class="template-card-name" title="${INLINE_ACTION_LABEL}">${INLINE_ACTION_LABEL}</div>
+      <span class="template-card-chatbot inline">modal only</span>
+    </div>
+    <div class="template-card-preview">${escapeHtml(previewText)}</div>
+    <div class="template-card-footer"></div>
+  `;
+
+  card.addEventListener('click', () => {
+    currentIndex = index;
+    setSelectorStatus('');
+    renderCarousel();
+  });
 
   return card;
 }
@@ -327,55 +467,83 @@ function renderCardParameters(card, template) {
  * Update previous and next navigation button state.
  */
 function updateNavigationButtons() {
-  const hasNavigableCards = filteredTemplates.length > 1;
+  const hasNavigableCards = filteredOptions.length > 1;
   prevBtn.disabled = !hasNavigableCards;
   nextBtn.disabled = !hasNavigableCards;
 }
 
 /**
- * Select previous template in filtered set.
+ * Select previous option in filtered set.
  */
 function navigatePrev() {
-  if (filteredTemplates.length <= 1) {
+  if (filteredOptions.length <= 1) {
     return;
   }
 
-  currentIndex = (currentIndex - 1 + filteredTemplates.length) % filteredTemplates.length;
+  currentIndex = (currentIndex - 1 + filteredOptions.length) % filteredOptions.length;
+  setSelectorStatus('');
   renderCarousel();
 }
 
 /**
- * Select next template in filtered set.
+ * Select next option in filtered set.
  */
 function navigateNext() {
-  if (filteredTemplates.length <= 1) {
+  if (filteredOptions.length <= 1) {
     return;
   }
 
-  currentIndex = (currentIndex + 1) % filteredTemplates.length;
+  currentIndex = (currentIndex + 1) % filteredOptions.length;
+  setSelectorStatus('');
   renderCarousel();
 }
 
 /**
- * Send selected template to main process and close selector.
+ * Send selected option to main process and close selector.
  */
 function confirmSelection() {
-  const selectedTemplate = getCurrentSelectedTemplate();
+  const selectedOption = getCurrentSelectedOption();
 
+  if (!selectedOption) {
+    return;
+  }
+
+  if (isInlineOption(selectedOption)) {
+    const inlineInstruction = getInlineInstructionText();
+    if (!inlineInstruction) {
+      setSelectorStatus('Inline action requires instruction text.', 'error');
+      renderConfirmButtonState();
+      return;
+    }
+
+    window.electronAPI.templateSelected(null, capturedText, {
+      executionMode: 'inline',
+      inlineInstruction
+    });
+    return;
+  }
+
+  const selectedTemplate = selectedOption.template;
   if (!selectedTemplate) {
     return;
   }
 
   localStorage.setItem('lastSelectedTemplateId', selectedTemplate.id.toString());
-  window.electronAPI.templateSelected(selectedTemplate, capturedText);
+  window.electronAPI.templateSelected(selectedTemplate, capturedText, {
+    executionMode: 'template'
+  });
 }
 
 /**
  * Toggle selected template as pinned default template.
  */
 async function toggleDefault() {
-  const selectedTemplate = getCurrentSelectedTemplate();
+  const selectedOption = getCurrentSelectedOption();
+  if (!selectedOption || isInlineOption(selectedOption)) {
+    return;
+  }
 
+  const selectedTemplate = selectedOption.template;
   if (!selectedTemplate) {
     return;
   }
@@ -408,9 +576,10 @@ function cancelSelection() {
  * @param {Event} event - Input event
  */
 function handleSearchInput(event) {
-  const selectedTemplateId = getCurrentSelectedTemplateId();
+  const selectedOptionKey = getCurrentSelectedOptionKey();
   searchQuery = event.target.value || '';
-  applyTemplateFilter({ selectedTemplateId });
+  setSelectorStatus('');
+  applyTemplateFilter({ selectedOptionKey });
   renderCarousel();
 }
 

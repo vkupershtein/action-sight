@@ -180,6 +180,19 @@ Template hotkey implementation and centralized global shortcut orchestration.
 
 ## Recent Changes (April 2026)
 
+- Added modal-only `Inline Action` support to the global shortcut selector:
+  - selector now always includes a synthetic `Inline Action` card alongside filtered saved actions,
+  - the selector search input now doubles as inline-instruction input for this card,
+  - Enter/confirm on inline action now validates non-empty instruction text and blocks with inline feedback when empty.
+- Extended selector-to-main IPC payload (`template-selected`) with optional execution metadata (`executionMode`, `inlineInstruction`) while preserving backward compatibility for template runs.
+- Added workflow inline execution branch:
+  - builds a transient non-persisted template model (`id=null`, `name='Inline Action'`) with an instruction-wrapper prompt that applies instruction text to `{{input}}`,
+  - preserves existing defer behavior (`captured text -> immediate send`, `no captured text -> deferred initial send in review`),
+  - passes inline execution metadata/template payload into review entry and background processing events so renderer can run follow-ups without a saved template id.
+- Added main-renderer transient inline-template session state for review mode:
+  - deferred and immediate inline runs now resolve selected tool context from `reviewInlineTemplate` instead of persisted template ids,
+  - background processing supports inline execution payloads and keeps attachment/send pipeline unchanged.
+
 - Main composer attach flow now opens an inline options popover (`File`, `Screenshot`) from `+ Attach` instead of opening the file picker immediately.
 - Added renderer screenshot attach action wiring in main chat/review composer; confirmed captures are normalized through `AttachmentService` and appended as standard attachment chips.
 - Added dedicated screenshot-capture IPC bridge (`capture-screenshot-attachment`) in main/preload so renderer can invoke the existing snipping overlay service on demand outside workflow pre-send capture.

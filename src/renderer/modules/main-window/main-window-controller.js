@@ -117,9 +117,39 @@ export class MainWindowController {
    * @returns {object|null}
    */
   getSelectedTool() {
+    if (this.state.reviewInlineTemplate) {
+      return this.state.reviewInlineTemplate;
+    }
+
     const id = toTemplateId(this.state.selectedToolId);
     if (!id) return null;
     return this.state.templates.find((template) => Number(template.id) === id) || null;
+  }
+
+  /**
+   * Normalize one inline-review template payload.
+   * @param {unknown} payload
+   * @returns {object|null}
+   */
+  normalizeInlineReviewTemplate(payload) {
+    if (!payload || typeof payload !== 'object') {
+      return null;
+    }
+
+    const name = String(payload?.name || '').trim();
+    const prompt = String(payload?.prompt || '').trim();
+    if (!name || !prompt) {
+      return null;
+    }
+
+    return {
+      id: null,
+      name,
+      prompt,
+      allowPreSendInput: Boolean(payload?.allowPreSendInput ?? payload?.allow_pre_send_input),
+      allowScreenshotInput: Boolean(payload?.allowScreenshotInput ?? payload?.allow_screenshot_input),
+      enableWebSearch: Boolean(payload?.enableWebSearch ?? payload?.enable_web_search)
+    };
   }
 
   /**
@@ -936,6 +966,7 @@ export class MainWindowController {
     this.state.detailAttachments = [];
     this.state.detailInitialInputSeed = '';
     this.state.detailInitialAttachmentsSeed = [];
+    this.state.reviewInlineTemplate = null;
     this.state.isMainStreaming = false;
     this.state.isReviewStreaming = false;
     this.state.activeMessageEditId = '';
@@ -1507,6 +1538,11 @@ export class MainWindowController {
    * @returns {number|null}
    */
   resolveReviewToolId(payload) {
+    const executionMode = String(payload?.executionMode || '').trim().toLowerCase();
+    if (executionMode === 'inline') {
+      return null;
+    }
+
     const directTemplateId = toTemplateId(payload?.templateId);
     if (directTemplateId && this.state.templates.some((tool) => Number(tool.id) === directTemplateId)) {
       return directTemplateId;
@@ -1573,10 +1609,11 @@ export class MainWindowController {
     const forceNewConversation = Boolean(payload?.forceNewConversation);
     const reuseCurrentChat = Boolean(payload?.reuseCurrentChat) && !forceNewConversation;
     this.uiModeController.beginReviewSession(payload);
+    this.state.reviewInlineTemplate = this.normalizeInlineReviewTemplate(payload?.inlineTemplate);
     this.state.detailInitialInputSeed = normalizeMessageContent(this.state.reviewCapturedText);
 
     const toolId = this.resolveReviewToolId(payload);
-    if (toolId) {
+    if (toolId && !this.state.reviewInlineTemplate) {
       this.state.selectedToolId = toolId;
     }
     if (forceNewConversation) {
@@ -1753,6 +1790,8 @@ export class MainWindowController {
     const template = data?.template;
     const capturedText = data?.capturedText || '';
     const initialAttachments = Array.isArray(data?.initialAttachments) ? data.initialAttachments : [];
+    const inlineTemplate = this.normalizeInlineReviewTemplate(data?.inlineTemplate);
+    const isInlineExecution = String(data?.executionMode || '').trim().toLowerCase() === 'inline';
     const forceNewConversation = Boolean(data?.forceNewConversation);
     if (!template) return;
 
@@ -1762,6 +1801,7 @@ export class MainWindowController {
       return;
     }
 
+    this.state.reviewInlineTemplate = inlineTemplate || (isInlineExecution ? this.normalizeInlineReviewTemplate(template) : null);
     this.state.selectedToolId = toTemplateId(template.id) || this.state.selectedToolId;
     if (forceNewConversation) {
       this.state.selectedHistoryConversationId = null;

@@ -28,6 +28,8 @@ class WorkflowManager {
     
     // Current workflow state
     this.currentTemplate = null;
+    this.currentExecutionMode = 'template';
+    this.currentInlineInstruction = '';
     this.currentCapturedText = '';
     this.currentResponse = '';
 
@@ -131,9 +133,10 @@ class WorkflowManager {
    * @param {Object} template - Selected template
    * @param {string} capturedText - Captured text
    * @param {{forceNewConversation?: boolean, reuseCurrentChat?: boolean}} [options]
+   * @param {{executionMode?: string, inlineInstruction?: string}} [executionContext]
    */
-  onTemplateSelected(template, capturedText, options = {}) {
-    void this.onTemplateSelectedAsync(template, capturedText, options);
+  onTemplateSelected(template, capturedText, options = {}, executionContext = {}) {
+    void this.onTemplateSelectedAsync(template, capturedText, options, executionContext);
   }
 
   /**
@@ -141,10 +144,21 @@ class WorkflowManager {
    * @param {Object} template - Selected template
    * @param {string} capturedText - Captured text
    * @param {{forceNewConversation?: boolean, reuseCurrentChat?: boolean}} [options]
+   * @param {{executionMode?: string, inlineInstruction?: string}} [executionContext]
    * @returns {Promise<void>}
    */
-  async onTemplateSelectedAsync(template, capturedText, options = {}) {
-    console.log('[Workflow] Template selected:', template.name);
+  async onTemplateSelectedAsync(template, capturedText, options = {}, executionContext = {}) {
+    const execution = this.normalizeExecutionContext(executionContext);
+    const resolvedTemplate = execution.executionMode === 'inline'
+      ? this.buildInlineActionTemplate(execution.inlineInstruction)
+      : template;
+    if (!resolvedTemplate) {
+      console.warn('[Workflow] Template selection is invalid for requested execution mode.');
+      this.resetWorkflowState();
+      return;
+    }
+
+    console.log('[Workflow] Template selected:', resolvedTemplate.name);
 
     const incomingOptions = this.buildInvocationOptions(options);
     const usePendingHotkeyOptions = !incomingOptions.forceNewConversation && !incomingOptions.reuseCurrentChat;
@@ -153,7 +167,9 @@ class WorkflowManager {
       : incomingOptions;
     this.pendingHotkeyInvocationOptions = this.buildInvocationOptions();
 
-    this.currentTemplate = template;
+    this.currentTemplate = resolvedTemplate;
+    this.currentExecutionMode = execution.executionMode;
+    this.currentInlineInstruction = execution.inlineInstruction;
     this.currentCapturedText = capturedText;
     this.deferInitialLlmStart = false;
     this.currentAllowReplace = true;
@@ -162,7 +178,7 @@ class WorkflowManager {
     this.currentInitialAttachmentParts = [];
 
     this.closeAllModals();
-    const screenshotResult = await this.captureInitialScreenshotForTemplate(template);
+    const screenshotResult = await this.captureInitialScreenshotForTemplate(resolvedTemplate);
     if (screenshotResult.cancelled) {
       this.resetWorkflowState();
       return;
@@ -171,14 +187,14 @@ class WorkflowManager {
     this.currentInitialSelectedAttachments = screenshotResult.selectedAttachments;
     this.currentInitialAttachmentParts = screenshotResult.attachmentParts;
     this.deferInitialLlmStart = this.shouldDeferInitialLlmStartWithAttachments(
-      template,
+      resolvedTemplate,
       capturedText,
       this.currentInitialAttachmentParts
     );
 
     if (this.deferInitialLlmStart) {
       console.log('[Workflow] Template requires pre-send input, opening review before request.');
-      this.showResponseReview('', template.name, {
+      this.showResponseReview('', resolvedTemplate.name, {
         deferInitialLlmStart: true,
         initialSelectedAttachments: this.currentInitialSelectedAttachments,
         forceNewConversation: this.currentInvocationOptions.forceNewConversation,
@@ -187,7 +203,7 @@ class WorkflowManager {
       return;
     }
 
-    this.processInBackground(template, capturedText, {
+    this.processInBackground(resolvedTemplate, capturedText, {
       initialAttachments: this.currentInitialAttachmentParts,
       forceNewConversation: this.currentInvocationOptions.forceNewConversation,
       reuseCurrentChat: this.currentInvocationOptions.reuseCurrentChat
@@ -269,6 +285,8 @@ class WorkflowManager {
       ? latestTurn.turn_index
       : turns.length;
     this.currentTemplate = restoredTemplate || null;
+    this.currentExecutionMode = 'template';
+    this.currentInlineInstruction = '';
     this.currentCapturedText = '';
     this.currentResponse = typeof latestTurn?.response_text === 'string' ? latestTurn.response_text : '';
     this.currentResponseCompleted = true;
@@ -363,6 +381,8 @@ class WorkflowManager {
       template,
       capturedText,
       initialAttachments: Array.isArray(options?.initialAttachments) ? options.initialAttachments : [],
+      executionMode: this.currentExecutionMode,
+      inlineTemplate: this.buildInlineTemplatePayload(),
       forceNewConversation,
       reuseCurrentChat
     });
@@ -455,6 +475,8 @@ class WorkflowManager {
     this.reviewWindowLayout = 'compact';
 
     const payload = {
+      executionMode: this.currentExecutionMode,
+      inlineTemplate: this.buildInlineTemplatePayload(),
       templateId: this.currentTemplate?.id ?? null,
       templateName: templateName || this.currentTemplate?.name || 'Unknown Template',
       capturedText: this.currentCapturedText || '',
@@ -755,6 +777,8 @@ class WorkflowManager {
    */
   resetWorkflowState() {
     this.currentTemplate = null;
+    this.currentExecutionMode = 'template';
+    this.currentInlineInstruction = '';
     this.currentCapturedText = '';
     this.currentResponse = '';
     this.currentResponseCompleted = false;
@@ -1058,6 +1082,90 @@ class WorkflowManager {
       template?.allow_image_input ||
       template?.allow_pdf_input
     );
+  }
+
+  /**
+   * Normalize one selector execution context payload.
+   * @param {{executionMode?: string, inlineInstruction?: string}} executionContext
+   * @returns {{executionMode: 'template'|'inline', inlineInstruction: string}}
+   */
+  normalizeExecutionContext(executionContext = {}) {
+    const requestedMode = typeof executionContext?.executionMode === 'string'
+      ? executionContext.executionMode.trim().toLowerCase()
+      : '';
+    const inlineInstruction = typeof executionContext?.inlineInstruction === 'string'
+      ? executionContext.inlineInstruction.trim()
+      : '';
+
+    if (requestedMode === 'inline') {
+      return {
+        executionMode: 'inline',
+        inlineInstruction
+      };
+    }
+
+    return {
+      executionMode: 'template',
+      inlineInstruction: ''
+    };
+  }
+
+  /**
+   * Build one wrapped inline-action prompt.
+   * @param {string} instruction
+   * @returns {string}
+   */
+  buildInlineActionPrompt(instruction) {
+    return [
+      'Apply the instruction below to the input text.',
+      'Instruction:',
+      instruction,
+      '',
+      'Input text:',
+      '{{input}}',
+      '',
+      'Return only the transformed result.'
+    ].join('\n');
+  }
+
+  /**
+   * Build one transient inline-action template model.
+   * @param {string} inlineInstruction
+   * @returns {{id: null, name: string, prompt: string, allow_pre_send_input: boolean, allow_screenshot_input: boolean, enable_web_search: boolean}|null}
+   */
+  buildInlineActionTemplate(inlineInstruction) {
+    const normalizedInstruction = typeof inlineInstruction === 'string' ? inlineInstruction.trim() : '';
+    if (!normalizedInstruction) {
+      return null;
+    }
+
+    return {
+      id: null,
+      name: 'Inline Action',
+      prompt: this.buildInlineActionPrompt(normalizedInstruction),
+      allow_pre_send_input: false,
+      allow_screenshot_input: false,
+      enable_web_search: false
+    };
+  }
+
+  /**
+   * Build one renderer-safe inline template payload.
+   * @returns {{id: null, name: string, prompt: string, allow_pre_send_input: boolean, allow_screenshot_input: boolean, enable_web_search: boolean}|null}
+   */
+  buildInlineTemplatePayload() {
+    if (this.currentExecutionMode !== 'inline' || !this.currentTemplate) {
+      return null;
+    }
+
+    return {
+      id: null,
+      name: String(this.currentTemplate.name || 'Inline Action'),
+      prompt: String(this.currentTemplate.prompt || ''),
+      allow_pre_send_input: Boolean(this.currentTemplate.allow_pre_send_input),
+      allow_screenshot_input: Boolean(this.currentTemplate.allow_screenshot_input),
+      enable_web_search: Boolean(this.currentTemplate.enable_web_search)
+    };
   }
 
   /**
