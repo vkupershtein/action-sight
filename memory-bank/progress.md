@@ -5,12 +5,16 @@
 Functional and stable on the OpenRouter API flow.
 
 **Version**: 2.3.0
-**Last Updated**: April 13, 2026
+**Last Updated**: April 16, 2026
 
 ## Recent Milestones
 
 ### April 2026
 
+- Added composer attach action chooser in the main renderer (`+ Attach` -> `File` or `Screenshot`) with popover open/close behavior (outside click, Escape, resize reposition).
+- Added renderer screenshot attach handling through `AttachmentService` so confirmed snips are normalized and appended to existing attachment chips in both main and review chat modes.
+- Added new main/preload screenshot IPC bridge (`capture-screenshot-attachment`) that reuses `ScreenshotCaptureService` snipping flow for on-demand attachment capture outside template workflow screenshot gating.
+- Updated on-demand screenshot capture to hide the main window before snipping and restore/focus it afterward so captures do not include the app UI itself.
 - Added model-selection parity between chat controls:
   - `Model` now appears inside the main-window params popover as a synthetic rerun-driving selector,
   - selecting model from the params popover now updates the global selected model and immediately reuses the existing initial-prompt rerun pipeline when rerun preconditions are met,

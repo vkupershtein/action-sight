@@ -157,6 +157,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   openExternalUrl: (url) => ipcRenderer.invoke('open-external-url', url),
   copyTextToClipboard: (text) => ipcRenderer.invoke('copy-text-to-clipboard', text),
   resolveAttachmentFile: (payload) => ipcRenderer.invoke('resolve-attachment-file', payload),
+  captureScreenshotAttachment: () => ipcRenderer.invoke('capture-screenshot-attachment'),
 
   requestLlmResponse: (payload) => ipcRenderer.invoke('llm-request', payload),
   onLlmError: (callback) => {

@@ -1247,6 +1247,43 @@ body {
   cursor: pointer;
 }
 
+.attach-options-popover {
+  position: fixed;
+  min-width: 140px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-surface);
+  box-shadow: var(--shadow);
+  padding: 6px;
+  z-index: 35;
+  display: none;
+}
+
+.attach-options-popover.is-visible {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.attach-options-btn {
+  width: 100%;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-subtle);
+  cursor: pointer;
+  font-size: 12px;
+  padding: 7px 10px;
+  text-align: left;
+  font-family: inherit;
+}
+
+.attach-options-btn:hover {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
 .param-popover {
   position: fixed;
   min-width: 220px;

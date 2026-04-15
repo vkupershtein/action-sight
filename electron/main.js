@@ -497,6 +497,60 @@ function resolveAttachmentFilePayload(payload) {
 }
 
 /**
+ * Capture one screenshot attachment via snipping overlay.
+ * @returns {Promise<{success: boolean, cancelled?: boolean, attachment?: {type: 'image', name: string, dataUrl: string}, error?: string}>}
+ */
+async function captureScreenshotAttachmentPayload() {
+  if (!screenshotCaptureService) {
+    return { success: false, error: 'Screenshot capture service is unavailable.' };
+  }
+
+  const shouldTemporarilyHideMainWindow = Boolean(
+    mainWindow
+    && !mainWindow.isDestroyed()
+    && mainWindow.isVisible()
+  );
+
+  try {
+    if (shouldTemporarilyHideMainWindow) {
+      mainWindow.hide();
+      await new Promise((resolve) => setTimeout(resolve, 120));
+    }
+
+    const captureResult = await screenshotCaptureService.captureForTemplate({ allowScreenshotInput: true });
+    if (captureResult?.cancelled) {
+      return { success: true, cancelled: true };
+    }
+
+    const attachment = Array.isArray(captureResult?.selectedAttachments)
+      ? captureResult.selectedAttachments[0]
+      : null;
+    const name = normalizeAttachmentFilename(attachment?.name, 'screenshot.png');
+    const dataUrl = typeof attachment?.dataUrl === 'string' ? attachment.dataUrl.trim() : '';
+    if (!dataUrl.startsWith('data:image/')) {
+      return { success: false, error: 'Screenshot payload is invalid.' };
+    }
+
+    return {
+      success: true,
+      cancelled: false,
+      attachment: {
+        type: 'image',
+        name,
+        dataUrl
+      }
+    };
+  } catch (error) {
+    return { success: false, error: error?.message || 'Failed to capture screenshot.' };
+  } finally {
+    if (shouldTemporarilyHideMainWindow && mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.show();
+      mainWindow.focus();
+    }
+  }
+}
+
+/**
  * Normalize one renderer attachment entry into OpenRouter content-part format.
  * @param {unknown} attachment - Raw attachment item from renderer/workflow.
  * @returns {{type: 'image_url', image_url: {url: string}}|{type: 'file', file: {file_data: string, filename?: string}}|null}
@@ -2149,6 +2203,10 @@ ipcMain.handle('copy-text-to-clipboard', async (_event, rawText) => {
 
 ipcMain.handle('resolve-attachment-file', async (_event, payload) => {
   return resolveAttachmentFilePayload(payload);
+});
+
+ipcMain.handle('capture-screenshot-attachment', async () => {
+  return captureScreenshotAttachmentPayload();
 });
 
 // LLM request (renderer -> main)
