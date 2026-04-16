@@ -21,6 +21,7 @@ Functional and stable on the OpenRouter API flow.
   - inline runs preserve existing defer rules (`captured input -> immediate request`, no capture -> deferred review initial send),
   - review/background workflow payloads now carry inline execution metadata/template data so renderer can continue inline chats without a saved template id.
 - Added main renderer review-session support for transient inline templates (`reviewInlineTemplate`) so deferred inline sends and follow-ups use inline prompt context instead of persisted template ids.
+- Fixed hotkey-triggered non-deferred background sends to always pass explicit reserved conversation metadata into `llm-request` (via `reserveNextTurnPayload()` in `src/renderer/modules/main-window/main-window-controller.js`), preventing tray-launched hotkey runs from appending into the last chat when a new conversation is intended.
 
 - Added composer attach action chooser in the main renderer (`+ Attach` -> `File` or `Screenshot`) with popover open/close behavior (outside click, Escape, resize reposition).
 - Added renderer screenshot attach handling through `AttachmentService` so confirmed snips are normalized and appended to existing attachment chips in both main and review chat modes.
