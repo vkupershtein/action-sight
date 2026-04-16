@@ -15,6 +15,9 @@ Functional and stable on the OpenRouter API flow.
   - selector now includes a synthetic `Inline Action` card that is always present while saved actions still filter by name,
   - selector input now serves as both action search and inline instruction entry,
   - Enter/confirm on inline action now requires non-empty instruction text and shows in-modal validation feedback when empty.
+- Added compact in-input provider/model selection to the global shortcut selector:
+  - selector search input now embeds a right-aligned pill/dropdown for provider/model selection (max 20% width) instead of using a separate row control,
+  - selector provider/model selection now persists via shared selected-model IPC and stays synchronized with main-window model picker and params-popover model selection.
 - Extended selector execution IPC contract (`template-selected`) with optional metadata (`executionMode`, `inlineInstruction`) while preserving existing template-selection callers.
 - Added workflow support for inline execution mode:
   - inline selections now build a transient non-persisted template payload (`template_id=null`, `template_name='Inline Action'`) with an instruction-wrapper prompt using `{{input}}`,

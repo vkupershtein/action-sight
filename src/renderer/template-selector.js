@@ -1,5 +1,6 @@
 import { extractParameters } from './modules/utils.js';
 import { getTemplateParams, setTemplateParams } from './modules/state.js';
+import { applyModelSelection, getModelOptionsWithCurrent } from './modules/models.js';
 import { setupDebugLogging } from './modules/debug-logging.js';
 import { loadAndApplyTheme, subscribeToThemeChanges } from './modules/theme.js';
 
@@ -21,6 +22,11 @@ const cancelBtn = document.getElementById('cancelBtn');
 const closeBtn = document.getElementById('closeBtn');
 const templateSearchInput = document.getElementById('templateSearchInput');
 const selectorStatus = document.getElementById('selectorStatus');
+const selectorProviderWrap = document.getElementById('selectorProviderWrap');
+const selectorProviderPill = document.getElementById('selectorProviderPill');
+const selectorProviderPillText = document.getElementById('selectorProviderPillText');
+const selectorProviderDropdown = document.getElementById('selectorProviderDropdown');
+let selectedProviderModelId = '';
 
 /**
  * Initialize the template selector window.
@@ -36,6 +42,7 @@ async function init() {
 
   await loadTemplates();
   await loadDefaultTemplateId();
+  await initProviderSelection();
   setInitialTemplateSelection();
   applyTemplateFilter({ selectedOptionKey: getSelectedOptionKeyFromUnfilteredTemplates() });
   setupEventListeners();
@@ -43,6 +50,123 @@ async function init() {
 
   if (templateSearchInput) {
     templateSearchInput.focus();
+  }
+}
+
+/**
+ * Resolve normalized selected model id from local settings.
+ * @returns {Promise<string>}
+ */
+async function getNormalizedSelectedModelId() {
+  try {
+    const settings = await window.electronAPI.getLlmSettings();
+    const modelId = String(settings?.selectedModel || '').trim();
+    return modelId;
+  } catch (error) {
+    console.warn('Failed to load selected model:', error?.message || error);
+    return '';
+  }
+}
+
+/**
+ * Resolve label for one provider model id.
+ * @param {string} modelId
+ * @returns {string}
+ */
+function resolveProviderLabel(modelId) {
+  const normalized = String(modelId || '').trim();
+  const options = getModelOptionsWithCurrent(normalized);
+  const matched = options.find((option) => option.id === normalized);
+  if (matched?.label) {
+    return matched.label;
+  }
+  return normalized || 'Select';
+}
+
+/**
+ * Render compact provider label in the embedded pill.
+ * @returns {void}
+ */
+function updateProviderPillLabel() {
+  if (!selectorProviderPillText) {
+    return;
+  }
+
+  const label = resolveProviderLabel(selectedProviderModelId);
+  selectorProviderPillText.textContent = label;
+  if (selectorProviderPill) {
+    selectorProviderPill.title = label;
+  }
+}
+
+/**
+ * Render provider dropdown options from shared model catalog.
+ * @returns {void}
+ */
+function renderProviderDropdownOptions() {
+  if (!selectorProviderDropdown) {
+    return;
+  }
+
+  selectorProviderDropdown.innerHTML = '';
+  const options = getModelOptionsWithCurrent(selectedProviderModelId);
+
+  options.forEach((option) => {
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.className = 'selector-provider-item';
+    if (option.id === selectedProviderModelId) {
+      item.classList.add('active');
+    }
+    item.dataset.modelId = option.id;
+    item.innerHTML = `
+      <span class="selector-provider-item-check">${option.id === selectedProviderModelId ? '&#10003;' : ''}</span>
+      <span>${escapeHtml(option.label)}</span>
+    `;
+    selectorProviderDropdown.appendChild(item);
+  });
+}
+
+/**
+ * Toggle embedded provider dropdown visibility.
+ * @param {boolean} open
+ * @returns {void}
+ */
+function setProviderDropdownOpen(open) {
+  if (!selectorProviderDropdown || !selectorProviderPill) {
+    return;
+  }
+
+  selectorProviderDropdown.classList.toggle('visible', Boolean(open));
+  selectorProviderPill.setAttribute('aria-expanded', open ? 'true' : 'false');
+}
+
+/**
+ * Render provider selector UI from current selected model id.
+ * @returns {void}
+ */
+function syncSelectorProviderUi() {
+  updateProviderPillLabel();
+  renderProviderDropdownOptions();
+}
+
+/**
+ * Initialize provider selection state and sync listener.
+ * @returns {Promise<void>}
+ */
+async function initProviderSelection() {
+  selectedProviderModelId = await getNormalizedSelectedModelId();
+  syncSelectorProviderUi();
+
+  if (window.electronAPI?.onSelectedModelChanged) {
+    window.electronAPI.onSelectedModelChanged((modelId) => {
+      const normalizedModelId = String(modelId || '').trim();
+      if (!normalizedModelId || normalizedModelId === selectedProviderModelId) {
+        return;
+      }
+      selectedProviderModelId = normalizedModelId;
+      syncSelectorProviderUi();
+    });
   }
 }
 
@@ -584,6 +708,78 @@ function handleSearchInput(event) {
 }
 
 /**
+ * Handle provider-pill click to toggle dropdown visibility.
+ * @param {Event} event
+ * @returns {void}
+ */
+function handleProviderPillClick(event) {
+  event.preventDefault();
+  event.stopPropagation();
+  if (!selectorProviderDropdown) {
+    return;
+  }
+  const nextOpenState = !selectorProviderDropdown.classList.contains('visible');
+  setProviderDropdownOpen(nextOpenState);
+}
+
+/**
+ * Handle provider dropdown item selection and synchronization.
+ * @param {Event} event
+ * @returns {Promise<void>}
+ */
+async function handleProviderDropdownClick(event) {
+  const target = event.target;
+  const item = target instanceof Element ? target.closest('.selector-provider-item') : null;
+  if (!item) {
+    return;
+  }
+
+  event.preventDefault();
+  event.stopPropagation();
+
+  const modelId = String(item.dataset.modelId || '').trim();
+  if (!modelId || modelId === selectedProviderModelId) {
+    setProviderDropdownOpen(false);
+    return;
+  }
+
+  await applyModelSelection(modelId, {
+    persist: true,
+    emitEvent: true,
+    closeDropdown: false
+  });
+
+  selectedProviderModelId = modelId;
+  syncSelectorProviderUi();
+  setProviderDropdownOpen(false);
+}
+
+/**
+ * Handle document-level click for provider dropdown dismiss behavior.
+ * @param {MouseEvent} event
+ * @returns {void}
+ */
+function handleDocumentClick(event) {
+  if (!selectorProviderWrap || !selectorProviderDropdown) {
+    return;
+  }
+
+  const target = event.target;
+  if (!(target instanceof Element)) {
+    setProviderDropdownOpen(false);
+    return;
+  }
+
+  if (target.closest('#selectorProviderWrap')) {
+    return;
+  }
+
+  if (selectorProviderDropdown.classList.contains('visible')) {
+    setProviderDropdownOpen(false);
+  }
+}
+
+/**
  * Determine if current keydown originates from search input.
  * @returns {boolean}
  */
@@ -597,6 +793,7 @@ function isSearchInputFocused() {
  */
 function handleKeydown(event) {
   const searchInputFocused = isSearchInputFocused();
+  const providerDropdownOpen = Boolean(selectorProviderDropdown?.classList.contains('visible'));
 
   if (event.key === 'ArrowLeft') {
     if (searchInputFocused) {
@@ -623,6 +820,11 @@ function handleKeydown(event) {
   }
 
   if (event.key === 'Escape') {
+    if (providerDropdownOpen) {
+      event.preventDefault();
+      setProviderDropdownOpen(false);
+      return;
+    }
     event.preventDefault();
     cancelSelection();
     return;
@@ -648,6 +850,17 @@ function setupEventListeners() {
     templateSearchInput.addEventListener('input', handleSearchInput);
   }
 
+  if (selectorProviderPill) {
+    selectorProviderPill.addEventListener('click', handleProviderPillClick);
+  }
+
+  if (selectorProviderDropdown) {
+    selectorProviderDropdown.addEventListener('click', (event) => {
+      void handleProviderDropdownClick(event);
+    });
+  }
+
+  document.addEventListener('click', handleDocumentClick);
   document.addEventListener('keydown', handleKeydown);
 }
 

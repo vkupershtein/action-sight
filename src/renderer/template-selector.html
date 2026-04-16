@@ -10,14 +10,25 @@
 <body>
   <div class="selector-container">    
     <div class="selector-header">
-      <input
-        type="text"
-        id="templateSearchInput"
-        class="template-search-input"
-        placeholder="Search actions or type inline instruction..."
-        autocomplete="off"
-        spellcheck="false"
-      >
+      <div class="selector-search-wrap">
+        <input
+          type="text"
+          id="templateSearchInput"
+          class="template-search-input"
+          placeholder="Search actions or type inline instruction..."
+          autocomplete="off"
+          spellcheck="false"
+        >
+        <div class="selector-provider-wrap" id="selectorProviderWrap">
+          <button class="selector-provider-pill" id="selectorProviderPill" type="button" aria-expanded="false" aria-controls="selectorProviderDropdown">
+            <span id="selectorProviderPillText" class="selector-provider-pill-text">Select</span>
+            <svg viewBox="0 0 12 12" aria-hidden="true">
+              <path d="M3 4.5L6 7.5L9 4.5"></path>
+            </svg>
+          </button>
+          <div class="selector-provider-dropdown" id="selectorProviderDropdown" role="listbox" aria-label="Provider selector"></div>
+        </div>
+      </div>
       <p class="selector-hint">Type to filter, use Left/Right to navigate cards, Enter to confirm, Esc to cancel</p>
       <p class="selector-status" id="selectorStatus" aria-live="polite"></p>
       <button class="close-btn" id="closeBtn" title="Cancel">&times;</button>

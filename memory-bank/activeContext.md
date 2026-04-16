@@ -4,7 +4,7 @@
 
 Template hotkey implementation and centralized global shortcut orchestration.
 
-**Last Updated**: April 13, 2026
+**Last Updated**: April 16, 2026
 
 ## Current State Summary
 
@@ -53,6 +53,8 @@ Template hotkey implementation and centralized global shortcut orchestration.
 - Template selector modal header now uses a wide search input instead of the static title, enabling Raycast-style quick filtering.
 - Template selector now filters cards by case-insensitive partial template-name match as users type and shows a no-match empty state when needed.
 - Template selector keyboard behavior now preserves text-caret movement for Left/Right arrows while the search input is focused, while Enter/Escape and Ctrl/Cmd+D actions continue to work on filtered selections.
+- Template selector search now embeds a compact inline provider/model pill inside the input on the right side (capped to 20% width), replacing the need for a separate provider row.
+- Template selector inline provider/model pill now synchronizes with the shared selected-model state used by the main-window model picker and params popover through the existing `set-selected-model` + `selected-model-changed` flow.
 - Response review follow-up input now uses a single chat-style composer shell with embedded plus attachment and icon-only send controls.
 - Response review modal now includes an explicit Edit/Read view toggle for the main response pane.
 - Read mode now renders markdown (headings, emphasis, lists, inline/fenced code) in a sanitized non-editable view while Edit mode keeps raw markdown editable.

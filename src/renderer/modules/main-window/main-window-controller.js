@@ -1297,7 +1297,7 @@ export class MainWindowController {
    * @returns {Promise<void>}
    */
   async refreshHotkeyChip(hotkeyOverride = '') {
-    const chip = document.getElementById('hotkey_chip');
+    const chip = document.getElementById('hotkeyChip') || document.getElementById('hotkey_chip');
     const override = String(hotkeyOverride || '').trim();
     if (!chip) {
       this.renderEmptyStateHotkeyHint(this.formatHotkeyLabel(override));
