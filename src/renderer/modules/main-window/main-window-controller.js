@@ -1836,6 +1836,7 @@ export class MainWindowController {
       showNotification(error?.message || 'Failed to prepare attachments for background request.', 'error');
       return;
     }
+    const nextTurn = this.reserveNextTurnPayload();
     try {
       await window.electronAPI.requestLlmResponse({
         templateId: template.id,
@@ -1843,8 +1844,8 @@ export class MainWindowController {
         promptText: this.state.pendingRequestMessages[0].content,
         inputText: capturedText,
         model,
-        conversationId: this.state.detailConversationId || undefined,
-        turnIndex: this.state.detailTurnIndex > 0 ? this.state.detailTurnIndex + 1 : undefined,
+        conversationId: nextTurn.conversationId,
+        turnIndex: nextTurn.turnIndex,
         attachments: requestAttachments,
         enableWebSearch: Boolean(template?.enableWebSearch ?? template?.enable_web_search),
         temperature: settings?.temperature,

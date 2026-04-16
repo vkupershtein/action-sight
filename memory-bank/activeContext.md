@@ -302,6 +302,7 @@ Template hotkey implementation and centralized global shortcut orchestration.
 - Parameter reruns now resolve attachments only from preserved first-turn attachment entries (not live composer state), preventing accidental attachment drift across turns.
 - Fixed transcript regression in unified chat finalization (`finalizeStreamedTurn`): stream completion now preserves existing `detailMessages` history and appends only the in-flight user turn plus assistant response, preventing first-turn disappearance on subsequent sends.
 - Added follow-up send-state recovery in unified chat: when local `detailMessages` is unexpectedly empty but a `detailConversationId` exists, renderer now rehydrates turn history from persisted conversation data before composing the next send, preventing UI-only turn replacement while history remains correct.
+- Fixed non-deferred hotkey background sends to always reserve explicit conversation metadata before dispatch: `handleProcessTemplateBackground` in `src/renderer/modules/main-window/main-window-controller.js` now uses `reserveNextTurnPayload()` and passes its `{ conversationId, turnIndex }` into `llm-request`, preventing tray-launched hotkey runs from appending into the previous chat when renderer state was intentionally cleared for a new conversation.
 
 ## Near-Term Notes
 
