@@ -19,7 +19,6 @@ const prevBtn = document.getElementById('prevBtn');
 const nextBtn = document.getElementById('nextBtn');
 const confirmBtn = document.getElementById('confirmBtn');
 const cancelBtn = document.getElementById('cancelBtn');
-const closeBtn = document.getElementById('closeBtn');
 const templateSearchInput = document.getElementById('templateSearchInput');
 const selectorStatus = document.getElementById('selectorStatus');
 const selectorProviderWrap = document.getElementById('selectorProviderWrap');
@@ -843,8 +842,7 @@ function setupEventListeners() {
   prevBtn.addEventListener('click', navigatePrev);
   nextBtn.addEventListener('click', navigateNext);
   confirmBtn.addEventListener('click', confirmSelection);
-  cancelBtn.addEventListener('click', cancelSelection);
-  closeBtn.addEventListener('click', cancelSelection);
+  cancelBtn.addEventListener('click', cancelSelection);  
 
   if (templateSearchInput) {
     templateSearchInput.addEventListener('input', handleSearchInput);
