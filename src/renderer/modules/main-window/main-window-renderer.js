@@ -319,7 +319,7 @@ export class MainWindowRenderer {
       const toggleLabel = isEditing ? 'Read mode' : 'Edit mode';
       toolbar.innerHTML = `
         <button class="msg-toolbar-btn msg-edit-btn" type="button" data-message-id="${messageId}" title="${toggleLabel}" aria-label="${toggleLabel}">${isEditing ? '&#10003;' : '&#9998;'}</button>
-        <button class="msg-toolbar-btn msg-copy-btn" type="button" data-message-id="${messageId}" title="Copy message" aria-label="Copy message">&#10633;</button>
+        <button class="msg-toolbar-btn msg-copy-btn" type="button" data-message-id="${messageId}" title="Copy message" aria-label="Copy message">&#128203;</button>
         <span class="msg-toolbar-time">${formatTimeLabel(String(message?.timestampIso || ''))}</span>
       `;
 
