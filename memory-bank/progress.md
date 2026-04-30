@@ -11,6 +11,10 @@ Functional and stable on the OpenRouter API flow.
 
 ### April 2026
 
+- Fixed accidental template edit/add modal dismiss while selecting prompt text:
+  - template modal backdrop close now requires a true backdrop press+click gesture,
+  - drag selection that starts inside textarea and releases outside no longer closes the modal.
+
 - Restored notification severity styling in `src/renderer/modals.css`:
   - removed a light-theme override that forced all notifications to white backgrounds,
   - replaced notification color usage from unresolved `--pc-*` tokens to explicit light/dark-safe color values in the notification block,

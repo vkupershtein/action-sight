@@ -7,6 +7,7 @@ import { buildAcceleratorFromKeyboardEvent } from '../accelerators.js';
 
 let isRecordingTemplateHotkey = false;
 let recordedTemplateHotkey = null;
+let isTemplateModalBackdropPointerDown = false;
 
 /**
  * Open modal in add mode
@@ -245,11 +246,16 @@ export function setupTemplateModalListeners() {
   dom.closeTemplateModalBtn.addEventListener('click', closeModal);
   dom.cancelTemplateModalBtn.addEventListener('click', closeModal);
   
-  // Click outside modal to close
+  // Close only for intentional backdrop click (down + up on backdrop).
+  dom.templateModal.addEventListener('pointerdown', (e) => {
+    isTemplateModalBackdropPointerDown = (e.target === dom.templateModal);
+  });
   dom.templateModal.addEventListener('click', (e) => {
-    if (e.target === dom.templateModal) {
+    const isBackdropClick = (e.target === dom.templateModal);
+    if (isBackdropClick && isTemplateModalBackdropPointerDown) {
       closeModal();
     }
+    isTemplateModalBackdropPointerDown = false;
   });
   
   // Template form submit
