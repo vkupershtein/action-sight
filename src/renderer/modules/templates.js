@@ -210,9 +210,15 @@ function createTemplateElement(template, selectedTemplate) {
   // Delete button
   div.querySelector('.delete-btn').addEventListener('click', async (e) => {
     e.stopPropagation();
-    if (confirm(`Delete action "${template.name}"?`)) {
-      await deleteTemplate(template.id);
-    }
+    const confirmResult = await window.electronAPI.showConfirmDialog({
+      title: 'Delete Action',
+      message: `Delete action "${template.name}"?`,
+      detail: 'This action will be permanently removed from your library.',
+      confirmLabel: 'Delete',
+      cancelLabel: 'Cancel'
+    });
+    if (!confirmResult?.confirmed) return;
+    await deleteTemplate(template.id);
   });
   
   return div;
@@ -348,6 +354,6 @@ export async function deleteTemplate(id) {
     await loadTemplates();
   } catch (error) {
     console.error('Error deleting template:', error);
-    alert('Error deleting template');
+    showNotification('Error deleting action', 'error');
   }
 }

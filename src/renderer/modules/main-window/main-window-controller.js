@@ -956,6 +956,11 @@ export class MainWindowController {
     const targetTool = this.state.templates.find((tool) => Number(tool.id) === Number(toolId));
     if (!targetTool) return;
 
+    if (this.state.isReviewSession || this.state.uiMode !== 'main') {
+      this.uiModeController.endReviewSession();
+      this.uiModeController.setUiMode('main');
+    }
+
     this.state.selectedToolId = Number(toolId);
     this.state.selectedHistoryConversationId = null;
     this.state.detailConversationId = '';
@@ -987,6 +992,7 @@ export class MainWindowController {
     this.renderWebSearchToggle();
     this.renderStatusBar();
     this.renderChatView();
+    this.focusDetailComposerInput();
   }
 
   /**
@@ -1113,7 +1119,14 @@ export class MainWindowController {
    */
   async handleDeleteHistoryConversation(conversationId, title) {
     if (!conversationId) return;
-    if (!confirm(`Delete chat "${title}"?`)) return;
+    const confirmResult = await window.electronAPI.showConfirmDialog({
+      title: 'Delete Chat',
+      message: `Delete chat "${title}"?`,
+      detail: 'This removes all turns in the selected chat from history.',
+      confirmLabel: 'Delete',
+      cancelLabel: 'Cancel'
+    });
+    if (!confirmResult?.confirmed) return;
 
     const result = await window.electronAPI.deleteInteractionConversation(conversationId);
     if (!result?.success) {
@@ -1121,7 +1134,13 @@ export class MainWindowController {
       return;
     }
 
+    const deletedActiveConversation = this.state.selectedHistoryConversationId === conversationId
+      || this.state.detailConversationId === conversationId;
     if (this.state.selectedHistoryConversationId === conversationId) {
+      this.state.selectedHistoryConversationId = null;
+    }
+
+    if (deletedActiveConversation) {
       const fallbackToolId = toTemplateId(this.state.selectedToolId) || toTemplateId(this.state.templates[0]?.id);
       if (fallbackToolId) {
         this.openToolAsNewChat(fallbackToolId);
