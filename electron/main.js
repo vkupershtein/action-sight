@@ -1709,6 +1709,45 @@ ipcMain.handle('pick-import-file', async () => {
   }
 });
 
+/**
+ * Show one native confirm dialog from the main process.
+ */
+ipcMain.handle('show-confirm-dialog', async (_event, payload) => {
+  try {
+    const title = typeof payload?.title === 'string' && payload.title.trim()
+      ? payload.title.trim()
+      : 'Confirm';
+    const message = typeof payload?.message === 'string' && payload.message.trim()
+      ? payload.message.trim()
+      : 'Are you sure?';
+    const detail = typeof payload?.detail === 'string' ? payload.detail : '';
+    const confirmLabel = typeof payload?.confirmLabel === 'string' && payload.confirmLabel.trim()
+      ? payload.confirmLabel.trim()
+      : 'Confirm';
+    const cancelLabel = typeof payload?.cancelLabel === 'string' && payload.cancelLabel.trim()
+      ? payload.cancelLabel.trim()
+      : 'Cancel';
+
+    const result = await dialog.showMessageBox(mainWindow || undefined, {
+      type: 'warning',
+      title,
+      message,
+      detail,
+      buttons: [confirmLabel, cancelLabel],
+      defaultId: 1,
+      cancelId: 1,
+      noLink: true
+    });
+
+    return { confirmed: result.response === 0 };
+  } catch (error) {
+    return {
+      confirmed: false,
+      error: error?.message || 'Failed to show confirm dialog.'
+    };
+  }
+});
+
 ipcMain.handle('export-app-data', async (_event, payload) => {
   try {
     const scope = parseAppDataScope(payload || {});
