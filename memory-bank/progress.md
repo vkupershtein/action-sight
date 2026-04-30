@@ -11,6 +11,11 @@ Functional and stable on the OpenRouter API flow.
 
 ### April 2026
 
+- Restored notification severity styling in `src/renderer/modals.css`:
+  - removed a light-theme override that forced all notifications to white backgrounds,
+  - replaced notification color usage from unresolved `--pc-*` tokens to explicit light/dark-safe color values in the notification block,
+  - restored opaque high-contrast severity backgrounds so `info`/`error`/`success` notifications render with clear filled surfaces instead of transparent/wrongly inherited backgrounds.
+
 - Added modal-only inline-action execution to the global shortcut selector:
   - selector now includes a synthetic `Inline Action` card that is always present while saved actions still filter by name,
   - selector input now serves as both action search and inline instruction entry,
