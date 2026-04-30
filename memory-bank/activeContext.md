@@ -27,6 +27,8 @@ Template hotkey implementation and centralized global shortcut orchestration.
 
 ## Recent Changes (March 2026)
 
+- Fixed template edit/add modal backdrop-dismiss behavior: outside close now requires pointer-down and click on the backdrop itself, preventing accidental modal close when text selection starts inside the prompt textarea and mouse release happens outside the dialog.
+
 - Replaced the main-window tools-first split layout (tiles + detail) with a unified chat-centric interface aligned to Direction C mock C3 states (`empty` and `main chat`).
 - Main window now launches directly into a single chat surface using the first available tool context by default; tile grid view paths were removed from renderer layout/state flow.
 - Left sidebar now supports `Tools` and `History` tabs with session-persisted collapse state, tool-row inline actions (`pin`, `edit`), and footer actions (`New Tool`, `Library`).
