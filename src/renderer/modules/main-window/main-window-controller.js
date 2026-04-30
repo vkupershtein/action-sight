@@ -1152,6 +1152,63 @@ export class MainWindowController {
   }
 
   /**
+   * Delete one tool/action from the sidebar.
+   * @param {number} toolId
+   * @returns {Promise<void>}
+   */
+  async handleDeleteTool(toolId) {
+    const numericToolId = Number(toolId);
+    if (!Number.isInteger(numericToolId) || numericToolId <= 0) return;
+
+    const tool = this.state.templates.find((item) => Number(item.id) === numericToolId);
+    if (!tool) return;
+
+    const confirmResult = await window.electronAPI.showConfirmDialog({
+      title: 'Delete Action',
+      message: `Delete action "${String(tool.name || 'Untitled Action')}"?`,
+      detail: 'This action will be permanently removed from your library.',
+      confirmLabel: 'Delete',
+      cancelLabel: 'Cancel'
+    });
+    if (!confirmResult?.confirmed) return;
+
+    if (Number(this.state.defaultTemplateId) === numericToolId) {
+      const clearDefaultResult = await window.electronAPI.setDefaultTemplateId('');
+      if (!clearDefaultResult?.success) {
+        showNotification(clearDefaultResult?.error || 'Failed to clear default action before deletion.', 'error');
+        return;
+      }
+      this.state.defaultTemplateId = null;
+    }
+
+    const deleted = await window.electronAPI.deleteTemplate(numericToolId);
+    if (!deleted) {
+      showNotification('Failed to delete action.', 'error');
+      return;
+    }
+
+    await this.refreshTemplates();
+    await this.refreshHistoryList(this.state.activeHistoryQuery);
+
+    if (!this.state.templates.length) {
+      this.state.selectedToolId = null;
+      this.state.detailConversationId = '';
+      this.state.detailTurnIndex = 0;
+      this.state.detailMessages = [];
+      this.state.detailAttachments = [];
+      this.state.detailInitialInputSeed = '';
+      this.state.detailInitialAttachmentsSeed = [];
+      this.state.pendingRequestMessages = [];
+      this.state.pendingAssistantText = '';
+      this.renderAttachmentList();
+      this.renderWebSearchToggle();
+      this.renderChatView();
+    }
+
+    showNotification('Action deleted.', 'info');
+  }
+
+  /**
    * Refresh templates and default pin status.
    * @returns {Promise<void>}
    */
@@ -1938,6 +1995,9 @@ export class MainWindowController {
         const tool = this.state.templates.find((item) => Number(item.id) === Number(toolId));
         if (!tool) return;
         window.dispatchEvent(new CustomEvent('openEditModal', { detail: tool }));
+      },
+      onToolDelete: (toolId) => {
+        void this.handleDeleteTool(toolId);
       },
       onHistoryOpen: (conversationId) => {
         void this.openHistoryConversation(conversationId);

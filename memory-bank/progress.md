@@ -27,6 +27,10 @@ Functional and stable on the OpenRouter API flow.
 - Fixed hotkey-triggered non-deferred background sends to always pass explicit reserved conversation metadata into `llm-request` (via `reserveNextTurnPayload()` in `src/renderer/modules/main-window/main-window-controller.js`), preventing tray-launched hotkey runs from appending into the last chat when a new conversation is intended.
 - Fixed a main-window chat-composer regression after deleting one chat from history: active-conversation detection now checks both `selectedHistoryConversationId` and `detailConversationId`, and fallback chat reset now exits review session/mode and re-focuses `#detailComposerInput` through `openToolAsNewChat`, preventing the prompt input from becoming uneditable after deletion.
 - Fixed renderer input lock triggered after destructive confirmation dialogs (including cancel path): migrated delete confirmations from renderer `window.confirm` to main-process `dialog.showMessageBox` via new IPC bridge (`show-confirm-dialog`), applied to both history chat deletion and action deletion flows; removed legacy `alert` in action delete error path in favor of in-app notification.
+- Restored action deletion in the main-window sidebar tools list:
+  - added a dedicated per-row delete control alongside pin/edit actions,
+  - wired delegated click handling for `data-tool-delete-id` in `main-window-event-binder`,
+  - added controller-level confirmed delete flow (`handleDeleteTool`) with pinned-default clearing, template/history refresh, and empty-state chat/session reset when the last action is removed.
 
 - Added composer attach action chooser in the main renderer (`+ Attach` -> `File` or `Screenshot`) with popover open/close behavior (outside click, Escape, resize reposition).
 - Added renderer screenshot attach handling through `AttachmentService` so confirmed snips are normalized and appended to existing attachment chips in both main and review chat modes.

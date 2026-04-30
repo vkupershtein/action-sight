@@ -345,7 +345,7 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 6px;
+  gap: 0;
   min-width: 0;
   margin-left: auto;
   flex-shrink: 0;
@@ -368,6 +368,8 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  width: 0;
+  overflow: hidden;
   opacity: 0;
   transition: opacity 0.15s ease;
 }
@@ -375,6 +377,7 @@ body {
 .tool-item:hover .tool-item-actions,
 .tool-item.is-active .tool-item-actions,
 .tool-item.is-pinned .tool-item-actions {
+  width: auto;
   opacity: 1;
 }
 
@@ -411,8 +414,20 @@ body {
   line-height: 1;
   color: var(--text-muted);
   white-space: nowrap;
-  margin-left: 8px;
+  margin-left: 0;
+  max-width: 0;
+  overflow: hidden;
+  opacity: 0;
   flex-shrink: 0;
+  transition: opacity 0.15s ease;
+}
+
+.tool-item:hover .tool-item-shortcut,
+.tool-item.is-active .tool-item-shortcut,
+.tool-item.is-pinned .tool-item-shortcut {
+  margin-left: 8px;
+  max-width: 120px;
+  opacity: 1;
 }
 
 .tool-item-icon-btn,
@@ -460,6 +475,22 @@ body {
   opacity: 1;
 }
 
+.tool-delete-btn {
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.tool-item:hover .tool-delete-btn,
+.tool-item.is-active .tool-delete-btn,
+.tool-delete-btn:focus-visible {
+  opacity: 1;
+}
+
+.tool-delete-btn:hover {
+  color: #dc2626;
+  background: rgba(220, 38, 38, 0.12);
+}
+
 .tool-item:hover .tool-pin-btn,
 .tool-item.is-active .tool-pin-btn,
 .tool-pin-btn.is-pinned,
@@ -474,11 +505,18 @@ body {
 
 .tool-pin-btn.is-pinned {
   color: #f5bf46;
-  order: 2;
+}
+
+.tool-pin-btn {
+  order: 1;
 }
 
 .tool-edit-btn {
-  order: 1;
+  order: 2;
+}
+
+.tool-delete-btn {
+  order: 3;
 }
 
 .tool-pin-btn.is-pinned svg {

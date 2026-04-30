@@ -238,6 +238,15 @@ export class MainWindowEventBinder {
           return;
         }
 
+        const deleteBtn = target.closest('button[data-tool-delete-id]');
+        if (deleteBtn instanceof HTMLElement) {
+          const toolId = Number(deleteBtn.dataset.toolDeleteId);
+          if (Number.isInteger(toolId) && toolId > 0) {
+            deps.onToolDelete(toolId);
+          }
+          return;
+        }
+
         const item = target.closest('.tool-item[data-tool-id]');
         if (!(item instanceof HTMLElement)) return;
         const toolId = Number(item.dataset.toolId);
