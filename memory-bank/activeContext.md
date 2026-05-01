@@ -321,3 +321,5 @@ Template hotkey implementation and centralized global shortcut orchestration.
 
 - Keep docs consistent with OpenRouter API flow.
 - Track future work in progress.md (import/export, shortcuts, backend routing).
+- Provider routing catalog now uses `x-ai` with UI label `Grok` (replacing prior Llama row).
+- Settings sanitization now treats unknown `provider:*` model selections as invalid and resets them to `openrouter/free`; provider override maps are normalized to allowed keys only.

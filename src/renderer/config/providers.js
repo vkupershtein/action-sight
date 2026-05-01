@@ -14,8 +14,8 @@ export const PROVIDER_CATALOG = [
   {
     key: 'anthropic',
     modelOptionId: 'provider:anthropic',
-    modelOptionLabel: 'Anthropic',
-    overrideLabel: 'Anthropic'
+    modelOptionLabel: 'Claude',
+    overrideLabel: 'Claude'
   },
   {
     key: 'google',
@@ -30,10 +30,10 @@ export const PROVIDER_CATALOG = [
     overrideLabel: 'Mistral'
   },
   {
-    key: 'meta-llama',
-    modelOptionId: 'provider:meta-llama',
-    modelOptionLabel: 'Llama',
-    overrideLabel: 'Llama'
+    key: 'x-ai',
+    modelOptionId: 'provider:x-ai',
+    modelOptionLabel: 'Grok',
+    overrideLabel: 'Grok'
   },
   {
     key: 'qwen',

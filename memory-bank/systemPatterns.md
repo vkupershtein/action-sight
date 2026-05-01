@@ -136,8 +136,10 @@ interactions:
 - If prewarm data is unavailable (missing key or fetch failure), provider shortcuts degrade to `openrouter/auto` with provider-scoped allowlists.
 - Streaming metadata still captures the concrete executed model for interaction history.
 - Provider override settings (`provider_model_overrides`) can pin direct model IDs per route (`free` or provider id); when set, direct override routing takes precedence over automatic prewarm.
+- Provider catalog/provider-selection keys now include `x-ai` (Grok) instead of a Llama-specific row in renderer-facing provider lists.
 - Startup validation checks stored override IDs against latest `/v1/models`; missing IDs are cleared to automatic mode and propagated to renderer via IPC.
 - Startup prewarm also builds a settings model catalog (`providers` + `free`), capped at 30 newest entries per group, and broadcasts catalog updates for Settings UI consumption.
+- Selected model setting normalization now resets unknown `provider:*` selections to `openrouter/free`, and provider override settings are persisted as an allowlisted key map.
 - Main process now includes a background free-model health probe service (`electron/openrouter-free-probe.js`) that probes up to 10 free models by default using lightweight streaming checks and context-first healthy-model ranking.
 - Free automatic routing (`openrouter/free` with no free override) now uses probe-aware precedence:
   - fresh probe winner model id
