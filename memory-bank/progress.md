@@ -44,6 +44,7 @@ Functional and stable on the OpenRouter-based workflow with unified main-window 
 - Fixed background/hotkey conversation-intent handling to avoid wrong-thread appends.
 - Fixed post-delete composer/input lock regressions via dialog/flow updates.
 - Restored action deletion and history/event sync behavior in the main window.
+- Added a main-header new-chat toolbar button that starts a new chat for the active action, equivalent to clicking that action in the sidebar.
 
 ## Known Gaps
 

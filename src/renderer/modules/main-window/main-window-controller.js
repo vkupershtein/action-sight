@@ -404,6 +404,22 @@ export class MainWindowController {
       prompt: tool ? String(tool.prompt || '').trim() : '',
       tags: tool ? this.buildToolFeatureTags(tool) : []
     });
+    this.renderToolbarNewChatButton();
+  }
+
+  /**
+   * Render toolbar new-chat button availability state.
+   * @returns {void}
+   */
+  renderToolbarNewChatButton() {
+    const selectedToolId = toTemplateId(this.state.selectedToolId);
+    const canStartNewChat = Boolean(
+      selectedToolId
+      && this.state.templates.some((tool) => Number(tool.id) === selectedToolId)
+    );
+    this.mainWindowRenderer.renderToolbarNewChatButton({
+      enabled: canStartNewChat
+    });
   }
 
   /**
@@ -1997,6 +2013,11 @@ export class MainWindowController {
       closeAttachOptionsPopover: () => this.closeAttachOptionsPopover(),
       onToolSelect: (toolId) => {
         this.openToolAsNewChat(toolId);
+      },
+      onNewChatForActiveAction: () => {
+        const selectedToolId = toTemplateId(this.state.selectedToolId);
+        if (!selectedToolId) return;
+        this.openToolAsNewChat(selectedToolId);
       },
       onToolPinToggle: (toolId) => {
         void this.toggleDefaultTemplate(toolId);

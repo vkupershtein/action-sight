@@ -177,6 +177,7 @@ interactions:
   - tools palette grid as default landing surface
   - tool detail workspace with inline chat + read-only summary metadata before first send
   - detail `Edit` action delegates to the shared template modal flow (`openEditModal`) instead of inline editing
+  - menubar left-side new-chat icon starts a fresh chat for the currently active action by reusing `openToolAsNewChat` (same behavior as sidebar action click)
 - Model selection in renderer now uses shared selection helpers (`src/renderer/modules/models.js`) that update state + picker UI and emit a window-level synchronization event (`model-selection-updated`) consumed by other UI surfaces (for example params popover model row).
 - Streaming transcript rendering now enforces deterministic bottom-follow behavior:
   - main chat scroll targeting uses `#chatContainer` (with `#chatMessages` fallback) instead of message-list-only scrolling,
