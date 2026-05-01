@@ -64,9 +64,10 @@ export class RequestSessionService {
       return;
     }
 
+    const isInitialActionTurn = Boolean(state.isInitialActionTurnPending);
     let promptText = userText;
     let requestMessages = [];
-    if (!state.detailMessages.length) {
+    if (isInitialActionTurn) {
       promptText = buildInitialPrompt(tool, userText);
       state.detailInitialInputSeed = userText;
       state.detailInitialAttachmentsSeed = attachmentService.cloneEntries(state.detailAttachments);
@@ -108,6 +109,7 @@ export class RequestSessionService {
         maxTokens: settings?.maxTokens,
         streamTarget: 'main'
       });
+      state.isInitialActionTurnPending = false;
     } catch (error) {
       state.isMainStreaming = false;
       state.isReviewStreaming = false;
@@ -175,6 +177,7 @@ export class RequestSessionService {
     }
 
     state.reviewHasStartedInitialRequest = true;
+    state.isInitialActionTurnPending = true;
     state.reviewInitialPromptText = promptText;
     state.detailInitialInputSeed = composedInputText;
     state.detailInitialAttachmentsSeed = attachmentService.cloneEntries(state.detailAttachments);
@@ -207,6 +210,7 @@ export class RequestSessionService {
         maxTokens: settings?.maxTokens,
         streamTarget: 'review'
       });
+      state.isInitialActionTurnPending = false;
     } catch (error) {
       state.isReviewStreaming = false;
       state.pendingRequestMessages = [];
@@ -258,6 +262,7 @@ export class RequestSessionService {
         state.detailConversationId = restored.state.detailConversationId;
         state.detailTurnIndex = restored.state.detailTurnIndex;
         state.detailMessages = restored.state.detailMessages;
+        state.isInitialActionTurnPending = false;
         state.detailInitialInputSeed = restored.state.detailInitialInputSeed;
         state.detailInitialAttachmentsSeed = restored.state.detailInitialAttachmentsSeed;
       }
@@ -301,6 +306,7 @@ export class RequestSessionService {
         maxTokens: settings?.maxTokens,
         streamTarget: 'review'
       });
+      state.isInitialActionTurnPending = false;
     } catch (error) {
       state.isReviewStreaming = false;
       state.pendingRequestMessages = [];
@@ -372,6 +378,7 @@ export class RequestSessionService {
     promptText = replaceParameters(promptText, getTemplateParams(tool.id));
 
     state.reviewHasStartedInitialRequest = true;
+    state.isInitialActionTurnPending = false;
     state.reviewInitialPromptText = promptText;
 
     const requestMessages = state.detailMessages.length

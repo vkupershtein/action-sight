@@ -27,6 +27,12 @@ Template hotkey implementation and centralized global shortcut orchestration.
 
 ## Recent Changes (March 2026)
 
+- Fixed first-turn prompt composition parity across Chat and non-Chat actions in the unified main renderer:
+  - added explicit main-window session state marker `isInitialActionTurnPending` in `MainWindowState`,
+  - first composer send now applies template prompt composition (`{{input}}` + parameters) whenever that marker is true, independent of `allowPreSendInput`/Chat mode,
+  - marker lifecycle is now set to pending for new action chats and force-new-conversation entry, and set to not-pending for history/resume/background-started sessions and after initial-send dispatch,
+  - follow-up turns remain raw user input and keep prior attachment/model/web-search behavior unchanged.
+
 - Fixed template edit/add modal backdrop-dismiss behavior: outside close now requires pointer-down and click on the backdrop itself, preventing accidental modal close when text selection starts inside the prompt textarea and mouse release happens outside the dialog.
 
 - Replaced the main-window tools-first split layout (tiles + detail) with a unified chat-centric interface aligned to Direction C mock C3 states (`empty` and `main chat`).

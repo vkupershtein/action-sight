@@ -11,6 +11,11 @@ Functional and stable on the OpenRouter API flow.
 
 ### April 2026
 
+- Fixed first-turn template-application regression for non-Chat actions in unified main renderer:
+  - introduced explicit renderer state marker `isInitialActionTurnPending` to decouple first-turn detection from transcript-length heuristics,
+  - updated main/review send pipelines (`request-session-service`) so first send always uses action-template prompt composition (`{{input}}` + parameter replacement) regardless of Chat mode,
+  - wired marker transitions across new chat, force-new-conversation, history open/resume hydration, deferred review start, and background-started sessions to preserve follow-up semantics.
+
 - Fixed accidental template edit/add modal dismiss while selecting prompt text:
   - template modal backdrop close now requires a true backdrop press+click gesture,
   - drag selection that starts inside textarea and releases outside no longer closes the modal.
