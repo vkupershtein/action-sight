@@ -13,6 +13,7 @@ Stabilization and maintainability after the main-window modularization and one-w
 - Actions support parameters, optional web search, optional screenshot mode, and optional pre-send input.
 - Interaction history is conversation-threaded (`conversation_id`, `turn_index`) with resume support.
 - Global shortcuts are centralized and support per-action hotkeys.
+- Main header now includes a toolbar new-chat icon button that starts a fresh chat for the active action using the same flow as selecting that action in the sidebar.
 
 ## Active Architecture Context
 

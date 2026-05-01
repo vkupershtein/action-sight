@@ -162,6 +162,7 @@ export class MainWindowEventBinder {
       const settingsBtn = this.documentRef.getElementById('settingsBtn');
       const connectStatusPill = this.documentRef.getElementById('connectStatusPill');
       const themeToggleBtn = this.documentRef.getElementById('themeToggleBtn');
+      const newChatToolbarBtn = this.documentRef.getElementById('newChatToolbarBtn');
       const reviewModeToggleBtn = this.documentRef.getElementById('reviewModeToggleBtn');
       const contextToggleBtn = this.documentRef.getElementById('templateContextToggleBtn');
       const modelPill = this.documentRef.getElementById('modelPill');
@@ -199,6 +200,10 @@ export class MainWindowEventBinder {
 
       this._listen(themeToggleBtn, 'click', () => {
         void deps.toggleHeaderTheme();
+      });
+
+      this._listen(newChatToolbarBtn, 'click', () => {
+        deps.onNewChatForActiveAction();
       });
 
       this._listen(reviewModeToggleBtn, 'click', () => {

@@ -35,6 +35,17 @@ export class MainWindowRenderer {
   }
 
   /**
+   * Render toolbar new-chat button enabled state.
+   * @param {{enabled: boolean}} viewModel
+   * @returns {void}
+   */
+  renderToolbarNewChatButton(viewModel) {
+    const button = this.documentRef.getElementById('newChatToolbarBtn');
+    if (!button) return;
+    button.disabled = !viewModel?.enabled;
+  }
+
+  /**
    * Render attachment chips.
    * @param {{attachments: Array<{type: string, name: string}>}} viewModel
    * @returns {void}
