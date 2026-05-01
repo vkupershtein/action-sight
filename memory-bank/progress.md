@@ -11,6 +11,10 @@ Functional and stable on the OpenRouter API flow.
 
 ### April 2026
 
+- Replaced the provider catalog Llama route with Grok (`x-ai`) across renderer model options and provider-override rows.
+- Updated OpenRouter settings sanitization to remove unknown provider override keys from persisted settings and to reset unknown `provider:*` selected-model values to `openrouter/free`.
+- Added focused settings tests for provider sanitization and `x-ai` override acceptance (`electron/__tests__/openrouter-settings.test.js`).
+
 - Fixed first-turn template-application regression for non-Chat actions in unified main renderer:
   - introduced explicit renderer state marker `isInitialActionTurnPending` to decouple first-turn detection from transcript-length heuristics,
   - updated main/review send pipelines (`request-session-service`) so first send always uses action-template prompt composition (`{{input}}` + parameter replacement) regardless of Chat mode,

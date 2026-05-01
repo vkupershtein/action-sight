@@ -22,7 +22,12 @@ const DEFAULTS = {
   MAX_TOKENS: 5120
 };
 
-const PROVIDER_OVERRIDE_KEYS = ['free', 'openai', 'anthropic', 'google', 'mistralai', 'meta-llama', 'qwen'];
+const PROVIDER_OVERRIDE_KEYS = ['free', 'openai', 'anthropic', 'google', 'mistralai', 'x-ai', 'qwen'];
+const PROVIDER_SELECTION_KEYS = new Set(
+  PROVIDER_OVERRIDE_KEYS
+    .filter((key) => key !== 'free')
+    .map((key) => `provider:${key}`)
+);
 
 /**
  * Normalize legacy model identifiers.
@@ -31,6 +36,9 @@ const PROVIDER_OVERRIDE_KEYS = ['free', 'openai', 'anthropic', 'google', 'mistra
  */
 function normalizeSelectedModelId(modelId) {
   if (modelId === 'openrouter/auto') {
+    return 'openrouter/free';
+  }
+  if (typeof modelId === 'string' && modelId.startsWith('provider:') && !PROVIDER_SELECTION_KEYS.has(modelId)) {
     return 'openrouter/free';
   }
   return modelId;
@@ -118,7 +126,13 @@ function setOpenRouterOAuthLastError(db, message) {
 
 function getSelectedModel(db) {
   const storedModel = db.getSetting(SETTINGS_KEYS.SELECTED_MODEL) || DEFAULTS.SELECTED_MODEL;
-  return normalizeSelectedModelId(storedModel);
+  const normalizedModel = normalizeSelectedModelId(storedModel);
+
+  if (normalizedModel !== storedModel) {
+    db.setSetting(SETTINGS_KEYS.SELECTED_MODEL, normalizedModel);
+  }
+
+  return normalizedModel;
 }
 
 function setSelectedModel(db, modelId) {
@@ -197,7 +211,12 @@ function setProviderModelOverrides(db, overrides) {
  */
 function getProviderModelOverrides(db) {
   const raw = db.getSetting(SETTINGS_KEYS.PROVIDER_MODEL_OVERRIDES);
-  return parseProviderModelOverrides(raw);
+  const normalized = parseProviderModelOverrides(raw);
+  const serializedNormalized = JSON.stringify(normalized);
+  if (raw !== serializedNormalized) {
+    db.setSetting(SETTINGS_KEYS.PROVIDER_MODEL_OVERRIDES, serializedNormalized);
+  }
+  return normalized;
 }
 
 /**
