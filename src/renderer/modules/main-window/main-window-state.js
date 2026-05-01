@@ -20,6 +20,7 @@ export class MainWindowState {
     this.chat = {
       selectedToolId: null,
       selectedSidebarTab: 'tools',
+      isInitialActionTurnPending: false,
       detailConversationId: '',
       detailTurnIndex: 0,
       detailMessages: [],
@@ -248,6 +249,15 @@ export class MainWindowState {
    * Set flat alias: selectedSidebarTab.
    */
   set selectedSidebarTab(value) { this.chat.selectedSidebarTab = value; }
+
+  /**
+   * Get flat alias: isInitialActionTurnPending.
+   */
+  get isInitialActionTurnPending() { return this.chat.isInitialActionTurnPending; }
+  /**
+   * Set flat alias: isInitialActionTurnPending.
+   */
+  set isInitialActionTurnPending(value) { this.chat.isInitialActionTurnPending = value; }
 
   /**
    * Get flat alias: detailConversationId.

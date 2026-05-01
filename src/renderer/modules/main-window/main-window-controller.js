@@ -963,6 +963,7 @@ export class MainWindowController {
 
     this.state.selectedToolId = Number(toolId);
     this.state.selectedHistoryConversationId = null;
+    this.state.isInitialActionTurnPending = true;
     this.state.detailConversationId = '';
     this.state.detailTurnIndex = 0;
     this.state.detailMessages = [];
@@ -1026,6 +1027,7 @@ export class MainWindowController {
 
     this.state.selectedToolId = templateId;
     this.state.selectedHistoryConversationId = conversationId;
+    this.state.isInitialActionTurnPending = false;
     this.state.detailConversationId = restored.state.detailConversationId;
     this.state.detailTurnIndex = restored.state.detailTurnIndex;
     this.state.detailMessages = restored.state.detailMessages;
@@ -1643,6 +1645,7 @@ export class MainWindowController {
     const restored = await this.historyConversationService.restoreDetailState(conversationId);
     if (!restored.success || !restored.state) {
       this.state.reviewResumeHydrationFailed = true;
+      this.state.isInitialActionTurnPending = false;
       this.state.detailInitialInputSeed = null;
       this.state.detailInitialAttachmentsSeed = null;
       this.state.detailMessages = [this.createChatMessage('assistant', 'Unable to restore this conversation. Select a different chat from history.')];
@@ -1659,6 +1662,7 @@ export class MainWindowController {
     this.state.detailConversationId = restored.state.detailConversationId;
     this.state.detailTurnIndex = restored.state.detailTurnIndex;
     this.state.detailMessages = restored.state.detailMessages;
+    this.state.isInitialActionTurnPending = false;
     this.state.detailInitialInputSeed = restored.state.detailInitialInputSeed;
     this.state.detailInitialAttachmentsSeed = restored.state.detailInitialAttachmentsSeed;
     this.state.pendingRequestMessages = [];
@@ -1694,11 +1698,13 @@ export class MainWindowController {
     }
     if (forceNewConversation) {
       this.state.selectedHistoryConversationId = null;
+      this.state.isInitialActionTurnPending = true;
       this.state.detailConversationId = '';
       this.state.detailTurnIndex = 0;
       this.state.detailMessages = [];
     } else if (!reuseCurrentChat) {
       this.state.selectedHistoryConversationId = null;
+      this.state.isInitialActionTurnPending = Boolean(payload?.deferInitialLlmStart);
       this.state.detailConversationId = typeof payload?.conversationId === 'string' ? payload.conversationId.trim() : '';
       this.state.detailTurnIndex = Number.isInteger(payload?.turnIndex) && payload.turnIndex > 0 ? payload.turnIndex : 0;
     } else {
@@ -1709,6 +1715,7 @@ export class MainWindowController {
       if (Number.isInteger(payload?.turnIndex) && payload.turnIndex > 0) {
         this.state.detailTurnIndex = payload.turnIndex;
       }
+      this.state.isInitialActionTurnPending = false;
     }
     this.state.detailAttachments = (Array.isArray(payload?.initialSelectedAttachments) ? payload.initialSelectedAttachments : [])
       .map((item) => this.attachmentService.normalizeIncoming(item))
@@ -1751,8 +1758,10 @@ export class MainWindowController {
       if (initialResponseText) {
         this.state.detailMessages.push(this.createChatMessage('assistant', initialResponseText));
         this.state.reviewHasStartedInitialRequest = true;
+        this.state.isInitialActionTurnPending = false;
       } else if (!this.state.reviewDeferInitialLlmStart) {
         this.state.isReviewStreaming = true;
+        this.state.isInitialActionTurnPending = false;
       }
     }
 
@@ -1879,6 +1888,7 @@ export class MainWindowController {
 
     this.state.reviewInlineTemplate = inlineTemplate || (isInlineExecution ? this.normalizeInlineReviewTemplate(template) : null);
     this.state.selectedToolId = toTemplateId(template.id) || this.state.selectedToolId;
+    this.state.isInitialActionTurnPending = false;
     if (forceNewConversation) {
       this.state.selectedHistoryConversationId = null;
       this.state.detailConversationId = '';
