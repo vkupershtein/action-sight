@@ -154,7 +154,7 @@ class TemplateDatabase {
   }
 
   getAllTemplates() {
-    const stmt = this.db.prepare('SELECT * FROM templates ORDER BY created_at DESC');
+    const stmt = this.db.prepare('SELECT * FROM templates ORDER BY datetime(created_at) ASC, id ASC');
     return stmt.all().map((row) => this.normalizeTemplateRow(row));
   }
 
