@@ -4,11 +4,11 @@
 
 Stabilization and maintainability after the main-window modularization and one-window embedded review migration.
 
-**Last Updated**: May 1, 2026
+**Last Updated**: May 3, 2026
 
 ## Current Product State
 
-- OpenRouter streaming is the primary execution path.
+- OpenRouter-backed streaming now runs through Vercel AI SDK in a dedicated main-process adapter.
 - Main window is the single chat/review surface (`main`, `review-compact`, `review-expanded`).
 - Actions support parameters, optional web search, optional screenshot mode, and optional pre-send input.
 - Interaction history is conversation-threaded (`conversation_id`, `turn_index`) with resume support.
@@ -29,6 +29,7 @@ Stabilization and maintainability after the main-window modularization and one-w
   - `main-window-renderer`
   - `main-window-event-binder`
 - Main process owns workflow orchestration, model routing, hotkey registration, DB/FTS, and secure IPC bridges.
+- Main process keeps direct OpenRouter HTTP only for OAuth and `/v1/models` catalog/prewarm endpoints.
 
 ## Current Priorities
 

@@ -5,7 +5,8 @@
 - Electron 28 (desktop runtime).
 - JavaScript (ES6 modules, no TypeScript).
 - SQLite via `better-sqlite3`.
-- OpenRouter API streaming (fetch + SSE parsing).
+- Vercel AI SDK (`ai`) with OpenRouter community provider (`@openrouter/ai-sdk-provider`) for chat streaming.
+- Direct OpenRouter HTTP remains for OAuth exchange and `/v1/models` catalog/prewarm endpoints.
 - Native Windows automation via `win-automation` (C++ addon).
 - Logging via `electron-log`.
 
@@ -24,7 +25,7 @@ prompt-catcher/
     openrouter-free-probe.js
     preload.js
     workflow-manager.js
-    openrouter-client.js
+    ai-provider-client.js
     openrouter-dynamic-routing.js
     openrouter-models.js
     openrouter-settings.js

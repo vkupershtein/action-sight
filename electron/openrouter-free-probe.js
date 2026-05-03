@@ -1,4 +1,4 @@
-const OPENROUTER_API_URL = 'https://openrouter.ai/api/v1/chat/completions';
+const { streamChatCompletion } = require('./ai-provider-client');
 
 /**
  * Parse finite numeric values with null fallback.
@@ -103,46 +103,6 @@ function rankHealthyModels(results, metadataByModel = {}) {
 }
 
 /**
- * Build OpenRouter request headers.
- * @param {string} apiKey - OpenRouter API key.
- * @returns {Object}
- */
-function buildHeaders(apiKey) {
-  return {
-    Authorization: `Bearer ${apiKey}`,
-    'Content-Type': 'application/json',
-    'X-Title': 'PromptCatcher',
-    'HTTP-Referer': 'https://promptcatcher.local'
-  };
-}
-
-/**
- * Build lightweight probe payload.
- * @param {string} model - OpenRouter model id.
- * @returns {Object}
- */
-function buildProbePayload(model) {
-  return {
-    model,
-    stream: true,
-    max_tokens: 8,
-    temperature: 0,
-    messages: [{ role: 'user', content: 'Reply with: OK' }]
-  };
-}
-
-/**
- * Extract first non-empty text delta from one SSE payload line.
- * @param {Object} payload - Parsed SSE event payload.
- * @returns {string}
- */
-function extractDelta(payload) {
-  return payload?.choices?.[0]?.delta?.content
-    ?? payload?.choices?.[0]?.message?.content
-    ?? '';
-}
-
-/**
  * Convert unknown error values into text.
  * @param {unknown} error - Unknown error value.
  * @returns {string}
@@ -170,87 +130,47 @@ async function probeSingleModel({ apiKey, model, timeoutMs }) {
   }, timeoutMs);
 
   try {
-    const response = await fetch(OPENROUTER_API_URL, {
-      method: 'POST',
-      headers: buildHeaders(apiKey),
-      body: JSON.stringify(buildProbePayload(model)),
-      signal: abortController.signal
-    });
-
-    if (!response.ok) {
-      const text = await response.text().catch(() => '');
-      clearTimeout(timeoutHandle);
-      return {
-        model,
-        success: false,
-        latencyMs: null,
-        timedOut: false,
-        error: text?.trim() || `OpenRouter error ${response.status}`
-      };
-    }
-
-    if (!response.body) {
-      clearTimeout(timeoutHandle);
-      return {
-        model,
-        success: false,
-        latencyMs: null,
-        timedOut: false,
-        error: 'Probe response has no body'
-      };
-    }
-
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder('utf-8');
-    let buffer = '';
-
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) {
-        break;
-      }
-
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split('\n');
-      buffer = lines.pop() || '';
-
-      for (const rawLine of lines) {
-        const line = rawLine.trim();
-        if (!line || !line.startsWith('data:')) continue;
-        const data = line.slice(5).trim();
-        if (data === '[DONE]') continue;
-
-        try {
-          const payload = JSON.parse(data);
-          const delta = extractDelta(payload);
-          if (typeof delta === 'string' && delta.trim().length > 0) {
-            clearTimeout(timeoutHandle);
-            abortController.abort();
-            return {
-              model,
-              success: true,
-              latencyMs: Date.now() - startedAt,
-              timedOut: false,
-              error: null
-            };
-          }
-        } catch {
-          continue;
+    let hasToken = false;
+    await streamChatCompletion({
+      apiKey,
+      model,
+      fallbackModels: null,
+      promptText: 'Reply with: OK',
+      messages: [{ role: 'user', content: 'Reply with: OK' }],
+      attachments: [],
+      enableWebSearch: false,
+      temperature: 0,
+      maxTokens: 8,
+      allowedModels: null,
+      signal: abortController.signal,
+      onDelta: ({ delta }) => {
+        if (typeof delta === 'string' && delta.trim().length > 0) {
+          hasToken = true;
+          abortController.abort();
         }
       }
-    }
+    });
 
     clearTimeout(timeoutHandle);
     return {
       model,
-      success: false,
-      latencyMs: null,
+      success: hasToken,
+      latencyMs: hasToken ? Date.now() - startedAt : null,
       timedOut: false,
-      error: 'Probe stream finished without non-empty token'
+      error: hasToken ? null : 'Probe stream finished without non-empty token'
     };
   } catch (error) {
     clearTimeout(timeoutHandle);
     const timedOut = error?.name === 'AbortError';
+    if (hasAbortSignalAbortError(error) && Date.now() - startedAt < timeoutMs) {
+      return {
+        model,
+        success: true,
+        latencyMs: Date.now() - startedAt,
+        timedOut: false,
+        error: null
+      };
+    }
     return {
       model,
       success: false,
@@ -259,6 +179,15 @@ async function probeSingleModel({ apiKey, model, timeoutMs }) {
       error: toErrorMessage(error)
     };
   }
+}
+
+/**
+ * Determine whether one error is an abort-triggered failure.
+ * @param {unknown} error
+ * @returns {boolean}
+ */
+function hasAbortSignalAbortError(error) {
+  return error?.name === 'AbortError' || String(error?.message || '').toLowerCase().includes('cancel');
 }
 
 /**

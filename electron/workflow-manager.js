@@ -908,7 +908,7 @@ class WorkflowManager {
       return;
     }
 
-    const { streamChatCompletion } = require('./openrouter-client');
+    const { streamChatCompletion } = require('./ai-provider-client');
 
     this.currentResponse = '';
     this.currentAbortController = new AbortController();

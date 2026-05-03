@@ -5,7 +5,7 @@
 Functional and stable on the OpenRouter-based workflow with unified main-window review/chat.
 
 **Version**: 2.3.0  
-**Last Updated**: May 1, 2026
+**Last Updated**: May 3, 2026
 
 ## Milestones Completed
 
@@ -40,6 +40,9 @@ Functional and stable on the OpenRouter-based workflow with unified main-window 
 
 ## Recent Fixes (Condensed)
 
+- Migrated chat-completion integration from direct OpenRouter client to Vercel AI SDK + OpenRouter provider through a single main-process adapter.
+- Updated free-model probe requests to use the same SDK adapter while keeping OAuth and model-catalog prewarm endpoints on direct OpenRouter HTTP.
+- Added adapter-focused unit tests for message normalization, plugin mapping, and HTTP error normalization parity.
 - Fixed first-turn prompt composition consistency for non-chat action flows.
 - Fixed background/hotkey conversation-intent handling to avoid wrong-thread appends.
 - Fixed post-delete composer/input lock regressions via dialog/flow updates.

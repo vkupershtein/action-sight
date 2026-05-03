@@ -1,0 +1,376 @@
+const { streamText } = require('ai');
+const { createOpenRouter } = require('@openrouter/ai-sdk-provider');
+
+/**
+ * Parse JSON text safely.
+ * @param {string} text - Raw payload text.
+ * @returns {Object|null}
+ */
+function parseJsonSafely(text) {
+  if (typeof text !== 'string' || text.trim().length === 0) return null;
+
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Extract readable error details from unknown payloads.
+ * @param {Object|null} payload - Parsed payload candidate.
+ * @returns {string}
+ */
+function extractErrorDetail(payload) {
+  if (!payload || typeof payload !== 'object') return '';
+
+  const candidates = [
+    payload?.error?.message,
+    payload?.error?.code,
+    payload?.message,
+    payload?.detail
+  ];
+
+  for (const candidate of candidates) {
+    if (candidate == null) continue;
+    const text = String(candidate).trim();
+    if (text.length > 0) return text;
+  }
+
+  return '';
+}
+
+/**
+ * Build a normalized OpenRouter HTTP error message.
+ * @param {number|null} statusCode - HTTP status code.
+ * @param {string} rawBody - Raw response body.
+ * @returns {string}
+ */
+function buildOpenRouterHttpErrorMessage(statusCode, rawBody) {
+  const payload = parseJsonSafely(rawBody);
+  const detail = extractErrorDetail(payload);
+  const status = Number.isFinite(Number(statusCode)) ? Number(statusCode) : null;
+
+  if (status != null && detail) {
+    return `OpenRouter error ${status}: ${detail}`;
+  }
+
+  const fallback = typeof rawBody === 'string' ? rawBody.trim() : '';
+  if (status != null && fallback) {
+    return `OpenRouter error ${status}: ${fallback}`;
+  }
+
+  if (status != null) {
+    return `OpenRouter error ${status}`;
+  }
+
+  if (detail) {
+    return detail;
+  }
+
+  return fallback || 'OpenRouter request failed';
+}
+
+/**
+ * Build OpenRouter provider headers.
+ * @returns {{'X-Title': string, 'HTTP-Referer': string}}
+ */
+function buildProviderHeaders() {
+  return {
+    'X-Title': 'PromptCatcher',
+    'HTTP-Referer': 'https://promptcatcher.local'
+  };
+}
+
+/**
+ * Normalize one content part payload.
+ * @param {Object} part
+ * @returns {Object|null}
+ */
+function normalizeContentPart(part) {
+  if (!part || typeof part !== 'object') return null;
+
+  if (part.type === 'text' && typeof part.text === 'string' && part.text.trim().length > 0) {
+    return { type: 'text', text: part.text };
+  }
+
+  if (part.type === 'image_url' && part.image_url?.url) {
+    return {
+      type: 'image_url',
+      image_url: { url: String(part.image_url.url) }
+    };
+  }
+
+  if (part.type === 'file' && part.file?.file_data) {
+    return {
+      type: 'file',
+      file: {
+        file_data: String(part.file.file_data),
+        ...(part.file.filename ? { filename: String(part.file.filename) } : {})
+      }
+    };
+  }
+
+  return null;
+}
+
+/**
+ * Normalize message content into string or parts.
+ * @param {unknown} content
+ * @returns {string|Array<Object>}
+ */
+function normalizeMessageContent(content) {
+  if (typeof content === 'string') {
+    return content.trim();
+  }
+
+  if (!Array.isArray(content)) {
+    return '';
+  }
+
+  const normalized = content
+    .map((part) => normalizeContentPart(part))
+    .filter(Boolean);
+
+  return normalized;
+}
+
+/**
+ * Determine if message content is non-empty.
+ * @param {unknown} content
+ * @returns {boolean}
+ */
+function hasMessageContent(content) {
+  if (typeof content === 'string') return content.trim().length > 0;
+  return Array.isArray(content) && content.length > 0;
+}
+
+/**
+ * Normalize message list from renderer/workflow.
+ * @param {Array<object>} messages
+ * @returns {Array<{role: 'system'|'user'|'assistant', content: string|Array<Object>}>}
+ */
+function normalizeMessages(messages) {
+  if (!Array.isArray(messages)) return [];
+
+  return messages
+    .filter((message) => message && typeof message === 'object')
+    .map((message) => ({
+      role: typeof message.role === 'string' ? message.role : '',
+      content: normalizeMessageContent(message.content)
+    }))
+    .filter((message) => ['system', 'user', 'assistant'].includes(message.role) && hasMessageContent(message.content));
+}
+
+/**
+ * Normalize explicit attachment parts.
+ * @param {unknown} attachments
+ * @returns {Array<Object>}
+ */
+function normalizeAttachments(attachments) {
+  if (!Array.isArray(attachments)) return [];
+
+  return attachments
+    .map((part) => normalizeContentPart(part))
+    .filter(Boolean)
+    .filter((part) => part.type === 'image_url' || part.type === 'file');
+}
+
+/**
+ * Append normalized attachments to last user message.
+ * @param {Array<Object>} messages
+ * @param {string} promptText
+ * @param {Array<Object>} attachments
+ * @returns {Array<Object>}
+ */
+function appendAttachmentsToMessages(messages, promptText, attachments) {
+  const normalizedAttachments = normalizeAttachments(attachments);
+  if (!normalizedAttachments.length) return messages;
+
+  if (messages.length === 0) {
+    const parts = [];
+    if (typeof promptText === 'string' && promptText.trim().length > 0) {
+      parts.push({ type: 'text', text: promptText });
+    }
+
+    return [{ role: 'user', content: [...parts, ...normalizedAttachments] }];
+  }
+
+  const nextMessages = messages.map((message) => ({ ...message }));
+  for (let i = nextMessages.length - 1; i >= 0; i -= 1) {
+    const message = nextMessages[i];
+    if (message.role !== 'user') continue;
+
+    if (typeof message.content === 'string') {
+      const parts = [];
+      if (message.content.trim().length > 0) {
+        parts.push({ type: 'text', text: message.content });
+      }
+      message.content = [...parts, ...normalizedAttachments];
+    } else if (Array.isArray(message.content)) {
+      message.content = [...message.content, ...normalizedAttachments];
+    }
+    return nextMessages;
+  }
+
+  const fallbackParts = [];
+  if (typeof promptText === 'string' && promptText.trim().length > 0) {
+    fallbackParts.push({ type: 'text', text: promptText });
+  }
+  nextMessages.push({ role: 'user', content: [...fallbackParts, ...normalizedAttachments] });
+  return nextMessages;
+}
+
+/**
+ * Extract one readable message from unknown error objects.
+ * @param {unknown} error
+ * @returns {string}
+ */
+function normalizeErrorMessage(error) {
+  if (!error) return 'OpenRouter request failed';
+  if (error?.name === 'AbortError') return 'OpenRouter request was cancelled';
+  if (typeof error?.message === 'string' && error.message.trim().length > 0) {
+    return error.message.trim();
+  }
+
+  const statusCode = Number(error?.statusCode ?? error?.status ?? error?.response?.status);
+  const responseBody = String(error?.responseBody ?? error?.body ?? error?.response?.body ?? '').trim();
+  return buildOpenRouterHttpErrorMessage(Number.isFinite(statusCode) ? statusCode : null, responseBody);
+}
+
+/**
+ * Build plugin list for OpenRouter provider options.
+ * @param {Object} params
+ * @param {string[]|null} params.allowedModels
+ * @param {boolean} params.enableWebSearch
+ * @returns {Array<Object>|undefined}
+ */
+function buildPlugins({ allowedModels, enableWebSearch }) {
+  const plugins = [];
+
+  if (Array.isArray(allowedModels) && allowedModels.length > 0) {
+    plugins.push({
+      id: 'auto-router',
+      allowed_models: allowedModels
+    });
+  }
+
+  if (enableWebSearch) {
+    plugins.push({ id: 'web' });
+  }
+
+  return plugins.length > 0 ? plugins : undefined;
+}
+
+/**
+ * Build a provider-bound model handle.
+ * @param {string} apiKey
+ * @param {string} model
+ * @returns {any}
+ */
+function buildOpenRouterModel(apiKey, model) {
+  const openrouter = createOpenRouter({
+    apiKey,
+    headers: buildProviderHeaders()
+  });
+  return openrouter(model);
+}
+
+/**
+ * Stream a text completion using Vercel AI SDK with OpenRouter provider.
+ * @param {Object} params
+ * @param {string} params.apiKey
+ * @param {string} params.model
+ * @param {string[]|null} params.fallbackModels
+ * @param {string} params.promptText
+ * @param {Array<Object>} params.messages
+ * @param {Array<Object>} params.attachments
+ * @param {boolean} params.enableWebSearch
+ * @param {number} params.temperature
+ * @param {number} params.maxTokens
+ * @param {string[]|null} params.allowedModels
+ * @param {AbortSignal} params.signal
+ * @param {Function} params.onDelta
+ * @returns {Promise<{text: string, model: string|null}>}
+ */
+async function streamChatCompletion({
+  apiKey,
+  model,
+  fallbackModels,
+  promptText,
+  messages,
+  attachments,
+  enableWebSearch,
+  temperature,
+  maxTokens,
+  allowedModels,
+  signal,
+  onDelta
+}) {
+  if (!apiKey) {
+    throw new Error('Missing OpenRouter API key');
+  }
+
+  if (!model) {
+    throw new Error('Missing model selection');
+  }
+
+  const normalizedMessages = normalizeMessages(messages);
+  const baseMessages = appendAttachmentsToMessages(
+    normalizedMessages.length > 0
+      ? normalizedMessages
+      : [{ role: 'user', content: typeof promptText === 'string' ? promptText : '' }],
+    promptText,
+    attachments
+  );
+
+  const requestMessages = baseMessages.length > 0
+    ? baseMessages
+    : [{ role: 'user', content: typeof promptText === 'string' ? promptText : '' }];
+
+  const extraBody = {};
+  if (Array.isArray(fallbackModels) && fallbackModels.length > 0) {
+    extraBody.models = fallbackModels.filter((entry) => typeof entry === 'string' && entry.trim().length > 0);
+  }
+
+  const plugins = buildPlugins({ allowedModels, enableWebSearch });
+  if (plugins) {
+    extraBody.plugins = plugins;
+  }
+
+  try {
+    const result = streamText({
+      model: buildOpenRouterModel(apiKey, model),
+      messages: requestMessages,
+      temperature: typeof temperature === 'number' && Number.isFinite(temperature) ? temperature : undefined,
+      maxTokens: typeof maxTokens === 'number' && Number.isFinite(maxTokens) ? maxTokens : undefined,
+      abortSignal: signal,
+      providerOptions: {
+        openrouter: extraBody
+      }
+    });
+
+    let fullText = '';
+    for await (const delta of result.textStream) {
+      if (!delta) continue;
+      fullText += delta;
+      if (onDelta) {
+        onDelta({ fullText, delta, model: null });
+      }
+    }
+
+    const finalText = await result.text;
+    const text = typeof finalText === 'string' ? finalText : fullText;
+    const resolvedModel = typeof result?.response?.modelId === 'string' ? result.response.modelId : null;
+    return { text, model: resolvedModel };
+  } catch (error) {
+    throw new Error(normalizeErrorMessage(error));
+  }
+}
+
+module.exports = {
+  streamChatCompletion,
+  normalizeMessages,
+  buildOpenRouterHttpErrorMessage,
+  buildPlugins
+};
