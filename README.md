@@ -6,7 +6,7 @@ PromptCatcher is a Windows desktop app that applies reusable actions to selected
 
 - Global hotkey to capture selected text from any app.
 - Action system with `{{input}}` and parameter placeholders like `{{Tone: Formal, Casual}}`.
-- OpenRouter API streaming with model selection (best free or provider based).
+- OpenRouter streaming via Vercel AI SDK with model selection (best free or provider based).
 - Response review modal with follow-ups and optional file attachments (images or PDFs).
 - Optional web search mode per action.
 - Interaction history with prompt and response details.
@@ -107,13 +107,13 @@ Workflow triggers:
 
 ## Architecture
 
-- Main process: global hotkey, clipboard automation, OpenRouter streaming, model resolution, database, workflow manager.
+- Main process: global hotkey, clipboard automation, Vercel AI SDK OpenRouter integration, model resolution, database, workflow manager.
 - Renderer: action management, history UI, settings, and modal views.
 - Database: actions, settings, and interaction history (SQLite).
 
 ## Project history
 
-PromptCatcher started as a WebView automation tool for ChatGPT and Gemini in 2025. In February 2026 it moved to direct OpenRouter API calls for reliability, streaming, and support for follow-ups and attachments. The modal workflow and global hotkey remain the core experience.
+PromptCatcher started as a WebView automation tool for ChatGPT and Gemini in 2025. In February 2026 it moved to OpenRouter API streaming for reliability, follow-ups, and attachments. In May 2026 the chat-completion path migrated to Vercel AI SDK with the OpenRouter community provider while OAuth and model-catalog endpoints remained direct OpenRouter API integrations.
 
 ## License
 

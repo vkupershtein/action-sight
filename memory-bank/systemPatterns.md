@@ -37,7 +37,7 @@ Responsibilities:
 - Create and manage windows (main, template selector).
 - Delegate all shortcut registration/validation/dispatch to `hotkey-manager`.
 - Coordinate workflow state and modal lifecycle.
-- Own the OpenRouter streaming client and model resolution.
+- Own the AI provider integration layer and model resolution.
 - Store templates, settings, and interactions in SQLite.
 - Attach global `webContents` external-link guards (`setWindowOpenHandler` + `will-navigate`) so trusted `http/https` links open via the OS browser and in-app navigation/popups are blocked.
 
@@ -107,14 +107,14 @@ interactions:
 - Confirmed selections are normalized into image attachment payloads used by the existing OpenRouter attachment path.
 - Cancellation short-circuits workflow execution for screenshot-enabled templates.
 
-### 5. OpenRouter Client (`electron/openrouter-client.js`)
+### 5. AI Provider Client (`electron/ai-provider-client.js`)
 
-- Sends streaming chat completions to OpenRouter.
-- Supports attachments, web search plugins, temperature, and max tokens.
-- Parses SSE responses and yields deltas to the workflow manager.
-- Main-process request handling normalizes renderer attachment shapes (`{ type: 'image'|'pdf', dataUrl }`) into OpenRouter content parts (`image_url`/`file`) before routing and streaming dispatch.
+- Sends streaming chat completions through Vercel AI SDK.
+- Uses OpenRouter community provider with preserved OpenRouter headers.
+- Preserves prior request semantics (attachments, plugin flags, temperature, max tokens, fallback models).
+- Normalizes provider errors into stable OpenRouter-flavored user-facing messages.
 
-### 6. Model Routing (`electron/main.js` + `electron/openrouter-client.js` + `electron/openrouter-dynamic-routing.js`)
+### 6. Model Routing (`electron/main.js` + `electron/ai-provider-client.js` + `electron/openrouter-dynamic-routing.js`)
 
 - Uses startup prewarm and dynamic concrete routing for both free and provider shortcuts.
 - Free selection now prewarms global concrete picks from `/v1/models`:
@@ -140,7 +140,7 @@ interactions:
 - Startup validation checks stored override IDs against latest `/v1/models`; missing IDs are cleared to automatic mode and propagated to renderer via IPC.
 - Startup prewarm also builds a settings model catalog (`providers` + `free`), capped at 30 newest entries per group, and broadcasts catalog updates for Settings UI consumption.
 - Selected model setting normalization now resets unknown `provider:*` selections to `openrouter/free`, and provider override settings are persisted as an allowlisted key map.
-- Main process now includes a background free-model health probe service (`electron/openrouter-free-probe.js`) that probes up to 10 free models by default using lightweight streaming checks and context-first healthy-model ranking.
+- Main process now includes a background free-model health probe service (`electron/openrouter-free-probe.js`) that probes up to 10 free models by default using lightweight Vercel AI SDK streaming checks and context-first healthy-model ranking.
 - Free automatic routing (`openrouter/free` with no free override) now uses probe-aware precedence:
   - fresh probe winner model id
   - prewarm free primary/fallback (largest context)
