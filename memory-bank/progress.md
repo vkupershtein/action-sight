@@ -40,6 +40,7 @@ Functional and stable on the OpenRouter-based workflow with unified main-window 
 
 ## Recent Fixes (Condensed)
 
+- Fixed Windows packaged runtime startup crash (`Cannot find module 'zod/v3'`) by pinning `zod` as a direct production dependency, ensuring installer builds include the required module path.
 - Migrated chat-completion integration from direct OpenRouter client to Vercel AI SDK + OpenRouter provider through a single main-process adapter.
 - Updated free-model probe requests to use the same SDK adapter while keeping OAuth and model-catalog prewarm endpoints on direct OpenRouter HTTP.
 - Added adapter-focused unit tests for message normalization, plugin mapping, and HTTP error normalization parity.
