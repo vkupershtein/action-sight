@@ -369,7 +369,7 @@ function buildFreeSelections(models) {
  */
 function hasImageAttachment(attachments) {
   if (!Array.isArray(attachments)) return false;
-  return attachments.some((part) => part?.type === 'image_url');
+  return attachments.some((part) => part?.type === 'image_url' || part?.type === 'image');
 }
 
 /**

@@ -42,6 +42,8 @@ Functional and stable on the OpenRouter-based workflow with unified main-window 
 
 - Fixed Windows packaged runtime startup crash (`Cannot find module 'zod/v3'`) by pinning `zod` as a direct production dependency, ensuring installer builds include the required module path.
 - Migrated chat-completion integration from direct OpenRouter client to Vercel AI SDK + OpenRouter provider through a single main-process adapter.
+- Fixed attachment payload compatibility after the AI SDK migration by translating legacy OpenRouter-style message parts (`image_url`, `file.file_data`) into AI SDK CoreMessage parts (`image`, `file.data` + `mimeType`) in the provider adapter.
+- Restored runtime date context injection with first-turn scope: the provider adapter now prepends a current UTC date/time system message only for turn `1` of a conversation (not on follow-ups), and avoids duplicating when a system message already exists.
 - Updated free-model probe requests to use the same SDK adapter while keeping OAuth and model-catalog prewarm endpoints on direct OpenRouter HTTP.
 - Added adapter-focused unit tests for message normalization, plugin mapping, and HTTP error normalization parity.
 - Fixed first-turn prompt composition consistency for non-chat action flows.

@@ -986,6 +986,7 @@ class WorkflowManager {
           maxTokens,
           allowedModels,
           signal: this.currentAbortController.signal,
+          injectDateSystemMessage: effectiveTurnIndex === 1,
           onDelta: ({ fullText, model: resolvedModel }) => {
             this.currentResponse = fullText;
             if (resolvedModel) {

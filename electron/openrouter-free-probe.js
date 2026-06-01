@@ -143,6 +143,7 @@ async function probeSingleModel({ apiKey, model, timeoutMs }) {
       maxTokens: 8,
       allowedModels: null,
       signal: abortController.signal,
+      injectDateSystemMessage: false,
       onDelta: ({ delta }) => {
         if (typeof delta === 'string' && delta.trim().length > 0) {
           hasToken = true;
