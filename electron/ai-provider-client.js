@@ -94,20 +94,35 @@ function normalizeContentPart(part) {
     return { type: 'text', text: part.text };
   }
 
+  if (part.type === 'image' && part.image) {
+    return {
+      type: 'image',
+      image: part.image
+    };
+  }
+
   if (part.type === 'image_url' && part.image_url?.url) {
     return {
-      type: 'image_url',
-      image_url: { url: String(part.image_url.url) }
+      type: 'image',
+      image: String(part.image_url.url)
+    };
+  }
+
+  if (part.type === 'file' && part.data && typeof part.mimeType === 'string' && part.mimeType.trim().length > 0) {
+    return {
+      type: 'file',
+      data: part.data,
+      mimeType: part.mimeType.trim()
     };
   }
 
   if (part.type === 'file' && part.file?.file_data) {
+    const dataUrl = String(part.file.file_data);
+    const mimeType = extractDataUrlMimeType(dataUrl) || 'application/octet-stream';
     return {
       type: 'file',
-      file: {
-        file_data: String(part.file.file_data),
-        ...(part.file.filename ? { filename: String(part.file.filename) } : {})
-      }
+      data: dataUrl,
+      mimeType
     };
   }
 
@@ -163,6 +178,44 @@ function normalizeMessages(messages) {
 }
 
 /**
+ * Build one runtime system prompt containing current date context.
+ * @returns {{role: 'system', content: string}}
+ */
+function buildCurrentDateSystemMessage() {
+  const now = new Date();
+  const iso = now.toISOString();
+  const utcDate = iso.slice(0, 10);
+  return {
+    role: 'system',
+    content: `Current date: ${utcDate}. Current datetime (UTC): ${iso}.`
+  };
+}
+
+/**
+ * Prepend runtime date context as a system message.
+ * @param {Array<{role: string, content: string|Array<Object>}>} messages
+ * @returns {Array<{role: string, content: string|Array<Object>}>}
+ */
+function prependDateSystemMessage(messages) {
+  const base = Array.isArray(messages) ? messages : [];
+  return [buildCurrentDateSystemMessage(), ...base];
+}
+
+/**
+ * Conditionally prepend runtime date context as a system message.
+ * @param {Array<{role: string, content: string|Array<Object>}>} messages
+ * @param {boolean} injectDateSystemMessage
+ * @returns {Array<{role: string, content: string|Array<Object>}>}
+ */
+function maybePrependDateSystemMessage(messages, injectDateSystemMessage) {
+  const base = Array.isArray(messages) ? messages : [];
+  if (!injectDateSystemMessage) return base;
+  const hasSystem = base.some((message) => message?.role === 'system');
+  if (hasSystem) return base;
+  return prependDateSystemMessage(base);
+}
+
+/**
  * Normalize explicit attachment parts.
  * @param {unknown} attachments
  * @returns {Array<Object>}
@@ -173,7 +226,21 @@ function normalizeAttachments(attachments) {
   return attachments
     .map((part) => normalizeContentPart(part))
     .filter(Boolean)
-    .filter((part) => part.type === 'image_url' || part.type === 'file');
+    .filter((part) => part.type === 'image' || part.type === 'file');
+}
+
+/**
+ * Extract MIME type from a data URL.
+ * @param {string} dataUrl
+ * @returns {string}
+ */
+function extractDataUrlMimeType(dataUrl) {
+  if (typeof dataUrl !== 'string') return '';
+  const trimmed = dataUrl.trim();
+  if (!trimmed.startsWith('data:')) return '';
+  const semicolonIndex = trimmed.indexOf(';');
+  if (semicolonIndex <= 'data:'.length) return '';
+  return trimmed.slice('data:'.length, semicolonIndex).trim().toLowerCase();
 }
 
 /**
@@ -291,6 +358,7 @@ function buildOpenRouterModel(apiKey, model) {
  * @param {string[]|null} params.allowedModels
  * @param {AbortSignal} params.signal
  * @param {Function} params.onDelta
+ * @param {boolean} params.injectDateSystemMessage
  * @returns {Promise<{text: string, model: string|null}>}
  */
 async function streamChatCompletion({
@@ -305,7 +373,8 @@ async function streamChatCompletion({
   maxTokens,
   allowedModels,
   signal,
-  onDelta
+  onDelta,
+  injectDateSystemMessage = false
 }) {
   if (!apiKey) {
     throw new Error('Missing OpenRouter API key');
@@ -327,6 +396,7 @@ async function streamChatCompletion({
   const requestMessages = baseMessages.length > 0
     ? baseMessages
     : [{ role: 'user', content: typeof promptText === 'string' ? promptText : '' }];
+  const finalMessages = maybePrependDateSystemMessage(requestMessages, injectDateSystemMessage);
 
   const extraBody = {};
   if (Array.isArray(fallbackModels) && fallbackModels.length > 0) {
@@ -341,7 +411,7 @@ async function streamChatCompletion({
   try {
     const result = streamText({
       model: buildOpenRouterModel(apiKey, model),
-      messages: requestMessages,
+      messages: finalMessages,
       temperature: typeof temperature === 'number' && Number.isFinite(temperature) ? temperature : undefined,
       maxTokens: typeof maxTokens === 'number' && Number.isFinite(maxTokens) ? maxTokens : undefined,
       abortSignal: signal,
@@ -371,6 +441,9 @@ async function streamChatCompletion({
 module.exports = {
   streamChatCompletion,
   normalizeMessages,
+  buildCurrentDateSystemMessage,
+  prependDateSystemMessage,
+  maybePrependDateSystemMessage,
   buildOpenRouterHttpErrorMessage,
   buildPlugins
 };
