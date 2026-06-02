@@ -6,6 +6,8 @@ const {
   buildCurrentDateSystemMessage,
   prependDateSystemMessage,
   maybePrependDateSystemMessage,
+  buildRequestMessages,
+  buildRequestPayload,
   buildOpenRouterHttpErrorMessage,
   buildPlugins
 } = require('../ai-provider-client');
@@ -82,7 +84,8 @@ test('buildOpenRouterHttpErrorMessage falls back to status only', () => {
 test('buildPlugins includes auto-router and web plugin when requested', () => {
   const plugins = buildPlugins({
     allowedModels: ['model/a', 'model/b'],
-    enableWebSearch: true
+    enableWebSearch: true,
+    webPluginOptions: null
   });
 
   assert.deepEqual(plugins, [
@@ -91,10 +94,23 @@ test('buildPlugins includes auto-router and web plugin when requested', () => {
   ]);
 });
 
+test('buildPlugins merges custom web plugin options', () => {
+  const plugins = buildPlugins({
+    allowedModels: null,
+    enableWebSearch: true,
+    webPluginOptions: { max_results: 1 }
+  });
+
+  assert.deepEqual(plugins, [
+    { id: 'web', max_results: 1 }
+  ]);
+});
+
 test('buildPlugins returns undefined when no plugins are enabled', () => {
   const plugins = buildPlugins({
     allowedModels: null,
-    enableWebSearch: false
+    enableWebSearch: false,
+    webPluginOptions: null
   });
 
   assert.equal(plugins, undefined);
@@ -123,9 +139,52 @@ test('maybePrependDateSystemMessage injects only when enabled', () => {
 
 test('maybePrependDateSystemMessage does not duplicate existing system message', () => {
   const base = [
-    { role: 'system', content: 'existing system' },
+    { role: 'system', content: buildCurrentDateSystemMessage().content },
     { role: 'user', content: 'hello' }
   ];
   const result = maybePrependDateSystemMessage(base, true);
   assert.deepEqual(result, base);
+});
+
+test('maybePrependDateSystemMessage still injects date when only non-date system exists', () => {
+  const base = [
+    { role: 'system', content: 'existing system' },
+    { role: 'user', content: 'hello' }
+  ];
+  const result = maybePrependDateSystemMessage(base, true);
+  assert.equal(result[0].role, 'system');
+  assert.match(result[0].content, /^Current date: \d{4}-\d{2}-\d{2}\./);
+  assert.deepEqual(result.slice(1), base);
+});
+
+test('buildRequestMessages appends attachments and injects date context', () => {
+  const result = buildRequestMessages({
+    promptText: 'describe this',
+    messages: [{ role: 'user', content: 'describe this' }],
+    attachments: [{ type: 'image', image: 'data:image/png;base64,abc' }],
+    injectDateSystemMessage: true
+  });
+
+  assert.equal(result[0].role, 'system');
+  assert.equal(result[1].role, 'user');
+  assert.ok(Array.isArray(result[1].content));
+  assert.equal(result[1].content[1].type, 'image');
+});
+
+test('buildRequestPayload moves system content into system option', () => {
+  const result = buildRequestPayload({
+    promptText: 'hello',
+    messages: [
+      { role: 'system', content: 'Base instructions' },
+      { role: 'user', content: 'hello' }
+    ],
+    attachments: [],
+    injectDateSystemMessage: true
+  });
+
+  assert.match(result.system, /^Current date: \d{4}-\d{2}-\d{2}\./);
+  assert.match(result.system, /Base instructions/);
+  assert.deepEqual(result.messages, [
+    { role: 'user', content: 'hello' }
+  ]);
 });

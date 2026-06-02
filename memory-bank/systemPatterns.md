@@ -110,9 +110,23 @@ interactions:
 ### 5. AI Provider Client (`electron/ai-provider-client.js`)
 
 - Sends streaming chat completions through Vercel AI SDK.
+- Exposes a non-stream completion helper for lightweight orchestration passes (decision/query generation).
 - Uses OpenRouter community provider with preserved OpenRouter headers.
 - Preserves prior request semantics (attachments, plugin flags, temperature, max tokens, fallback models).
 - Normalizes provider errors into stable OpenRouter-flavored user-facing messages.
+- AI SDK v6 tool-enabled first-pass search gating relies on default single-step behavior; no explicit multi-step continuation is configured because tool-call termination is required before the second-pass OpenRouter web-plugin request.
+- The provider adapter now injects current-date context on every request and converts accumulated system messages into the top-level AI SDK `system` field before execution, leaving only non-system turns in `messages`.
+
+### 5a. Web Search Orchestrator (`electron/web-search-orchestrator.js`)
+
+- Owns adaptive web-search gating for actions with `enable_web_search`.
+- Exposes a single AI SDK tool (`prepare_web_search_context`) for first-pass gating without web plugin.
+- Returns the model-provided search objective as the second-pass query payload when the tool is called.
+- Defaults first-pass evaluation to the selected request model (`same_model`) unless settings explicitly choose provider-auto strategy.
+- First pass runs via streaming; if no tool call occurs, first-pass streamed response is final; if tool call occurs, workflow clears in-flight output and runs a second streamed request with OpenRouter `web` plugin.
+- Memoizes first-pass tool decision per request so fallback retries reuse the same search plan and rerun only second-pass model attempts.
+- Augments second-pass request messages with generated query guidance and plugin `search_prompt`, merging the guidance into an existing system instruction when one exists.
+- Falls back safely to no-search execution if orchestration fails.
 
 ### 6. Model Routing (`electron/main.js` + `electron/ai-provider-client.js` + `electron/openrouter-dynamic-routing.js`)
 
@@ -217,6 +231,11 @@ If a template enables pre-send input, embedded review mode opens first so typed 
 If a chat is reopened from history, workflow opens embedded review mode with resume flags and the renderer hydrates prior turn messages from persisted interactions so follow-up sends continue the same chat thread.
 
 If a template enables screenshot mode, workflow performs screenshot selection before initial send/deferred-input evaluation and injects the confirmed image into initial attachment state.
+
+If a template enables web search, workflow now runs adaptive orchestration before model execution:
+  - run first pass with AI SDK tool-calling and no web plugin,
+  - if tool is not called, return first-pass response directly,
+  - if tool is called, reuse the tool objective as the query and run second pass with plugin enabled.
 
 ## IPC Surface (high level)
 
