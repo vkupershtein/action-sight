@@ -4,11 +4,19 @@
 
 Stabilization and maintainability after the main-window modularization and one-window embedded review migration.
 
-**Last Updated**: May 3, 2026
+**Last Updated**: June 1, 2026
 
 ## Current Product State
 
 - OpenRouter-backed streaming now runs through Vercel AI SDK in a dedicated main-process adapter.
+- Web search is now adaptively orchestrated per request for web-enabled actions using AI SDK tool-calling: a first model call runs without OpenRouter web plugin and may call a single local search-context tool; if no tool call occurs, that first response is final. If tool call occurs, a second request runs with the deprecated OpenRouter `web` plugin using the generated query.
+- Adaptive web-search first pass now defaults to the same selected request model (unless explicitly overridden via `openrouter_web_search_eval_strategy=provider_auto`), preserving first-pass behavior parity with normal non-web-plugin runs.
+- Adaptive web-search planning is now memoized per request: the first-pass tool decision runs once, and fallback model retries only rerun the second-pass web-plugin request when search is required.
+- AI SDK web-search gating intentionally stays single-step on the first pass: no explicit multi-step continuation is configured, so tool calls terminate the first pass and hand off to the second-pass OpenRouter web-plugin request.
+- Second-pass search context now merges into existing system instructions when present, and runtime date injection is preserved unless a current-date system message already exists.
+- The adaptive web-search tool currently returns the model-provided search objective directly as the second-pass query payload, keeping orchestration deliberately simple.
+- Runtime current-date context is now injected for every LLM request, including follow-up turns.
+- AI SDK requests now move system instructions into the dedicated `system` option at the adapter boundary instead of leaving system messages inside `messages`, avoiding the SDK system-message warning and reducing prompt-injection risk.
 - Main window is the single chat/review surface (`main`, `review-compact`, `review-expanded`).
 - Actions support parameters, optional web search, optional screenshot mode, and optional pre-send input.
 - Interaction history is conversation-threaded (`conversation_id`, `turn_index`) with resume support.

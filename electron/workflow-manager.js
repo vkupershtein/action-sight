@@ -8,6 +8,8 @@
  * 4. User chooses action → replace text OR continue in expanded main layout
  */
 const { randomUUID } = require('crypto');
+const { createWebSearchOrchestrator } = require('./web-search-orchestrator');
+const { streamChatCompletion } = require('./ai-provider-client');
 
 class WorkflowManager {
   constructor(mainWindow, db, clipboardManager, screenshotCaptureService = null) {
@@ -49,6 +51,9 @@ class WorkflowManager {
     this.currentStreamTarget = 'review';
     this.pendingHotkeyInvocationOptions = this.buildInvocationOptions();
     this.currentInvocationOptions = this.buildInvocationOptions();
+    this.webSearchOrchestrator = createWebSearchOrchestrator({
+      db: this.db
+    });
   }
 
   /**
@@ -908,8 +913,6 @@ class WorkflowManager {
       return;
     }
 
-    const { streamChatCompletion } = require('./ai-provider-client');
-
     this.currentResponse = '';
     this.currentAbortController = new AbortController();
     this.currentResponseCompleted = false;
@@ -950,6 +953,7 @@ class WorkflowManager {
 
     let lastError = null;
     let succeeded = false;
+    let searchPlan = null;
 
     for (let i = 0; i < candidates.length; i++) {
       const candidate = candidates[i];
@@ -974,19 +978,94 @@ class WorkflowManager {
       console.log('[Workflow] LLM attempt with model:', candidate);
 
       try {
+        let effectiveMessages = normalizedMessages;
+        let effectiveEnableWebSearch = false;
+        let webPluginOptions = null;
+
+        if (Boolean(enableWebSearch) && this.webSearchOrchestrator) {
+          if (!searchPlan) {
+            const evalModel = this.webSearchOrchestrator.resolveEvaluationModel({
+              selectedModel: candidate
+            });
+            const toolConfig = this.webSearchOrchestrator.buildToolCallConfig();
+
+            const firstPass = await streamChatCompletion({
+              apiKey,
+              model: evalModel,
+              fallbackModels: null,
+              promptText: effectivePromptText,
+              messages: normalizedMessages,
+              attachments,
+              enableWebSearch: false,
+              temperature,
+              maxTokens,
+              allowedModels,
+              tools: toolConfig.tools,
+              toolChoice: toolConfig.toolChoice,
+              signal: this.currentAbortController.signal,
+              injectDateSystemMessage: true,
+              onDelta: ({ fullText, model: resolvedModel }) => {
+                this.currentResponse = fullText;
+                if (resolvedModel) {
+                  this.updateInteraction({ model: resolvedModel });
+                }
+                this.onResponseUpdate(fullText);
+              }
+            });
+
+            const shouldSearch = this.webSearchOrchestrator.shouldRunSearchRequest(firstPass);
+            const generatedQuery = this.webSearchOrchestrator.extractGeneratedQueryFromResult(firstPass);
+
+            searchPlan = {
+              shouldSearch,
+              generatedQuery,
+              contextCount: Array.isArray(toolConfig.contextMessages) ? toolConfig.contextMessages.length : 0,
+              evalModel
+            };
+
+            if (!searchPlan.shouldSearch) {
+              this.currentResponse = typeof firstPass?.text === 'string' ? firstPass.text : '';
+              if (firstPass?.model) {
+                this.updateInteraction({ model: firstPass.model });
+              }
+              succeeded = true;
+              break;
+            }
+
+            this.currentResponse = '';
+            if (this.currentStreamTarget === 'main') {
+              this.emitMainStreamUpdate('');
+            } else {
+              this.emitReviewStreamUpdate('');
+            }
+          }
+
+          if (searchPlan?.shouldSearch) {
+            effectiveEnableWebSearch = true;
+            effectiveMessages = this.webSearchOrchestrator.buildSearchAugmentedMessages(
+              normalizedMessages,
+              searchPlan.generatedQuery
+            );
+            webPluginOptions = searchPlan.generatedQuery
+              ? { search_prompt: searchPlan.generatedQuery }
+              : null;
+          }
+        }
+
         const result = await streamChatCompletion({
           apiKey,
           model: candidate,
           fallbackModels,
           promptText: effectivePromptText,
-          messages: normalizedMessages,
+          messages: effectiveMessages,
           attachments,
-          enableWebSearch,
+          enableWebSearch: effectiveEnableWebSearch,
           temperature,
           maxTokens,
           allowedModels,
+          webPluginOptions,
           signal: this.currentAbortController.signal,
-          injectDateSystemMessage: effectiveTurnIndex === 1,
+          injectDateSystemMessage: true,
           onDelta: ({ fullText, model: resolvedModel }) => {
             this.currentResponse = fullText;
             if (resolvedModel) {

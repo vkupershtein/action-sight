@@ -5,7 +5,9 @@
 - Electron 28 (desktop runtime).
 - JavaScript (ES6 modules, no TypeScript).
 - SQLite via `better-sqlite3`.
-- Vercel AI SDK (`ai`) with OpenRouter community provider (`@openrouter/ai-sdk-provider`) for chat streaming.
+- Vercel AI SDK v6 (`ai`) with OpenRouter provider (`@openrouter/ai-sdk-provider`) for chat streaming and tool-calling.
+- AI SDK v6 tool-calling control uses `stopWhen` / `stepCountIs(...)` for multi-step flows; PromptCatcher's adaptive web-search first pass intentionally stays on default single-step behavior.
+- AI SDK emits a warning when `system` messages are passed inside `messages`; PromptCatcher now resolves this by mapping system content into the dedicated `system` option and setting non-system turns in `messages`.
 - Direct OpenRouter HTTP remains for OAuth exchange and `/v1/models` catalog/prewarm endpoints.
 - Native Windows automation via `win-automation` (C++ addon).
 - Logging via `electron-log`.

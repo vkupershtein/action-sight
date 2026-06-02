@@ -5,7 +5,7 @@
 Functional and stable on the OpenRouter-based workflow with unified main-window review/chat.
 
 **Version**: 2.3.0  
-**Last Updated**: May 3, 2026
+**Last Updated**: June 1, 2026
 
 ## Milestones Completed
 
@@ -40,6 +40,27 @@ Functional and stable on the OpenRouter-based workflow with unified main-window 
 
 ## Recent Fixes (Condensed)
 
+- Implemented adaptive web-search orchestration for web-enabled actions with true AI SDK tool-calling:
+  - first pass runs without web plugin and can return final response directly when no tool call is made,
+  - one tool call path generates context-aware query from up to last five conversation messages,
+  - second pass enables OpenRouter `web` plugin only when tool call indicates search is needed.
+- Fixed adaptive web-search parity and retry behavior:
+  - first-pass evaluation now defaults to the same selected model (not `openrouter/auto`) unless explicitly configured otherwise,
+  - web-search gating decision now runs once per request and is reused across fallback candidate retries,
+  - the second-pass query now reuses the first-pass tool objective directly, keeping orchestration deterministic and simpler to maintain.
+- Corrected AI SDK tool-calling control for adaptive web search:
+  - removed unsupported `maxSteps` wiring from the AI SDK v6 adapter and kept the first pass on default single-step behavior so a tool call cleanly ends pass one,
+  - preserved runtime date injection even when non-date system messages exist,
+  - merged second-pass search-query guidance into existing system instructions instead of always prepending a new highest-priority system message.
+- Hardened adapter request construction:
+  - current-date context is now injected on every LLM request rather than only on first turns,
+  - AI SDK provider calls now aggregate system instructions into the top-level `system` option and send non-system turns via `messages`, eliminating the SDK warning about system messages inside `messages`.
+- Upgraded AI stack to latest stable packages:
+  - `ai` -> `6.0.194`,
+  - `@openrouter/ai-sdk-provider` -> `2.9.0`,
+  - `zod` -> `4.4.3`.
+- Added OpenRouter plugin customization support in provider adapter (`webPluginOptions`) and non-stream completion helper for orchestration passes.
+- Added unit tests for orchestration utilities and plugin option mapping behavior.
 - Fixed Windows packaged runtime startup crash (`Cannot find module 'zod/v3'`) by pinning `zod` as a direct production dependency, ensuring installer builds include the required module path.
 - Migrated chat-completion integration from direct OpenRouter client to Vercel AI SDK + OpenRouter provider through a single main-process adapter.
 - Fixed attachment payload compatibility after the AI SDK migration by translating legacy OpenRouter-style message parts (`image_url`, `file.file_data`) into AI SDK CoreMessage parts (`image`, `file.data` + `mimeType`) in the provider adapter.

@@ -1,4 +1,4 @@
-const { streamText } = require('ai');
+const { streamText, generateText } = require('ai');
 const { createOpenRouter } = require('@openrouter/ai-sdk-provider');
 
 /**
@@ -151,6 +151,27 @@ function normalizeMessageContent(content) {
 }
 
 /**
+ * Convert normalized message content into plain text for system prompt aggregation.
+ * @param {string|Array<Object>} content
+ * @returns {string}
+ */
+function contentToPlainText(content) {
+  if (typeof content === 'string') {
+    return content.trim();
+  }
+
+  if (!Array.isArray(content)) {
+    return '';
+  }
+
+  return content
+    .filter((part) => part?.type === 'text' && typeof part?.text === 'string')
+    .map((part) => part.text.trim())
+    .filter(Boolean)
+    .join('\n');
+}
+
+/**
  * Determine if message content is non-empty.
  * @param {unknown} content
  * @returns {boolean}
@@ -192,6 +213,17 @@ function buildCurrentDateSystemMessage() {
 }
 
 /**
+ * Determine whether one system message already carries runtime date context.
+ * @param {{role?: string, content?: string|Array<Object>}|null|undefined} message
+ * @returns {boolean}
+ */
+function isCurrentDateSystemMessage(message) {
+  return message?.role === 'system'
+    && typeof message?.content === 'string'
+    && message.content.startsWith('Current date: ');
+}
+
+/**
  * Prepend runtime date context as a system message.
  * @param {Array<{role: string, content: string|Array<Object>}>} messages
  * @returns {Array<{role: string, content: string|Array<Object>}>}
@@ -210,8 +242,8 @@ function prependDateSystemMessage(messages) {
 function maybePrependDateSystemMessage(messages, injectDateSystemMessage) {
   const base = Array.isArray(messages) ? messages : [];
   if (!injectDateSystemMessage) return base;
-  const hasSystem = base.some((message) => message?.role === 'system');
-  if (hasSystem) return base;
+  const hasDateSystem = base.some((message) => isCurrentDateSystemMessage(message));
+  if (hasDateSystem) return base;
   return prependDateSystemMessage(base);
 }
 
@@ -306,13 +338,23 @@ function normalizeErrorMessage(error) {
 }
 
 /**
+ * Resolve maybe-promise values safely.
+ * @template T
+ * @param {T|Promise<T>} value
+ * @returns {Promise<T>}
+ */
+async function resolveMaybePromise(value) {
+  return await value;
+}
+
+/**
  * Build plugin list for OpenRouter provider options.
  * @param {Object} params
  * @param {string[]|null} params.allowedModels
  * @param {boolean} params.enableWebSearch
  * @returns {Array<Object>|undefined}
  */
-function buildPlugins({ allowedModels, enableWebSearch }) {
+function buildPlugins({ allowedModels, enableWebSearch, webPluginOptions }) {
   const plugins = [];
 
   if (Array.isArray(allowedModels) && allowedModels.length > 0) {
@@ -323,10 +365,114 @@ function buildPlugins({ allowedModels, enableWebSearch }) {
   }
 
   if (enableWebSearch) {
-    plugins.push({ id: 'web' });
+    plugins.push({
+      id: 'web',
+      ...(webPluginOptions && typeof webPluginOptions === 'object' ? webPluginOptions : {})
+    });
   }
 
   return plugins.length > 0 ? plugins : undefined;
+}
+
+/**
+ * Build normalized provider-options body.
+ * @param {Object} params
+ * @param {string[]|null} params.fallbackModels
+ * @param {string[]|null} params.allowedModels
+ * @param {boolean} params.enableWebSearch
+ * @param {Object|null} params.webPluginOptions
+ * @returns {Object}
+ */
+function buildProviderExtraBody({
+  fallbackModels,
+  allowedModels,
+  enableWebSearch,
+  webPluginOptions = null
+}) {
+  const extraBody = {};
+  if (Array.isArray(fallbackModels) && fallbackModels.length > 0) {
+    extraBody.models = fallbackModels.filter((entry) => typeof entry === 'string' && entry.trim().length > 0);
+  }
+
+  const plugins = buildPlugins({ allowedModels, enableWebSearch, webPluginOptions });
+  if (plugins) {
+    extraBody.plugins = plugins;
+  }
+
+  return extraBody;
+}
+
+/**
+ * Build normalized request messages before provider execution.
+ * @param {Object} params
+ * @param {string} params.promptText
+ * @param {Array<Object>} params.messages
+ * @param {Array<Object>} params.attachments
+ * @param {boolean} params.injectDateSystemMessage
+ * @returns {Array<Object>}
+ */
+function buildRequestMessages({
+  promptText,
+  messages,
+  attachments,
+  injectDateSystemMessage = true
+}) {
+  const normalizedMessages = normalizeMessages(messages);
+  const baseMessages = appendAttachmentsToMessages(
+    normalizedMessages.length > 0
+      ? normalizedMessages
+      : [{ role: 'user', content: typeof promptText === 'string' ? promptText : '' }],
+    promptText,
+    attachments
+  );
+
+  const requestMessages = baseMessages.length > 0
+    ? baseMessages
+    : [{ role: 'user', content: typeof promptText === 'string' ? promptText : '' }];
+  return maybePrependDateSystemMessage(requestMessages, injectDateSystemMessage);
+}
+
+/**
+ * Build provider-ready system/messages payload from normalized request messages.
+ * @param {Object} params
+ * @param {string} params.promptText
+ * @param {Array<Object>} params.messages
+ * @param {Array<Object>} params.attachments
+ * @param {boolean} params.injectDateSystemMessage
+ * @returns {{system: string|undefined, messages: Array<Object>}}
+ */
+function buildRequestPayload({
+  promptText,
+  messages,
+  attachments,
+  injectDateSystemMessage = true
+}) {
+  const requestMessages = buildRequestMessages({
+    promptText,
+    messages,
+    attachments,
+    injectDateSystemMessage
+  });
+
+  const systemParts = [];
+  const nonSystemMessages = [];
+
+  for (const message of requestMessages) {
+    if (message?.role === 'system') {
+      const text = contentToPlainText(message.content);
+      if (text) {
+        systemParts.push(text);
+      }
+      continue;
+    }
+
+    nonSystemMessages.push(message);
+  }
+
+  return {
+    system: systemParts.length > 0 ? systemParts.join('\n\n') : undefined,
+    messages: nonSystemMessages
+  };
 }
 
 /**
@@ -372,9 +518,12 @@ async function streamChatCompletion({
   temperature,
   maxTokens,
   allowedModels,
+  webPluginOptions = null,
+  tools = undefined,
+  toolChoice = undefined,
   signal,
   onDelta,
-  injectDateSystemMessage = false
+  injectDateSystemMessage = true
 }) {
   if (!apiKey) {
     throw new Error('Missing OpenRouter API key');
@@ -384,34 +533,28 @@ async function streamChatCompletion({
     throw new Error('Missing model selection');
   }
 
-  const normalizedMessages = normalizeMessages(messages);
-  const baseMessages = appendAttachmentsToMessages(
-    normalizedMessages.length > 0
-      ? normalizedMessages
-      : [{ role: 'user', content: typeof promptText === 'string' ? promptText : '' }],
+  const requestPayload = buildRequestPayload({
     promptText,
-    attachments
-  );
+    messages,
+    attachments,
+    injectDateSystemMessage
+  });
 
-  const requestMessages = baseMessages.length > 0
-    ? baseMessages
-    : [{ role: 'user', content: typeof promptText === 'string' ? promptText : '' }];
-  const finalMessages = maybePrependDateSystemMessage(requestMessages, injectDateSystemMessage);
-
-  const extraBody = {};
-  if (Array.isArray(fallbackModels) && fallbackModels.length > 0) {
-    extraBody.models = fallbackModels.filter((entry) => typeof entry === 'string' && entry.trim().length > 0);
-  }
-
-  const plugins = buildPlugins({ allowedModels, enableWebSearch });
-  if (plugins) {
-    extraBody.plugins = plugins;
-  }
+  const extraBody = buildProviderExtraBody({
+    fallbackModels,
+    allowedModels,
+    enableWebSearch,
+    webPluginOptions
+  });
 
   try {
     const result = streamText({
       model: buildOpenRouterModel(apiKey, model),
-      messages: finalMessages,
+      system: requestPayload.system,
+      messages: requestPayload.messages,
+      allowSystemInMessages: false,
+      tools,
+      toolChoice,
       temperature: typeof temperature === 'number' && Number.isFinite(temperature) ? temperature : undefined,
       maxTokens: typeof maxTokens === 'number' && Number.isFinite(maxTokens) ? maxTokens : undefined,
       abortSignal: signal,
@@ -432,7 +575,110 @@ async function streamChatCompletion({
     const finalText = await result.text;
     const text = typeof finalText === 'string' ? finalText : fullText;
     const resolvedModel = typeof result?.response?.modelId === 'string' ? result.response.modelId : null;
-    return { text, model: resolvedModel };
+    const rawSteps = await resolveMaybePromise(result?.steps);
+    const rawToolCalls = await resolveMaybePromise(result?.toolCalls);
+    const rawToolResults = await resolveMaybePromise(result?.toolResults);
+    const rawResponse = await resolveMaybePromise(result?.response);
+    const steps = Array.isArray(rawSteps) ? rawSteps : [];
+    const toolCalls = Array.isArray(rawToolCalls) ? rawToolCalls : [];
+    const toolResults = Array.isArray(rawToolResults) ? rawToolResults : [];
+    const responseMessages = Array.isArray(rawResponse?.messages) ? rawResponse.messages : [];
+    return {
+      text,
+      model: resolvedModel,
+      steps,
+      toolCalls,
+      toolResults,
+      responseMessages
+    };
+  } catch (error) {
+    throw new Error(normalizeErrorMessage(error));
+  }
+}
+
+/**
+ * Run one non-streaming text completion using Vercel AI SDK with OpenRouter provider.
+ * @param {Object} params
+ * @param {string} params.apiKey
+ * @param {string} params.model
+ * @param {string[]|null} params.fallbackModels
+ * @param {string} params.promptText
+ * @param {Array<Object>} params.messages
+ * @param {Array<Object>} params.attachments
+ * @param {boolean} params.enableWebSearch
+ * @param {number} params.temperature
+ * @param {number} params.maxTokens
+ * @param {string[]|null} params.allowedModels
+ * @param {Object|null} params.webPluginOptions
+ * @param {AbortSignal} params.signal
+ * @param {boolean} params.injectDateSystemMessage
+ * @returns {Promise<{text: string, model: string|null}>}
+ */
+async function generateChatCompletion({
+  apiKey,
+  model,
+  fallbackModels,
+  promptText,
+  messages,
+  attachments,
+  enableWebSearch,
+  temperature,
+  maxTokens,
+  allowedModels,
+  webPluginOptions = null,
+  tools = undefined,
+  toolChoice = undefined,
+  signal,
+  injectDateSystemMessage = true
+}) {
+  if (!apiKey) {
+    throw new Error('Missing OpenRouter API key');
+  }
+
+  if (!model) {
+    throw new Error('Missing model selection');
+  }
+
+  const requestPayload = buildRequestPayload({
+    promptText,
+    messages,
+    attachments,
+    injectDateSystemMessage
+  });
+
+  const extraBody = buildProviderExtraBody({
+    fallbackModels,
+    allowedModels,
+    enableWebSearch,
+    webPluginOptions
+  });
+
+  try {
+    const result = await generateText({
+      model: buildOpenRouterModel(apiKey, model),
+      system: requestPayload.system,
+      messages: requestPayload.messages,
+      allowSystemInMessages: false,
+      tools,
+      toolChoice,
+      temperature: typeof temperature === 'number' && Number.isFinite(temperature) ? temperature : undefined,
+      maxTokens: typeof maxTokens === 'number' && Number.isFinite(maxTokens) ? maxTokens : undefined,
+      abortSignal: signal,
+      providerOptions: {
+        openrouter: extraBody
+      }
+    });
+
+    const text = typeof result?.text === 'string' ? result.text : '';
+    const resolvedModel = typeof result?.response?.modelId === 'string' ? result.response.modelId : null;
+    return {
+      text,
+      model: resolvedModel,
+      toolCalls: Array.isArray(result?.toolCalls) ? result.toolCalls : [],
+      toolResults: Array.isArray(result?.toolResults) ? result.toolResults : [],
+      steps: Array.isArray(result?.steps) ? result.steps : [],
+      responseMessages: Array.isArray(result?.response?.messages) ? result.response.messages : []
+    };
   } catch (error) {
     throw new Error(normalizeErrorMessage(error));
   }
@@ -440,10 +686,13 @@ async function streamChatCompletion({
 
 module.exports = {
   streamChatCompletion,
+  generateChatCompletion,
   normalizeMessages,
   buildCurrentDateSystemMessage,
   prependDateSystemMessage,
   maybePrependDateSystemMessage,
+  buildRequestMessages,
+  buildRequestPayload,
   buildOpenRouterHttpErrorMessage,
   buildPlugins
 };
