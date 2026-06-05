@@ -79,7 +79,6 @@ export class StreamSessionService {
     state.activeMessageEditId = '';
 
     if (target === 'review') {
-      state.chatWebSearchEnabled = false;
       state.reviewHasStartedInitialRequest = true;
     } else {
       maybeAutoCollapseContextPanel();
