@@ -1944,6 +1944,7 @@ export class MainWindowController {
         templateId: template.id,
         templateName: template.name,
         promptText: this.state.pendingRequestMessages[0].content,
+        messages: [...this.state.pendingRequestMessages],
         inputText: capturedText,
         model,
         conversationId: nextTurn.conversationId,
