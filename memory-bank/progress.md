@@ -40,6 +40,9 @@ Functional and stable on the OpenRouter-based workflow with unified main-window 
 
 ## Recent Fixes (Condensed)
 
+- Fixed hotkey/review follow-up web-search state regression:
+  - review-stream completion no longer forcibly clears the renderer `chatWebSearchEnabled` flag,
+  - hotkey-started review conversations now preserve action-level web search across follow-up turns unless the user toggles it off manually.
 - Fixed web-search hotkey background execution failure (`AI_InvalidPromptError: messages must not be empty`):
   - hotkey-triggered background review requests now include the same `messages` payload shape used by typed UI sends,
   - workflow LLM execution now derives a fallback user message from `promptText` before adaptive web-search first-pass evaluation, preventing empty-message requests when older callers omit `messages`.

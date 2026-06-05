@@ -16,6 +16,7 @@ Stabilization and maintainability after the main-window modularization and one-w
 - Second-pass search context now merges into existing system instructions when present, and runtime date injection is preserved unless a current-date system message already exists.
 - The adaptive web-search tool currently returns the model-provided search objective directly as the second-pass query payload, keeping orchestration deliberately simple.
 - Hotkey-driven background runs now send explicit request messages through the same execution path as typed UI sends, and workflow execution synthesizes a fallback user message from `promptText` when callers omit `messages`.
+- Review-mode conversations now preserve the current web-search toggle state after the first response completes, so hotkey-started follow-ups keep the action's search behavior unless the user changes it.
 - Runtime current-date context is now injected for every LLM request, including follow-up turns.
 - AI SDK requests now move system instructions into the dedicated `system` option at the adapter boundary instead of leaving system messages inside `messages`, avoiding the SDK system-message warning and reducing prompt-injection risk.
 - Main window is the single chat/review surface (`main`, `review-compact`, `review-expanded`).
