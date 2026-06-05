@@ -58,6 +58,7 @@ Responsibilities:
 - Handles cancellation and replace text actions while keeping a single-window lifecycle.
 - Supports history-driven conversation resume that restores conversation metadata into embedded review mode.
 - Creates interaction history entries and updates them during streaming.
+- Hardens request execution by synthesizing a fallback single user message from `promptText` whenever an invocation arrives without an explicit `messages` array, keeping hotkey/background and typed UI request shapes functionally aligned.
 
 ### 3. Database (`electron/database.js`)
 

@@ -853,6 +853,31 @@ class WorkflowManager {
       .filter((message) => ['system', 'user', 'assistant'].includes(message.role) && message.content.length > 0);
   }
 
+  /**
+   * Build request messages for execution when callers omit them.
+   * @param {Array<object>} messages
+   * @param {string} promptText
+   * @returns {Array<{role: string, content: string}>}
+   */
+  buildExecutionMessages(messages, promptText) {
+    const normalizedMessages = this.normalizeMessages(messages);
+    if (normalizedMessages.length > 0) {
+      return normalizedMessages;
+    }
+
+    const normalizedPrompt = typeof promptText === 'string' ? promptText.trim() : '';
+    if (!normalizedPrompt) {
+      return [];
+    }
+
+    return [{ role: 'user', content: normalizedPrompt }];
+  }
+
+  /**
+   * Get the latest user message from one normalized message list.
+   * @param {Array<{role: string, content: string}>} messages
+   * @returns {string}
+   */
   getLastUserMessage(messages) {
     if (!Array.isArray(messages)) return '';
 
@@ -889,8 +914,8 @@ class WorkflowManager {
       this.abortCurrentRequest('replaced');
     }
 
-    const normalizedMessages = this.normalizeMessages(messages);
-    const promptFromMessages = this.getLastUserMessage(normalizedMessages);
+    const executionMessages = this.buildExecutionMessages(messages, promptText);
+    const promptFromMessages = this.getLastUserMessage(executionMessages);
     const effectivePromptText = typeof promptText === 'string' && promptText.trim().length > 0
       ? promptText.trim()
       : promptFromMessages;
@@ -978,7 +1003,7 @@ class WorkflowManager {
       console.log('[Workflow] LLM attempt with model:', candidate);
 
       try {
-        let effectiveMessages = normalizedMessages;
+        let effectiveMessages = executionMessages;
         let effectiveEnableWebSearch = false;
         let webPluginOptions = null;
 
@@ -994,7 +1019,7 @@ class WorkflowManager {
               model: evalModel,
               fallbackModels: null,
               promptText: effectivePromptText,
-              messages: normalizedMessages,
+              messages: executionMessages,
               attachments,
               enableWebSearch: false,
               temperature,
@@ -1043,7 +1068,7 @@ class WorkflowManager {
           if (searchPlan?.shouldSearch) {
             effectiveEnableWebSearch = true;
             effectiveMessages = this.webSearchOrchestrator.buildSearchAugmentedMessages(
-              normalizedMessages,
+              executionMessages,
               searchPlan.generatedQuery
             );
             webPluginOptions = searchPlan.generatedQuery

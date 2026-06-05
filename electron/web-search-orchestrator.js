@@ -96,10 +96,13 @@ function shouldRunSearchRequest(result) {
  * @returns {string}
  */
 function extractGeneratedQueryFromResult(result) {
+  const standardPrompt = "Incorporate the following web search results into your response." +
+"IMPORTANT: Cite them using markdown links named using the domain of the source." +
+"Example: [nytimes.com](https://nytimes.com/some-page).";
   const directResults = Array.isArray(result?.toolResults) ? result.toolResults : [];
-  const fromDirect = extractQueryFromToolResults(directResults);
+  const fromDirect = extractQueryFromToolResults(directResults) + `\n\n${standardPrompt}`;
   if (fromDirect) return fromDirect;
-  return "";
+  return standardPrompt;
 }
 
 /**

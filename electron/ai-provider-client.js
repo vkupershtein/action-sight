@@ -367,6 +367,7 @@ function buildPlugins({ allowedModels, enableWebSearch, webPluginOptions }) {
   if (enableWebSearch) {
     plugins.push({
       id: 'web',
+      engine: 'exa',
       ...(webPluginOptions && typeof webPluginOptions === 'object' ? webPluginOptions : {})
     });
   }
