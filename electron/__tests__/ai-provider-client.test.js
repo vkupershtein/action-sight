@@ -90,7 +90,7 @@ test('buildPlugins includes auto-router and web plugin when requested', () => {
 
   assert.deepEqual(plugins, [
     { id: 'auto-router', allowed_models: ['model/a', 'model/b'] },
-    { id: 'web' }
+    { id: 'web', engine: 'exa' }
   ]);
 });
 
@@ -102,7 +102,7 @@ test('buildPlugins merges custom web plugin options', () => {
   });
 
   assert.deepEqual(plugins, [
-    { id: 'web', max_results: 1 }
+    { id: 'web', engine: 'exa', max_results: 1 }
   ]);
 });
 

@@ -46,7 +46,11 @@ test('extractGeneratedQueryFromResult reads tool result query', () => {
       output: { query: 'openrouter web plugin docs' }
     }]
   };
-  assert.equal(extractGeneratedQueryFromResult(result), 'openrouter web plugin docs');
+  const expected = 'openrouter web plugin docs\n\n' +
+    'Incorporate the following web search results into your response.' +
+    'IMPORTANT: Cite them using markdown links named using the domain of the source.' +
+    'Example: [nytimes.com](https://nytimes.com/some-page).';
+  assert.equal(extractGeneratedQueryFromResult(result), expected);
 });
 
 test('buildToolCallConfig returns single tool with auto choice', () => {
