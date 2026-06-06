@@ -5,7 +5,7 @@
 Functional and stable on the OpenRouter-based workflow with unified main-window review/chat.
 
 **Version**: 2.3.0  
-**Last Updated**: June 4, 2026
+**Last Updated**: June 6, 2026
 
 ## Milestones Completed
 
@@ -40,6 +40,12 @@ Functional and stable on the OpenRouter-based workflow with unified main-window 
 
 ## Recent Fixes (Condensed)
 
+- Fixed generic user-facing LLM failure notifications masking provider causes:
+  - AI SDK adapter now prefers structured `AI_APICallError` data/response bodies and nested `cause` payloads over generic `AI_NoOutputGeneratedError` text,
+  - user-visible workflow errors now surface actionable provider reasons such as unsupported image input or insufficient credits.
+- Fixed a stricter streaming edge case where the generic AI SDK wrapper arrived without `cause`:
+  - adapter streaming now consumes AI SDK `fullStream` and captures `error` parts directly instead of relying on `textStream`,
+  - this preserves the underlying provider error even when `textStream` would otherwise end in `AI_NoOutputGeneratedError` with `cause: null`.
 - Fixed hotkey/review follow-up web-search state regression:
   - review-stream completion no longer forcibly clears the renderer `chatWebSearchEnabled` flag,
   - hotkey-started review conversations now preserve action-level web search across follow-up turns unless the user toggles it off manually.
