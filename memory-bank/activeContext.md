@@ -4,7 +4,7 @@
 
 Stabilization and maintainability after the main-window modularization and one-window embedded review migration.
 
-**Last Updated**: June 4, 2026
+**Last Updated**: June 6, 2026
 
 ## Current Product State
 
@@ -19,6 +19,8 @@ Stabilization and maintainability after the main-window modularization and one-w
 - Review-mode conversations now preserve the current web-search toggle state after the first response completes, so hotkey-started follow-ups keep the action's search behavior unless the user changes it.
 - Runtime current-date context is now injected for every LLM request, including follow-up turns.
 - AI SDK requests now move system instructions into the dedicated `system` option at the adapter boundary instead of leaving system messages inside `messages`, avoiding the SDK system-message warning and reducing prompt-injection risk.
+- AI SDK/OpenRouter failures now prefer structured provider diagnostics over the SDK's generic `No output generated` wrapper, so user-visible errors surface concrete causes like unsupported image input or insufficient credits.
+- Streaming error recovery now reads AI SDK `fullStream` instead of `textStream` in the adapter because `textStream` can surface a generic `AI_NoOutputGeneratedError` with no `cause`, while `fullStream` exposes explicit `error` parts that retain the provider failure object.
 - Main window is the single chat/review surface (`main`, `review-compact`, `review-expanded`).
 - Actions support parameters, optional web search, optional screenshot mode, and optional pre-send input.
 - Interaction history is conversation-threaded (`conversation_id`, `turn_index`) with resume support.

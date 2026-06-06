@@ -328,13 +328,13 @@ function appendAttachmentsToMessages(messages, promptText, attachments) {
 function normalizeErrorMessage(error) {
   if (!error) return 'OpenRouter request failed';
   if (error?.name === 'AbortError') return 'OpenRouter request was cancelled';
-  if (typeof error?.message === 'string' && error.message.trim().length > 0) {
-    return error.message.trim();
+
+  const errorDataDetail = extractErrorDetail(error?.data);
+  if (errorDataDetail) {
+    return errorDataDetail;
   }
 
-  const statusCode = Number(error?.statusCode ?? error?.status ?? error?.response?.status);
-  const responseBody = String(error?.responseBody ?? error?.body ?? error?.response?.body ?? '').trim();
-  return buildOpenRouterHttpErrorMessage(Number.isFinite(statusCode) ? statusCode : null, responseBody);
+  return 'OpenRouter request failed';
 }
 
 /**
@@ -345,6 +345,38 @@ function normalizeErrorMessage(error) {
  */
 async function resolveMaybePromise(value) {
   return await value;
+}
+
+/**
+ * Consume one AI SDK full stream and preserve text plus stream error parts.
+ * @param {Object} params
+ * @param {any} params.result
+ * @param {Function} params.onDelta
+ * @returns {Promise<{fullText: string, streamError: unknown}>}
+ */
+async function consumeFullStream({ result, onDelta }) {
+  let fullText = '';
+  let streamError = null;
+
+  for await (const part of result.fullStream) {
+    if (!part || typeof part !== 'object') {
+      continue;
+    }
+
+    if (part.type === 'text-delta' && typeof part.text === 'string' && part.text.length > 0) {
+      fullText += part.text;
+      if (onDelta) {
+        onDelta({ fullText, delta: part.text, model: null });
+      }
+      continue;
+    }
+
+    if (part.type === 'error') {
+      streamError = part.error ?? new Error('OpenRouter request failed');
+    }
+  }
+
+  return { fullText, streamError };
 }
 
 /**
@@ -564,13 +596,10 @@ async function streamChatCompletion({
       }
     });
 
-    let fullText = '';
-    for await (const delta of result.textStream) {
-      if (!delta) continue;
-      fullText += delta;
-      if (onDelta) {
-        onDelta({ fullText, delta, model: null });
-      }
+    const { fullText, streamError } = await consumeFullStream({ result, onDelta });
+
+    if (streamError) {
+      throw streamError;
     }
 
     const finalText = await result.text;
@@ -689,6 +718,7 @@ module.exports = {
   streamChatCompletion,
   generateChatCompletion,
   normalizeMessages,
+  normalizeErrorMessage,
   buildCurrentDateSystemMessage,
   prependDateSystemMessage,
   maybePrependDateSystemMessage,
