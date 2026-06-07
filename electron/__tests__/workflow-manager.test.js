@@ -1,0 +1,292 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const aiProviderClientPath = require.resolve('../ai-provider-client');
+const workflowManagerPath = require.resolve('../workflow-manager');
+
+let streamChatCompletionImpl = async () => {
+  throw new Error('streamChatCompletion mock not configured');
+};
+
+require.cache[aiProviderClientPath] = {
+  id: aiProviderClientPath,
+  filename: aiProviderClientPath,
+  loaded: true,
+  exports: {
+    streamChatCompletion: (...args) => streamChatCompletionImpl(...args)
+  }
+};
+
+delete require.cache[workflowManagerPath];
+const WorkflowManager = require('../workflow-manager');
+
+/**
+ * Build one mock database with interaction tracking.
+ * @returns {object}
+ */
+function createMockDb() {
+  let interactionId = 1;
+  const interactions = new Map();
+  const addCalls = [];
+  const updateCalls = [];
+
+  return {
+    addCalls,
+    updateCalls,
+    getSetting: () => 'same_model',
+    addInteraction(payload) {
+      const interaction = {
+        id: interactionId++,
+        ...payload
+      };
+      interactions.set(interaction.id, interaction);
+      addCalls.push(payload);
+      return interaction;
+    },
+    updateInteraction(id, updates) {
+      const previous = interactions.get(id) || { id };
+      const next = {
+        ...previous,
+        ...updates
+      };
+      interactions.set(id, next);
+      updateCalls.push({ id, updates });
+      return next;
+    }
+  };
+}
+
+/**
+ * Build one minimal main window stub that records outbound IPC.
+ * @returns {object}
+ */
+function createMockMainWindow() {
+  const sentEvents = [];
+
+  return {
+    sentEvents,
+    isDestroyed: () => false,
+    webContents: {
+      isDestroyed: () => false,
+      isLoadingMainFrame: () => false,
+      send(eventName, payload) {
+        sentEvents.push({ eventName, payload });
+      }
+    }
+  };
+}
+
+/**
+ * Build one workflow manager under test with tracked dependencies.
+ * @returns {{manager: object, db: object, mainWindow: object}}
+ */
+function createManagerHarness() {
+  const db = createMockDb();
+  const mainWindow = createMockMainWindow();
+  const manager = new WorkflowManager(mainWindow, db, {});
+  return { manager, db, mainWindow };
+}
+
+/**
+ * Return the recorded IPC events for a specific channel.
+ * @param {Array<object>} events
+ * @param {string} eventName
+ * @returns {Array<object>}
+ */
+function findEvents(events, eventName) {
+  return events.filter((event) => event.eventName === eventName);
+}
+
+/**
+ * Build one baseline LLM request payload for tests.
+ * @param {object} overrides
+ * @returns {object}
+ */
+function buildRequest(overrides = {}) {
+  return {
+    templateId: 42,
+    templateName: 'Test Template',
+    promptText: '',
+    messages: [{ role: 'user', content: 'Summarize this text' }],
+    inputText: 'source text',
+    attachments: [],
+    enableWebSearch: false,
+    model: 'openai/gpt-4o-mini',
+    modelCandidates: null,
+    fallbackModels: ['openai/gpt-4o'],
+    allowedModels: ['openai/gpt-4o-mini'],
+    conversationId: 'conversation-1',
+    turnIndex: 3,
+    temperature: 0.2,
+    maxTokens: 256,
+    streamTarget: 'main',
+    apiKey: 'test-key',
+    onError: () => {},
+    ...overrides
+  };
+}
+
+test('checkToolCalls returns true when result contains search tool call', () => {
+  const { manager } = createManagerHarness();
+  const result = {
+    toolCalls: [{ toolName: 'prepare_web_search_context' }]
+  };
+
+  assert.equal(manager.checkToolCalls(result), true);
+});
+
+test('checkToolCalls returns false when result has no tool calls', () => {
+  const { manager } = createManagerHarness();
+  const result = {
+    text: 'regular response text'
+  };
+
+  assert.equal(manager.checkToolCalls(result), false);
+});
+
+test('handleToolCalls builds correct search plan state when search tool was called', async () => {
+  const { manager } = createManagerHarness();
+  const result = {
+    toolCalls: [{ toolName: 'prepare_web_search_context' }],
+    toolResults: [{
+      toolName: 'prepare_web_search_context',
+      output: { query: 'query output' }
+    }]
+  };
+  const context = {
+    enableWebSearch: true,
+    candidate: 'openai/gpt-4o'
+  };
+
+  const state = await manager.handleToolCalls(result, context);
+  assert.ok(state.searchPlan);
+  assert.equal(state.searchPlan.shouldSearch, true);
+  assert.match(state.searchPlan.generatedQuery, /query output/);
+  assert.equal(state.searchPlan.evalModel, 'openai/gpt-4o');
+});
+
+test('startLlmRequest derives prompt text from messages and completes one main-stream request', async () => {
+  const { manager, db, mainWindow } = createManagerHarness();
+  const streamCalls = [];
+
+  streamChatCompletionImpl = async (params) => {
+    streamCalls.push(params);
+    params.onDelta({ fullText: 'Partial answer', model: 'openai/gpt-4o-mini' });
+    return {
+      text: 'Final answer',
+      model: 'openai/gpt-4o-mini'
+    };
+  };
+
+  await manager.startLlmRequest(buildRequest());
+
+  assert.equal(streamCalls.length, 1);
+  assert.equal(streamCalls[0].promptText, 'Summarize this text');
+  assert.deepEqual(streamCalls[0].messages, [{ role: 'user', content: 'Summarize this text' }]);
+  assert.deepEqual(db.addCalls[0], {
+    conversation_id: 'conversation-1',
+    turn_index: 3,
+    template_id: 42,
+    template_name: 'Test Template',
+    model: 'openai/gpt-4o-mini',
+    prompt_text: 'Summarize this text',
+    input_text: 'source text',
+    response_text: '',
+    status: 'streaming'
+  });
+  assert.equal(manager.currentResponse, 'Final answer');
+
+  const mainUpdates = findEvents(mainWindow.sentEvents, 'main-response-update');
+  const mainComplete = findEvents(mainWindow.sentEvents, 'main-response-complete');
+  assert.equal(mainUpdates.at(-1).payload.responseText, 'Final answer');
+  assert.equal(mainComplete.length, 1);
+  assert.equal(mainComplete[0].payload.responseText, 'Final answer');
+  assert.ok(
+    db.updateCalls.some((entry) => (
+      entry.updates.status === 'completed' && entry.updates.response_text === 'Final answer'
+    ))
+  );
+});
+
+test('startLlmRequest runs a second pass when web search planning requests it', async () => {
+  const { manager, mainWindow } = createManagerHarness();
+  const streamCalls = [];
+
+  streamChatCompletionImpl = async (params) => {
+    streamCalls.push(params);
+
+    if (streamCalls.length === 1) {
+      return {
+        toolCalls: [{ toolName: 'prepare_web_search_context' }],
+        toolResults: [{
+          toolName: 'prepare_web_search_context',
+          output: { query: 'latest promptcatcher release notes' }
+        }],
+        model: 'openai/gpt-4o-mini'
+      };
+    }
+
+    params.onDelta({ fullText: 'Web-backed answer', model: 'openai/gpt-4o' });
+    return {
+      text: 'Web-backed answer',
+      model: 'openai/gpt-4o'
+    };
+  };
+
+  await manager.startLlmRequest(buildRequest({
+    enableWebSearch: true
+  }));
+
+  assert.equal(streamCalls.length, 2);
+  assert.equal(streamCalls[0].enableWebSearch, false);
+  assert.ok(streamCalls[0].tools?.prepare_web_search_context);
+  assert.equal(streamCalls[0].toolChoice, 'auto');
+
+  assert.equal(streamCalls[1].enableWebSearch, true);
+  assert.deepEqual(streamCalls[1].fallbackModels, ['openai/gpt-4o']);
+  assert.equal(streamCalls[1].webPluginOptions.search_prompt.includes('latest promptcatcher release notes'), true);
+  assert.equal(streamCalls[1].messages[0].role, 'system');
+  assert.match(streamCalls[1].messages[0].content, /Web search query context:/);
+
+  const mainUpdates = findEvents(mainWindow.sentEvents, 'main-response-update');
+  assert.ok(mainUpdates.some((event) => event.payload.responseText === ''));
+  assert.equal(mainUpdates.at(-1).payload.responseText, 'Web-backed answer');
+});
+
+test('startLlmRequest retries the next candidate after a failed attempt', async () => {
+  const { manager, db, mainWindow } = createManagerHarness();
+  const streamCalls = [];
+
+  streamChatCompletionImpl = async (params) => {
+    streamCalls.push(params);
+
+    if (params.model === 'openai/gpt-4o-mini') {
+      throw new Error('primary failed');
+    }
+
+    params.onDelta({ fullText: 'Recovered answer', model: 'openai/gpt-4o' });
+    return {
+      text: 'Recovered answer',
+      model: 'openai/gpt-4o'
+    };
+  };
+
+  await manager.startLlmRequest(buildRequest({
+    modelCandidates: ['openai/gpt-4o-mini', 'openai/gpt-4o'],
+    model: 'openai/gpt-4o-mini'
+  }));
+
+  assert.equal(streamCalls.length, 2);
+  assert.equal(streamCalls[0].model, 'openai/gpt-4o-mini');
+  assert.equal(streamCalls[1].model, 'openai/gpt-4o');
+  assert.deepEqual(streamCalls[1].fallbackModels, ['openai/gpt-4o']);
+  assert.ok(
+    db.updateCalls.some((entry) => (
+      entry.updates.model === 'openai/gpt-4o' && entry.updates.status === 'streaming'
+    ))
+  );
+
+  const mainUpdates = findEvents(mainWindow.sentEvents, 'main-response-update');
+  assert.ok(mainUpdates.some((event) => event.payload.responseText === ''));
+  assert.equal(mainUpdates.at(-1).payload.responseText, 'Recovered answer');
+});

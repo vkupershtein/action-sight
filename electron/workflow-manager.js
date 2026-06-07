@@ -890,6 +890,11 @@ class WorkflowManager {
     return '';
   }
 
+  /**
+   * Start processing the LLM request using a dynamic tool execution loop.
+   * @param {object} params - Request options and parameters.
+   * @returns {Promise<void>}
+   */
   async startLlmRequest({
     templateId,
     templateName,
@@ -978,7 +983,9 @@ class WorkflowManager {
 
     let lastError = null;
     let succeeded = false;
-    let searchPlan = null;
+    const requestState = {
+      searchPlan: null
+    };
 
     for (let i = 0; i < candidates.length; i++) {
       const candidate = candidates[i];
@@ -1003,108 +1010,111 @@ class WorkflowManager {
       console.log('[Workflow] LLM attempt with model:', candidate);
 
       try {
-        let effectiveMessages = executionMessages;
-        let effectiveEnableWebSearch = false;
-        let webPluginOptions = null;
+        let currentMessages = executionMessages;
+        let step = 1;
+        const maxSteps = 5;
+        let stepSucceeded = false;
 
-        if (Boolean(enableWebSearch) && this.webSearchOrchestrator) {
-          if (!searchPlan) {
-            const evalModel = this.webSearchOrchestrator.resolveEvaluationModel({
-              selectedModel: candidate
-            });
-            const toolConfig = this.webSearchOrchestrator.buildToolCallConfig();
+        while (step <= maxSteps) {
+          if (this.currentAbortController?.signal?.aborted) {
+            throw new Error('AbortError');
+          }
 
-            const firstPass = await streamChatCompletion({
-              apiKey,
-              model: evalModel,
-              fallbackModels: null,
-              promptText: effectivePromptText,
-              messages: executionMessages,
-              attachments,
-              enableWebSearch: false,
-              temperature,
-              maxTokens,
-              allowedModels,
-              tools: toolConfig.tools,
-              toolChoice: toolConfig.toolChoice,
-              signal: this.currentAbortController.signal,
-              injectDateSystemMessage: true,
-              onDelta: ({ fullText, model: resolvedModel }) => {
-                this.currentResponse = fullText;
-                if (resolvedModel) {
-                  this.updateInteraction({ model: resolvedModel });
-                }
-                this.onResponseUpdate(fullText);
+          let currentModel = candidate;
+          let currentTools = undefined;
+          let currentToolChoice = undefined;
+          let currentEnableWebSearch = false;
+          let currentWebPluginOptions = null;
+          let currentFallbackModels = null;
+
+          if (Boolean(enableWebSearch) && this.webSearchOrchestrator) {
+            if (!requestState.searchPlan) {
+              currentModel = this.webSearchOrchestrator.resolveEvaluationModel({
+                selectedModel: candidate
+              });
+              const toolConfig = this.webSearchOrchestrator.buildToolCallConfig();
+              currentTools = toolConfig.tools;
+              currentToolChoice = toolConfig.toolChoice;
+            } else if (requestState.searchPlan.shouldSearch) {
+              currentEnableWebSearch = true;
+              currentMessages = this.webSearchOrchestrator.buildSearchAugmentedMessages(
+                executionMessages,
+                requestState.searchPlan.generatedQuery
+              );
+              currentWebPluginOptions = requestState.searchPlan.generatedQuery
+                ? { search_prompt: requestState.searchPlan.generatedQuery }
+                : null;
+              currentFallbackModels = fallbackModels;
+            }
+          } else {
+            currentFallbackModels = fallbackModels;
+          }
+
+          console.log(`[Workflow] LLM step: ${step}, model: ${currentModel}`);
+
+          const result = await streamChatCompletion({
+            apiKey,
+            model: currentModel,
+            fallbackModels: currentFallbackModels,
+            promptText: effectivePromptText,
+            messages: currentMessages,
+            attachments,
+            enableWebSearch: currentEnableWebSearch,
+            temperature,
+            maxTokens,
+            allowedModels,
+            webPluginOptions: currentWebPluginOptions,
+            tools: currentTools,
+            toolChoice: currentToolChoice,
+            signal: this.currentAbortController.signal,
+            injectDateSystemMessage: true,
+            onDelta: ({ fullText, model: resolvedModel }) => {
+              this.currentResponse = fullText;
+              if (resolvedModel) {
+                this.updateInteraction({ model: resolvedModel });
               }
+              this.onResponseUpdate(fullText);
+            }
+          });
+
+          const hasToolCalls = this.checkToolCalls(result);
+          if (hasToolCalls) {
+            const processed = await this.handleToolCalls(result, {
+              enableWebSearch,
+              candidate
             });
 
-            const shouldSearch = this.webSearchOrchestrator.shouldRunSearchRequest(firstPass);
-            const generatedQuery = this.webSearchOrchestrator.extractGeneratedQueryFromResult(firstPass);
-
-            searchPlan = {
-              shouldSearch,
-              generatedQuery,
-              contextCount: Array.isArray(toolConfig.contextMessages) ? toolConfig.contextMessages.length : 0,
-              evalModel
-            };
-
-            if (!searchPlan.shouldSearch) {
-              this.currentResponse = typeof firstPass?.text === 'string' ? firstPass.text : '';
-              if (firstPass?.model) {
-                this.updateInteraction({ model: firstPass.model });
-              }
-              succeeded = true;
-              break;
+            if (processed.searchPlan) {
+              requestState.searchPlan = processed.searchPlan;
             }
 
-            this.currentResponse = '';
-            if (this.currentStreamTarget === 'main') {
-              this.emitMainStreamUpdate('');
-            } else {
-              this.emitReviewStreamUpdate('');
+            if (requestState.searchPlan?.shouldSearch) {
+              this.currentResponse = '';
+              if (this.currentStreamTarget === 'main') {
+                this.emitMainStreamUpdate('');
+              } else {
+                this.emitReviewStreamUpdate('');
+              }
+              step++;
+              continue;
             }
           }
 
-          if (searchPlan?.shouldSearch) {
-            effectiveEnableWebSearch = true;
-            effectiveMessages = this.webSearchOrchestrator.buildSearchAugmentedMessages(
-              executionMessages,
-              searchPlan.generatedQuery
-            );
-            webPluginOptions = searchPlan.generatedQuery
-              ? { search_prompt: searchPlan.generatedQuery }
-              : null;
+          if (typeof result?.text === 'string') {
+            this.currentResponse = result.text;
           }
+
+          if (result?.model) {
+            this.updateInteraction({ model: result.model });
+          }
+          succeeded = true;
+          stepSucceeded = true;
+          break;
         }
 
-        const result = await streamChatCompletion({
-          apiKey,
-          model: candidate,
-          fallbackModels,
-          promptText: effectivePromptText,
-          messages: effectiveMessages,
-          attachments,
-          enableWebSearch: effectiveEnableWebSearch,
-          temperature,
-          maxTokens,
-          allowedModels,
-          webPluginOptions,
-          signal: this.currentAbortController.signal,
-          injectDateSystemMessage: true,
-          onDelta: ({ fullText, model: resolvedModel }) => {
-            this.currentResponse = fullText;
-            if (resolvedModel) {
-              this.updateInteraction({ model: resolvedModel });
-            }
-            this.onResponseUpdate(fullText);
-          }
-        });
-
-        if (result?.model) {
-          this.updateInteraction({ model: result.model });
+        if (stepSucceeded) {
+          break;
         }
-        succeeded = true;
-        break;
       } catch (error) {
         if (this.currentAbortController?.signal?.aborted) {
           this.updateInteraction({ status: 'cancelled' });
@@ -1129,6 +1139,45 @@ class WorkflowManager {
     }
 
     this.currentAbortController = null;
+  }
+
+  /**
+   * Determine whether the completion result requested any tool calls.
+   * @param {object} result - The completion result object.
+   * @returns {boolean} True if tool calls are present, false otherwise.
+   */
+  checkToolCalls(result) {
+    if (!result || typeof result !== 'object') {
+      return false;
+    }
+    if (this.webSearchOrchestrator && this.webSearchOrchestrator.shouldRunSearchRequest(result)) {
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Process tool execution and generate the next request context state.
+   * @param {object} result - The completion result object containing tool calls and results.
+   * @param {object} context - Execution context containing flags and candidates.
+   * @returns {Promise<object>} The resolved request overrides or state plan.
+   */
+  async handleToolCalls(result, context) {
+    const state = {};
+    if (Boolean(context.enableWebSearch) && this.webSearchOrchestrator) {
+      const shouldSearch = this.webSearchOrchestrator.shouldRunSearchRequest(result);
+      const generatedQuery = this.webSearchOrchestrator.extractGeneratedQueryFromResult(result);
+      const evalModel = this.webSearchOrchestrator.resolveEvaluationModel({
+        selectedModel: context.candidate
+      });
+      state.searchPlan = {
+        shouldSearch,
+        generatedQuery,
+        contextCount: 0,
+        evalModel
+      };
+    }
+    return state;
   }
 
   abortCurrentRequest(reason = 'cancelled') {
