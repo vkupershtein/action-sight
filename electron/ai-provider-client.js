@@ -352,14 +352,30 @@ async function resolveMaybePromise(value) {
  * @param {Object} params
  * @param {any} params.result
  * @param {Function} params.onDelta
+ * @param {boolean} params.enableWebSearch
  * @returns {Promise<{fullText: string, streamError: unknown}>}
  */
-async function consumeFullStream({ result, onDelta }) {
+async function consumeFullStream({ result, onDelta, enableWebSearch }) {
   let fullText = '';
   let streamError = null;
+  let emittedWebSearchStatus = false;
 
   for await (const part of result.fullStream) {
     if (!part || typeof part !== 'object') {
+      continue;
+    }
+
+    if (part.type === 'error') {
+      streamError = part.error ?? new Error('OpenRouter request failed');
+      continue;
+    }
+
+    if (part.type === 'reasoning-delta') {
+      const reasoningText = typeof part.text === 'string' ? part.text.slice(0, 100) : '';
+      const statusText = `Thinking: ${reasoningText || 'working'}...`;
+      if (onDelta) {
+        onDelta({ fullText: statusText, model: null });
+      }
       continue;
     }
 
@@ -371,8 +387,11 @@ async function consumeFullStream({ result, onDelta }) {
       continue;
     }
 
-    if (part.type === 'error') {
-      streamError = part.error ?? new Error('OpenRouter request failed');
+    if (enableWebSearch && !emittedWebSearchStatus && fullText.length === 0) {
+      emittedWebSearchStatus = true;
+      if (onDelta) {
+        onDelta({ fullText: '**Web search ...**', model: null });
+      }
     }
   }
 
@@ -596,7 +615,7 @@ async function streamChatCompletion({
       }
     });
 
-    const { fullText, streamError } = await consumeFullStream({ result, onDelta });
+    const { fullText, streamError } = await consumeFullStream({ result, onDelta, enableWebSearch });
 
     if (streamError) {
       throw streamError;
@@ -717,6 +736,7 @@ async function generateChatCompletion({
 module.exports = {
   streamChatCompletion,
   generateChatCompletion,
+  consumeFullStream,
   normalizeMessages,
   normalizeErrorMessage,
   buildCurrentDateSystemMessage,

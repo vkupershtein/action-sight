@@ -117,6 +117,7 @@ interactions:
 - Normalizes provider errors into stable OpenRouter-flavored user-facing messages.
 - When AI SDK wraps provider failures in generic no-output errors, the adapter unwraps nested `cause`, `data`, and `responseBody` fields to recover the concrete provider diagnostic for UI/history surfaces.
 - For streaming requests, the adapter consumes AI SDK `fullStream` rather than `textStream` so provider-originated `error` parts can be captured before the SDK collapses the outcome into a generic no-output error.
+- Transient stream-status UI (for example reasoning or web-search progress) must not overwrite accumulated assistant text in the adapter; placeholder emissions are side-channel UI updates only, and `error` parts must be handled before status placeholders.
 - AI SDK v6 tool-enabled first-pass search gating relies on default single-step behavior; no explicit multi-step continuation is configured because tool-call termination is required before the second-pass OpenRouter web-plugin request.
 - The provider adapter now injects current-date context on every request and converts accumulated system messages into the top-level AI SDK `system` field before execution, leaving only non-system turns in `messages`.
 

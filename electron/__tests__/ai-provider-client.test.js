@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const {
+  consumeFullStream,
   normalizeMessages,
   buildCurrentDateSystemMessage,
   prependDateSystemMessage,
@@ -187,4 +188,43 @@ test('buildRequestPayload moves system content into system option', () => {
   assert.deepEqual(result.messages, [
     { role: 'user', content: 'hello' }
   ]);
+});
+
+test('consumeFullStream preserves accumulated text across non-text events', async () => {
+  const deltas = [];
+  const result = await consumeFullStream({
+    result: {
+      fullStream: (async function* fullStream() {
+        yield { type: 'text-delta', text: 'Hello' };
+        yield { type: 'reasoning-delta', text: 'checking context' };
+        yield { type: 'text-delta', text: ' world' };
+      }())
+    },
+    onDelta: (payload) => deltas.push(payload.fullText),
+    enableWebSearch: false
+  });
+
+  assert.equal(result.streamError, null);
+  assert.equal(result.fullText, 'Hello world');
+  assert.deepEqual(deltas, [
+    'Hello',
+    'Thinking: checking context...',
+    'Hello world'
+  ]);
+});
+
+test('consumeFullStream preserves error parts when web search is enabled', async () => {
+  const result = await consumeFullStream({
+    result: {
+      fullStream: (async function* fullStream() {
+        yield { type: 'response-metadata' };
+        yield { type: 'error', error: new Error('search failed') };
+      }())
+    },
+    onDelta: () => {},
+    enableWebSearch: true
+  });
+
+  assert.equal(result.fullText, '');
+  assert.match(result.streamError?.message ?? '', /search failed/);
 });

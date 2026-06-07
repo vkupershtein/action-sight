@@ -40,6 +40,9 @@ Functional and stable on the OpenRouter-based workflow with unified main-window 
 
 ## Recent Fixes (Condensed)
 
+- Fixed two adapter streaming regressions introduced during transient status rendering updates:
+  - web-search placeholder handling no longer swallows AI SDK `error` parts before they are normalized into user-facing provider failures,
+  - mixed `fullStream` event sequences no longer clear previously accumulated assistant text when reasoning or metadata parts appear between text deltas.
 - Fixed generic user-facing LLM failure notifications masking provider causes:
   - AI SDK adapter now prefers structured `AI_APICallError` data/response bodies and nested `cause` payloads over generic `AI_NoOutputGeneratedError` text,
   - user-visible workflow errors now surface actionable provider reasons such as unsupported image input or insufficient credits.
