@@ -913,7 +913,8 @@ class WorkflowManager {
     maxTokens,
     streamTarget,
     apiKey,
-    onError
+    onError,
+    costQualityTradeoff
   }) {
     if (this.currentAbortController && !this.currentAbortController.signal.aborted) {
       this.abortCurrentRequest('replaced');
@@ -1068,6 +1069,7 @@ class WorkflowManager {
             toolChoice: currentToolChoice,
             signal: this.currentAbortController.signal,
             injectDateSystemMessage: true,
+            costQualityTradeoff,
             onDelta: ({ fullText, model: resolvedModel }) => {
               this.currentResponse = fullText;
               if (resolvedModel) {

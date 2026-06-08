@@ -1,4 +1,4 @@
-﻿# Technical Context: PromptCatcher
+# Technical Context: PromptCatcher
 
 ## Technology Stack
 
@@ -24,7 +24,7 @@
 prompt-catcher/
   electron/
     main.js
-    openrouter-free-probe.js
+    global-settings-manager.js
     preload.js
     workflow-manager.js
     ai-provider-client.js

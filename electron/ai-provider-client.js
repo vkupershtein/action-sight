@@ -433,13 +433,15 @@ function buildPlugins({ allowedModels, enableWebSearch, webPluginOptions }) {
  * @param {string[]|null} params.allowedModels
  * @param {boolean} params.enableWebSearch
  * @param {Object|null} params.webPluginOptions
+ * @param {number|null} [params.costQualityTradeoff]
  * @returns {Object}
  */
 function buildProviderExtraBody({
   fallbackModels,
   allowedModels,
   enableWebSearch,
-  webPluginOptions = null
+  webPluginOptions = null,
+  costQualityTradeoff
 }) {
   const extraBody = {};
   if (Array.isArray(fallbackModels) && fallbackModels.length > 0) {
@@ -449,6 +451,11 @@ function buildProviderExtraBody({
   const plugins = buildPlugins({ allowedModels, enableWebSearch, webPluginOptions });
   if (plugins) {
     extraBody.plugins = plugins;
+  }
+
+  const tradeoff = Number(costQualityTradeoff);
+  if (costQualityTradeoff != null && Number.isInteger(tradeoff) && tradeoff >= 0 && tradeoff <= 10) {
+    extraBody.cost_quality_tradeoff = tradeoff;
   }
 
   return extraBody;
@@ -575,7 +582,8 @@ async function streamChatCompletion({
   toolChoice = undefined,
   signal,
   onDelta,
-  injectDateSystemMessage = true
+  injectDateSystemMessage = true,
+  costQualityTradeoff
 }) {
   if (!apiKey) {
     throw new Error('Missing OpenRouter API key');
@@ -596,7 +604,8 @@ async function streamChatCompletion({
     fallbackModels,
     allowedModels,
     enableWebSearch,
-    webPluginOptions
+    webPluginOptions,
+    costQualityTradeoff
   });
 
   try {
@@ -678,7 +687,8 @@ async function generateChatCompletion({
   tools = undefined,
   toolChoice = undefined,
   signal,
-  injectDateSystemMessage = true
+  injectDateSystemMessage = true,
+  costQualityTradeoff
 }) {
   if (!apiKey) {
     throw new Error('Missing OpenRouter API key');
@@ -699,7 +709,8 @@ async function generateChatCompletion({
     fallbackModels,
     allowedModels,
     enableWebSearch,
-    webPluginOptions
+    webPluginOptions,
+    costQualityTradeoff
   });
 
   try {
@@ -745,5 +756,6 @@ module.exports = {
   buildRequestMessages,
   buildRequestPayload,
   buildOpenRouterHttpErrorMessage,
-  buildPlugins
+  buildPlugins,
+  buildProviderExtraBody
 };
