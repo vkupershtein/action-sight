@@ -12,6 +12,11 @@ if (fs.existsSync(sharedKeyResourcePath)) {
   extraResources.push(sharedKeyResourcePath);
 }
 
+const globalSettingsConfigPath = path.join(process.cwd(), 'build', 'global-settings-config.json');
+if (fs.existsSync(globalSettingsConfigPath)) {
+  extraResources.push(globalSettingsConfigPath);
+}
+
 module.exports = {
   packagerConfig: {
     asar: true,

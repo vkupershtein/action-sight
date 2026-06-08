@@ -4,10 +4,11 @@
 
 Stabilization and maintainability after the main-window modularization and one-window embedded review migration.
 
-**Last Updated**: June 6, 2026
+**Last Updated**: June 8, 2026
 
 ## Current Product State
 
+- Global settings manager now skips the JSON fetch process entirely if no URL is configured (via user setting or packaged resource), allowing model resolution to fall back immediately to OpenRouter auto-router/free fallback routing.
 - OpenRouter-backed streaming now runs through Vercel AI SDK in a dedicated main-process adapter.
 - Web search is now adaptively orchestrated per request for web-enabled actions using AI SDK tool-calling: a first model call runs without OpenRouter web plugin and may call a single local search-context tool; if no tool call occurs, that first response is final. If tool call occurs, a second request runs with the deprecated OpenRouter `web` plugin using the generated query.
 - Adaptive web-search first pass now defaults to the same selected request model (unless explicitly overridden via `openrouter_web_search_eval_strategy=provider_auto`), preserving first-pass behavior parity with normal non-web-plugin runs.

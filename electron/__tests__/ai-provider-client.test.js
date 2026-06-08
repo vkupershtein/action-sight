@@ -10,7 +10,8 @@ const {
   buildRequestMessages,
   buildRequestPayload,
   buildOpenRouterHttpErrorMessage,
-  buildPlugins
+  buildPlugins,
+  buildProviderExtraBody
 } = require('../ai-provider-client');
 
 test('normalizeMessages keeps valid roles and trims content', () => {
@@ -228,3 +229,30 @@ test('consumeFullStream preserves error parts when web search is enabled', async
   assert.equal(result.fullText, '');
   assert.match(result.streamError?.message ?? '', /search failed/);
 });
+
+test('buildProviderExtraBody appends cost_quality_tradeoff when it is valid', () => {
+  const extraWithTradeoff = buildProviderExtraBody({
+    fallbackModels: null,
+    allowedModels: null,
+    enableWebSearch: false,
+    costQualityTradeoff: 5
+  });
+  assert.equal(extraWithTradeoff.cost_quality_tradeoff, 5);
+
+  const extraWithoutTradeoff = buildProviderExtraBody({
+    fallbackModels: null,
+    allowedModels: null,
+    enableWebSearch: false,
+    costQualityTradeoff: null
+  });
+  assert.equal(extraWithoutTradeoff.hasOwnProperty('cost_quality_tradeoff'), false);
+
+  const extraWithInvalidTradeoff = buildProviderExtraBody({
+    fallbackModels: null,
+    allowedModels: null,
+    enableWebSearch: false,
+    costQualityTradeoff: 12
+  });
+  assert.equal(extraWithInvalidTradeoff.hasOwnProperty('cost_quality_tradeoff'), false);
+});
+

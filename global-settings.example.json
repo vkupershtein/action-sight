@@ -1,0 +1,11 @@
+{
+  "default_models": {
+    "free": "google/gemini-2.5-flash-free",
+    "openai": "openai/gpt-4o-mini",
+    "anthropic": "anthropic/claude-3.5-haiku",
+    "google": "google/gemini-2.5-flash",
+    "mistralai": "mistral/mistral-large-2411",
+    "x-ai": "x-ai/grok-2-1212",
+    "qwen": "qwen/qwen-2.5-72b-instruct"
+  }
+}

@@ -40,6 +40,7 @@ Functional and stable on the OpenRouter-based workflow with unified main-window 
 
 ## Recent Fixes (Condensed)
 
+- Removed hardcoded default fallback URL for global settings. The downloader now skips the fetch process when no settings URL is configured (either in the DB or packaged build resource), allowing model routing to fall back directly to OpenRouter auto-router/free models.
 - Fixed two adapter streaming regressions introduced during transient status rendering updates:
   - web-search placeholder handling no longer swallows AI SDK `error` parts before they are normalized into user-facing provider failures,
   - mixed `fullStream` event sequences no longer clear previously accumulated assistant text when reasoning or metadata parts appear between text deltas.

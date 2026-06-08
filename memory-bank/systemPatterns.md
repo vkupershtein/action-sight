@@ -1,4 +1,4 @@
-﻿# System Patterns: PromptCatcher
+# System Patterns: PromptCatcher
 
 ## Architecture Overview
 
@@ -132,43 +132,15 @@ interactions:
 - Augments second-pass request messages with generated query guidance and plugin `search_prompt`, merging the guidance into an existing system instruction when one exists.
 - Falls back safely to no-search execution if orchestration fails.
 
-### 6. Model Routing (`electron/main.js` + `electron/ai-provider-client.js` + `electron/openrouter-dynamic-routing.js`)
+### 6. Model Routing (`electron/main.js` + `electron/ai-provider-client.js` + `electron/global-settings-manager.js`)
 
-- Uses startup prewarm and dynamic concrete routing for both free and provider shortcuts.
-- Free selection now prewarms global concrete picks from `/v1/models`:
-  - Candidate pool: models with `pricing.completion` equal to zero.
-  - Primary pick: largest `context_length`.
-  - Fallback pick: second-largest `context_length`.
-  - Tie-breaks: `created` desc, then `id` asc.
-  - If no free prewarm picks are available, routing degrades to `openrouter/free`.
-- Provider shortcuts now prewarm dynamic concrete picks at startup from `GET /v1/models`:
-  - Group by provider id prefix (`provider/model`).
-  - Exclude models whose `id`/`name`/`canonical_slug` contains `pro`, `max`, `large`, or `audio` (case-insensitive).
-  - Keep 10 most recent per provider (`created` desc; if missing, preserve API order).
-  - Sort by `pricing.completion` ascending.
-  - Primary pick: index `4` (or floor-middle for fewer than 10).
-  - Fallback pick: index `5` when present, else last model.
-  - Build separate text and image-capable pools (`input_modalities` contains `image`).
-- Paid provider requests route to concrete primary model ids when prewarm data exists.
-- OpenRouter-native fallback routing is sent via payload `models` array.
-- If prewarm data is unavailable (missing key or fetch failure), provider shortcuts degrade to `openrouter/auto` with provider-scoped allowlists.
-- Streaming metadata still captures the concrete executed model for interaction history.
-- Provider override settings (`provider_model_overrides`) can pin direct model IDs per route (`free` or provider id); when set, direct override routing takes precedence over automatic prewarm.
-- Provider catalog/provider-selection keys now include `x-ai` (Grok) instead of a Llama-specific row in renderer-facing provider lists.
-- Startup validation checks stored override IDs against latest `/v1/models`; missing IDs are cleared to automatic mode and propagated to renderer via IPC.
-- Startup prewarm also builds a settings model catalog (`providers` + `free`), capped at 30 newest entries per group, and broadcasts catalog updates for Settings UI consumption.
-- Selected model setting normalization now resets unknown `provider:*` selections to `openrouter/free`, and provider override settings are persisted as an allowlisted key map.
-- Main process now includes a background free-model health probe service (`electron/openrouter-free-probe.js`) that probes up to 10 free models by default using lightweight Vercel AI SDK streaming checks and context-first healthy-model ranking.
-- Free automatic routing (`openrouter/free` with no free override) now uses probe-aware precedence:
-  - fresh probe winner model id
-  - prewarm free primary/fallback (largest context)
-  - `openrouter/free` router fallback
-- Probe winner ranking across healthy models uses: `context_length` desc, then latency asc, then `created` desc, then `id` asc.
-- Free probe winner cache (`best_free_model_id`) is hydrated into in-memory probe state at startup so requests can route immediately before fresh probing finishes.
-- When startup `/v1/models` prewarm is available, cached free winners are validated against current model IDs and invalid winners are discarded.
-- Successful probe winners are persisted back into settings storage for reuse on the next launch.
-- Free probing is explicitly isolated from workflow/history: no interaction records, no embedded-review updates, and no renderer chat mutations.
-- Free probe triggers are event-driven (startup and free-request failure/cancellation) with structured correlation-id logs for probe and routing decisions.
+- Resolves models using a clean, deterministic 3-level priority system:
+  1. **User Settings**: If a specific model is set or there is an override for the provider/free selection in settings overrides, use it.
+  2. **Global Default JSON**: Reads the default model for the selection from the downloaded/cached `global-settings.json` file.
+  3. **Auto-router Fallback**: Routes to `openrouter/free` (for free models) or `openrouter/auto` with provider filtering and cost/quality tradeoff optimization (for paid models).
+- Startup initialization downloads and caches the global settings JSON file from the configured URL, skipping download if none is set.
+- Startup prewarm fetches the latest OpenRouter models catalog and updates the Settings model picker options.
+- Startup validation checks stored override IDs against the catalog to discard stale overrides.
 
 ### 7. Renderer Modules (`src/renderer/modules/*`)
 
