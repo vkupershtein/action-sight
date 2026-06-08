@@ -106,6 +106,14 @@ test('downloadGlobalSettings skips when no URL is configured', async () => {
   const tempDir = path.join(__dirname, 'temp_userData_empty_' + Date.now());
   fs.mkdirSync(tempDir);
 
+  const originalExistsSync = fs.existsSync;
+  fs.existsSync = (p) => {
+    if (typeof p === 'string' && p.endsWith('global-settings-config.json')) {
+      return false;
+    }
+    return originalExistsSync(p);
+  };
+
   let fetchCalled = false;
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => {
@@ -125,6 +133,7 @@ test('downloadGlobalSettings skips when no URL is configured', async () => {
     assert.equal(fs.existsSync(savedFilePath), false);
   } finally {
     globalThis.fetch = originalFetch;
+    fs.existsSync = originalExistsSync;
     fs.rmdirSync(tempDir);
   }
 });

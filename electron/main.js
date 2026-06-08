@@ -21,8 +21,6 @@ const {
   getProviderModelOverrides,
   setProviderModelOverrides,
   setProviderModelOverride,
-  getBestFreeModelCache,
-  setBestFreeModelCache,
   getLlmSettings,
   setLlmParams
 } = require('./openrouter-settings');
@@ -30,7 +28,6 @@ const { startOpenRouterOAuthFlow } = require('./openrouter-oauth');
 const { getSharedOpenRouterApiKey } = require('./openrouter-shared-key');
 const {
   normalizeProvider,
-  hasImageAttachment,
   prewarmProviderSelections
 } = require('./openrouter-dynamic-routing');
 const { downloadGlobalSettings, getGlobalDefaultModel } = require('./global-settings-manager');
@@ -651,7 +648,6 @@ async function refreshOpenRouterDynamicRoutingState() {
   const nextState = await prewarmProviderSelections({ apiKey });
   openRouterDynamicRoutingState = nextState;
   validateProviderOverridesAgainstAvailableModels();
-  validateCachedFreeWinnerAgainstAvailableModels();
   broadcastProviderModelCatalogChanged();
   if (nextState.source === 'error') {
     console.warn('[Main] Dynamic routing prewarm failed:', nextState.lastError);
@@ -679,12 +675,11 @@ function createCorrelationId() {
 /**
  * Build routing parameters for an LLM request.
  * @param {string} selectedModel - UI-selected model identifier.
- * @param {Object} requestPayload - Request payload from renderer.
  * @param {Object} options - Additional routing options.
  * @param {string|null} options.correlationId - Correlation id for logging.
  * @returns {{model: string, fallbackModels: string[]|null, allowedModels: string[]|null, selectedModel: string, routingMode: string, localFallbackCandidates: string[]}}
  */
-function resolveRequestRouting(selectedModel, requestPayload = {}, options = {}) {
+function resolveRequestRouting(selectedModel, options = {}) {
   const normalizedSelection = normalizeLegacyModelId(selectedModel);
   const providerOverrides = getProviderModelOverrides(db);
   const correlationId = options?.correlationId || null;
@@ -1942,7 +1937,7 @@ ipcMain.handle('llm-request', async (_event, payload) => {
     attachments: normalizedAttachments
   };
   console.log('[Main] LLM request key source:', apiKeySource);
-  const routing = resolveRequestRouting(normalizedPayload?.model, normalizedPayload, { correlationId });
+  const routing = resolveRequestRouting(normalizedPayload?.model, { correlationId });
   const resolvedModel = routing.model;
   const modelCandidates = [
     resolvedModel,
