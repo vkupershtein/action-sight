@@ -4,7 +4,7 @@
 
 Stabilization and maintainability after the main-window modularization and one-window embedded review migration.
 
-**Last Updated**: June 8, 2026
+**Last Updated**: June 9, 2026
 
 ## Current Product State
 
@@ -17,6 +17,7 @@ Stabilization and maintainability after the main-window modularization and one-w
 - Second-pass search context now merges into existing system instructions when present, and runtime date injection is preserved unless a current-date system message already exists.
 - The adaptive web-search tool currently returns the model-provided search objective directly as the second-pass query payload, keeping orchestration deliberately simple.
 - Hotkey-driven background runs now send explicit request messages through the same execution path as typed UI sends, and workflow execution synthesizes a fallback user message from `promptText` when callers omit `messages`.
+- Hotkey-driven background runs now correctly propagate reasoning effort parameter overrides and synchronize them with the renderer runtime state.
 - Review-mode conversations now preserve the current web-search toggle state after the first response completes, so hotkey-started follow-ups keep the action's search behavior unless the user changes it.
 - Runtime current-date context is now injected for every LLM request, including follow-up turns.
 - AI SDK requests now move system instructions into the dedicated `system` option at the adapter boundary instead of leaving system messages inside `messages`, avoiding the SDK system-message warning and reducing prompt-injection risk.
@@ -24,7 +25,7 @@ Stabilization and maintainability after the main-window modularization and one-w
 - Streaming error recovery now reads AI SDK `fullStream` instead of `textStream` in the adapter because `textStream` can surface a generic `AI_NoOutputGeneratedError` with no `cause`, while `fullStream` exposes explicit `error` parts that retain the provider failure object.
 - Streaming status handling now treats reasoning/search messages as transient UI updates only; accumulated assistant text is preserved across mixed stream part types, and `error` parts are processed before any web-search placeholder state so provider failures cannot be masked.
 - Main window is the single chat/review surface (`main`, `review-compact`, `review-expanded`).
-- Actions support parameters, optional web search, optional screenshot mode, and optional pre-send input.
+- Actions support parameters (including action-level reasoning effort), optional web search, optional screenshot mode, and optional pre-send input.
 - Interaction history is conversation-threaded (`conversation_id`, `turn_index`) with resume support.
 - Global shortcuts are centralized and support per-action hotkeys.
 - Main header now includes a toolbar new-chat icon button that starts a fresh chat for the active action using the same flow as selecting that action in the sidebar.

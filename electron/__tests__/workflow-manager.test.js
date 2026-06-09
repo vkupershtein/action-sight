@@ -290,3 +290,23 @@ test('startLlmRequest retries the next candidate after a failed attempt', async 
   assert.ok(mainUpdates.some((event) => event.payload.responseText === ''));
   assert.equal(mainUpdates.at(-1).payload.responseText, 'Recovered answer');
 });
+
+test('startLlmRequest propagates reasoningEffort to streamChatCompletion', async () => {
+  const { manager } = createManagerHarness();
+  const streamCalls = [];
+
+  streamChatCompletionImpl = async (params) => {
+    streamCalls.push(params);
+    return {
+      text: 'Response text',
+      model: 'openai/gpt-4o'
+    };
+  };
+
+  await manager.startLlmRequest(buildRequest({
+    reasoningEffort: 'high'
+  }));
+
+  assert.equal(streamCalls.length, 1);
+  assert.equal(streamCalls[0].reasoningEffort, 'high');
+});

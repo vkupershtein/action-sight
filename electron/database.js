@@ -30,6 +30,7 @@ class TemplateDatabase {
         allow_image_input INTEGER NOT NULL DEFAULT 0,
         allow_pdf_input INTEGER NOT NULL DEFAULT 0,
         enable_web_search INTEGER NOT NULL DEFAULT 0,
+        reasoning_effort TEXT DEFAULT NULL,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
       )
@@ -55,6 +56,7 @@ class TemplateDatabase {
           allow_image_input INTEGER NOT NULL DEFAULT 0,
           allow_pdf_input INTEGER NOT NULL DEFAULT 0,
           enable_web_search INTEGER NOT NULL DEFAULT 0,
+          reasoning_effort TEXT DEFAULT NULL,
           created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
           updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
         );
@@ -174,9 +176,10 @@ class TemplateDatabase {
         allow_screenshot_input,
         allow_image_input,
         allow_pdf_input,
-        enable_web_search
+        enable_web_search,
+        reasoning_effort
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     
     const normalized = this.normalizeTemplateInput(template);
@@ -192,7 +195,8 @@ class TemplateDatabase {
       normalized.allow_screenshot_input,
       normalized.allow_image_input,
       normalized.allow_pdf_input,
-      normalized.enable_web_search
+      normalized.enable_web_search,
+      normalized.reasoning_effort
     );
     
     return this.getTemplate(info.lastInsertRowid);
@@ -202,7 +206,7 @@ class TemplateDatabase {
     this.assertTemplateNameAvailable(template?.name, id);
     const stmt = this.db.prepare(`
       UPDATE templates 
-      SET name = ?, prompt = ?, template_hotkey = ?, allow_pre_send_input = ?, allow_screenshot_input = ?, allow_image_input = ?, allow_pdf_input = ?, enable_web_search = ?
+      SET name = ?, prompt = ?, template_hotkey = ?, allow_pre_send_input = ?, allow_screenshot_input = ?, allow_image_input = ?, allow_pdf_input = ?, enable_web_search = ?, reasoning_effort = ?
       WHERE id = ?
     `);
     
@@ -217,6 +221,7 @@ class TemplateDatabase {
       normalized.allow_image_input,
       normalized.allow_pdf_input,
       normalized.enable_web_search,
+      normalized.reasoning_effort,
       id
     );
     
@@ -345,6 +350,7 @@ class TemplateDatabase {
         allow_image_input,
         allow_pdf_input,
         enable_web_search,
+        reasoning_effort,
         created_at,
         updated_at
       FROM templates
@@ -430,10 +436,11 @@ class TemplateDatabase {
         allow_image_input,
         allow_pdf_input,
         enable_web_search,
+        reasoning_effort,
         created_at,
         updated_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     stmt.run(
       template.name,
@@ -444,6 +451,7 @@ class TemplateDatabase {
       template.allow_image_input,
       template.allow_pdf_input,
       template.enable_web_search,
+      template.reasoning_effort,
       template.created_at,
       template.updated_at
     );
@@ -744,13 +752,14 @@ class TemplateDatabase {
       'allow_screenshot_input',
       'allow_image_input',
       'allow_pdf_input',
-      'enable_web_search'
+      'enable_web_search',
+      'reasoning_effort'
     ];
 
     additions.forEach((columnName) => {
       if (existing.has(columnName)) return;
-      if (columnName === 'template_hotkey') {
-        this.db.exec('ALTER TABLE templates ADD COLUMN template_hotkey TEXT DEFAULT NULL');
+      if (columnName === 'template_hotkey' || columnName === 'reasoning_effort') {
+        this.db.exec(`ALTER TABLE templates ADD COLUMN ${columnName} TEXT DEFAULT NULL`);
       } else {
         this.db.exec(`ALTER TABLE templates ADD COLUMN ${columnName} INTEGER NOT NULL DEFAULT 0`);
       }
@@ -1004,7 +1013,8 @@ class TemplateDatabase {
       allow_screenshot_input: this.toDbBool(template?.allowScreenshotInput ?? template?.allow_screenshot_input),
       allow_image_input: this.toDbBool(template?.allowImageInput ?? template?.allow_image_input),
       allow_pdf_input: this.toDbBool(template?.allowPdfInput ?? template?.allow_pdf_input),
-      enable_web_search: this.toDbBool(template?.enableWebSearch ?? template?.enable_web_search)
+      enable_web_search: this.toDbBool(template?.enableWebSearch ?? template?.enable_web_search),
+      reasoning_effort: template?.reasoningEffort !== undefined ? template.reasoningEffort : (template?.reasoning_effort !== undefined ? template.reasoning_effort : null)
     };
   }
 
@@ -1022,7 +1032,8 @@ class TemplateDatabase {
       allowScreenshotInput: this.fromDbBool(template.allow_screenshot_input),
       allowImageInput: this.fromDbBool(template.allow_image_input),
       allowPdfInput: this.fromDbBool(template.allow_pdf_input),
-      enableWebSearch: this.fromDbBool(template.enable_web_search)
+      enableWebSearch: this.fromDbBool(template.enable_web_search),
+      reasoningEffort: template.reasoning_effort !== undefined ? template.reasoning_effort : null
     };
   }
 

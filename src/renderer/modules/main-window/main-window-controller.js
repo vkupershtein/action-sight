@@ -57,6 +57,7 @@ const SESSION_KEYS = {
 const SIDEBAR_SCROLLABLE_IDS = ['toolsList', 'railHistoryList'];
 const TOOL_FEATURE_IDS = ['chat', 'screenshot', 'web_search', 'shortcut'];
 const MODEL_PARAM_NAME = '__model__';
+const REASONING_EFFORT_PARAM_NAME = '__reasoning_effort__';
 
 /**
  * Main window runtime controller.
@@ -373,6 +374,14 @@ export class MainWindowController {
     if (!name) return;
     if (name === MODEL_PARAM_NAME) {
       await this.handleParamPopoverModelChange(value);
+      return;
+    }
+    if (name === REASONING_EFFORT_PARAM_NAME) {
+      this.state.chatReasoningEffort = value || null;
+      if (this.isAnyStreaming()) return;
+      if (this.state.isReviewSession && this.state.reviewDeferInitialLlmStart && !this.state.reviewHasStartedInitialRequest) return;
+      if (this.state.detailMessages.length === 0) return;
+      await this.rerunInitialPromptWithUpdatedParams();
       return;
     }
 
@@ -809,6 +818,41 @@ export class MainWindowController {
     modelRow.appendChild(modelSelect);
     popover.appendChild(modelRow);
 
+    // Reasoning Row
+    const reasoningRow = document.createElement('div');
+    reasoningRow.className = 'param-row';
+
+    const reasoningLabel = document.createElement('span');
+    reasoningLabel.className = 'param-label';
+    reasoningLabel.textContent = 'Reasoning';
+
+    const reasoningSelect = document.createElement('select');
+    reasoningSelect.className = 'param-select';
+    reasoningSelect.dataset.paramName = REASONING_EFFORT_PARAM_NAME;
+
+    const reasoningOptions = [
+      { id: '', label: 'Default' },
+      { id: 'none', label: 'None' },
+      { id: 'minimal', label: 'Minimal' },
+      { id: 'low', label: 'Low' },
+      { id: 'medium', label: 'Medium' },
+      { id: 'high', label: 'High' },
+      { id: 'xhigh', label: 'X-High' }
+    ];
+
+    reasoningOptions.forEach((option) => {
+      const opt = document.createElement('option');
+      opt.value = option.id;
+      opt.textContent = option.label;
+      reasoningSelect.appendChild(opt);
+    });
+
+    reasoningSelect.value = this.state.chatReasoningEffort ?? '';
+
+    reasoningRow.appendChild(reasoningLabel);
+    reasoningRow.appendChild(reasoningSelect);
+    popover.appendChild(reasoningRow);
+
     params.forEach((param) => {
       const row = document.createElement('div');
       row.className = 'param-row';
@@ -993,6 +1037,7 @@ export class MainWindowController {
     this.state.isReviewStreaming = false;
     this.state.activeMessageEditId = '';
     this.state.chatWebSearchEnabled = Boolean(targetTool.enableWebSearch);
+    this.state.chatReasoningEffort = targetTool.reasoningEffort ?? targetTool.reasoning_effort ?? null;
     this.closeAttachOptionsPopover();
     this.closeParamsPopover();
 
@@ -1056,6 +1101,7 @@ export class MainWindowController {
     this.state.isReviewStreaming = false;
     this.state.activeMessageEditId = '';
     this.state.chatWebSearchEnabled = Boolean(tool.enableWebSearch);
+    this.state.chatReasoningEffort = tool.reasoningEffort ?? tool.reasoning_effort ?? null;
 
     this.uiModeController.maybeAutoCollapseContextPanel();
     this.uiModeController.setSidebarTab('history');
@@ -1751,6 +1797,7 @@ export class MainWindowController {
 
     const tool = this.getSelectedTool();
     this.state.chatWebSearchEnabled = Boolean(tool?.enableWebSearch ?? tool?.enable_web_search);
+    this.state.chatReasoningEffort = tool?.reasoningEffort ?? tool?.reasoning_effort ?? null;
 
     if (!this.state.hasManualContextOverride) {
       this.uiModeController.setContextCollapsed(true);
@@ -1904,6 +1951,8 @@ export class MainWindowController {
 
     this.state.reviewInlineTemplate = inlineTemplate || (isInlineExecution ? this.normalizeInlineReviewTemplate(template) : null);
     this.state.selectedToolId = toTemplateId(template.id) || this.state.selectedToolId;
+    this.state.chatReasoningEffort = template?.reasoningEffort ?? template?.reasoning_effort ?? null;
+    this.state.chatWebSearchEnabled = Boolean(template?.enableWebSearch ?? template?.enable_web_search);
     this.state.isInitialActionTurnPending = false;
     if (forceNewConversation) {
       this.state.selectedHistoryConversationId = null;
@@ -1951,6 +2000,7 @@ export class MainWindowController {
         turnIndex: nextTurn.turnIndex,
         attachments: requestAttachments,
         enableWebSearch: Boolean(template?.enableWebSearch ?? template?.enable_web_search),
+        reasoningEffort: template?.reasoningEffort ?? template?.reasoning_effort ?? null,
         temperature: settings?.temperature,
         maxTokens: settings?.maxTokens,
         streamTarget: 'review'

@@ -105,6 +105,7 @@ export class RequestSessionService {
         turnIndex: state.detailTurnIndex > 0 ? state.detailTurnIndex + 1 : 1,
         attachments: requestAttachments,
         enableWebSearch: Boolean(state.chatWebSearchEnabled),
+        reasoningEffort: state.chatReasoningEffort,
         temperature: settings?.temperature,
         maxTokens: settings?.maxTokens,
         streamTarget: 'main'
@@ -206,6 +207,7 @@ export class RequestSessionService {
         turnIndex: nextTurn.turnIndex,
         attachments: requestAttachments,
         enableWebSearch: Boolean(state.chatWebSearchEnabled),
+        reasoningEffort: state.chatReasoningEffort,
         temperature: settings?.temperature,
         maxTokens: settings?.maxTokens,
         streamTarget: 'review'
@@ -302,6 +304,7 @@ export class RequestSessionService {
         turnIndex: nextTurn.turnIndex,
         attachments: requestAttachments,
         enableWebSearch: Boolean(state.chatWebSearchEnabled),
+        reasoningEffort: state.chatReasoningEffort,
         temperature: settings?.temperature,
         maxTokens: settings?.maxTokens,
         streamTarget: 'review'
@@ -405,6 +408,7 @@ export class RequestSessionService {
         turnIndex: nextTurn.turnIndex,
         attachments: rerunAttachments,
         enableWebSearch: Boolean(state.chatWebSearchEnabled),
+        reasoningEffort: state.chatReasoningEffort,
         temperature: settings?.temperature,
         maxTokens: settings?.maxTokens,
         streamTarget: state.isReviewSession ? 'review' : 'main'
