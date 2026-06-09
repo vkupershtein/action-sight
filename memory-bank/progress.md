@@ -2,10 +2,10 @@
 
 ## Current Status
 
-Functional and stable on the OpenRouter-based workflow with unified main-window review/chat.
+Functional and stable on the OpenRouter-based workflow with support for action-level reasoning effort.
 
-**Version**: 2.3.0  
-**Last Updated**: June 6, 2026
+**Version**: 3.0.8  
+**Last Updated**: June 9, 2026
 
 ## Milestones Completed
 
@@ -15,6 +15,10 @@ Functional and stable on the OpenRouter-based workflow with unified main-window 
 - Added conversation-threaded SQLite history with resume support.
 
 2. Action system and execution UX
+- Added action-level reasoning effort configuration parameters (`none`, `minimal`, `low`, `medium`, `high`, `xhigh`) for OpenRouter.
+- Integrated reasoning effort select dropdown in the template modal.
+- Exposed reasoning effort overrides in the prompt composer toolbar's params popover.
+- Appended reasoning effort payloads to all outbound LLM requests via Vercel AI SDK.
 - Added action parameters and default pinning.
 - Added per-action global hotkeys with centralized conflict-aware registration.
 - Added optional pre-send input, screenshot capture, and attachment support.
@@ -40,6 +44,11 @@ Functional and stable on the OpenRouter-based workflow with unified main-window 
 
 ## Recent Fixes (Condensed)
 
+- Fixed hotkey-driven workflow reasoning effort propagation:
+  - Propagated template-defined `reasoningEffort` during background template-run requests initiated via hotkeys.
+  - Synchronized `chatReasoningEffort` and `chatWebSearchEnabled` state in the renderer during background execution.
+- Fixed ESLint error in renderer main-window controller where `REASONING_EFFORT_PARAM_NAME` was undefined.
+- Fixed ESLint `no-prototype-builtins` violations in `ai-provider-client.test.js` by replacing direct `hasOwnProperty` calls on object instances with the `in` operator.
 - Removed hardcoded default fallback URL for global settings. The downloader now skips the fetch process when no settings URL is configured (either in the DB or packaged build resource), allowing model routing to fall back directly to OpenRouter auto-router/free models.
 - Fixed two adapter streaming regressions introduced during transient status rendering updates:
   - web-search placeholder handling no longer swallows AI SDK `error` parts before they are normalized into user-facing provider failures,

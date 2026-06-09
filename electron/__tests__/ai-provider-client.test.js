@@ -245,7 +245,7 @@ test('buildProviderExtraBody appends cost_quality_tradeoff when it is valid', ()
     enableWebSearch: false,
     costQualityTradeoff: null
   });
-  assert.equal(extraWithoutTradeoff.hasOwnProperty('cost_quality_tradeoff'), false);
+  assert.equal('cost_quality_tradeoff' in extraWithoutTradeoff, false);
 
   const extraWithInvalidTradeoff = buildProviderExtraBody({
     fallbackModels: null,
@@ -253,6 +253,24 @@ test('buildProviderExtraBody appends cost_quality_tradeoff when it is valid', ()
     enableWebSearch: false,
     costQualityTradeoff: 12
   });
-  assert.equal(extraWithInvalidTradeoff.hasOwnProperty('cost_quality_tradeoff'), false);
+  assert.equal('cost_quality_tradeoff' in extraWithInvalidTradeoff, false);
+});
+
+test('buildProviderExtraBody appends reasoning effort when valid', () => {
+  const extraWithReasoning = buildProviderExtraBody({
+    fallbackModels: null,
+    allowedModels: null,
+    enableWebSearch: false,
+    reasoningEffort: 'low'
+  });
+  assert.deepEqual(extraWithReasoning.reasoning, { effort: 'low', enabled: true });
+
+  const extraWithoutReasoning = buildProviderExtraBody({
+    fallbackModels: null,
+    allowedModels: null,
+    enableWebSearch: false,
+    reasoningEffort: null
+  });
+  assert.equal('reasoning' in extraWithoutReasoning, false);
 });
 

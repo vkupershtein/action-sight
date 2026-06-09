@@ -441,7 +441,8 @@ function buildProviderExtraBody({
   allowedModels,
   enableWebSearch,
   webPluginOptions = null,
-  costQualityTradeoff
+  costQualityTradeoff,
+  reasoningEffort
 }) {
   const extraBody = {};
   if (Array.isArray(fallbackModels) && fallbackModels.length > 0) {
@@ -456,6 +457,15 @@ function buildProviderExtraBody({
   const tradeoff = Number(costQualityTradeoff);
   if (costQualityTradeoff != null && Number.isInteger(tradeoff) && tradeoff >= 0 && tradeoff <= 10) {
     extraBody.cost_quality_tradeoff = tradeoff;
+  }
+
+  if (typeof reasoningEffort === 'string' && reasoningEffort.trim().length > 0) {
+    const effort = reasoningEffort.trim().toLowerCase();
+    const enableReasoning = effort === 'none' || effort === '' ? false : true;
+    extraBody.reasoning = {
+      effort: reasoningEffort.trim(),
+      enabled: enableReasoning
+    };
   }
 
   return extraBody;
@@ -583,7 +593,8 @@ async function streamChatCompletion({
   signal,
   onDelta,
   injectDateSystemMessage = true,
-  costQualityTradeoff
+  costQualityTradeoff,
+  reasoningEffort
 }) {
   if (!apiKey) {
     throw new Error('Missing OpenRouter API key');
@@ -605,7 +616,8 @@ async function streamChatCompletion({
     allowedModels,
     enableWebSearch,
     webPluginOptions,
-    costQualityTradeoff
+    costQualityTradeoff,
+    reasoningEffort
   });
 
   try {
@@ -688,7 +700,8 @@ async function generateChatCompletion({
   toolChoice = undefined,
   signal,
   injectDateSystemMessage = true,
-  costQualityTradeoff
+  costQualityTradeoff,
+  reasoningEffort
 }) {
   if (!apiKey) {
     throw new Error('Missing OpenRouter API key');
@@ -710,7 +723,8 @@ async function generateChatCompletion({
     allowedModels,
     enableWebSearch,
     webPluginOptions,
-    costQualityTradeoff
+    costQualityTradeoff,
+    reasoningEffort
   });
 
   try {

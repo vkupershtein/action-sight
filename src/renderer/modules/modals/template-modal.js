@@ -20,6 +20,7 @@ export function openAddModal() {
   if (dom.templateAllowPreSendInputCheckbox) dom.templateAllowPreSendInputCheckbox.checked = false;
   if (dom.templateAllowScreenshotInputCheckbox) dom.templateAllowScreenshotInputCheckbox.checked = false;
   if (dom.templateEnableWebSearchCheckbox) dom.templateEnableWebSearchCheckbox.checked = false;
+  if (dom.templateReasoningEffortSelect) dom.templateReasoningEffortSelect.value = '';
   setTemplateHotkeyValue(null);
   if (isRecordingTemplateHotkey) {
     void window.electronAPI.enableHotkey();
@@ -58,6 +59,9 @@ export function openEditModal(template) {
   if (dom.templateEnableWebSearchCheckbox) {
     dom.templateEnableWebSearchCheckbox.checked = !!(template.enableWebSearch ?? template.enable_web_search);
   }
+  if (dom.templateReasoningEffortSelect) {
+    dom.templateReasoningEffortSelect.value = template.reasoningEffort ?? template.reasoning_effort ?? '';
+  }
   setTemplateHotkeyValue(template.templateHotkey ?? template.template_hotkey ?? null);
   if (isRecordingTemplateHotkey) {
     void window.electronAPI.enableHotkey();
@@ -77,6 +81,7 @@ export function closeModal() {
   if (dom.templateAllowPreSendInputCheckbox) dom.templateAllowPreSendInputCheckbox.checked = false;
   if (dom.templateAllowScreenshotInputCheckbox) dom.templateAllowScreenshotInputCheckbox.checked = false;
   if (dom.templateEnableWebSearchCheckbox) dom.templateEnableWebSearchCheckbox.checked = false;
+  if (dom.templateReasoningEffortSelect) dom.templateReasoningEffortSelect.value = '';
   setTemplateHotkeyValue(null);
   if (isRecordingTemplateHotkey) {
     void window.electronAPI.enableHotkey();
@@ -214,7 +219,8 @@ export async function handleTemplateFormSubmit(e) {
     templateHotkey: recordedTemplateHotkey,
     allowPreSendInput: !!dom.templateAllowPreSendInputCheckbox?.checked,
     allowScreenshotInput: !!dom.templateAllowScreenshotInputCheckbox?.checked,
-    enableWebSearch: !!dom.templateEnableWebSearchCheckbox?.checked
+    enableWebSearch: !!dom.templateEnableWebSearchCheckbox?.checked,
+    reasoningEffort: dom.templateReasoningEffortSelect ? dom.templateReasoningEffortSelect.value : null
   };  
   
   try {

@@ -283,6 +283,7 @@ class AppDataTransferService {
       allow_image_input: allowImageInput,
       allow_pdf_input: allowPdfInput,
       enable_web_search: enableWebSearch,
+      reasoning_effort: item.reasoningEffort !== undefined ? item.reasoningEffort : (item.reasoning_effort !== undefined ? item.reasoning_effort : null),
       created_at: this.normalizeOptionalIsoTimestamp(item.created_at) || new Date().toISOString(),
       updated_at: this.normalizeOptionalIsoTimestamp(item.updated_at) || new Date().toISOString()
     };
