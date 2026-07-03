@@ -1316,28 +1316,8 @@ app.whenReady().then(() => {
     createTray();
   }
 
-  // Show onboarding overlay on first run (renderer handles UI)
-  try {
-    const onboardingSeen = db.getSetting(SETTINGS_KEYS.ONBOARDING_SEEN);
-    console.log('[Main] Onboarding seen', onboardingSeen);
-    if (!onboardingSeen && mainWindow) {
-      const hotkey = db.getSetting('global_hotkey') || 'CommandOrControl+Space';
-      const sendOnboarding = () => {
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          console.log('[Main] Show onboarding, hotkey', hotkey);          
-          mainWindow.webContents.send('show-onboarding', { hotkey });
-        }
-      };
+  // Onboarding overlay check will be requested by the renderer when ready
 
-      if (mainWindow.webContents.isLoadingMainFrame()) {
-        mainWindow.webContents.once('did-finish-load', sendOnboarding);
-      } else {
-        sendOnboarding();
-      }
-    }
-  } catch (err) {
-    console.warn('[Main] Failed to schedule onboarding overlay:', err?.message || err);
-  }
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
@@ -1705,6 +1685,22 @@ ipcMain.handle('set-onboarding-seen', async (_event, seen) => {
     return { success: true };
   } catch (error) {
     console.error('Error saving onboarding flag:', error);
+    return { success: false, error: error.message };
+  }
+});
+
+ipcMain.handle('check-onboarding', async () => {
+  try {
+    const onboardingSeen = db.getSetting(SETTINGS_KEYS.ONBOARDING_SEEN);
+    console.log('[Main] Onboarding status requested by renderer, currently seen:', onboardingSeen);
+    if ((onboardingSeen === null || onboardingSeen === undefined || onboardingSeen === '' || onboardingSeen === 'false') && mainWindow) {
+      const hotkey = db.getSetting('global_hotkey') || 'CommandOrControl+Space';
+      console.log('[Main] Triggering show-onboarding event to renderer, hotkey:', hotkey);
+      mainWindow.webContents.send('show-onboarding', { hotkey });
+    }
+    return { success: true };
+  } catch (error) {
+    console.error('Error checking onboarding:', error);
     return { success: false, error: error.message };
   }
 });

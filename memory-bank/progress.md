@@ -15,7 +15,9 @@ Functional and stable with cross-platform compatibility for Windows and macOS.
 - Conditionalized tray icon (Windows only), added standard macOS global app menus, and handled Dock reactivation.
 - Created macOS `.icns` icon generator hook for pre-packaging.
 - Added macOS DMG builder support via `@electron-forge/maker-dmg`.
-- Resolved macOS global and template hotkey bugs: normalized default global hotkey from `Command+Space` (Spotlight conflict) to `Control+Space`, updated UI formatting to display `Cmd` instead of `Ctrl` on macOS, and separated `Command` and `Control` modifier key recording for Mac keyboards.
+- Resolved macOS global and template hotkey bugs: normalized default global hotkey from `Command+Space` (Spotlight conflict) to `Control+Space`, defaulted auto-assigned template hotkeys to `Control+1` to `Control+5` on macOS to prevent browser/app tab conflicts, updated UI formatting to display `Cmd` instead of `Ctrl` on macOS, and separated `Command` and `Control` modifier key recording for Mac keyboards.
+- Fixed onboarding timing race condition by moving from main-process automatic triggers to a renderer-driven check after all module listeners are bound.
+- Refactored key embedding scripts (`embed-openrouter-shared-key.js` and `embed-global-settings-config.js`) to preserve manually-configured JSON config files in the `build/` folder if no environmental variable or `.env` overrides are present.
 
 1. Platform and core flow
 - Migrated from WebView automation to OpenRouter streaming.

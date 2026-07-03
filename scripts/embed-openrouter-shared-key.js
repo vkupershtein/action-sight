@@ -43,11 +43,24 @@ function main() {
   const key = readEnvValue();
   fs.mkdirSync(OUTPUT_DIR, { recursive: true });
 
+  let existingKey = '';
+  if (fs.existsSync(OUTPUT_FILE)) {
+    try {
+      const raw = fs.readFileSync(OUTPUT_FILE, 'utf-8');
+      const parsed = JSON.parse(raw);
+      existingKey = parsed?.openrouterSharedApiKey || '';
+    } catch {
+      // Ignore parse errors
+    }
+  }
+
+  const finalKey = key || existingKey;
+
   fs.writeFileSync(
     OUTPUT_FILE,
     JSON.stringify(
       {
-        openrouterSharedApiKey: key || '',
+        openrouterSharedApiKey: finalKey || '',
         generatedAt: new Date().toISOString()
       },
       null,
@@ -56,7 +69,7 @@ function main() {
     'utf-8'
   );
 
-  if (key) {
+  if (finalKey) {
     console.log('[build] Embedded shared OpenRouter key resource.');
   } else {
     console.log('[build] Shared OpenRouter key missing; wrote empty resource.');

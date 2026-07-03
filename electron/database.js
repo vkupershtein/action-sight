@@ -3,13 +3,21 @@ const fs = require('fs');
 const path = require('path');
 
 const BUNDLED_TEMPLATE_CATALOG_PATH = path.join(__dirname, '..', 'src', 'renderer', 'config', 'prompt-templates.json');
-const DEFAULT_TEMPLATE_HOTKEY_CANDIDATES = [
-  'CommandOrControl+1',
-  'CommandOrControl+2',
-  'CommandOrControl+3',
-  'CommandOrControl+4',
-  'CommandOrControl+5'
-];
+const DEFAULT_TEMPLATE_HOTKEY_CANDIDATES = process.platform === 'darwin'
+  ? [
+      'Control+1',
+      'Control+2',
+      'Control+3',
+      'Control+4',
+      'Control+5'
+    ]
+  : [
+      'CommandOrControl+1',
+      'CommandOrControl+2',
+      'CommandOrControl+3',
+      'CommandOrControl+4',
+      'CommandOrControl+5'
+    ];
 
 class TemplateDatabase {
   constructor(dbPath) {

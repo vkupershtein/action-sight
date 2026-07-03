@@ -56,6 +56,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('show-onboarding', (_event, payload) => callback(payload));
   },
   setOnboardingSeen: (seen) => ipcRenderer.invoke('set-onboarding-seen', seen),
+  checkOnboarding: () => ipcRenderer.invoke('check-onboarding'),
 
   // Default template pinning
   getDefaultTemplateId: () => ipcRenderer.invoke('get-default-template-id'),
