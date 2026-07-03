@@ -17,10 +17,21 @@ export function escapeHtml(text) {
  * @returns {string} - User-friendly format
  */
 export function formatHotkeyForDisplay(hotkey) {
-  return hotkey
-    .replace('CommandOrControl', 'Ctrl')
-    .replace('Command', 'Cmd')
-    .replace('Control', 'Ctrl');
+  if (typeof hotkey !== 'string') return '';
+  const isMac = /Macintosh|Mac OS X/i.test(navigator.userAgent) || (navigator.platform && navigator.platform.toUpperCase().indexOf('MAC') >= 0);
+  let formatted = hotkey;
+  if (isMac) {
+    formatted = formatted
+      .replace('CommandOrControl', 'Cmd')
+      .replace('Command', 'Cmd')
+      .replace('Control', 'Ctrl');
+  } else {
+    formatted = formatted
+      .replace('CommandOrControl', 'Ctrl')
+      .replace('Command', 'Cmd')
+      .replace('Control', 'Ctrl');
+  }
+  return formatted;
 }
 
 /**
