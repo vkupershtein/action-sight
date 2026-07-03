@@ -2,12 +2,19 @@
 
 ## Current Status
 
-Functional and stable on the OpenRouter-based workflow with support for action-level reasoning effort.
+Functional and stable with cross-platform compatibility for Windows and macOS.
 
-**Version**: 3.0.8  
-**Last Updated**: June 9, 2026
+**Version**: 3.1.0  
+**Last Updated**: July 3, 2026
 
 ## Milestones Completed
+
+0. Cross-platform compatibility (macOS & Windows)
+- Bypassed Windows native automation C++ compilation on macOS.
+- Refactored `ClipboardManager` with macOS AppleScript copy/paste and focus simulation.
+- Conditionalized tray icon (Windows only), added standard macOS global app menus, and handled Dock reactivation.
+- Created macOS `.icns` icon generator hook for pre-packaging.
+- Added macOS DMG builder support via `@electron-forge/maker-dmg`.
 
 1. Platform and core flow
 - Migrated from WebView automation to OpenRouter streaming.
@@ -47,6 +54,10 @@ Functional and stable on the OpenRouter-based workflow with support for action-l
 - Fixed hotkey-driven workflow reasoning effort propagation:
   - Propagated template-defined `reasoningEffort` during background template-run requests initiated via hotkeys.
   - Synchronized `chatReasoningEffort` and `chatWebSearchEnabled` state in the renderer during background execution.
+- Fixed SQLite database corruption issue (`database disk image is malformed`):
+  - Refactored FTS5 virtual table triggers in [electron/database.js](file:///Users/vladimirkupershtein/ness/prompt-catcher/electron/database.js) to conform to the official SQLite FTS5 external content sync pattern.
+  - Split the legacy single `AFTER UPDATE` trigger into a `BEFORE UPDATE` trigger (`interactions_fts_bu`) that handles deleting from the index and an `AFTER UPDATE` trigger (`interactions_fts_au`) that handles inserting into the index.
+  - This prevents state mismatches between the FTS5 index and the primary `interactions` table, eliminating database malformed errors during rapid write bursts (e.g., streaming LLM tokens).
 - Fixed ESLint error in renderer main-window controller where `REASONING_EFFORT_PARAM_NAME` was undefined.
 - Fixed ESLint `no-prototype-builtins` violations in `ai-provider-client.test.js` by replacing direct `hasOwnProperty` calls on object instances with the `in` operator.
 - Removed hardcoded default fallback URL for global settings. The downloader now skips the fetch process when no settings URL is configured (either in the DB or packaged build resource), allowing model routing to fall back directly to OpenRouter auto-router/free models.

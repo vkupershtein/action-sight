@@ -112,7 +112,7 @@ class WorkflowManager {
       resizable: false,
       alwaysOnTop: true,
       skipTaskbar: true,
-      icon: path.join(__dirname, '../assets/icon.ico'),
+      icon: process.platform === 'win32' ? path.join(__dirname, '../assets/icon.ico') : undefined,
       webPreferences: {
         nodeIntegration: false,
         contextIsolation: true,

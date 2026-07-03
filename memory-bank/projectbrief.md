@@ -1,4 +1,4 @@
-﻿# Project Brief: PromptCatcher
+# Project Brief: PromptCatcher
 
 ## Overview
 PromptCatcher is a Windows desktop application built with Electron. It lets users apply reusable prompt templates to selected text from any application and stream responses from OpenRouter. The result is reviewed in a modal and can replace the original text or be continued in the main window.
@@ -32,7 +32,7 @@ PromptCatcher acts as a fast bridge between a user's current workflow and LLMs:
 
 ## Target Platform
 
-- Windows 10/11.
+- Windows 10/11, macOS 10.15+ (Catalina and later).
 
 ## Primary Use Cases
 
@@ -45,7 +45,7 @@ PromptCatcher acts as a fast bridge between a user's current workflow and LLMs:
 
 - Electron for desktop runtime.
 - Main-process OpenRouter client with SSE streaming and abort support.
-- Custom Windows automation module (`win-automation`) for clipboard capture/paste.
+- Custom automation: `win-automation` C++ addon on Windows, AppleScript keystroke/focus simulation on macOS.
 - SQLite for templates, settings, and interaction history.
 - Modal workflow windows for template selection and response review.
 

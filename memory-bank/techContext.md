@@ -14,9 +14,9 @@
 
 ## Development Environment
 
-- Windows 10/11.
+- Windows 10/11, macOS 10.15+ (Catalina and later).
 - Node.js 18+ recommended (Electron 28 runtime).
-- Visual Studio Build Tools + Python 3 for native modules.
+- Visual Studio Build Tools + Python 3 (Windows) or Xcode Command Line Tools (macOS) for native module compilation.
 
 ## Project Structure
 
@@ -106,11 +106,12 @@ interactions:
 
 ## Constraints
 
-- Windows-only due to native automation module.
+- Requires Accessibility permissions on macOS for programmatic copy/paste automation.
+- Requires Screen Recording permissions on macOS for screenshots.
 - Requires network connectivity for OpenRouter.
-- Native module compilation required for dev setup.
+- Native module compilation required for dev setup (better-sqlite3, and win-automation on Windows).
 
 ## Future Technical Considerations
 
 - Optional hosted backend for free/paid tier routing.
-- Cross-platform automation abstraction.
+- Developer code signing for macOS staging/production packaging.

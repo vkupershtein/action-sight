@@ -951,6 +951,64 @@ function shouldStartWindowHiddenAtLaunch() {
   return false;
 }
 
+function getAppIconPath() {
+  if (process.platform === 'win32') {
+    return path.join(__dirname, '../assets/icon.ico');
+  } else if (process.platform === 'darwin') {
+    return path.join(__dirname, '../assets/icon.png');
+  }
+  return path.join(__dirname, '../assets/icon.png');
+}
+
+function setupMacApplicationMenu() {
+  const template = [
+    {
+      label: app.name,
+      submenu: [
+        { role: 'about' },
+        { type: 'separator' },
+        { role: 'services' },
+        { type: 'separator' },
+        { role: 'hide' },
+        { role: 'hideOthers' },
+        { role: 'unhide' },
+        { type: 'separator' },
+        {
+          label: 'Quit',
+          accelerator: 'CmdOrCtrl+Q',
+          click() {
+            app.isQuitting = true;
+            app.quit();
+          }
+        }
+      ]
+    },
+    {
+      label: 'Edit',
+      submenu: [
+        { role: 'undo' },
+        { role: 'redo' },
+        { type: 'separator' },
+        { role: 'cut' },
+        { role: 'copy' },
+        { role: 'paste' },
+        { role: 'selectAll' }
+      ]
+    },
+    {
+      label: 'Window',
+      submenu: [
+        { role: 'minimize' },
+        { role: 'zoom' },
+        { type: 'separator' },
+        { role: 'front' }
+      ]
+    }
+  ];
+  const menu = Menu.buildFromTemplate(template);
+  Menu.setApplicationMenu(menu);
+}
+
 function createWindow(options = {}) {
   const { show = true } = options;
 
@@ -958,7 +1016,7 @@ function createWindow(options = {}) {
     width: 1280,
     height: 800,
     show,
-    icon: path.join(__dirname, '../assets/icon.ico'),
+    icon: getAppIconPath(),
     minimizable: true,
     webPreferences: {
       nodeIntegration: false,
@@ -1200,6 +1258,10 @@ app.whenReady().then(() => {
     log.info(`[Main] Log file: ${log.transports.file.getFile().path}`);
   }
 
+  if (process.platform === 'darwin') {
+    setupMacApplicationMenu();
+  }
+
   // Initialize database
   db = new Database(path.join(app.getPath('userData'), 'prompts.db'));
   initializeAppThemeSetting(db);
@@ -1214,7 +1276,7 @@ app.whenReady().then(() => {
   clipboardManager = new ClipboardManager();
   screenshotCaptureService = new ScreenshotCaptureService({
     preloadPath: path.join(__dirname, 'preload.js'),
-    iconPath: path.join(__dirname, '../assets/icon.ico')
+    iconPath: getAppIconPath()
   });
 
   createWindow({ show: !shouldStartWindowHiddenAtLaunch() });
@@ -1249,8 +1311,10 @@ app.whenReady().then(() => {
       console.warn('[Main] Startup routing refresh failed:', error?.message || error);
     });
 
-  // Create tray icon
-  createTray();
+  // Create tray icon on Windows only
+  if (process.platform === 'win32') {
+    createTray();
+  }
 
   // Show onboarding overlay on first run (renderer handles UI)
   try {
@@ -1278,6 +1342,8 @@ app.whenReady().then(() => {
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
       createWindow({ show: true });
+    } else if (mainWindow) {
+      mainWindow.show();
     }
   });
 });

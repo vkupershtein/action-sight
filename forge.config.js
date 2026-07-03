@@ -4,9 +4,11 @@ const path = require('path');
 const fs = require('fs');
 
 const sharedKeyResourcePath = path.join(process.cwd(), 'build', 'openrouter-shared-key.json');
-const extraResources = [
-  path.join(process.cwd(), 'assets', 'icon.ico')
-];
+const extraResources = [];
+
+if (process.platform === 'win32') {
+  extraResources.push(path.join(process.cwd(), 'assets', 'icon.ico'));
+}
 
 if (fs.existsSync(sharedKeyResourcePath)) {
   extraResources.push(sharedKeyResourcePath);
@@ -20,7 +22,9 @@ if (fs.existsSync(globalSettingsConfigPath)) {
 module.exports = {
   packagerConfig: {
     asar: true,
-    icon: path.join(process.cwd(), 'assets', 'icon.ico'),
+    icon: process.platform === 'win32'
+      ? path.join(process.cwd(), 'assets', 'icon.ico')
+      : path.join(process.cwd(), 'assets', 'icon.icns'),
     extraResource: extraResources,
 
     // When using `file:` dependencies (like our local native module), npm installs
@@ -50,6 +54,13 @@ module.exports = {
     {
       name: '@electron-forge/maker-zip',
       platforms: ['darwin'],
+    },
+    {
+      name: '@electron-forge/maker-dmg',
+      config: {
+        format: 'ULFO',
+        icon: path.join(process.cwd(), 'assets', 'icon.icns')
+      }
     },
     {
       name: '@electron-forge/maker-deb',

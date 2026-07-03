@@ -2,9 +2,9 @@
 
 ## Current Work Focus
 
-Stabilization and maintainability after the main-window modularization and one-window embedded review migration.
+Maintaining stability and packaging capabilities after implementing full Windows & macOS cross-platform compatibility.
 
-**Last Updated**: June 9, 2026
+**Last Updated**: July 3, 2026
 
 ## Current Product State
 
@@ -29,6 +29,7 @@ Stabilization and maintainability after the main-window modularization and one-w
 - Interaction history is conversation-threaded (`conversation_id`, `turn_index`) with resume support.
 - Global shortcuts are centralized and support per-action hotkeys.
 - Main header now includes a toolbar new-chat icon button that starts a fresh chat for the active action using the same flow as selecting that action in the sidebar.
+- Re-architected SQLite FTS5 triggers to use the official SQLite BEFORE/AFTER UPDATE split pattern. This avoids index synchronization corruption and malformed disk image errors under rapid database write flows.
 
 ## Active Architecture Context
 

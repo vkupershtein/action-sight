@@ -9,8 +9,8 @@
     "prepare:global-settings-config": "node scripts/embed-global-settings-config.js",
     "verify:sqlite-fts-build": "node scripts/verify-sqlite-fts-build.js",
     "prestart": "npm run prepare:shared-openrouter-key && npm run prepare:global-settings-config",
-    "prepackage": "npm run prepare:shared-openrouter-key && npm run prepare:global-settings-config",
-    "premake": "npm run prepare:shared-openrouter-key && npm run prepare:global-settings-config",
+    "prepackage": "npm run prepare:shared-openrouter-key && npm run prepare:global-settings-config && node scripts/generate-icns.js",
+    "premake": "npm run prepare:shared-openrouter-key && npm run prepare:global-settings-config && node scripts/generate-icns.js",
     "start": "electron-forge start",
     "dev": "electron . --dev",
     "package": "electron-forge package",
@@ -29,6 +29,7 @@
   "devDependencies": {
     "@electron-forge/cli": "^7.10.2",
     "@electron-forge/maker-deb": "^7.10.2",
+    "@electron-forge/maker-dmg": "^7.11.2",
     "@electron-forge/maker-rpm": "^7.10.2",
     "@electron-forge/maker-squirrel": "^7.10.2",
     "@electron-forge/maker-zip": "^7.10.2",
