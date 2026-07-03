@@ -15,6 +15,7 @@ Functional and stable with cross-platform compatibility for Windows and macOS.
 - Conditionalized tray icon (Windows only), added standard macOS global app menus, and handled Dock reactivation.
 - Created macOS `.icns` icon generator hook for pre-packaging.
 - Added macOS DMG builder support via `@electron-forge/maker-dmg`.
+- Resolved macOS global and template hotkey bugs: normalized default global hotkey from `Command+Space` (Spotlight conflict) to `Control+Space`, updated UI formatting to display `Cmd` instead of `Ctrl` on macOS, and separated `Command` and `Control` modifier key recording for Mac keyboards.
 
 1. Platform and core flow
 - Migrated from WebView automation to OpenRouter streaming.
@@ -57,6 +58,7 @@ Functional and stable with cross-platform compatibility for Windows and macOS.
 - Fixed SQLite database corruption issue (`database disk image is malformed`):
   - Refactored FTS5 virtual table triggers in [electron/database.js](file:///Users/vladimirkupershtein/ness/prompt-catcher/electron/database.js) to conform to the official SQLite FTS5 external content sync pattern.
   - Split the legacy single `AFTER UPDATE` trigger into a `BEFORE UPDATE` trigger (`interactions_fts_bu`) that handles deleting from the index and an `AFTER UPDATE` trigger (`interactions_fts_au`) that handles inserting into the index.
+  - Restricted FTS update triggers to fire only on changes to actual indexed columns (`prompt_text`, `response_text`, `template_name`, `model`), preventing recursive trigger firing and index corruption (`SQLITE_CORRUPT_VTAB`) when metadata columns like `status` or `updated_at` (via `update_interactions_timestamp` trigger) are modified.
   - This prevents state mismatches between the FTS5 index and the primary `interactions` table, eliminating database malformed errors during rapid write bursts (e.g., streaming LLM tokens).
 - Fixed ESLint error in renderer main-window controller where `REASONING_EFFORT_PARAM_NAME` was undefined.
 - Fixed ESLint `no-prototype-builtins` violations in `ai-provider-client.test.js` by replacing direct `hasOwnProperty` calls on object instances with the `in` operator.

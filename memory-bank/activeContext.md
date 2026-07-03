@@ -27,9 +27,9 @@ Maintaining stability and packaging capabilities after implementing full Windows
 - Main window is the single chat/review surface (`main`, `review-compact`, `review-expanded`).
 - Actions support parameters (including action-level reasoning effort), optional web search, optional screenshot mode, and optional pre-send input.
 - Interaction history is conversation-threaded (`conversation_id`, `turn_index`) with resume support.
-- Global shortcuts are centralized and support per-action hotkeys.
+- Global shortcuts are centralized and support per-action hotkeys. On macOS, global and template hotkey bugs are resolved by normalizing the default global hotkey from `Command+Space` (Spotlight conflict) to `Control+Space` (defaulting to the same physical shortcut on both platforms), displaying `Cmd` instead of `Ctrl` on macOS, and separating `Command` and `Control` modifier key recording for Mac keyboards.
 - Main header now includes a toolbar new-chat icon button that starts a fresh chat for the active action using the same flow as selecting that action in the sidebar.
-- Re-architected SQLite FTS5 triggers to use the official SQLite BEFORE/AFTER UPDATE split pattern. This avoids index synchronization corruption and malformed disk image errors under rapid database write flows.
+- Re-architected SQLite FTS5 triggers to use the official SQLite BEFORE/AFTER UPDATE split pattern and restricted their execution strictly to the indexed content columns (`prompt_text`, `response_text`, `template_name`, `model`). This avoids infinite recursive trigger execution and index corruption (`SQLITE_CORRUPT_VTAB`) when metadata columns like `status` or `updated_at` (via the timestamp auto-update trigger) are modified under rapid database write flows.
 
 ## Active Architecture Context
 

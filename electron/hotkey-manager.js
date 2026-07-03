@@ -170,6 +170,9 @@ class HotkeyManager {
   normalizeHotkey(hotkey) {
     if (typeof hotkey !== 'string') return null;
     const trimmed = hotkey.trim();
+    if (process.platform === 'darwin' && trimmed === 'CommandOrControl+Space') {
+      return 'Control+Space';
+    }
     return trimmed.length > 0 ? trimmed : null;
   }
 
