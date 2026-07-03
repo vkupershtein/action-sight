@@ -14,7 +14,7 @@
     "node-gyp": "^12.1.0"
   },
   "scripts": {
-    "install": "node-gyp clean && node-gyp configure && node-gyp build"
+    "install": "node -e \"if(process.platform === 'win32') { require('child_process').execSync('node-gyp clean && node-gyp configure && node-gyp build', {stdio: 'inherit'}); } else { console.log('Bypassing win-automation compilation on non-Windows platform'); }\""
   },
   "binary": {
     "module_name": "win_automation",

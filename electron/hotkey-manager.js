@@ -1,6 +1,6 @@
 const { globalShortcut } = require('electron');
 
-const DEFAULT_GLOBAL_HOTKEY = 'CommandOrControl+Space';
+const DEFAULT_GLOBAL_HOTKEY = process.platform === 'darwin' ? 'Control+Space' : 'CommandOrControl+Space';
 const GLOBAL_OWNER = 'global';
 
 class HotkeyManager {

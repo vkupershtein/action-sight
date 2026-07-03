@@ -334,6 +334,10 @@ function normalizeErrorMessage(error) {
     return errorDataDetail;
   }
 
+  if (error?.message) {
+    return error.message;
+  }
+
   return 'OpenRouter request failed';
 }
 

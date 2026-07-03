@@ -1167,12 +1167,25 @@ class TemplateDatabase {
    * @returns {void}
    */
   ensureInteractionSearchUpdateTrigger() {
+    // Clean up legacy or duplicated triggers
+    this.db.exec('DROP TRIGGER IF EXISTS interactions_fts_au');
+    this.db.exec('DROP TRIGGER IF EXISTS interactions_fts_bu');
+
+    // Create BEFORE UPDATE trigger to remove the old index entries
+    this.db.exec(`
+      CREATE TRIGGER IF NOT EXISTS interactions_fts_bu
+      BEFORE UPDATE ON interactions
+      BEGIN
+        INSERT INTO interactions_fts(interactions_fts, rowid, prompt_text, response_text, template_name, model)
+        VALUES('delete', OLD.id, COALESCE(OLD.prompt_text, ''), COALESCE(OLD.response_text, ''), COALESCE(OLD.template_name, ''), COALESCE(OLD.model, ''));
+      END
+    `);
+
+    // Create AFTER UPDATE trigger to insert the new index entries
     this.db.exec(`
       CREATE TRIGGER IF NOT EXISTS interactions_fts_au
       AFTER UPDATE ON interactions
       BEGIN
-        INSERT INTO interactions_fts(interactions_fts, rowid, prompt_text, response_text, template_name, model)
-        VALUES('delete', OLD.id, COALESCE(OLD.prompt_text, ''), COALESCE(OLD.response_text, ''), COALESCE(OLD.template_name, ''), COALESCE(OLD.model, ''));
         INSERT INTO interactions_fts(rowid, prompt_text, response_text, template_name, model)
         VALUES (NEW.id, COALESCE(NEW.prompt_text, ''), COALESCE(NEW.response_text, ''), COALESCE(NEW.template_name, ''), COALESCE(NEW.model, ''));
       END
