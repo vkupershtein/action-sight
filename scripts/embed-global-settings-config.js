@@ -59,11 +59,24 @@ function main() {
   const url = readEnvValue();
   fs.mkdirSync(OUTPUT_DIR, { recursive: true });
 
+  let existingUrl = '';
+  if (fs.existsSync(OUTPUT_FILE)) {
+    try {
+      const raw = fs.readFileSync(OUTPUT_FILE, 'utf-8');
+      const parsed = JSON.parse(raw);
+      existingUrl = parsed?.globalSettingsUrl || '';
+    } catch {
+      // Ignore parse errors
+    }
+  }
+
+  const finalUrl = url || existingUrl;
+
   fs.writeFileSync(
     OUTPUT_FILE,
     JSON.stringify(
       {
-        globalSettingsUrl: url || '',
+        globalSettingsUrl: finalUrl || '',
         generatedAt: new Date().toISOString()
       },
       null,
@@ -72,7 +85,7 @@ function main() {
     'utf-8'
   );
 
-  if (url) {
+  if (finalUrl) {
     console.log('[build] Embedded global settings URL config resource.');
   } else {
     console.log('[build] Global settings URL config missing; wrote empty resource.');

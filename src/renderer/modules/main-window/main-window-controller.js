@@ -2178,6 +2178,12 @@ export class MainWindowController {
     this.setupOnboardingListeners();
 
     try {
+      await window.electronAPI.checkOnboarding();
+    } catch (err) {
+      console.error('[MainWindow] Onboarding check failed:', err);
+    }
+
+    try {
       const settings = await window.electronAPI.getLlmSettings();
       if (settings?.selectedModel) setSelectedModel(settings.selectedModel);
       if (typeof settings?.temperature === 'number') setTemperature(settings.temperature);
