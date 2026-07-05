@@ -5,7 +5,7 @@
 Functional and stable with cross-platform compatibility for Windows and macOS.
 
 **Version**: 3.1.0  
-**Last Updated**: July 3, 2026
+**Last Updated**: July 5, 2026
 
 ## Milestones Completed
 
@@ -51,6 +51,11 @@ Functional and stable with cross-platform compatibility for Windows and macOS.
 6. Maintainability
 - Modularized renderer app runtime into controller/service/state/binder layers.
 - Added baseline linting/editor config for JavaScript project consistency.
+
+- Throttled reasoning-delta updates during LLM response streaming:
+  - Added a 250ms update throttle inside `consumeFullStream` ([ai-provider-client.js](file:///D:/Projects/PromptCatcher/prompt-catcher/electron/ai-provider-client.js)) to limit the frequency of transient thinking updates.
+  - Reduces UI flicker, jitter, and layout recalculation overhead, providing a smoother user experience when using models with rapid reasoning output rates.
+  - Added targeted test case `consumeFullStream throttles reasoning-delta updates to at least 250ms apart` in [ai-provider-client.test.js](file:///D:/Projects/PromptCatcher/prompt-catcher/electron/__tests__/ai-provider-client.test.js).
 
 - Fixed build/make process failure on Windows:
   - Dynamically filtered the `makers` array in [forge.config.js](file:///D:/Projects/PromptCatcher/prompt-catcher/forge.config.js) based on `process.platform`.

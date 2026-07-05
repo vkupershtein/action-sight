@@ -4,7 +4,7 @@
 
 Maintaining stability and packaging capabilities after implementing full Windows & macOS cross-platform compatibility.
 
-**Last Updated**: July 3, 2026
+**Last Updated**: July 5, 2026
 
 ## Current Product State
 
@@ -24,6 +24,7 @@ Maintaining stability and packaging capabilities after implementing full Windows
 - AI SDK/OpenRouter failures now prefer structured provider diagnostics over the SDK's generic `No output generated` wrapper, so user-visible errors surface concrete causes like unsupported image input or insufficient credits.
 - Streaming error recovery now reads AI SDK `fullStream` instead of `textStream` in the adapter because `textStream` can surface a generic `AI_NoOutputGeneratedError` with no `cause`, while `fullStream` exposes explicit `error` parts that retain the provider failure object.
 - Streaming status handling now treats reasoning/search messages as transient UI updates only; accumulated assistant text is preserved across mixed stream part types, and `error` parts are processed before any web-search placeholder state so provider failures cannot be masked.
+- Reasoning-delta stream updates are now throttled to at most once per 250ms inside the provider client to prevent UI flicker and high-frequency layout calculations during rapid token generation.
 - Main window is the single chat/review surface (`main`, `review-compact`, `review-expanded`).
 - Actions support parameters (including action-level reasoning effort), optional web search, optional screenshot mode, and optional pre-send input.
 - Interaction history is conversation-threaded (`conversation_id`, `turn_index`) with resume support.
