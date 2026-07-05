@@ -52,8 +52,9 @@ Functional and stable with cross-platform compatibility for Windows and macOS.
 - Modularized renderer app runtime into controller/service/state/binder layers.
 - Added baseline linting/editor config for JavaScript project consistency.
 
-## Recent Fixes (Condensed)
-
+- Fixed build/make process failure on Windows:
+  - Dynamically filtered the `makers` array in [forge.config.js](file:///D:/Projects/PromptCatcher/prompt-catcher/forge.config.js) based on `process.platform`.
+  - This prevents Electron Forge from attempting to load or require platform-specific maker modules (such as `@electron-forge/maker-dmg` on Windows) that are either not installed or not supported on the host OS.
 - Fixed hotkey-driven workflow reasoning effort propagation:
   - Propagated template-defined `reasoningEffort` during background template-run requests initiated via hotkeys.
   - Synchronized `chatReasoningEffort` and `chatWebSearchEnabled` state in the renderer during background execution.

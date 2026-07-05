@@ -42,7 +42,7 @@ module.exports = {
   },
   rebuildConfig: {},
   makers: [
-    {
+    process.platform === 'win32' && {
       name: '@electron-forge/maker-squirrel',
       config: {
         authors: 'Vladimir Kupershtein',
@@ -51,26 +51,26 @@ module.exports = {
         setupIcon: path.join(process.cwd(), 'assets', 'icon.ico')
       }
     },
-    {
+    process.platform === 'darwin' && {
       name: '@electron-forge/maker-zip',
       platforms: ['darwin'],
     },
-    {
+    process.platform === 'darwin' && {
       name: '@electron-forge/maker-dmg',
       config: {
         format: 'ULFO',
         icon: path.join(process.cwd(), 'assets', 'icon.icns')
       }
     },
-    {
+    process.platform === 'linux' && {
       name: '@electron-forge/maker-deb',
       config: {},
     },
-    {
+    process.platform === 'linux' && {
       name: '@electron-forge/maker-rpm',
       config: {},
     },
-  ],
+  ].filter(Boolean),
   plugins: [
     {
       name: '@electron-forge/plugin-auto-unpack-natives',
