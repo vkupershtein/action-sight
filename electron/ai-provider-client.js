@@ -363,6 +363,7 @@ async function consumeFullStream({ result, onDelta, enableWebSearch }) {
   let fullText = '';
   let streamError = null;
   let emittedWebSearchStatus = false;
+  let lastReasoningUpdateMs = 0;
 
   for await (const part of result.fullStream) {
     if (!part || typeof part !== 'object') {
@@ -375,10 +376,14 @@ async function consumeFullStream({ result, onDelta, enableWebSearch }) {
     }
 
     if (part.type === 'reasoning-delta') {
-      const reasoningText = typeof part.text === 'string' ? part.text.slice(0, 100) : '';
-      const statusText = `Thinking: ${reasoningText || 'working'}...`;
-      if (onDelta) {
-        onDelta({ fullText: statusText, model: null });
+      const now = Date.now();
+      if (now - lastReasoningUpdateMs >= 250) {
+        lastReasoningUpdateMs = now;
+        const reasoningText = typeof part.text === 'string' ? part.text.slice(0, 100) : '';
+        const statusText = `Thinking: ${reasoningText || 'working'}...`;
+        if (onDelta) {
+          onDelta({ fullText: statusText, model: null });
+        }
       }
       continue;
     }

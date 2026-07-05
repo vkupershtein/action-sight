@@ -274,3 +274,28 @@ test('buildProviderExtraBody appends reasoning effort when valid', () => {
   assert.equal('reasoning' in extraWithoutReasoning, false);
 });
 
+/**
+ * Test case for consumeFullStream throttling of reasoning-delta updates.
+ */
+test('consumeFullStream throttles reasoning-delta updates to at least 250ms apart', async () => {
+  const deltas = [];
+  await consumeFullStream({
+    result: {
+      fullStream: (async function* fullStream() {
+        yield { type: 'reasoning-delta', text: 'first' };
+        yield { type: 'reasoning-delta', text: 'second' };
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        yield { type: 'reasoning-delta', text: 'third' };
+      }())
+    },
+    onDelta: (payload) => deltas.push(payload.fullText),
+    enableWebSearch: false
+  });
+
+  assert.deepEqual(deltas, [
+    'Thinking: first...',
+    'Thinking: third...'
+  ]);
+});
+
+
