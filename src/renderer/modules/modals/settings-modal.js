@@ -20,6 +20,10 @@ let providerModelOverrides = {};
 let providerModelCatalog = { providers: {}, free: [] };
 let providerModelCatalogSource = 'not-started';
 let openProviderModelPopoverKey = null;
+let syncStatusListenersAttached = false;
+let syncActionInProgress = false;
+let manualSyncOverlayVisible = false;
+let currentSyncStatus = null;
 let pendingHistoryBulkDeleteRange = null;
 let dataTransferInProgress = false;
 let settingsNavListenersAttached = false;
@@ -231,6 +235,7 @@ export function closeSettingsModal() {
   resetSettingsDataTransferFeedback();
   resetSettingsHistoryCleanupConfirmationState();
   setSettingsHistoryCleanupStatus('', 'info');
+  setSyncOverlayVisible(false);
 }
 
 /**
@@ -268,6 +273,7 @@ async function loadLlmSettings() {
   await refreshLaunchAtLoginSetting();
   await refreshAppThemeSetting();
   await refreshOpenRouterAuthStatus();
+  await refreshSyncStatus();
   await refreshProviderModelOverridesSection();
 }
 
@@ -434,6 +440,208 @@ async function refreshOpenRouterAuthStatus() {
     dom.openrouterKeyStatus.textContent = 'Failed to check key status.';
     dom.openrouterKeyStatus.className = 'settings-status settings-status-error';
   }
+}
+
+/**
+ * Toggle the blocking manual-sync overlay.
+ * @param {boolean} visible
+ * @returns {void}
+ */
+function setSyncOverlayVisible(visible) {
+  const dom = getDomElements();
+  manualSyncOverlayVisible = Boolean(visible);
+  if (!dom.syncActivityOverlay) return;
+  dom.syncActivityOverlay.hidden = !manualSyncOverlayVisible;
+}
+
+/**
+ * Build one compact sync details summary.
+ * @param {object} status
+ * @returns {string}
+ */
+function formatSyncDetails(status) {
+  const lines = [
+    `Provider: Google Drive`,
+    `Connected: ${status?.connected ? 'Yes' : 'No'}`,
+    `Configured: ${status?.configured ? 'Yes' : 'No'}`,
+    `Sync enabled: ${status?.syncEnabled ? 'Yes' : 'No'}`,
+    `Pending local changes: ${status?.pendingLocalChanges ? 'Yes' : 'No'}`
+  ];
+
+  if (status?.lastSyncAt) {
+    lines.push(`Last sync: ${new Date(status.lastSyncAt).toLocaleString()}`);
+  }
+  if (status?.lastRemoteRevision) {
+    lines.push(`Remote revision: ${status.lastRemoteRevision}`);
+  }
+  if (status?.lastError) {
+    lines.push(`Last error: ${status.lastError}`);
+  }
+
+  return lines.join('\n');
+}
+
+/**
+ * Apply sync status to the settings UI.
+ * @param {object} status
+ * @returns {void}
+ */
+function applySyncStatusToUi(status) {
+  const dom = getDomElements();
+  currentSyncStatus = status || null;
+
+  if (dom.googleSyncStatus) {
+    if (!status?.configured) {
+      dom.googleSyncStatus.textContent = 'Google Drive sync is not configured. Set a Google OAuth client id in environment or build config.';
+      dom.googleSyncStatus.className = 'settings-status settings-status-error';
+    } else if (status?.syncing) {
+      dom.googleSyncStatus.textContent = 'Syncing actions and history with Google Drive...';
+      dom.googleSyncStatus.className = 'settings-status settings-status-info';
+    } else if (status?.connected && !status?.lastError) {
+      dom.googleSyncStatus.textContent = status?.lastSyncAt
+        ? `Connected. Last sync: ${new Date(status.lastSyncAt).toLocaleString()}.`
+        : 'Connected. Ready to sync.';
+      dom.googleSyncStatus.className = 'settings-status settings-status-success';
+    } else if (status?.lastError) {
+      dom.googleSyncStatus.textContent = status.lastError;
+      dom.googleSyncStatus.className = 'settings-status settings-status-error';
+    } else {
+      dom.googleSyncStatus.textContent = 'Google Drive is not connected.';
+      dom.googleSyncStatus.className = 'settings-status settings-status-info';
+    }
+  }
+
+  if (dom.googleSyncDetails) {
+    const details = formatSyncDetails(status);
+    dom.googleSyncDetails.textContent = details;
+    dom.googleSyncDetails.style.display = details ? 'block' : 'none';
+  }
+
+  const disableAll = syncActionInProgress || Boolean(status?.syncing);
+  if (dom.connectGoogleSyncBtn) {
+    dom.connectGoogleSyncBtn.disabled = disableAll || Boolean(status?.connected);
+    dom.connectGoogleSyncBtn.textContent = status?.configured ? 'Connect Google Drive' : 'Configure Google Drive';
+    dom.connectGoogleSyncBtn.title = status?.configured
+      ? 'Connect PromptCatcher to Google Drive'
+      : 'Google Drive client id is missing. Click to see the exact configuration error.';
+  }
+  if (dom.disconnectGoogleSyncBtn) {
+    dom.disconnectGoogleSyncBtn.disabled = disableAll || !status?.connected;
+  }
+  if (dom.runGoogleSyncNowBtn) {
+    dom.runGoogleSyncNowBtn.disabled = disableAll || !status?.connected || !status?.syncEnabled;
+  }
+}
+
+/**
+ * Refresh sync status from the main process.
+ * @returns {Promise<void>}
+ */
+async function refreshSyncStatus() {
+  try {
+    const status = await window.electronAPI.getSyncStatus();
+    applySyncStatusToUi(status);
+  } catch (error) {
+    applySyncStatusToUi({
+      configured: false,
+      connected: false,
+      syncEnabled: false,
+      syncing: false,
+      lastError: error?.message || 'Failed to load sync status.'
+    });
+  }
+}
+
+/**
+ * Persist sync busy state across connect/disconnect/manual sync actions.
+ * @param {boolean} busy
+ * @param {{showOverlay?: boolean}} options
+ * @returns {void}
+ */
+function setSyncActionBusy(busy, options = {}) {
+  syncActionInProgress = Boolean(busy);
+  setSyncOverlayVisible(Boolean(syncActionInProgress && options?.showOverlay));
+  applySyncStatusToUi(currentSyncStatus || {});
+}
+
+/**
+ * Connect Google Drive sync through the main process.
+ * @returns {Promise<void>}
+ */
+async function handleConnectGoogleSync() {
+  setSyncActionBusy(true);
+  try {
+    const result = await window.electronAPI.connectGoogleSync();
+    if (!result?.success) {
+      showNotification(result?.error || 'Failed to connect Google Drive sync.', 'error');
+    } else {
+      showNotification('Google Drive sync connected.', 'success');
+    }
+  } finally {
+    setSyncActionBusy(false);
+    await refreshSyncStatus();
+  }
+}
+
+/**
+ * Disconnect Google Drive sync.
+ * @returns {Promise<void>}
+ */
+async function handleDisconnectGoogleSync() {
+  setSyncActionBusy(true);
+  try {
+    const result = await window.electronAPI.disconnectGoogleSync();
+    if (!result?.success) {
+      showNotification(result?.error || 'Failed to disconnect Google Drive sync.', 'error');
+    } else {
+      showNotification('Google Drive sync disconnected.', 'info');
+    }
+  } finally {
+    setSyncActionBusy(false);
+    await refreshSyncStatus();
+  }
+}
+
+/**
+ * Run one interactive sync immediately.
+ * @returns {Promise<void>}
+ */
+async function handleRunGoogleSyncNow() {
+  setSyncActionBusy(true, { showOverlay: true });
+  try {
+    const result = await window.electronAPI.runSyncNow();
+    if (!result?.success) {
+      showNotification(result?.error || 'Sync failed.', 'error');
+    } else {
+      showNotification('Cloud sync completed.', 'success');
+    }
+  } finally {
+    setSyncActionBusy(false);
+    await refreshSyncStatus();
+  }
+}
+
+/**
+ * Attach sync status listeners once.
+ * @returns {void}
+ */
+function ensureSyncStatusListeners() {
+  if (syncStatusListenersAttached) return;
+
+  if (window.electronAPI?.onSyncStatusChanged) {
+    window.electronAPI.onSyncStatusChanged((status) => {
+      applySyncStatusToUi(status || {});
+    });
+  }
+
+  if (window.electronAPI?.onSyncDataChanged) {
+    window.electronAPI.onSyncDataChanged(() => {
+      window.dispatchEvent(new CustomEvent('templates-changed'));
+      window.dispatchEvent(new CustomEvent('history-bulk-deleted'));
+    });
+  }
+
+  syncStatusListenersAttached = true;
 }
 
 /**
@@ -1311,6 +1519,7 @@ async function refreshProviderModelOverridesSection() {
 export function setupSettingsModalListeners() {
   const dom = getDomElements();
   ensureSettingsNavListeners();
+  ensureSyncStatusListeners();
 
   dom.settingsBtn.addEventListener('click', openSettingsModal);
   dom.closeSettingsModalBtn.addEventListener('click', closeSettingsModal);
@@ -1334,6 +1543,15 @@ export function setupSettingsModalListeners() {
   dom.connectOpenrouterOAuthBtn?.addEventListener('click', handleConnectOpenRouterOAuth);
   dom.cancelOpenrouterOAuthBtn?.addEventListener('click', handleCancelOpenRouterOAuth);
   dom.clearOpenrouterKeyBtn?.addEventListener('click', handleClearOpenrouterKey);
+  dom.connectGoogleSyncBtn?.addEventListener('click', () => {
+    void handleConnectGoogleSync();
+  });
+  dom.disconnectGoogleSyncBtn?.addEventListener('click', () => {
+    void handleDisconnectGoogleSync();
+  });
+  dom.runGoogleSyncNowBtn?.addEventListener('click', () => {
+    void handleRunGoogleSyncNow();
+  });
 
   if (!authStatusListenerAttached) {
     window.electronAPI.onOpenRouterAuthChanged((status) => {

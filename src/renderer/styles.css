@@ -88,6 +88,44 @@ body {
   height: 100%;
 }
 
+.main-root {
+  position: relative;
+}
+
+.sync-activity-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.24);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 60;
+}
+
+.sync-activity-card {
+  min-width: 320px;
+  max-width: 420px;
+  border: 1px solid var(--accent-border);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--bg-surface) 90%, transparent);
+  box-shadow: var(--shadow);
+  padding: 22px 24px;
+}
+
+.sync-activity-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.sync-activity-text {
+  margin-top: 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-subtle);
+}
+
 .main-root .btn {
   font-family: inherit;
 }

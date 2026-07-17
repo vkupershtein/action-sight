@@ -1,0 +1,53 @@
+# Sync Feature: Google Drive Snapshot Sync
+
+## Scope
+
+- Phase 1 sync covers templates and interaction history only.
+- Device-local settings remain local: OpenRouter key, Google refresh token, hotkeys, launch-at-login, theme, default template pin, provider override settings.
+
+## Core Model
+
+- Templates now carry:
+  - `sync_id`
+  - `deleted_at`
+  - `last_modified_by`
+- Interactions now carry:
+  - `deleted_at`
+  - `last_modified_by`
+- Deletes are soft deletes when sync is enabled.
+
+## Sync Flow
+
+- `google-drive-sync-provider.js` owns Google OAuth PKCE and Drive `appDataFolder` file IO.
+- `sync-engine.js` owns status, debounced scheduling, pull/merge/push, optimistic revision conflict retry, and quit-time best-effort flush.
+- Snapshot format is JSON-based:
+  - `manifest.json`
+  - `snapshot.json`
+
+## Merge Rules
+
+- Templates merge by `sync_id`.
+- History merges by `(conversation_id, turn_index)`.
+- Conflict policy is `updated_at` last-write-wins.
+- Tombstones win over older live rows.
+- Template hotkeys are local-only and are not part of remote snapshot state.
+
+## UI/IPC
+
+- Main process exposes:
+  - `sync-get-status`
+  - `sync-connect-google`
+  - `sync-disconnect`
+  - `sync-run-now`
+- Main process broadcasts:
+  - `sync-status-changed`
+  - `sync-data-changed`
+- Settings modal owns the Cloud Sync controls and the manual-sync overlay.
+
+## Configuration Assumption
+
+- Google OAuth client id and client secret are resolved from:
+  - `PROMPTCATCHER_GOOGLE_CLIENT_ID` and `PROMPTCATCHER_GOOGLE_CLIENT_SECRET`
+  - or local `.env` during dev/build prep
+  - or optional `build/google-drive-oauth-config.json` (`clientId`/`googleClientId` and `clientSecret`/`googleClientSecret`)
+- The settings Connect button is intentionally clickable even when config is missing so the user receives an explicit error instead of a silent disabled no-op.
