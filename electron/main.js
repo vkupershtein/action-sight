@@ -1432,6 +1432,10 @@ app.on('will-quit', () => {
   }
 });
 
+app.on('before-quit', () => {
+  app.isQuitting = true;
+});
+
 // IPC handlers for template management
 ipcMain.handle('get-templates', async () => {
   return db.getAllTemplates();
