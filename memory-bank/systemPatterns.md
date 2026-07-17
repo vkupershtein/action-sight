@@ -94,6 +94,11 @@ interactions:
   - export row queries for templates/interactions
   - import index queries for template and interaction dedupe/collision checks
   - import insert statements for templates/interactions
+- Sync-enabled rows now follow a tombstone pattern:
+  - `templates.sync_id` is the stable cross-device identity key,
+  - `templates.deleted_at` / `interactions.deleted_at` hide rows from normal reads while preserving deletion propagation,
+  - `last_modified_by` records the originating client id for synced writes.
+- DB now exposes sync-specific snapshot helpers and a mutation-listener hook used by the sync engine to schedule background sync after local writes.
 
 ### 4. Clipboard Manager (`electron/clipboard.js`)
 
@@ -185,6 +190,18 @@ interactions:
 - Owns app-data export/import envelope logic, validation, and merge behavior.
 - Uses `TemplateDatabase` query/insert methods for persistence.
 - Enforces duplicate/collision handling rules during history import (`conversation_id` + `turn_index` key).
+
+### 10. Sync Engine (`electron/sync-engine.js` + `electron/google-drive-sync-provider.js`)
+
+- Sync is implemented as JSON snapshot sync in Google Drive `appDataFolder`, not raw SQLite file sync.
+- `google-drive-sync-provider.js` owns Google OAuth PKCE, encrypted refresh-token storage, manifest/snapshot reads, and optimistic uploads.
+- `sync-engine.js` owns:
+  - sync status state,
+  - one in-process sync mutex,
+  - debounced scheduling from DB mutation events,
+  - pull/merge/push flow with one revision-conflict retry,
+  - boot/resume/manual/quit trigger behavior.
+- Remote merges apply snapshot rows into the live DB without closing the shared SQLite handle, preserving long-lived services and IPC handlers.
 
 ## Workflow Flow
 

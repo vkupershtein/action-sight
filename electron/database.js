@@ -1,4 +1,5 @@
 const Database = require('better-sqlite3');
+const { randomUUID } = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
@@ -21,15 +22,18 @@ const DEFAULT_TEMPLATE_HOTKEY_CANDIDATES = process.platform === 'darwin'
 
 class TemplateDatabase {
   constructor(dbPath) {
+    this.dbPath = dbPath;
+    this.mutationListener = null;
+    this.mutationEventsSuppressed = 0;
     this.db = new Database(dbPath);
     this.initializeDatabase();
   }
 
   initializeDatabase() {
-    // Create templates table if it doesn't exist
     const createTableSQL = `
       CREATE TABLE IF NOT EXISTS templates (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
+        sync_id TEXT,
         name TEXT NOT NULL,
         prompt TEXT NOT NULL,
         template_hotkey TEXT DEFAULT NULL,
@@ -39,6 +43,8 @@ class TemplateDatabase {
         allow_pdf_input INTEGER NOT NULL DEFAULT 0,
         enable_web_search INTEGER NOT NULL DEFAULT 0,
         reasoning_effort TEXT DEFAULT NULL,
+        deleted_at DATETIME DEFAULT NULL,
+        last_modified_by TEXT DEFAULT NULL,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
       )
@@ -56,6 +62,7 @@ class TemplateDatabase {
         BEGIN TRANSACTION;
         CREATE TABLE templates_new (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
+          sync_id TEXT,
           name TEXT NOT NULL,
           prompt TEXT NOT NULL,
           template_hotkey TEXT DEFAULT NULL,
@@ -65,11 +72,13 @@ class TemplateDatabase {
           allow_pdf_input INTEGER NOT NULL DEFAULT 0,
           enable_web_search INTEGER NOT NULL DEFAULT 0,
           reasoning_effort TEXT DEFAULT NULL,
+          deleted_at DATETIME DEFAULT NULL,
+          last_modified_by TEXT DEFAULT NULL,
           created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
           updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
         );
-        INSERT INTO templates_new (id, name, prompt, created_at, updated_at)
-        SELECT id, name, prompt, created_at, updated_at FROM templates;
+        INSERT INTO templates_new (id, sync_id, name, prompt, created_at, updated_at)
+        SELECT id, NULL, name, prompt, created_at, updated_at FROM templates;
         DROP TABLE templates;
         ALTER TABLE templates_new RENAME TO templates;
         COMMIT;
@@ -78,9 +87,10 @@ class TemplateDatabase {
     }
 
     this.ensureTemplateFeatureColumns();
+    this.ensureTemplateSyncColumns();
     this.backfillPreSendInputFromLegacyFlags();
+    this.backfillTemplateSyncIds();
 
-    // Create settings table if it doesn't exist
     const createSettingsTableSQL = `
       CREATE TABLE IF NOT EXISTS settings (
         key TEXT PRIMARY KEY,
@@ -91,10 +101,11 @@ class TemplateDatabase {
     
     this.db.exec(createSettingsTableSQL);
 
-    // Create a trigger to update settings timestamp
+    this.db.exec('DROP TRIGGER IF EXISTS update_settings_timestamp');
     const settingsTriggerSQL = `
-      CREATE TRIGGER IF NOT EXISTS update_settings_timestamp 
+      CREATE TRIGGER update_settings_timestamp 
       AFTER UPDATE ON settings
+      WHEN NEW.updated_at = OLD.updated_at
       BEGIN
         UPDATE settings SET updated_at = CURRENT_TIMESTAMP WHERE key = NEW.key;
       END
@@ -102,7 +113,6 @@ class TemplateDatabase {
     
     this.db.exec(settingsTriggerSQL);
 
-    // Initialize default hotkey setting if it doesn't exist
     const hotkeySetting = this.getSetting('global_hotkey');
     if (!hotkeySetting) {
       this.setSetting('global_hotkey', 'CommandOrControl+Space');
@@ -113,10 +123,11 @@ class TemplateDatabase {
       this.setSetting('launch_at_login', 'true');
     }
 
-    // Create a trigger to update updated_at timestamp
+    this.db.exec('DROP TRIGGER IF EXISTS update_templates_timestamp');
     const triggerSQL = `
-      CREATE TRIGGER IF NOT EXISTS update_templates_timestamp 
+      CREATE TRIGGER update_templates_timestamp 
       AFTER UPDATE ON templates
+      WHEN NEW.updated_at = OLD.updated_at
       BEGIN
         UPDATE templates SET updated_at = CURRENT_TIMESTAMP WHERE id = NEW.id;
       END
@@ -141,6 +152,8 @@ class TemplateDatabase {
         response_text TEXT,
         status TEXT NOT NULL DEFAULT 'pending',
         error TEXT,
+        deleted_at DATETIME DEFAULT NULL,
+        last_modified_by TEXT DEFAULT NULL,
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
       )
@@ -148,13 +161,16 @@ class TemplateDatabase {
 
     this.db.exec(createInteractionsSQL);
     this.ensureInteractionConversationColumns();
+    this.ensureInteractionSyncColumns();
     this.backfillLegacyInteractionConversations();
     this.ensureInteractionConversationIndex();
     this.ensureInteractionSearchSupport();
 
+    this.db.exec('DROP TRIGGER IF EXISTS update_interactions_timestamp');
     const interactionsTriggerSQL = `
-      CREATE TRIGGER IF NOT EXISTS update_interactions_timestamp
+      CREATE TRIGGER update_interactions_timestamp
       AFTER UPDATE ON interactions
+      WHEN NEW.updated_at = OLD.updated_at
       BEGIN
         UPDATE interactions SET updated_at = CURRENT_TIMESTAMP WHERE id = NEW.id;
       END
@@ -164,12 +180,18 @@ class TemplateDatabase {
   }
 
   getAllTemplates() {
-    const stmt = this.db.prepare('SELECT * FROM templates ORDER BY datetime(created_at) ASC, id ASC');
+    const stmt = this.db.prepare('SELECT * FROM templates WHERE deleted_at IS NULL ORDER BY datetime(created_at) ASC, id ASC');
     return stmt.all().map((row) => this.normalizeTemplateRow(row));
   }
 
-  getTemplate(id) {
-    const stmt = this.db.prepare('SELECT * FROM templates WHERE id = ?');
+  getTemplate(id, options = {}) {
+    const includeDeleted = options?.includeDeleted === true;
+    const stmt = this.db.prepare(`
+      SELECT *
+      FROM templates
+      WHERE id = ?
+        ${includeDeleted ? '' : 'AND deleted_at IS NULL'}
+    `);
     return this.normalizeTemplateRow(stmt.get(id));
   }
 
@@ -177,6 +199,7 @@ class TemplateDatabase {
     this.assertTemplateNameAvailable(template?.name);
     const stmt = this.db.prepare(`
       INSERT INTO templates (
+        sync_id,
         name,
         prompt,
         template_hotkey,
@@ -185,9 +208,11 @@ class TemplateDatabase {
         allow_image_input,
         allow_pdf_input,
         enable_web_search,
-        reasoning_effort
+        reasoning_effort,
+        deleted_at,
+        last_modified_by
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     
     const normalized = this.normalizeTemplateInput(template);
@@ -195,7 +220,9 @@ class TemplateDatabase {
       normalized.template_hotkey = this.getFirstAvailableDefaultTemplateHotkey();
     }
     const normalizedName = this.normalizeTemplateName(template?.name);
+    const syncClientId = this.getSyncClientId();
     const info = stmt.run(
+      normalized.sync_id || randomUUID(),
       normalizedName,
       template.prompt,
       normalized.template_hotkey,
@@ -204,17 +231,20 @@ class TemplateDatabase {
       normalized.allow_image_input,
       normalized.allow_pdf_input,
       normalized.enable_web_search,
-      normalized.reasoning_effort
+      normalized.reasoning_effort,
+      null,
+      normalized.last_modified_by || syncClientId
     );
-    
-    return this.getTemplate(info.lastInsertRowid);
+    const created = this.getTemplate(info.lastInsertRowid, { includeDeleted: true });
+    this.emitMutationEvent('template', 'upsert', created);
+    return created;
   }
 
   updateTemplate(id, template) {
     this.assertTemplateNameAvailable(template?.name, id);
     const stmt = this.db.prepare(`
       UPDATE templates 
-      SET name = ?, prompt = ?, template_hotkey = ?, allow_pre_send_input = ?, allow_screenshot_input = ?, allow_image_input = ?, allow_pdf_input = ?, enable_web_search = ?, reasoning_effort = ?
+      SET name = ?, prompt = ?, template_hotkey = ?, allow_pre_send_input = ?, allow_screenshot_input = ?, allow_image_input = ?, allow_pdf_input = ?, enable_web_search = ?, reasoning_effort = ?, deleted_at = ?, last_modified_by = ?, updated_at = COALESCE(?, updated_at)
       WHERE id = ?
     `);
     
@@ -230,16 +260,27 @@ class TemplateDatabase {
       normalized.allow_pdf_input,
       normalized.enable_web_search,
       normalized.reasoning_effort,
+      normalized.deleted_at ?? null,
+      normalized.last_modified_by ?? this.getSyncClientId(),
+      normalized.updated_at ?? null,
       id
     );
-    
-    return this.getTemplate(id);
+    const updated = this.getTemplate(id, { includeDeleted: true });
+    this.emitMutationEvent('template', 'upsert', updated);
+    return updated;
   }
 
   deleteTemplate(id) {
+    if (this.isSyncEnabled()) {
+      return this.markTemplateDeleted(id, this.getSyncClientId(), this.getCurrentTimestampIso());
+    }
     const stmt = this.db.prepare('DELETE FROM templates WHERE id = ?');
     const info = stmt.run(id);
-    return info.changes > 0;
+    if (info.changes > 0) {
+      this.emitMutationEvent('template', 'delete', { id: Number(id) });
+      return true;
+    }
+    return false;
   }
 
   close() {
@@ -267,7 +308,6 @@ class TemplateDatabase {
     return stmt.all();
   }
 
-  // Interaction history
   addInteraction(interaction) {
     const stmt = this.db.prepare(`
       INSERT INTO interactions (
@@ -280,9 +320,11 @@ class TemplateDatabase {
         input_text,
         response_text,
         status,
-        error
+        error,
+        deleted_at,
+        last_modified_by
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     const info = stmt.run(
@@ -295,10 +337,14 @@ class TemplateDatabase {
       interaction.input_text ?? null,
       interaction.response_text ?? null,
       interaction.status || 'pending',
-      interaction.error ?? null
+      interaction.error ?? null,
+      interaction.deleted_at ?? null,
+      interaction.last_modified_by ?? this.getSyncClientId()
     );
 
-    return this.getInteraction(info.lastInsertRowid);
+    const created = this.getInteraction(info.lastInsertRowid, { includeDeleted: true });
+    this.emitMutationEvent('interaction', 'upsert', created);
+    return created;
   }
 
   updateInteraction(id, updates) {
@@ -315,7 +361,10 @@ class TemplateDatabase {
       input_text: 'input_text',
       response_text: 'response_text',
       status: 'status',
-      error: 'error'
+      error: 'error',
+      deleted_at: 'deleted_at',
+      last_modified_by: 'last_modified_by',
+      updated_at: 'updated_at'
     };
 
     Object.keys(allowed).forEach((key) => {
@@ -329,16 +378,24 @@ class TemplateDatabase {
 
     const stmt = this.db.prepare(`UPDATE interactions SET ${fields.join(', ')} WHERE id = ?`);
     stmt.run(...values, id);
-    return this.getInteraction(id);
+    const updated = this.getInteraction(id, { includeDeleted: true });
+    this.emitMutationEvent('interaction', 'upsert', updated);
+    return updated;
   }
 
-  getInteraction(id) {
-    const stmt = this.db.prepare('SELECT * FROM interactions WHERE id = ?');
+  getInteraction(id, options = {}) {
+    const includeDeleted = options?.includeDeleted === true;
+    const stmt = this.db.prepare(`
+      SELECT *
+      FROM interactions
+      WHERE id = ?
+        ${includeDeleted ? '' : 'AND deleted_at IS NULL'}
+    `);
     return stmt.get(id);
   }
 
   getInteractions(limit = 50) {
-    const stmt = this.db.prepare('SELECT * FROM interactions ORDER BY created_at DESC LIMIT ?');
+    const stmt = this.db.prepare('SELECT * FROM interactions WHERE deleted_at IS NULL ORDER BY created_at DESC LIMIT ?');
     return stmt.all(limit);
   }
 
@@ -350,6 +407,7 @@ class TemplateDatabase {
     const stmt = this.db.prepare(`
       SELECT
         id,
+        sync_id,
         name,
         prompt,
         template_hotkey,
@@ -359,9 +417,12 @@ class TemplateDatabase {
         allow_pdf_input,
         enable_web_search,
         reasoning_effort,
+        deleted_at,
+        last_modified_by,
         created_at,
         updated_at
       FROM templates
+      WHERE deleted_at IS NULL
       ORDER BY datetime(created_at) ASC, id ASC
     `);
     return stmt.all().map((row) => this.normalizeTemplateRow(row));
@@ -385,9 +446,12 @@ class TemplateDatabase {
         response_text,
         status,
         error,
+        deleted_at,
+        last_modified_by,
         created_at,
         updated_at
       FROM interactions
+      WHERE deleted_at IS NULL
       ORDER BY datetime(created_at) ASC, id ASC
     `);
     return stmt.all();
@@ -401,6 +465,7 @@ class TemplateDatabase {
     const stmt = this.db.prepare(`
       SELECT name, prompt
       FROM templates
+      WHERE deleted_at IS NULL
     `);
     return stmt.all();
   }
@@ -424,6 +489,7 @@ class TemplateDatabase {
         error
       FROM interactions
       WHERE conversation_id IS NOT NULL AND TRIM(conversation_id) != ''
+        AND deleted_at IS NULL
     `);
     return stmt.all();
   }
@@ -436,6 +502,7 @@ class TemplateDatabase {
   insertImportedTemplate(template) {
     const stmt = this.db.prepare(`
       INSERT INTO templates (
+        sync_id,
         name,
         prompt,
         template_hotkey,
@@ -445,12 +512,15 @@ class TemplateDatabase {
         allow_pdf_input,
         enable_web_search,
         reasoning_effort,
+        deleted_at,
+        last_modified_by,
         created_at,
         updated_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     stmt.run(
+      template.sync_id || randomUUID(),
       template.name,
       template.prompt,
       template.template_hotkey,
@@ -460,6 +530,8 @@ class TemplateDatabase {
       template.allow_pdf_input,
       template.enable_web_search,
       template.reasoning_effort,
+      template.deleted_at ?? null,
+      template.last_modified_by ?? null,
       template.created_at,
       template.updated_at
     );
@@ -483,10 +555,12 @@ class TemplateDatabase {
         response_text,
         status,
         error,
+        deleted_at,
+        last_modified_by,
         created_at,
         updated_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     stmt.run(
       interaction.conversation_id,
@@ -499,6 +573,8 @@ class TemplateDatabase {
       interaction.response_text,
       interaction.status,
       interaction.error,
+      interaction.deleted_at ?? null,
+      interaction.last_modified_by ?? null,
       interaction.created_at,
       interaction.updated_at
     );
@@ -530,6 +606,7 @@ class TemplateDatabase {
       FROM interactions_fts
       INNER JOIN interactions i ON i.id = interactions_fts.rowid
       WHERE interactions_fts MATCH ?
+        AND i.deleted_at IS NULL
       ${filtersSql}
       ORDER BY fts_rank ASC, datetime(i.created_at) DESC, i.id DESC
       LIMIT ?
@@ -550,7 +627,7 @@ class TemplateDatabase {
     const stmt = this.db.prepare(`
       SELECT *
       FROM interactions
-      WHERE 1 = 1
+      WHERE deleted_at IS NULL
       ${filtersSql}
       ORDER BY datetime(created_at) DESC, id DESC
       LIMIT ?
@@ -577,6 +654,7 @@ class TemplateDatabase {
       SELECT *
       FROM interactions
       WHERE conversation_id IN (${placeholders})
+        AND deleted_at IS NULL
       ORDER BY
         datetime(created_at) DESC,
         id DESC
@@ -595,6 +673,7 @@ class TemplateDatabase {
       SELECT *
       FROM interactions
       WHERE conversation_id = ?
+        AND deleted_at IS NULL
       ORDER BY
         turn_index ASC,
         datetime(created_at) ASC,
@@ -604,16 +683,30 @@ class TemplateDatabase {
   }
 
   deleteInteraction(id) {
+    if (this.isSyncEnabled()) {
+      return this.markInteractionDeleted(id, this.getSyncClientId(), this.getCurrentTimestampIso());
+    }
     const stmt = this.db.prepare('DELETE FROM interactions WHERE id = ?');
     const info = stmt.run(id);
-    return info.changes > 0;
+    if (info.changes > 0) {
+      this.emitMutationEvent('interaction', 'delete', { id: Number(id) });
+      return true;
+    }
+    return false;
   }
 
   deleteInteractionsByConversationId(conversationId) {
     if (!conversationId || typeof conversationId !== 'string') return false;
+    if (this.isSyncEnabled()) {
+      return this.markConversationDeleted(conversationId, this.getSyncClientId(), this.getCurrentTimestampIso());
+    }
     const stmt = this.db.prepare('DELETE FROM interactions WHERE conversation_id = ?');
     const info = stmt.run(conversationId);
-    return info.changes > 0;
+    if (info.changes > 0) {
+      this.emitMutationEvent('history', 'delete', { conversationId });
+      return true;
+    }
+    return false;
   }
 
   /**
@@ -641,6 +734,7 @@ class TemplateDatabase {
           conversation_id,
           MAX(datetime(created_at)) as latest_created_at
         FROM interactions
+        WHERE deleted_at IS NULL
         GROUP BY conversation_id
       )
       WHERE 1 = 1
@@ -666,6 +760,7 @@ class TemplateDatabase {
       SELECT COUNT(*) as count
       FROM interactions
       WHERE conversation_id IN (${placeholders})
+        AND deleted_at IS NULL
     `);
     const row = stmt.get(...normalizedIds);
     return Number(row?.count || 0);
@@ -679,6 +774,10 @@ class TemplateDatabase {
   deleteInteractionsByConversationIds(conversationIds) {
     const normalizedIds = this.normalizeConversationIds(conversationIds);
     if (normalizedIds.length === 0) return 0;
+    if (this.isSyncEnabled()) {
+      const deletionResult = this.markConversationsDeleted(normalizedIds, this.getSyncClientId(), this.getCurrentTimestampIso());
+      return Number(deletionResult?.deletedInteractionCount || 0);
+    }
     const placeholders = normalizedIds.map(() => '?').join(', ');
     const stmt = this.db.prepare(`DELETE FROM interactions WHERE conversation_id IN (${placeholders})`);
     const info = stmt.run(...normalizedIds);
@@ -776,6 +875,47 @@ class TemplateDatabase {
   }
 
   /**
+   * Ensure sync metadata columns exist on templates.
+   * @returns {void}
+   */
+  ensureTemplateSyncColumns() {
+    const columns = this.db.prepare('PRAGMA table_info(templates)').all();
+    const existing = new Set(columns.map((column) => column.name));
+    const additions = [
+      { name: 'sync_id', sql: 'ALTER TABLE templates ADD COLUMN sync_id TEXT' },
+      { name: 'deleted_at', sql: 'ALTER TABLE templates ADD COLUMN deleted_at DATETIME DEFAULT NULL' },
+      { name: 'last_modified_by', sql: 'ALTER TABLE templates ADD COLUMN last_modified_by TEXT DEFAULT NULL' }
+    ];
+
+    additions.forEach((item) => {
+      if (existing.has(item.name)) return;
+      this.db.exec(item.sql);
+      console.log(`[Database] Migration completed: added templates.${item.name}`);
+    });
+  }
+
+  /**
+   * Backfill missing template sync identifiers.
+   * @returns {void}
+   */
+  backfillTemplateSyncIds() {
+    const rows = this.db.prepare(`
+      SELECT id
+      FROM templates
+      WHERE sync_id IS NULL OR TRIM(sync_id) = ''
+    `).all();
+    if (rows.length === 0) return;
+
+    const update = this.db.prepare('UPDATE templates SET sync_id = ? WHERE id = ?');
+    const transaction = this.db.transaction((items) => {
+      items.forEach((row) => {
+        update.run(randomUUID(), row.id);
+      });
+    });
+    transaction(rows);
+  }
+
+  /**
    * Seed default templates from the bundled JSON catalog on first launch.
    * First launch is defined as an empty templates table.
    */
@@ -860,7 +1000,14 @@ class TemplateDatabase {
    * @returns {boolean}
    */
   templateExistsByNameAndPrompt(name, prompt) {
-    const row = this.db.prepare('SELECT 1 FROM templates WHERE name = ? AND prompt = ? LIMIT 1').get(name, prompt);
+    const row = this.db.prepare(`
+      SELECT 1
+      FROM templates
+      WHERE name = ?
+        AND prompt = ?
+        AND deleted_at IS NULL
+      LIMIT 1
+    `).get(name, prompt);
     return Boolean(row);
   }
 
@@ -890,6 +1037,7 @@ class TemplateDatabase {
         FROM templates
         WHERE lower(trim(name)) = lower(trim(?))
           AND id != ?
+          AND deleted_at IS NULL
         LIMIT 1
       `).get(normalizedName, Number(excludeId));
       return Boolean(row);
@@ -899,6 +1047,7 @@ class TemplateDatabase {
       SELECT 1
       FROM templates
       WHERE lower(trim(name)) = lower(trim(?))
+        AND deleted_at IS NULL
       LIMIT 1
     `).get(normalizedName);
     return Boolean(row);
@@ -956,7 +1105,8 @@ class TemplateDatabase {
     const rows = this.db.prepare(`
       SELECT id
       FROM templates
-      WHERE template_hotkey IS NULL OR TRIM(template_hotkey) = ''
+      WHERE (template_hotkey IS NULL OR TRIM(template_hotkey) = '')
+        AND deleted_at IS NULL
       ORDER BY datetime(created_at) DESC, id DESC
     `).all();
     return rows
@@ -986,6 +1136,7 @@ class TemplateDatabase {
       SELECT template_hotkey
       FROM templates
       WHERE template_hotkey IS NOT NULL AND TRIM(template_hotkey) != ''
+        AND deleted_at IS NULL
     `).all();
 
     return rows.reduce((acc, row) => {
@@ -1016,13 +1167,17 @@ class TemplateDatabase {
     const allowPreSendInput = explicitPreSendInput != null ? explicitPreSendInput : legacyAttachmentInput;
 
     return {
+      sync_id: typeof template?.sync_id === 'string' && template.sync_id.trim() ? template.sync_id.trim() : null,
       template_hotkey: this.normalizeTemplateHotkey(template?.templateHotkey ?? template?.template_hotkey),
       allow_pre_send_input: this.toDbBool(allowPreSendInput),
       allow_screenshot_input: this.toDbBool(template?.allowScreenshotInput ?? template?.allow_screenshot_input),
       allow_image_input: this.toDbBool(template?.allowImageInput ?? template?.allow_image_input),
       allow_pdf_input: this.toDbBool(template?.allowPdfInput ?? template?.allow_pdf_input),
       enable_web_search: this.toDbBool(template?.enableWebSearch ?? template?.enable_web_search),
-      reasoning_effort: template?.reasoningEffort !== undefined ? template.reasoningEffort : (template?.reasoning_effort !== undefined ? template.reasoning_effort : null)
+      reasoning_effort: template?.reasoningEffort !== undefined ? template.reasoningEffort : (template?.reasoning_effort !== undefined ? template.reasoning_effort : null),
+      deleted_at: this.normalizeOptionalTimestamp(template?.deleted_at ?? template?.deletedAt),
+      last_modified_by: this.normalizeOptionalString(template?.last_modified_by ?? template?.lastModifiedBy),
+      updated_at: this.normalizeOptionalTimestamp(template?.updated_at ?? template?.updatedAt)
     };
   }
 
@@ -1035,13 +1190,17 @@ class TemplateDatabase {
       allow_image_input: this.fromDbBool(template.allow_image_input),
       allow_pdf_input: this.fromDbBool(template.allow_pdf_input),
       enable_web_search: this.fromDbBool(template.enable_web_search),
+      deleted_at: this.normalizeOptionalTimestamp(template.deleted_at),
+      last_modified_by: this.normalizeOptionalString(template.last_modified_by),
       templateHotkey: this.normalizeTemplateHotkey(template.template_hotkey),
       allowPreSendInput: this.fromDbBool(template.allow_pre_send_input),
       allowScreenshotInput: this.fromDbBool(template.allow_screenshot_input),
       allowImageInput: this.fromDbBool(template.allow_image_input),
       allowPdfInput: this.fromDbBool(template.allow_pdf_input),
       enableWebSearch: this.fromDbBool(template.enable_web_search),
-      reasoningEffort: template.reasoning_effort !== undefined ? template.reasoning_effort : null
+      reasoningEffort: template.reasoning_effort !== undefined ? template.reasoning_effort : null,
+      deletedAt: this.normalizeOptionalTimestamp(template.deleted_at),
+      lastModifiedBy: this.normalizeOptionalString(template.last_modified_by)
     };
   }
 
@@ -1086,6 +1245,25 @@ class TemplateDatabase {
       this.db.exec('ALTER TABLE interactions ADD COLUMN turn_index INTEGER NOT NULL DEFAULT 1');
       console.log('[Database] Migration completed: added interactions.turn_index');
     }
+  }
+
+  /**
+   * Ensure sync metadata columns exist on interactions.
+   * @returns {void}
+   */
+  ensureInteractionSyncColumns() {
+    const columns = this.db.prepare('PRAGMA table_info(interactions)').all();
+    const existing = new Set(columns.map((column) => column.name));
+    const additions = [
+      { name: 'deleted_at', sql: 'ALTER TABLE interactions ADD COLUMN deleted_at DATETIME DEFAULT NULL' },
+      { name: 'last_modified_by', sql: 'ALTER TABLE interactions ADD COLUMN last_modified_by TEXT DEFAULT NULL' }
+    ];
+
+    additions.forEach((item) => {
+      if (existing.has(item.name)) return;
+      this.db.exec(item.sql);
+      console.log(`[Database] Migration completed: added interactions.${item.name}`);
+    });
   }
 
   backfillLegacyInteractionConversations() {
@@ -1206,6 +1384,650 @@ class TemplateDatabase {
    */
   rebuildInteractionSearchIndex() {
     this.db.exec(`INSERT INTO interactions_fts(interactions_fts) VALUES('rebuild')`);
+  }
+
+  /**
+   * Register one mutation listener for template/history changes.
+   * @param {(event: {entity: string, operation: string, row?: object}) => void} listener
+   * @returns {void}
+   */
+  setMutationListener(listener) {
+    this.mutationListener = typeof listener === 'function' ? listener : null;
+  }
+
+  /**
+   * Run a callback without emitting mutation notifications.
+   * @param {Function} handler
+   * @returns {any}
+   */
+  withoutMutationEvents(handler) {
+    this.mutationEventsSuppressed += 1;
+    try {
+      return handler();
+    } finally {
+      this.mutationEventsSuppressed = Math.max(0, this.mutationEventsSuppressed - 1);
+    }
+  }
+
+  /**
+   * Emit one mutation event to the registered listener.
+   * @param {string} entity
+   * @param {string} operation
+   * @param {object} row
+   * @returns {void}
+   */
+  emitMutationEvent(entity, operation, row) {
+    if (this.mutationEventsSuppressed > 0) return;
+    if (typeof this.mutationListener !== 'function') return;
+    try {
+      this.mutationListener({ entity, operation, row });
+    } catch (error) {
+      console.warn('[Database] Mutation listener failed:', error?.message || error);
+    }
+  }
+
+  /**
+   * Return the stable local sync client identifier, creating it on first access.
+   * @returns {string}
+   */
+  getSyncClientId() {
+    const existing = this.normalizeOptionalString(this.getSetting('sync_client_id'));
+    if (existing) return existing;
+    const next = randomUUID();
+    this.setSetting('sync_client_id', next);
+    return next;
+  }
+
+  /**
+   * Persist one sync client identifier.
+   * @param {string} clientId
+   * @returns {string}
+   */
+  setSyncClientId(clientId) {
+    const normalized = this.normalizeOptionalString(clientId) || randomUUID();
+    this.setSetting('sync_client_id', normalized);
+    return normalized;
+  }
+
+  /**
+   * Return whether sync is enabled in local settings.
+   * @returns {boolean}
+   */
+  isSyncEnabled() {
+    return this.getSetting('sync_enabled') === 'true';
+  }
+
+  /**
+   * Read the current sync-related settings block.
+   * @returns {object}
+   */
+  getSyncSettings() {
+    return {
+      enabled: this.getSetting('sync_enabled') === 'true',
+      provider: this.normalizeOptionalString(this.getSetting('sync_provider')),
+      clientId: this.getSyncClientId(),
+      refreshToken: this.normalizeOptionalString(this.getSetting('sync_google_refresh_token')),
+      lastSyncAt: this.normalizeOptionalTimestamp(this.getSetting('sync_last_sync_at')),
+      lastRemoteRevision: this.normalizeOptionalString(this.getSetting('sync_last_remote_revision')),
+      lastError: this.normalizeOptionalString(this.getSetting('sync_last_error'))
+    };
+  }
+
+  /**
+   * Persist one sync-specific setting value.
+   * @param {string} key
+   * @param {string|null|undefined} value
+   * @returns {{key: string, value: string}}
+   */
+  setSyncSetting(key, value) {
+    const serialized = value == null ? '' : String(value);
+    return this.setSetting(key, serialized);
+  }
+
+  /**
+   * Export the sync snapshot payload used for cloud replication.
+   * @returns {{format: string, version: number, exportedAt: string, templates: Array<object>, interactions: Array<object>}}
+   */
+  exportSyncSnapshot() {
+    const templates = this.db.prepare(`
+      SELECT
+        sync_id,
+        name,
+        prompt,
+        allow_pre_send_input,
+        allow_screenshot_input,
+        allow_image_input,
+        allow_pdf_input,
+        enable_web_search,
+        reasoning_effort,
+        deleted_at,
+        last_modified_by,
+        created_at,
+        updated_at
+      FROM templates
+      ORDER BY datetime(created_at) ASC, id ASC
+    `).all().map((row) => this.normalizeTemplateRow(row)).map((row) => ({
+      sync_id: row.sync_id,
+      name: row.name,
+      prompt: row.prompt,
+      allow_pre_send_input: this.toDbBool(row.allow_pre_send_input),
+      allow_screenshot_input: this.toDbBool(row.allow_screenshot_input),
+      allow_image_input: this.toDbBool(row.allow_image_input),
+      allow_pdf_input: this.toDbBool(row.allow_pdf_input),
+      enable_web_search: this.toDbBool(row.enable_web_search),
+      reasoning_effort: row.reasoning_effort ?? null,
+      deleted_at: this.normalizeOptionalTimestamp(row.deleted_at),
+      last_modified_by: this.normalizeOptionalString(row.last_modified_by),
+      created_at: this.normalizeOptionalTimestamp(row.created_at),
+      updated_at: this.normalizeOptionalTimestamp(row.updated_at)
+    }));
+
+    const interactions = this.db.prepare(`
+      SELECT
+        conversation_id,
+        turn_index,
+        template_name,
+        model,
+        prompt_text,
+        input_text,
+        response_text,
+        status,
+        error,
+        deleted_at,
+        last_modified_by,
+        created_at,
+        updated_at
+      FROM interactions
+      ORDER BY datetime(created_at) ASC, id ASC
+    `).all().map((row) => ({
+      conversation_id: row.conversation_id,
+      turn_index: Number(row.turn_index),
+      template_name: row.template_name ?? null,
+      model: row.model,
+      prompt_text: row.prompt_text,
+      input_text: row.input_text ?? null,
+      response_text: row.response_text ?? null,
+      status: row.status ?? 'completed',
+      error: row.error ?? null,
+      deleted_at: this.normalizeOptionalTimestamp(row.deleted_at),
+      last_modified_by: this.normalizeOptionalString(row.last_modified_by),
+      created_at: this.normalizeOptionalTimestamp(row.created_at),
+      updated_at: this.normalizeOptionalTimestamp(row.updated_at)
+    }));
+
+    return {
+      format: 'promptcatcher.sync.snapshot',
+      version: 1,
+      exportedAt: this.getCurrentTimestampIso(),
+      templates,
+      interactions
+    };
+  }
+
+  /**
+   * Apply one remote sync snapshot into the local database.
+   * @param {{templates?: Array<object>, interactions?: Array<object>}} snapshot
+   * @param {{remoteRevision?: string|null}} metadata
+   * @returns {{templateChanged: boolean, interactionChanged: boolean}}
+   */
+  applySyncSnapshot(snapshot = {}, metadata = {}) {
+    const templates = Array.isArray(snapshot?.templates) ? snapshot.templates : [];
+    const interactions = Array.isArray(snapshot?.interactions) ? snapshot.interactions : [];
+
+    return this.withoutMutationEvents(() => this.executeTransaction(() => {
+      const templateMap = this.buildTemplateSyncMap();
+      const interactionMap = this.buildInteractionSyncMap();
+      let templateChanged = false;
+      let interactionChanged = false;
+
+      templates.forEach((template) => {
+        const normalized = this.normalizeSyncTemplate(template);
+        if (!normalized.sync_id) return;
+        const existing = templateMap.get(normalized.sync_id);
+        const shouldApply = !existing || this.shouldApplyRemoteRecord(existing, normalized);
+        if (!shouldApply) return;
+        if (existing) {
+          this.updateSyncedTemplate(existing.id, normalized);
+        } else {
+          this.insertSyncedTemplate(normalized);
+        }
+        templateChanged = true;
+      });
+
+      interactions.forEach((interaction) => {
+        const normalized = this.normalizeSyncInteraction(interaction);
+        const key = this.buildInteractionSyncKey(normalized.conversation_id, normalized.turn_index);
+        if (!key) return;
+        const existing = interactionMap.get(key);
+        const shouldApply = !existing || this.shouldApplyRemoteRecord(existing, normalized);
+        if (!shouldApply) return;
+        if (existing) {
+          this.updateSyncedInteraction(existing.id, normalized);
+        } else {
+          this.insertSyncedInteraction(normalized);
+        }
+        interactionChanged = true;
+      });
+
+      if (metadata?.remoteRevision != null) {
+        this.setSyncSetting('sync_last_remote_revision', metadata.remoteRevision);
+      }
+
+      return { templateChanged, interactionChanged };
+    }));
+  }
+
+  /**
+   * Mark one template as deleted using a sync tombstone.
+   * @param {number} id
+   * @param {string} clientId
+   * @param {string} timestamp
+   * @returns {boolean}
+   */
+  markTemplateDeleted(id, clientId, timestamp) {
+    const stmt = this.db.prepare(`
+      UPDATE templates
+      SET deleted_at = ?, last_modified_by = ?, updated_at = ?
+      WHERE id = ?
+        AND deleted_at IS NULL
+    `);
+    const info = stmt.run(timestamp, clientId, timestamp, id);
+    if (info.changes > 0) {
+      this.emitMutationEvent('template', 'delete', { id: Number(id), deleted_at: timestamp });
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Mark one interaction as deleted using a sync tombstone.
+   * @param {number} id
+   * @param {string} clientId
+   * @param {string} timestamp
+   * @returns {boolean}
+   */
+  markInteractionDeleted(id, clientId, timestamp) {
+    const stmt = this.db.prepare(`
+      UPDATE interactions
+      SET deleted_at = ?, last_modified_by = ?, updated_at = ?
+      WHERE id = ?
+        AND deleted_at IS NULL
+    `);
+    const info = stmt.run(timestamp, clientId, timestamp, id);
+    if (info.changes > 0) {
+      this.emitMutationEvent('history', 'delete', { id: Number(id), deleted_at: timestamp });
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Mark all turns in one conversation as deleted using tombstones.
+   * @param {string} conversationId
+   * @param {string} clientId
+   * @param {string} timestamp
+   * @returns {boolean}
+   */
+  markConversationDeleted(conversationId, clientId, timestamp) {
+    const result = this.markConversationsDeleted([conversationId], clientId, timestamp);
+    return Number(result.deletedInteractionCount || 0) > 0;
+  }
+
+  /**
+   * Mark multiple conversations as deleted using tombstones.
+   * @param {Array<string>} conversationIds
+   * @param {string} clientId
+   * @param {string} timestamp
+   * @returns {{deletedConversationCount: number, deletedInteractionCount: number}}
+   */
+  markConversationsDeleted(conversationIds, clientId, timestamp) {
+    const normalizedIds = this.normalizeConversationIds(conversationIds);
+    if (normalizedIds.length === 0) {
+      return { deletedConversationCount: 0, deletedInteractionCount: 0 };
+    }
+
+    const placeholders = normalizedIds.map(() => '?').join(', ');
+    const stmt = this.db.prepare(`
+      UPDATE interactions
+      SET deleted_at = ?, last_modified_by = ?, updated_at = ?
+      WHERE conversation_id IN (${placeholders})
+        AND deleted_at IS NULL
+    `);
+    const info = stmt.run(timestamp, clientId, timestamp, ...normalizedIds);
+    if (info.changes > 0) {
+      this.emitMutationEvent('history', 'delete', {
+        conversationIds: normalizedIds,
+        deleted_at: timestamp
+      });
+    }
+    return {
+      deletedConversationCount: normalizedIds.length,
+      deletedInteractionCount: Number(info?.changes || 0)
+    };
+  }
+
+  /**
+   * Return whether any syncable rows changed after the provided timestamp.
+   * @param {string|null} lastSyncAt
+   * @returns {boolean}
+   */
+  listPendingSyncChanges(lastSyncAt) {
+    const normalized = this.normalizeOptionalTimestamp(lastSyncAt);
+    if (!normalized) {
+      return this.getTemplateCount() > 0 || this.getInteractions(1).length > 0;
+    }
+
+    const templateRow = this.db.prepare(`
+      SELECT 1
+      FROM templates
+      WHERE datetime(updated_at) > datetime(?)
+      LIMIT 1
+    `).get(normalized);
+    if (templateRow) return true;
+
+    const interactionRow = this.db.prepare(`
+      SELECT 1
+      FROM interactions
+      WHERE datetime(updated_at) > datetime(?)
+      LIMIT 1
+    `).get(normalized);
+    return Boolean(interactionRow);
+  }
+
+  /**
+   * Build the local template map keyed by sync identifier.
+   * @returns {Map<string, object>}
+   */
+  buildTemplateSyncMap() {
+    const rows = this.db.prepare(`
+      SELECT *
+      FROM templates
+      WHERE sync_id IS NOT NULL AND TRIM(sync_id) != ''
+    `).all();
+    return rows.reduce((acc, row) => {
+      acc.set(String(row.sync_id).trim(), row);
+      return acc;
+    }, new Map());
+  }
+
+  /**
+   * Build the local interaction map keyed by conversation and turn.
+   * @returns {Map<string, object>}
+   */
+  buildInteractionSyncMap() {
+    const rows = this.db.prepare(`
+      SELECT *
+      FROM interactions
+      WHERE conversation_id IS NOT NULL AND TRIM(conversation_id) != ''
+    `).all();
+    return rows.reduce((acc, row) => {
+      const key = this.buildInteractionSyncKey(row.conversation_id, row.turn_index);
+      if (key) {
+        acc.set(key, row);
+      }
+      return acc;
+    }, new Map());
+  }
+
+  /**
+   * Normalize one incoming template row from sync snapshot.
+   * @param {object} row
+   * @returns {object}
+   */
+  normalizeSyncTemplate(row) {
+    const normalized = this.normalizeTemplateInput(row);
+    return {
+      sync_id: normalized.sync_id,
+      name: this.normalizeTemplateName(row?.name),
+      prompt: typeof row?.prompt === 'string' ? row.prompt : '',
+      allow_pre_send_input: normalized.allow_pre_send_input,
+      allow_screenshot_input: normalized.allow_screenshot_input,
+      allow_image_input: normalized.allow_image_input,
+      allow_pdf_input: normalized.allow_pdf_input,
+      enable_web_search: normalized.enable_web_search,
+      reasoning_effort: normalized.reasoning_effort,
+      deleted_at: normalized.deleted_at,
+      last_modified_by: normalized.last_modified_by,
+      created_at: this.normalizeOptionalTimestamp(row?.created_at) || this.getCurrentTimestampIso(),
+      updated_at: normalized.updated_at || this.getCurrentTimestampIso()
+    };
+  }
+
+  /**
+   * Normalize one incoming interaction row from sync snapshot.
+   * @param {object} row
+   * @returns {object}
+   */
+  normalizeSyncInteraction(row) {
+    return {
+      conversation_id: this.normalizeOptionalString(row?.conversation_id),
+      turn_index: Number(row?.turn_index),
+      template_name: this.normalizeOptionalString(row?.template_name),
+      model: typeof row?.model === 'string' ? row.model : '',
+      prompt_text: typeof row?.prompt_text === 'string' ? row.prompt_text : '',
+      input_text: this.normalizeOptionalString(row?.input_text),
+      response_text: this.normalizeOptionalString(row?.response_text),
+      status: this.normalizeOptionalString(row?.status) || 'completed',
+      error: this.normalizeOptionalString(row?.error),
+      deleted_at: this.normalizeOptionalTimestamp(row?.deleted_at),
+      last_modified_by: this.normalizeOptionalString(row?.last_modified_by),
+      created_at: this.normalizeOptionalTimestamp(row?.created_at) || this.getCurrentTimestampIso(),
+      updated_at: this.normalizeOptionalTimestamp(row?.updated_at) || this.getCurrentTimestampIso()
+    };
+  }
+
+  /**
+   * Return the stable interaction sync key for one conversation turn.
+   * @param {string} conversationId
+   * @param {number} turnIndex
+   * @returns {string}
+   */
+  buildInteractionSyncKey(conversationId, turnIndex) {
+    const normalizedConversationId = this.normalizeOptionalString(conversationId);
+    const normalizedTurnIndex = Number(turnIndex);
+    if (!normalizedConversationId || !Number.isInteger(normalizedTurnIndex) || normalizedTurnIndex <= 0) {
+      return '';
+    }
+    return `${normalizedConversationId}::${normalizedTurnIndex}`;
+  }
+
+  /**
+   * Decide whether a remote row should overwrite the local row.
+   * @param {object} localRow
+   * @param {object} remoteRow
+   * @returns {boolean}
+   */
+  shouldApplyRemoteRecord(localRow, remoteRow) {
+    const localUpdatedAt = Date.parse(localRow?.updated_at || '');
+    const remoteUpdatedAt = Date.parse(remoteRow?.updated_at || '');
+    const safeLocal = Number.isNaN(localUpdatedAt) ? 0 : localUpdatedAt;
+    const safeRemote = Number.isNaN(remoteUpdatedAt) ? 0 : remoteUpdatedAt;
+    if (safeRemote > safeLocal) return true;
+    if (safeRemote < safeLocal) return false;
+
+    const localDeleted = Boolean(localRow?.deleted_at);
+    const remoteDeleted = Boolean(remoteRow?.deleted_at);
+    if (remoteDeleted !== localDeleted) {
+      return remoteDeleted;
+    }
+    return true;
+  }
+
+  /**
+   * Insert one synced template row while preserving local-only hotkey settings.
+   * @param {object} row
+   * @returns {void}
+   */
+  insertSyncedTemplate(row) {
+    const stmt = this.db.prepare(`
+      INSERT INTO templates (
+        sync_id,
+        name,
+        prompt,
+        template_hotkey,
+        allow_pre_send_input,
+        allow_screenshot_input,
+        allow_image_input,
+        allow_pdf_input,
+        enable_web_search,
+        reasoning_effort,
+        deleted_at,
+        last_modified_by,
+        created_at,
+        updated_at
+      )
+      VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    stmt.run(
+      row.sync_id,
+      row.name,
+      row.prompt,
+      row.allow_pre_send_input,
+      row.allow_screenshot_input,
+      row.allow_image_input,
+      row.allow_pdf_input,
+      row.enable_web_search,
+      row.reasoning_effort,
+      row.deleted_at,
+      row.last_modified_by,
+      row.created_at,
+      row.updated_at
+    );
+  }
+
+  /**
+   * Update one existing template from the remote snapshot.
+   * @param {number} id
+   * @param {object} row
+   * @returns {void}
+   */
+  updateSyncedTemplate(id, row) {
+    const stmt = this.db.prepare(`
+      UPDATE templates
+      SET sync_id = ?, name = ?, prompt = ?, allow_pre_send_input = ?, allow_screenshot_input = ?, allow_image_input = ?, allow_pdf_input = ?, enable_web_search = ?, reasoning_effort = ?, deleted_at = ?, last_modified_by = ?, created_at = ?, updated_at = ?
+      WHERE id = ?
+    `);
+    stmt.run(
+      row.sync_id,
+      row.name,
+      row.prompt,
+      row.allow_pre_send_input,
+      row.allow_screenshot_input,
+      row.allow_image_input,
+      row.allow_pdf_input,
+      row.enable_web_search,
+      row.reasoning_effort,
+      row.deleted_at,
+      row.last_modified_by,
+      row.created_at,
+      row.updated_at,
+      id
+    );
+  }
+
+  /**
+   * Insert one synced interaction row.
+   * @param {object} row
+   * @returns {void}
+   */
+  insertSyncedInteraction(row) {
+    const stmt = this.db.prepare(`
+      INSERT INTO interactions (
+        conversation_id,
+        turn_index,
+        template_id,
+        template_name,
+        model,
+        prompt_text,
+        input_text,
+        response_text,
+        status,
+        error,
+        deleted_at,
+        last_modified_by,
+        created_at,
+        updated_at
+      )
+      VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    stmt.run(
+      row.conversation_id,
+      row.turn_index,
+      row.template_name,
+      row.model,
+      row.prompt_text,
+      row.input_text,
+      row.response_text,
+      row.status,
+      row.error,
+      row.deleted_at,
+      row.last_modified_by,
+      row.created_at,
+      row.updated_at
+    );
+  }
+
+  /**
+   * Update one existing interaction from the remote snapshot.
+   * @param {number} id
+   * @param {object} row
+   * @returns {void}
+   */
+  updateSyncedInteraction(id, row) {
+    const stmt = this.db.prepare(`
+      UPDATE interactions
+      SET conversation_id = ?, turn_index = ?, template_name = ?, model = ?, prompt_text = ?, input_text = ?, response_text = ?, status = ?, error = ?, deleted_at = ?, last_modified_by = ?, created_at = ?, updated_at = ?
+      WHERE id = ?
+    `);
+    stmt.run(
+      row.conversation_id,
+      row.turn_index,
+      row.template_name,
+      row.model,
+      row.prompt_text,
+      row.input_text,
+      row.response_text,
+      row.status,
+      row.error,
+      row.deleted_at,
+      row.last_modified_by,
+      row.created_at,
+      row.updated_at,
+      id
+    );
+  }
+
+  /**
+   * Normalize optional string input to a trimmed string or null.
+   * @param {unknown} value
+   * @returns {string|null}
+   */
+  normalizeOptionalString(value) {
+    if (typeof value !== 'string') return null;
+    const trimmed = value.trim();
+    return trimmed.length > 0 ? trimmed : null;
+  }
+
+  /**
+   * Normalize optional timestamp input to ISO-8601 or null.
+   * @param {unknown} value
+   * @returns {string|null}
+   */
+  normalizeOptionalTimestamp(value) {
+    if (typeof value !== 'string') return null;
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    const parsed = Date.parse(trimmed);
+    if (Number.isNaN(parsed)) return null;
+    return new Date(parsed).toISOString();
+  }
+
+  /**
+   * Return the current time as ISO-8601.
+   * @returns {string}
+   */
+  getCurrentTimestampIso() {
+    return new Date().toISOString();
   }
 }
 

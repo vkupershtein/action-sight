@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Tray, Menu, clipboard, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, Tray, Menu, clipboard, dialog, powerMonitor } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { randomUUID } = require('crypto');
@@ -10,6 +10,8 @@ const ClipboardManager = require('./clipboard');
 const WorkflowManager = require('./workflow-manager');
 const HotkeyManager = require('./hotkey-manager');
 const ScreenshotCaptureService = require('./screenshot-capture');
+const { GoogleDriveSyncProvider } = require('./google-drive-sync-provider');
+const { SyncEngine } = require('./sync-engine');
 const { initPromptTemplateCatalogManager, getPromptTemplateCatalog } = require('./prompt-template-config');
 const {
   getOpenRouterApiKey,
@@ -57,6 +59,8 @@ let clipboardManager;
 let workflowManager;
 let hotkeyManager;
 let screenshotCaptureService;
+let syncProvider;
+let syncEngine;
 let tray = null;
 let originalBounds = null;
 let openRouterOAuthSession = null;
@@ -239,6 +243,32 @@ function broadcastAppThemeChanged(theme) {
   for (const window of BrowserWindow.getAllWindows()) {
     if (!window.isDestroyed()) {
       window.webContents.send('app-theme-changed', theme);
+    }
+  }
+}
+
+/**
+ * Broadcast sync status updates to every renderer window.
+ * @param {object} status
+ * @returns {void}
+ */
+function broadcastSyncStatusChanged(status) {
+  for (const window of BrowserWindow.getAllWindows()) {
+    if (!window.isDestroyed()) {
+      window.webContents.send('sync-status-changed', status || {});
+    }
+  }
+}
+
+/**
+ * Broadcast data refresh signal after remote sync changes are applied.
+ * @param {object} payload
+ * @returns {void}
+ */
+function broadcastSyncDataChanged(payload) {
+  for (const window of BrowserWindow.getAllWindows()) {
+    if (!window.isDestroyed()) {
+      window.webContents.send('sync-data-changed', payload || {});
     }
   }
 }
@@ -1267,6 +1297,7 @@ app.whenReady().then(() => {
   initializeAppThemeSetting(db);
   appDataTransfer = new AppDataTransferService({ db });
   historySearch = new HistorySearchService({ db });
+  syncProvider = new GoogleDriveSyncProvider({ db });
   void downloadGlobalSettings(db, app.getPath('userData')).catch((err) => {
     log.error('[Main] Failed to download global settings on startup:', err);
   });
@@ -1292,6 +1323,18 @@ app.whenReady().then(() => {
       void handleHotkeyAsync({ templateId });
     }
   });
+  syncEngine = new SyncEngine({
+    db,
+    provider: syncProvider,
+    powerMonitor,
+    onStatusChange: (status) => {
+      broadcastSyncStatusChanged(status);
+    },
+    onDataChanged: (payload) => {
+      broadcastSyncDataChanged(payload);
+    }
+  });
+  syncEngine.initialize();
 
   initPromptTemplateCatalogManager({
     onConfigUpdated: (catalog, info) => {
@@ -1346,6 +1389,27 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {
     app.quit();
   }
+});
+
+let isSyncQuitInProgress = false;
+
+app.on('before-quit', (event) => {
+  if (isSyncQuitInProgress) {
+    return;
+  }
+  if (!syncEngine) {
+    return;
+  }
+
+  isSyncQuitInProgress = true;
+  event.preventDefault();
+  void syncEngine.flushBeforeQuit()
+    .catch((error) => {
+      console.warn('[Main] Final sync attempt failed:', error?.message || error);
+    })
+    .finally(() => {
+      app.exit();
+    });
 });
 
 app.on('will-quit', () => {
@@ -1634,6 +1698,60 @@ ipcMain.handle('set-app-theme', async (_event, theme) => {
     broadcastAppThemeChanged(result.theme);
   }
   return result;
+});
+
+ipcMain.handle('sync-get-status', async () => {
+  return syncEngine ? syncEngine.getStatus() : {
+    state: 'disconnected',
+    provider: 'google-drive',
+    configured: false,
+    connected: false,
+    syncEnabled: false,
+    syncing: false,
+    lastSyncAt: null,
+    lastError: null,
+    lastRemoteRevision: null,
+    pendingLocalChanges: false
+  };
+});
+
+ipcMain.handle('sync-connect-google', async () => {
+  if (!syncEngine) {
+    return { success: false, error: 'Sync engine is not initialized.' };
+  }
+
+  try {
+    const status = await syncEngine.connectGoogle();
+    return { success: true, status };
+  } catch (error) {
+    return { success: false, error: error?.message || 'Failed to connect Google Drive sync.' };
+  }
+});
+
+ipcMain.handle('sync-disconnect', async () => {
+  if (!syncEngine) {
+    return { success: false, error: 'Sync engine is not initialized.' };
+  }
+
+  try {
+    const status = await syncEngine.disconnect();
+    return { success: true, status };
+  } catch (error) {
+    return { success: false, error: error?.message || 'Failed to disconnect Google Drive sync.' };
+  }
+});
+
+ipcMain.handle('sync-run-now', async () => {
+  if (!syncEngine) {
+    return { success: false, error: 'Sync engine is not initialized.' };
+  }
+
+  try {
+    const status = await syncEngine.runSync({ reason: 'manual', interactive: true });
+    return { success: true, status };
+  } catch (error) {
+    return { success: false, error: error?.message || 'Sync failed.' };
+  }
 });
 
 ipcMain.handle('get-launch-at-login', async () => {

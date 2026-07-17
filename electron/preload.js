@@ -46,9 +46,19 @@ contextBridge.exposeInMainWorld('electronAPI', {
   setLaunchAtLogin: (enabled) => ipcRenderer.invoke('set-launch-at-login', enabled),
   getAppTheme: () => ipcRenderer.invoke('get-app-theme'),
   setAppTheme: (theme) => ipcRenderer.invoke('set-app-theme', theme),
+  getSyncStatus: () => ipcRenderer.invoke('sync-get-status'),
+  connectGoogleSync: () => ipcRenderer.invoke('sync-connect-google'),
+  disconnectGoogleSync: () => ipcRenderer.invoke('sync-disconnect'),
+  runSyncNow: () => ipcRenderer.invoke('sync-run-now'),
   showConfirmDialog: (payload) => ipcRenderer.invoke('show-confirm-dialog', payload),
   onAppThemeChanged: (callback) => {
     ipcRenderer.on('app-theme-changed', (_event, theme) => callback(theme));
+  },
+  onSyncStatusChanged: (callback) => {
+    ipcRenderer.on('sync-status-changed', (_event, payload) => callback(payload));
+  },
+  onSyncDataChanged: (callback) => {
+    ipcRenderer.on('sync-data-changed', (_event, payload) => callback(payload));
   },
 
   // Onboarding

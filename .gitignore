@@ -37,3 +37,5 @@ desktop.ini
 
 # Others
 .*rules
+
+.artifacts/

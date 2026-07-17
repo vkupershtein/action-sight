@@ -10,6 +10,7 @@
         <button class="settings-nav-item" type="button" data-settings-nav-target="startup">Startup</button>
         <button class="settings-nav-item" type="button" data-settings-nav-target="appearance">Appearance</button>
         <button class="settings-nav-item" type="button" data-settings-nav-target="openrouter">OpenRouter</button>
+        <button class="settings-nav-item" type="button" data-settings-nav-target="cloud-sync">Cloud Sync</button>
         <button class="settings-nav-item" type="button" data-settings-nav-target="llm">LLM Parameters</button>
         <button class="settings-nav-item" type="button" data-settings-nav-target="provider-models">Provider Models</button>
         <button class="settings-nav-item" type="button" data-settings-nav-target="data-transfer">Import / Export</button>
@@ -66,6 +67,20 @@
           <div class="form-actions">
             <button id="clearOpenrouterKeyBtn" class="btn btn-secondary">Clear Saved Key</button>
           </div>
+        </div>
+        <div class="settings-section" data-settings-section="cloud-sync">
+          <h4>Cloud Sync</h4>
+          <p class="settings-description">Sync actions and chat history through Google Drive. Device-local settings and secrets stay on this device.</p>
+          <div class="form-group">
+            <div class="oauth-connect-row">
+              <button id="connectGoogleSyncBtn" class="btn btn-primary" type="button">Connect Google Drive</button>
+              <button id="disconnectGoogleSyncBtn" class="btn btn-secondary" type="button">Disconnect</button>
+              <button id="runGoogleSyncNowBtn" class="btn btn-secondary" type="button">Sync Now</button>
+            </div>
+            <small>Sync uses the hidden Google Drive application data folder.</small>
+          </div>
+          <div id="googleSyncStatus" class="settings-status settings-status-info">Checking sync status...</div>
+          <pre id="googleSyncDetails" class="settings-data-transfer-result" style="display:none;"></pre>
         </div>
         <div class="settings-section" data-settings-section="llm">
           <h4>LLM Parameters</h4>

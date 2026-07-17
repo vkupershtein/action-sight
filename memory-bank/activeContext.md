@@ -33,6 +33,26 @@ Maintaining stability and packaging capabilities after implementing full Windows
 - Build/package scripts preserve pre-existing shared key and settings config files inside the `build/` folder if no environmental variable or `.env` file is present. Electron Forge makers in `forge.config.js` are dynamically filtered based on `process.platform` to prevent loading platform-specific maker dependencies (like `@electron-forge/maker-dmg` on Windows).
 - Main header now includes a toolbar new-chat icon button that starts a fresh chat for the active action using the same flow as selecting that action in the sidebar.
 - Re-architected SQLite FTS5 triggers to use the official SQLite BEFORE/AFTER UPDATE split pattern and restricted their execution strictly to the indexed content columns (`prompt_text`, `response_text`, `template_name`, `model`). This avoids infinite recursive trigger execution and index corruption (`SQLITE_CORRUPT_VTAB`) when metadata columns like `status` or `updated_at` (via the timestamp auto-update trigger) are modified under rapid database write flows.
+- Phase 1 Google Drive sync is now implemented as row-level JSON snapshot sync rather than raw SQLite file replication. Templates and interaction history sync across devices; local secrets and device-specific settings remain local-only.
+- Sync-enabled deletes now use tombstones (`deleted_at`, `last_modified_by`) for templates and interactions so deletions propagate safely across devices.
+- Manual sync now has a settings-surface Cloud Sync section and a lightweight blocking overlay; background sync remains non-blocking.
+
+## Active Architecture Context
+
+- `src/renderer/app.js` is a thin composition root.
+- Main renderer behavior is split across:
+  - `main-window-controller`
+  - `main-window-state`
+  - `request-session-service`
+  - `stream-session-service`
+  - `history-conversation-service`
+  - `attachment-service`
+  - `ui-mode-controller`
+  - `main-window-renderer`
+  - `main-window-event-binder`
+- Main process owns workflow orchestration, model routing, hotkey registration, DB/FTS, and secure IPC bridges.
+- Main process keeps direct OpenRouter HTTP only for OAuth and `/v1/models` catalog/prewarm endpoints.
+
 
 ## Active Architecture Context
 
@@ -56,6 +76,7 @@ Maintaining stability and packaging capabilities after implementing full Windows
 2. Preserve attachment and parameter-rerun correctness across resumed/new chats.
 3. Keep history search/delete/import-export behavior deterministic.
 4. Continue reducing renderer complexity through small, SRP-safe refactors.
+5. Stabilize sync behavior, extend coverage around merge/deletion propagation, and review sync engine design constraints listed in the [syncImprovements.md](file:///D:/Projects/PromptCatcher/prompt-catcher/memory-bank/syncImprovements.md) memo.
 
 ## Known Risks To Watch
 
@@ -67,4 +88,4 @@ Maintaining stability and packaging capabilities after implementing full Windows
 
 1. Expand regression coverage for multi-turn/review/hotkey edge cases.
 2. Add targeted tests around conversation-intent + first-turn seed behavior.
-3. Keep memory-bank updates concise and move deep specs to dedicated files as needed.
+3. Keep memory-bank updates concise and move deep specs to dedicated specs (such as the new [syncImprovements.md](file:///D:/Projects/PromptCatcher/prompt-catcher/memory-bank/syncImprovements.md) spec).

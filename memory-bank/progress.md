@@ -51,6 +51,12 @@ Functional and stable with cross-platform compatibility for Windows and macOS.
 6. Maintainability
 - Modularized renderer app runtime into controller/service/state/binder layers.
 - Added baseline linting/editor config for JavaScript project consistency.
+- Implemented Phase 1 Google Drive sync foundation:
+  - Added row-level JSON snapshot sync for templates and interaction history.
+  - Added Google OAuth PKCE + Drive `appDataFolder` provider.
+  - Added sync engine with boot/manual/resume/debounced background triggers.
+  - Added tombstone-based soft deletes for sync-enabled template/history deletion propagation.
+  - Added settings UI and IPC for Cloud Sync status/connect/disconnect/manual sync.
 
 - Throttled reasoning-delta updates during LLM response streaming:
   - Added a 250ms update throttle inside `consumeFullStream` ([ai-provider-client.js](file:///D:/Projects/PromptCatcher/prompt-catcher/electron/ai-provider-client.js)) to limit the frequency of transient thinking updates.
@@ -123,6 +129,7 @@ Functional and stable with cross-platform compatibility for Windows and macOS.
 
 - Automated regression coverage is still partial for complex multi-mode workflows.
 - No hosted backend routing tier yet.
+- Google Drive sync currently depends on a configured OAuth client id via env or optional build config; there is no repo-managed embedded client id yet.
 
 ## Next Steps
 

@@ -6,6 +6,7 @@
 - JavaScript (ES6 modules, no TypeScript).
 - SQLite via `better-sqlite3`.
 - Vercel AI SDK v6 (`ai`) with OpenRouter provider (`@openrouter/ai-sdk-provider`) for chat streaming and tool-calling.
+- Google Drive sync uses direct REST calls through Node `fetch` plus Google OAuth 2.0 PKCE; no additional Google SDK dependency is required.
 - AI SDK v6 tool-calling control uses `stopWhen` / `stepCountIs(...)` for multi-step flows; PromptCatcher's adaptive web-search first pass intentionally stays on default single-step behavior.
 - AI SDK emits a warning when `system` messages are passed inside `messages`; PromptCatcher now resolves this by mapping system content into the dedicated `system` option and setting non-system turns in `messages`.
 - Direct OpenRouter HTTP remains for OAuth exchange and `/v1/models` catalog/prewarm endpoints.
@@ -86,6 +87,13 @@ templates:
 - `provider_model_overrides`
 - `openrouter_temperature`
 - `openrouter_max_tokens`
+- `sync_enabled`
+- `sync_provider`
+- `sync_client_id`
+- `sync_google_refresh_token` (encrypted)
+- `sync_last_sync_at`
+- `sync_last_remote_revision`
+- `sync_last_error`
 - legacy model resolution cache keys remain in settings storage but routing now uses OpenRouter routers directly (`openrouter/free` and `openrouter/auto`)
 
 ### Interactions table
@@ -109,6 +117,7 @@ interactions:
 - Requires Accessibility permissions on macOS for programmatic copy/paste automation.
 - Requires Screen Recording permissions on macOS for screenshots.
 - Requires network connectivity for OpenRouter.
+- Requires network connectivity and a configured Google OAuth client id for Drive sync.
 - Native module compilation required for dev setup (better-sqlite3, and win-automation on Windows).
 
 ## Future Technical Considerations
