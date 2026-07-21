@@ -51,4 +51,5 @@
   - `PROMPTCATCHER_GOOGLE_CLIENT_ID` and `PROMPTCATCHER_GOOGLE_CLIENT_SECRET`
   - or local `.env` during dev/build prep
   - or optional `build/google-drive-oauth-config.json` (`clientId`/`googleClientId` and `clientSecret`/`googleClientSecret`)
+- Packaged build preparation now embeds both `clientId` and `clientSecret` into `build/google-drive-oauth-config.json` when available from env or `.env`, and preserves any existing values in that file when no override is supplied.
 - The settings Connect button is intentionally clickable even when config is missing so the user receives an explicit error instead of a silent disabled no-op.

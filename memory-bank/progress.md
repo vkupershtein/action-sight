@@ -125,6 +125,9 @@ Functional and stable with cross-platform compatibility for Windows and macOS.
 - Restored action deletion and history/event sync behavior in the main window.
 - Added a main-header new-chat toolbar button that starts a new chat for the active action, equivalent to clicking that action in the sidebar.
 - Fixed cloud sync template duplication and "The original action no longer exists for this chat" error: catalog templates now preserve deterministic `sync_id`s, remote template snapshot merges match local templates by name when `sync_id` differs, database startup automatically deduplicates active templates with duplicate names, and synced interactions resolve local `template_id` while renderer and workflow controllers fall back to template name lookup and synthetic transient tool models for Inline Actions when restoring history conversations.
+- Fixed packaged Google Drive OAuth config embedding:
+  - `scripts/embed-google-drive-oauth-config.js` now embeds both `PROMPTCATCHER_GOOGLE_CLIENT_ID` and `PROMPTCATCHER_GOOGLE_CLIENT_SECRET` into `build/google-drive-oauth-config.json`.
+  - Existing packaged OAuth config values are preserved when no env or `.env` override is supplied, matching the behavior already used for other build-time embedded config resources.
 
 ## Known Gaps
 
