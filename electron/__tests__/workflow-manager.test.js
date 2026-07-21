@@ -17,6 +17,21 @@ require.cache[aiProviderClientPath] = {
   }
 };
 
+const electronPath = require.resolve('electron');
+require.cache[electronPath] = {
+  id: electronPath,
+  filename: electronPath,
+  loaded: true,
+  exports: {
+    screen: {
+      getPrimaryDisplay: () => ({
+        workArea: { x: 0, y: 0, width: 1920, height: 1080 },
+        workAreaSize: { width: 1920, height: 1080 }
+      })
+    }
+  }
+};
+
 delete require.cache[workflowManagerPath];
 const WorkflowManager = require('../workflow-manager');
 
@@ -34,6 +49,11 @@ function createMockDb() {
     addCalls,
     updateCalls,
     getSetting: () => 'same_model',
+    getTemplate: (id) => (id === 42 ? { id: 42, name: 'Test Template', prompt: 'Prompt' } : null),
+    getTemplateByName: () => null,
+    getInteractionsByConversationId: (conversationId) => {
+      return Array.from(interactions.values()).filter((item) => item.conversation_id === conversationId);
+    },
     addInteraction(payload) {
       const interaction = {
         id: interactionId++,
@@ -66,6 +86,16 @@ function createMockMainWindow() {
   return {
     sentEvents,
     isDestroyed: () => false,
+    isMinimized: () => false,
+    restore: () => {},
+    show: () => {},
+    hide: () => {},
+    setSkipTaskbar: () => {},
+    setAlwaysOnTop: () => {},
+    focus: () => {},
+    setMinimumSize: () => {},
+    setBounds: () => {},
+    getBounds: () => ({ x: 0, y: 0, width: 800, height: 600 }),
     webContents: {
       isDestroyed: () => false,
       isLoadingMainFrame: () => false,
@@ -83,7 +113,7 @@ function createMockMainWindow() {
 function createManagerHarness() {
   const db = createMockDb();
   const mainWindow = createMockMainWindow();
-  const manager = new WorkflowManager(mainWindow, db, {});
+  const manager = new WorkflowManager(mainWindow, db);
   return { manager, db, mainWindow };
 }
 
@@ -309,4 +339,22 @@ test('startLlmRequest propagates reasoningEffort to streamChatCompletion', async
 
   assert.equal(streamCalls.length, 1);
   assert.equal(streamCalls[0].reasoningEffort, 'high');
+});
+
+test('resumeInteractionConversation restores Inline Action conversations cleanly', async () => {
+  const { manager, db } = createManagerHarness();
+  db.addInteraction({
+    conversation_id: 'inline-conv-1',
+    turn_index: 1,
+    template_id: null,
+    template_name: 'Inline Action',
+    response_text: 'Inline response'
+  });
+
+  const result = await manager.resumeInteractionConversation('inline-conv-1');
+
+  assert.equal(result.success, true);
+  assert.equal(manager.currentConversationId, 'inline-conv-1');
+  assert.equal(manager.currentTemplate.name, 'Inline Action');
+  assert.equal(manager.currentTemplate.id, null);
 });

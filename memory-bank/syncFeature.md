@@ -26,8 +26,9 @@
 
 ## Merge Rules
 
-- Templates merge by `sync_id`.
-- History merges by `(conversation_id, turn_index)`.
+- Templates merge by `sync_id` (with fallback to matching existing local templates by normalized `name` if `sync_id` differs, preventing template duplication across devices).
+- Catalog seed templates maintain deterministic `sync_id`s derived from catalog template IDs (`chat-basic`, `translation-service`, etc.).
+- Interactions merge by `(conversation_id, turn_index)`. Synced interactions resolve local `template_id` by matching `template_name` to active local templates.
 - Conflict policy is `updated_at` last-write-wins.
 - Tombstones win over older live rows.
 - Template hotkeys are local-only and are not part of remote snapshot state.

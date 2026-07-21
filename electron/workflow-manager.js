@@ -281,9 +281,22 @@ class WorkflowManager {
     this.resetWorkflowState();
 
     const templateId = Number(latestTurn?.template_id);
-    const restoredTemplate = Number.isFinite(templateId) && templateId > 0
+    let restoredTemplate = Number.isFinite(templateId) && templateId > 0
       ? this.db.getTemplate(templateId)
       : null;
+    if (!restoredTemplate && latestTurn?.template_name) {
+      restoredTemplate = this.db.getTemplateByName(latestTurn.template_name);
+    }
+    if (!restoredTemplate && (latestTurn?.template_name === 'Inline Action' || !latestTurn?.template_id)) {
+      restoredTemplate = {
+        id: null,
+        name: latestTurn?.template_name || 'Inline Action',
+        prompt: '',
+        allow_pre_send_input: false,
+        allow_screenshot_input: false,
+        enable_web_search: false
+      };
+    }
 
     this.currentConversationId = conversationId;
     this.currentTurnIndex = Number.isInteger(latestTurn?.turn_index) && latestTurn.turn_index > 0
