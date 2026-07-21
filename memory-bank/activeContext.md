@@ -36,23 +36,7 @@ Maintaining stability and packaging capabilities after implementing full Windows
 - Phase 1 Google Drive sync is now implemented as row-level JSON snapshot sync rather than raw SQLite file replication. Templates and interaction history sync across devices; local secrets and device-specific settings remain local-only.
 - Sync-enabled deletes now use tombstones (`deleted_at`, `last_modified_by`) for templates and interactions so deletions propagate safely across devices.
 - Manual sync now has a settings-surface Cloud Sync section and a lightweight blocking overlay; background sync remains non-blocking.
-
-## Active Architecture Context
-
-- `src/renderer/app.js` is a thin composition root.
-- Main renderer behavior is split across:
-  - `main-window-controller`
-  - `main-window-state`
-  - `request-session-service`
-  - `stream-session-service`
-  - `history-conversation-service`
-  - `attachment-service`
-  - `ui-mode-controller`
-  - `main-window-renderer`
-  - `main-window-event-binder`
-- Main process owns workflow orchestration, model routing, hotkey registration, DB/FTS, and secure IPC bridges.
-- Main process keeps direct OpenRouter HTTP only for OAuth and `/v1/models` catalog/prewarm endpoints.
-
+- Resolved cloud sync template duplication and history action resolution issues: catalog seed templates map deterministic `sync_id`s, remote template snapshot merges match existing templates by name if `sync_id` differs, database startup automatically deduplicates active templates with identical names, and synced interactions resolve local `template_id` while renderer and workflow controllers fall back to template name resolution and synthetic transient tool models for Inline Actions when restoring history conversations.
 
 ## Active Architecture Context
 

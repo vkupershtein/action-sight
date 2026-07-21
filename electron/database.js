@@ -177,6 +177,9 @@ class TemplateDatabase {
     `;
 
     this.db.exec(interactionsTriggerSQL);
+
+    this.deduplicateTemplatesOnStartup();
+    this.backfillInteractionTemplateIds();
   }
 
   getAllTemplates() {
@@ -193,6 +196,21 @@ class TemplateDatabase {
         ${includeDeleted ? '' : 'AND deleted_at IS NULL'}
     `);
     return this.normalizeTemplateRow(stmt.get(id));
+  }
+
+  getTemplateByName(name, options = {}) {
+    const normalizedName = this.normalizeTemplateName(name);
+    if (!normalizedName) return null;
+    const includeDeleted = options?.includeDeleted === true;
+    const stmt = this.db.prepare(`
+      SELECT *
+      FROM templates
+      WHERE lower(trim(name)) = lower(trim(?))
+        ${includeDeleted ? '' : 'AND deleted_at IS NULL'}
+      ORDER BY id ASC
+      LIMIT 1
+    `);
+    return this.normalizeTemplateRow(stmt.get(normalizedName));
   }
 
   addTemplate(template) {
@@ -330,7 +348,7 @@ class TemplateDatabase {
     const info = stmt.run(
       interaction.conversation_id ?? null,
       Number.isInteger(interaction.turn_index) && interaction.turn_index > 0 ? interaction.turn_index : 1,
-      interaction.template_id ?? null,
+      interaction.template_id ?? this.resolveTemplateIdForSync(interaction.template_name) ?? null,
       interaction.template_name ?? null,
       interaction.model,
       interaction.prompt_text,
@@ -898,27 +916,123 @@ class TemplateDatabase {
    * Backfill missing template sync identifiers.
    * @returns {void}
    */
-  backfillTemplateSyncIds() {
-    const rows = this.db.prepare(`
-      SELECT id
+  getTemplateSyncIdMissingRows() {
+    return this.db.prepare(`
+      SELECT id, name
       FROM templates
       WHERE sync_id IS NULL OR TRIM(sync_id) = ''
     `).all();
+  }
+
+  updateTemplateSyncId(id, syncId) {
+    this.db.prepare('UPDATE templates SET sync_id = ? WHERE id = ?').run(syncId, id);
+  }
+
+  backfillTemplateSyncIds() {
+    const rows = this.getTemplateSyncIdMissingRows();
     if (rows.length === 0) return;
 
-    const update = this.db.prepare('UPDATE templates SET sync_id = ? WHERE id = ?');
+    const catalog = this.loadBundledTemplateCatalog();
+    const catalogMap = new Map((catalog?.templates || []).map((t) => [String(t.name).toLowerCase().trim(), String(t.id).trim()]));
     const transaction = this.db.transaction((items) => {
       items.forEach((row) => {
-        update.run(randomUUID(), row.id);
+        const catalogId = catalogMap.get(String(row.name).toLowerCase().trim());
+        this.updateTemplateSyncId(row.id, catalogId || randomUUID());
       });
     });
     transaction(rows);
   }
 
-  /**
-   * Seed default templates from the bundled JSON catalog on first launch.
-   * First launch is defined as an empty templates table.
-   */
+  findDuplicateTemplateGroupNames() {
+    return this.db.prepare(`
+      SELECT lower(trim(name)) as norm_name, COUNT(*) as cnt
+      FROM templates
+      WHERE deleted_at IS NULL
+      GROUP BY lower(trim(name))
+      HAVING cnt > 1
+    `).all();
+  }
+
+  getTemplatesByNormalizedName(normName) {
+    return this.db.prepare(`
+      SELECT *
+      FROM templates
+      WHERE lower(trim(name)) = ?
+        AND deleted_at IS NULL
+      ORDER BY created_at ASC, id ASC
+    `).all(normName);
+  }
+
+  relinkInteractionsTemplateId(oldId, newId) {
+    this.db.prepare('UPDATE interactions SET template_id = ? WHERE template_id = ?').run(newId, oldId);
+  }
+
+  softDeleteTemplateById(id, timestamp) {
+    this.db.prepare('UPDATE templates SET deleted_at = ?, updated_at = ? WHERE id = ?').run(timestamp, timestamp, id);
+  }
+
+  deduplicateTemplatesOnStartup() {
+    const duplicateGroups = this.findDuplicateTemplateGroupNames();
+    if (duplicateGroups.length === 0) return;
+
+    const catalog = this.loadBundledTemplateCatalog();
+    const catalogMap = new Map((catalog?.templates || []).map((t) => [String(t.name).toLowerCase().trim(), String(t.id).trim()]));
+
+    const transaction = this.db.transaction((groups) => {
+      groups.forEach((group) => {
+        const rows = this.getTemplatesByNormalizedName(group.norm_name);
+        if (rows.length <= 1) return;
+
+        const catalogId = catalogMap.get(group.norm_name);
+        let primary = rows.find((r) => r.sync_id === catalogId) || rows[0];
+
+        if (catalogId && primary.sync_id !== catalogId) {
+          this.updateTemplateSyncId(primary.id, catalogId);
+          primary.sync_id = catalogId;
+        }
+
+        const duplicates = rows.filter((r) => r.id !== primary.id);
+        const timestamp = this.getCurrentTimestampIso();
+
+        duplicates.forEach((dup) => {
+          this.relinkInteractionsTemplateId(dup.id, primary.id);
+          this.softDeleteTemplateById(dup.id, timestamp);
+        });
+      });
+    });
+
+    transaction(duplicateGroups);
+  }
+
+  backfillInteractionTemplateIds() {
+    this.db.prepare(`
+      UPDATE interactions
+      SET template_id = (
+        SELECT id FROM templates
+        WHERE lower(trim(templates.name)) = lower(trim(interactions.template_name))
+          AND deleted_at IS NULL
+        ORDER BY id ASC
+        LIMIT 1
+      )
+      WHERE (template_id IS NULL OR template_id <= 0)
+        AND template_name IS NOT NULL
+        AND TRIM(template_name) != ''
+    `).run();
+  }
+
+  resolveTemplateIdForSync(templateName) {
+    const name = this.normalizeTemplateName(templateName);
+    if (!name) return null;
+    const row = this.db.prepare(`
+      SELECT id FROM templates
+      WHERE lower(trim(name)) = lower(trim(?))
+        AND deleted_at IS NULL
+      ORDER BY id ASC
+      LIMIT 1
+    `).get(name);
+    return row ? Number(row.id) : null;
+  }
+
   seedTemplatesFromBundledCatalogOnFirstLaunch() {
     if (this.getTemplateCount() !== 0) return;
 
@@ -933,19 +1047,11 @@ class TemplateDatabase {
     });
   }
 
-  /**
-   * Return the number of templates currently stored.
-   * @returns {number}
-   */
   getTemplateCount() {
     const row = this.db.prepare('SELECT COUNT(*) as count FROM templates').get();
     return Number(row?.count || 0);
   }
 
-  /**
-   * Load and parse the bundled prompt template catalog file.
-   * @returns {object|null}
-   */
   loadBundledTemplateCatalog() {
     try {
       if (!fs.existsSync(BUNDLED_TEMPLATE_CATALOG_PATH)) {
@@ -963,11 +1069,6 @@ class TemplateDatabase {
     }
   }
 
-  /**
-   * Extract templates flagged for first-launch seeding and normalize their shape.
-   * @param {object} catalog
-   * @returns {Array<object>}
-   */
   extractFirstLaunchSeedTemplates(catalog) {
     return (catalog.templates || [])
       .filter((item) => item?.seedOnFirstLaunch === true)
@@ -975,13 +1076,9 @@ class TemplateDatabase {
       .filter((item) => typeof item.name === 'string' && item.name.trim() && typeof item.prompt === 'string' && item.prompt.trim());
   }
 
-  /**
-   * Map catalog template fields to DB template input fields.
-   * @param {object} item
-   * @returns {object}
-   */
   mapCatalogTemplateToDbTemplate(item) {
     return {
+      sync_id: item.id || item.sync_id || item.syncId || null,
       name: item.name,
       prompt: item.prompt,
       templateHotkey: item.templateHotkey ?? item.template_hotkey ?? null,
@@ -1576,6 +1673,7 @@ class TemplateDatabase {
 
     return this.withoutMutationEvents(() => this.executeTransaction(() => {
       const templateMap = this.buildTemplateSyncMap();
+      const templateNameMap = this.buildTemplateSyncNameMap();
       const interactionMap = this.buildInteractionSyncMap();
       let templateChanged = false;
       let interactionChanged = false;
@@ -1583,7 +1681,10 @@ class TemplateDatabase {
       templates.forEach((template) => {
         const normalized = this.normalizeSyncTemplate(template);
         if (!normalized.sync_id) return;
-        const existing = templateMap.get(normalized.sync_id);
+        let existing = templateMap.get(normalized.sync_id);
+        if (!existing && normalized.name) {
+          existing = templateNameMap.get(normalized.name.toLowerCase().trim());
+        }
         const shouldApply = !existing || this.shouldApplyRemoteRecord(existing, normalized);
         if (!shouldApply) return;
         if (existing) {
@@ -1746,6 +1847,20 @@ class TemplateDatabase {
     `).all();
     return rows.reduce((acc, row) => {
       acc.set(String(row.sync_id).trim(), row);
+      return acc;
+    }, new Map());
+  }
+
+  buildTemplateSyncNameMap() {
+    const rows = this.db.prepare(`
+      SELECT *
+      FROM templates
+      WHERE deleted_at IS NULL
+    `).all();
+    return rows.reduce((acc, row) => {
+      if (row.name) {
+        acc.set(String(row.name).toLowerCase().trim(), row);
+      }
       return acc;
     }, new Map());
   }
@@ -1931,6 +2046,7 @@ class TemplateDatabase {
    * @returns {void}
    */
   insertSyncedInteraction(row) {
+    const templateId = this.resolveTemplateIdForSync(row.template_name);
     const stmt = this.db.prepare(`
       INSERT INTO interactions (
         conversation_id,
@@ -1948,11 +2064,12 @@ class TemplateDatabase {
         created_at,
         updated_at
       )
-      VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     stmt.run(
       row.conversation_id,
       row.turn_index,
+      templateId,
       row.template_name,
       row.model,
       row.prompt_text,
@@ -1974,14 +2091,16 @@ class TemplateDatabase {
    * @returns {void}
    */
   updateSyncedInteraction(id, row) {
+    const templateId = this.resolveTemplateIdForSync(row.template_name);
     const stmt = this.db.prepare(`
       UPDATE interactions
-      SET conversation_id = ?, turn_index = ?, template_name = ?, model = ?, prompt_text = ?, input_text = ?, response_text = ?, status = ?, error = ?, deleted_at = ?, last_modified_by = ?, created_at = ?, updated_at = ?
+      SET conversation_id = ?, turn_index = ?, template_id = ?, template_name = ?, model = ?, prompt_text = ?, input_text = ?, response_text = ?, status = ?, error = ?, deleted_at = ?, last_modified_by = ?, created_at = ?, updated_at = ?
       WHERE id = ?
     `);
     stmt.run(
       row.conversation_id,
       row.turn_index,
+      templateId,
       row.template_name,
       row.model,
       row.prompt_text,

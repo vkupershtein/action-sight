@@ -1078,7 +1078,24 @@ export class MainWindowController {
 
     const latest = restored.state.latest;
     const templateId = Number(latest?.template_id);
-    const tool = this.state.templates.find((item) => Number(item.id) === templateId);
+    let tool = Number.isFinite(templateId) && templateId > 0
+      ? this.state.templates.find((item) => Number(item.id) === templateId)
+      : null;
+    if (!tool && latest?.template_name) {
+      tool = this.state.templates.find((item) => item.name === latest.template_name);
+    }
+    if (!tool && (latest?.template_name === 'Inline Action' || !latest?.template_id)) {
+      tool = {
+        id: null,
+        name: latest?.template_name || 'Inline Action',
+        prompt: '',
+        allow_pre_send_input: false,
+        allow_screenshot_input: false,
+        enableWebSearch: false,
+        enable_web_search: false,
+        reasoningEffort: null
+      };
+    }
     if (!tool) {
       if (notifyOnError) {
         showNotification('The original action no longer exists for this chat.', 'error');
@@ -1086,7 +1103,8 @@ export class MainWindowController {
       return false;
     }
 
-    this.state.selectedToolId = templateId;
+    this.state.selectedToolId = tool.id ? Number(tool.id) : null;
+    this.state.reviewInlineTemplate = !tool.id ? tool : null;
     this.state.selectedHistoryConversationId = conversationId;
     this.state.isInitialActionTurnPending = false;
     this.state.detailConversationId = restored.state.detailConversationId;
@@ -1717,8 +1735,25 @@ export class MainWindowController {
     }
 
     const templateId = toTemplateId(restored.state.latest?.template_id);
-    if (templateId && this.state.templates.some((tool) => Number(tool.id) === templateId)) {
-      this.state.selectedToolId = templateId;
+    let matchedTool = templateId ? this.state.templates.find((tool) => Number(tool.id) === templateId) : null;
+    if (!matchedTool && restored.state.latest?.template_name) {
+      matchedTool = this.state.templates.find((tool) => tool.name === restored.state.latest.template_name);
+    }
+    if (!matchedTool && (restored.state.latest?.template_name === 'Inline Action' || !restored.state.latest?.template_id)) {
+      matchedTool = {
+        id: null,
+        name: restored.state.latest?.template_name || 'Inline Action',
+        prompt: '',
+        allow_pre_send_input: false,
+        allow_screenshot_input: false,
+        enableWebSearch: false,
+        enable_web_search: false,
+        reasoningEffort: null
+      };
+    }
+    if (matchedTool) {
+      this.state.selectedToolId = matchedTool.id ? Number(matchedTool.id) : null;
+      this.state.reviewInlineTemplate = !matchedTool.id ? matchedTool : null;
     }
 
     this.state.detailConversationId = restored.state.detailConversationId;
