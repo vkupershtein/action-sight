@@ -38,6 +38,7 @@ Maintaining stability and packaging capabilities after implementing full Windows
 - Sync-enabled deletes now use tombstones (`deleted_at`, `last_modified_by`) for templates and interactions so deletions propagate safely across devices.
 - Manual sync now has a settings-surface Cloud Sync section and a lightweight blocking overlay; background sync remains non-blocking.
 - Resolved cloud sync template duplication and history action resolution issues: catalog seed templates map deterministic `sync_id`s, remote template snapshot merges match existing templates by name if `sync_id` differs, database startup automatically deduplicates active templates with identical names, and synced interactions resolve local `template_id` while renderer and workflow controllers fall back to template name resolution and synthetic transient tool models for Inline Actions when restoring history conversations.
+- Cloud sync template merge now treats missing/null `reasoning_effort` from older devices as `none`, repairs legacy local schemas that still mark `templates.reasoning_effort` as `NOT NULL`, and preserves current-device template content fields when a remote template only conflicts by name while still linking the remote `sync_id`.
 
 ## Active Architecture Context
 

@@ -51,6 +51,7 @@ prompt-catcher/
 
 - `npm start` -> `electron-forge start`
 - `npm run dev` -> `electron . --dev`
+- `npm run test` -> runs all `electron/__tests__/*.test.js` through the Electron binary with `ELECTRON_RUN_AS_NODE=1`, keeping native-module ABI aligned with the app runtime
 - `npm run package` -> `electron-forge package`
 - `npm run make` -> `electron-forge make`
 - `npm run lint` -> `eslint .`
