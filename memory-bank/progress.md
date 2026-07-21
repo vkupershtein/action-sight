@@ -128,6 +128,10 @@ Functional and stable with cross-platform compatibility for Windows and macOS.
 - Fixed packaged Google Drive OAuth config embedding:
   - `scripts/embed-google-drive-oauth-config.js` now embeds both `PROMPTCATCHER_GOOGLE_CLIENT_ID` and `PROMPTCATCHER_GOOGLE_CLIENT_SECRET` into `build/google-drive-oauth-config.json`.
   - Existing packaged OAuth config values are preserved when no env or `.env` override is supplied, matching the behavior already used for other build-time embedded config resources.
+- Fixed cloud sync rejection for older template rows without reasoning effort:
+  - sync template normalization now converts missing or null `reasoning_effort` values to `none` before insert/update so older device snapshots do not fail legacy local schemas,
+  - database startup now repairs legacy `templates.reasoning_effort` definitions that were created as `NOT NULL`,
+  - when sync deduplicates templates by matching an existing local row on `name`, current-device template content fields remain authoritative while the remote `sync_id` is linked to prevent duplicate actions.
 
 ## Known Gaps
 

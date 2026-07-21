@@ -88,6 +88,7 @@ class TemplateDatabase {
 
     this.ensureTemplateFeatureColumns();
     this.ensureTemplateSyncColumns();
+    this.ensureTemplateReasoningEffortIsNullable();
     this.backfillPreSendInputFromLegacyFlags();
     this.backfillTemplateSyncIds();
 
@@ -893,6 +894,75 @@ class TemplateDatabase {
   }
 
   /**
+   * Rebuild the templates table when a legacy schema incorrectly marks reasoning_effort as NOT NULL.
+   * @returns {void}
+   */
+  ensureTemplateReasoningEffortIsNullable() {
+    const columns = this.db.prepare('PRAGMA table_info(templates)').all();
+    const reasoningColumn = columns.find((column) => column.name === 'reasoning_effort');
+    if (!reasoningColumn || Number(reasoningColumn.notnull) !== 1) return;
+
+    this.db.exec(`
+      BEGIN TRANSACTION;
+      CREATE TABLE templates_new (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        sync_id TEXT,
+        name TEXT NOT NULL,
+        prompt TEXT NOT NULL,
+        template_hotkey TEXT DEFAULT NULL,
+        allow_pre_send_input INTEGER NOT NULL DEFAULT 0,
+        allow_screenshot_input INTEGER NOT NULL DEFAULT 0,
+        allow_image_input INTEGER NOT NULL DEFAULT 0,
+        allow_pdf_input INTEGER NOT NULL DEFAULT 0,
+        enable_web_search INTEGER NOT NULL DEFAULT 0,
+        reasoning_effort TEXT DEFAULT NULL,
+        deleted_at DATETIME DEFAULT NULL,
+        last_modified_by TEXT DEFAULT NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      );
+      INSERT INTO templates_new (
+        id,
+        sync_id,
+        name,
+        prompt,
+        template_hotkey,
+        allow_pre_send_input,
+        allow_screenshot_input,
+        allow_image_input,
+        allow_pdf_input,
+        enable_web_search,
+        reasoning_effort,
+        deleted_at,
+        last_modified_by,
+        created_at,
+        updated_at
+      )
+      SELECT
+        id,
+        sync_id,
+        name,
+        prompt,
+        template_hotkey,
+        allow_pre_send_input,
+        allow_screenshot_input,
+        allow_image_input,
+        allow_pdf_input,
+        enable_web_search,
+        reasoning_effort,
+        deleted_at,
+        last_modified_by,
+        created_at,
+        updated_at
+      FROM templates;
+      DROP TABLE templates;
+      ALTER TABLE templates_new RENAME TO templates;
+      COMMIT;
+    `);
+    console.log('[Database] Migration completed: templates.reasoning_effort is now nullable');
+  }
+
+  /**
    * Ensure sync metadata columns exist on templates.
    * @returns {void}
    */
@@ -1256,6 +1326,82 @@ class TemplateDatabase {
     return next || null;
   }
 
+  /**
+   * Normalize one optional reasoning effort value.
+   * @param {unknown} value
+   * @param {{defaultToNone?: boolean}} options
+   * @returns {string|null}
+   */
+  normalizeReasoningEffort(value, options = {}) {
+    const normalized = this.normalizeOptionalString(value);
+    if (!normalized) {
+      return options.defaultToNone ? 'none' : null;
+    }
+
+    const effort = normalized.toLowerCase();
+    const allowedValues = new Set(['none', 'minimal', 'low', 'medium', 'high', 'xhigh']);
+    if (!allowedValues.has(effort)) {
+      return options.defaultToNone ? 'none' : null;
+    }
+    return effort;
+  }
+
+  /**
+   * Normalize one local row into the sync-template shape.
+   * @param {object} row
+   * @returns {object}
+   */
+  normalizeExistingTemplateForSync(row) {
+    const normalized = this.normalizeTemplateInput(row);
+    return {
+      sync_id: this.normalizeOptionalString(row?.sync_id),
+      name: this.normalizeTemplateName(row?.name),
+      prompt: typeof row?.prompt === 'string' ? row.prompt : '',
+      allow_pre_send_input: normalized.allow_pre_send_input,
+      allow_screenshot_input: normalized.allow_screenshot_input,
+      allow_image_input: normalized.allow_image_input,
+      allow_pdf_input: normalized.allow_pdf_input,
+      enable_web_search: normalized.enable_web_search,
+      reasoning_effort: this.normalizeReasoningEffort(
+        row?.reasoning_effort !== undefined ? row.reasoning_effort : row?.reasoningEffort,
+        { defaultToNone: true }
+      ),
+      deleted_at: this.normalizeOptionalTimestamp(row?.deleted_at),
+      last_modified_by: this.normalizeOptionalString(row?.last_modified_by),
+      created_at: this.normalizeOptionalTimestamp(row?.created_at) || this.getCurrentTimestampIso(),
+      updated_at: this.normalizeOptionalTimestamp(row?.updated_at) || this.getCurrentTimestampIso()
+    };
+  }
+
+  /**
+   * Resolve one sync template name conflict by preserving local content fields.
+   * @param {object} localRow
+   * @param {object} remoteRow
+   * @returns {object}
+   */
+  mergeSyncedTemplateConflict(localRow, remoteRow) {
+    const local = this.normalizeExistingTemplateForSync(localRow);
+    const remoteUpdatedAt = Date.parse(remoteRow?.updated_at || '');
+    const localUpdatedAt = Date.parse(local?.updated_at || '');
+    const safeRemote = Number.isNaN(remoteUpdatedAt) ? 0 : remoteUpdatedAt;
+    const safeLocal = Number.isNaN(localUpdatedAt) ? 0 : localUpdatedAt;
+    const resolvedUpdatedAt = new Date(Math.max(safeRemote, safeLocal, Date.now())).toISOString();
+
+    return {
+      ...local,
+      sync_id: remoteRow.sync_id || local.sync_id,
+      name: local.name || remoteRow.name,
+      deleted_at: remoteRow.deleted_at ?? local.deleted_at,
+      last_modified_by: remoteRow.last_modified_by ?? local.last_modified_by,
+      updated_at: resolvedUpdatedAt
+    };
+  }
+
+  /**
+   * Normalize one template input payload for persistence.
+   * @param {object} template
+   * @returns {object}
+   */
   normalizeTemplateInput(template) {
     const explicitPreSendInput = template?.allowPreSendInput ?? template?.allow_pre_send_input;
     const hasLegacyImageInput = this.toDbBool(template?.allowImageInput ?? template?.allow_image_input) === 1;
@@ -1271,13 +1417,20 @@ class TemplateDatabase {
       allow_image_input: this.toDbBool(template?.allowImageInput ?? template?.allow_image_input),
       allow_pdf_input: this.toDbBool(template?.allowPdfInput ?? template?.allow_pdf_input),
       enable_web_search: this.toDbBool(template?.enableWebSearch ?? template?.enable_web_search),
-      reasoning_effort: template?.reasoningEffort !== undefined ? template.reasoningEffort : (template?.reasoning_effort !== undefined ? template.reasoning_effort : null),
+      reasoning_effort: this.normalizeReasoningEffort(
+        template?.reasoningEffort !== undefined ? template.reasoningEffort : template?.reasoning_effort
+      ),
       deleted_at: this.normalizeOptionalTimestamp(template?.deleted_at ?? template?.deletedAt),
       last_modified_by: this.normalizeOptionalString(template?.last_modified_by ?? template?.lastModifiedBy),
       updated_at: this.normalizeOptionalTimestamp(template?.updated_at ?? template?.updatedAt)
     };
   }
 
+  /**
+   * Normalize one persisted template row for renderer consumption.
+   * @param {object} template
+   * @returns {object|null}
+   */
   normalizeTemplateRow(template) {
     if (!template) return template;
     return {
@@ -1682,15 +1835,20 @@ class TemplateDatabase {
         const normalized = this.normalizeSyncTemplate(template);
         if (!normalized.sync_id) return;
         let existing = templateMap.get(normalized.sync_id);
+        let matchedByName = false;
         if (!existing && normalized.name) {
           existing = templateNameMap.get(normalized.name.toLowerCase().trim());
+          matchedByName = Boolean(existing);
         }
         const shouldApply = !existing || this.shouldApplyRemoteRecord(existing, normalized);
         if (!shouldApply) return;
+        const resolvedTemplate = existing && matchedByName
+          ? this.mergeSyncedTemplateConflict(existing, normalized)
+          : normalized;
         if (existing) {
-          this.updateSyncedTemplate(existing.id, normalized);
+          this.updateSyncedTemplate(existing.id, resolvedTemplate);
         } else {
-          this.insertSyncedTemplate(normalized);
+          this.insertSyncedTemplate(resolvedTemplate);
         }
         templateChanged = true;
       });
@@ -1900,7 +2058,7 @@ class TemplateDatabase {
       allow_image_input: normalized.allow_image_input,
       allow_pdf_input: normalized.allow_pdf_input,
       enable_web_search: normalized.enable_web_search,
-      reasoning_effort: normalized.reasoning_effort,
+      reasoning_effort: this.normalizeReasoningEffort(normalized.reasoning_effort, { defaultToNone: true }),
       deleted_at: normalized.deleted_at,
       last_modified_by: normalized.last_modified_by,
       created_at: this.normalizeOptionalTimestamp(row?.created_at) || this.getCurrentTimestampIso(),

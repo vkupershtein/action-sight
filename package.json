@@ -15,6 +15,7 @@
     "premake": "npm run prepare:shared-openrouter-key && npm run prepare:global-settings-config && npm run prepare:google-drive-oauth-config && node scripts/generate-icns.js",
     "start": "electron-forge start",
     "dev": "electron . --dev",
+    "test": "node scripts/run-electron-tests.js",
     "package": "electron-forge package",
     "make": "electron-forge make",
     "lint": "eslint .",

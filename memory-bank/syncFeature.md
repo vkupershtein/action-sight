@@ -27,6 +27,8 @@
 ## Merge Rules
 
 - Templates merge by `sync_id` (with fallback to matching existing local templates by normalized `name` if `sync_id` differs, preventing template duplication across devices).
+- For template name-only conflicts during sync, the current device keeps its existing content fields (`prompt`, input/search toggles, reasoning effort, and other action settings) while the remote `sync_id` is linked for future dedupe.
+- Missing or null remote `reasoning_effort` values from older snapshots are normalized to `none` during sync import.
 - Catalog seed templates maintain deterministic `sync_id`s derived from catalog template IDs (`chat-basic`, `translation-service`, etc.).
 - Interactions merge by `(conversation_id, turn_index)`. Synced interactions resolve local `template_id` by matching `template_name` to active local templates.
 - Conflict policy is `updated_at` last-write-wins.

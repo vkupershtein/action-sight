@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
+const Database = require('better-sqlite3');
 const TemplateDatabase = require('../database');
 
 /**
@@ -12,6 +13,49 @@ const TemplateDatabase = require('../database');
 function createTestDb() {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'promptcatcher-test-'));
   const dbPath = path.join(tmpDir, 'test-prompts.db');
+  const db = new TemplateDatabase(dbPath);
+  return {
+    db,
+    cleanup() {
+      try {
+        db.db.close();
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      } catch (err) {
+        console.error('Cleanup error:', err);
+      }
+    }
+  };
+}
+
+/**
+ * Helper to create a temporary database with a legacy NOT NULL reasoning_effort schema.
+ * @returns {{db: TemplateDatabase, cleanup: () => void}}
+ */
+function createLegacyReasoningSchemaDb() {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'promptcatcher-test-legacy-'));
+  const dbPath = path.join(tmpDir, 'test-prompts.db');
+  const seedDb = new Database(dbPath);
+  seedDb.exec(`
+    CREATE TABLE templates (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      sync_id TEXT,
+      name TEXT NOT NULL,
+      prompt TEXT NOT NULL,
+      template_hotkey TEXT DEFAULT NULL,
+      allow_pre_send_input INTEGER NOT NULL DEFAULT 0,
+      allow_screenshot_input INTEGER NOT NULL DEFAULT 0,
+      allow_image_input INTEGER NOT NULL DEFAULT 0,
+      allow_pdf_input INTEGER NOT NULL DEFAULT 0,
+      enable_web_search INTEGER NOT NULL DEFAULT 0,
+      reasoning_effort TEXT NOT NULL DEFAULT 'none',
+      deleted_at DATETIME DEFAULT NULL,
+      last_modified_by TEXT DEFAULT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+  seedDb.close();
+
   const db = new TemplateDatabase(dbPath);
   return {
     db,
@@ -51,7 +95,84 @@ test('applySyncSnapshot matches existing templates by name to avoid duplicate ac
     assert.ok(match);
     assert.equal(match.id, local.id);
     assert.equal(match.sync_id, 'custom-alpha-remote-id');
-    assert.equal(match.prompt, 'Remote updated prompt');
+    assert.equal(match.prompt, 'Local prompt');
+  } finally {
+    cleanup();
+  }
+});
+
+test('applySyncSnapshot preserves local template fields on name conflict while linking remote sync id', () => {
+  const { db, cleanup } = createTestDb();
+  try {
+    const local = db.addTemplate({
+      name: 'Conflict Action',
+      prompt: 'Local prompt',
+      allowPreSendInput: true,
+      allowScreenshotInput: true,
+      allowImageInput: true,
+      allowPdfInput: true,
+      enableWebSearch: true,
+      reasoningEffort: 'high'
+    });
+
+    const remoteSnapshot = {
+      templates: [
+        {
+          sync_id: 'remote-conflict-id',
+          name: 'Conflict Action',
+          prompt: 'Remote prompt should not win',
+          allow_pre_send_input: 0,
+          allow_screenshot_input: 0,
+          allow_image_input: 0,
+          allow_pdf_input: 0,
+          enable_web_search: 0,
+          reasoning_effort: null,
+          updated_at: new Date(Date.now() + 10000).toISOString()
+        }
+      ]
+    };
+
+    db.applySyncSnapshot(remoteSnapshot);
+
+    const match = db.getTemplateByName('Conflict Action');
+    assert.ok(match);
+    assert.equal(match.id, local.id);
+    assert.equal(match.sync_id, 'remote-conflict-id');
+    assert.equal(match.prompt, 'Local prompt');
+    assert.equal(match.allow_pre_send_input, true);
+    assert.equal(match.allow_screenshot_input, true);
+    assert.equal(match.allow_image_input, true);
+    assert.equal(match.allow_pdf_input, true);
+    assert.equal(match.enable_web_search, true);
+    assert.equal(match.reasoning_effort, 'high');
+  } finally {
+    cleanup();
+  }
+});
+
+test('applySyncSnapshot defaults null reasoning effort to none for legacy schemas', () => {
+  const { db, cleanup } = createLegacyReasoningSchemaDb();
+  try {
+    db.applySyncSnapshot({
+      templates: [
+        {
+          sync_id: 'legacy-null-reasoning',
+          name: 'Legacy Synced Action',
+          prompt: 'Imported prompt',
+          reasoning_effort: null,
+          updated_at: new Date().toISOString()
+        }
+      ]
+    });
+
+    const row = db.getTemplateByName('Legacy Synced Action');
+    assert.ok(row);
+    assert.equal(row.reasoning_effort, 'none');
+
+    const reasoningColumn = db.db.prepare('PRAGMA table_info(templates)').all()
+      .find((column) => column.name === 'reasoning_effort');
+    assert.ok(reasoningColumn);
+    assert.equal(Number(reasoningColumn.notnull), 0);
   } finally {
     cleanup();
   }
