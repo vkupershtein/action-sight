@@ -4,7 +4,7 @@
 
 Maintaining stability and packaging capabilities after implementing full Windows & macOS cross-platform compatibility.
 
-**Last Updated**: July 5, 2026
+**Last Updated**: July 26, 2026
 
 ## Current Product State
 
@@ -39,6 +39,13 @@ Maintaining stability and packaging capabilities after implementing full Windows
 - Manual sync now has a settings-surface Cloud Sync section and a lightweight blocking overlay; background sync remains non-blocking.
 - Resolved cloud sync template duplication and history action resolution issues: catalog seed templates map deterministic `sync_id`s, remote template snapshot merges match existing templates by name if `sync_id` differs, database startup automatically deduplicates active templates with identical names, and synced interactions resolve local `template_id` while renderer and workflow controllers fall back to template name resolution and synthetic transient tool models for Inline Actions when restoring history conversations.
 - Cloud sync template merge now treats missing/null `reasoning_effort` from older devices as `none`, repairs legacy local schemas that still mark `templates.reasoning_effort` as `NOT NULL`, and preserves current-device template content fields when a remote template only conflicts by name while still linking the remote `sync_id`.
+- Sync observability is now stronger in the main process:
+  - `electron/sync-engine.js` logs initialization state, boot scheduling decisions, mutation-trigger decisions, sync-run lifecycle, manifest/snapshot/event-segment processing, revision-conflict retry, and final error state.
+  - `electron/google-drive-sync-provider.js` logs provider configuration visibility, connection status, OAuth/auth-token steps, Drive file lookup/download/write operations, and refresh-token storage/decryption state.
+- Interaction-triggered background sync now schedules not only for `completed` turns but also for terminal `error` and `cancelled` interaction states, reducing cases where local history changes appear unsynced after non-successful runs.
+- Google Drive refresh-token failures with provider message `invalid_grant` are now treated as revoked/expired authorization:
+  - the app clears the stored refresh token automatically,
+  - sync moves to a reconnect-required state instead of repeatedly appearing connected with a permanently failing token refresh.
 
 ## Active Architecture Context
 
@@ -62,7 +69,7 @@ Maintaining stability and packaging capabilities after implementing full Windows
 2. Preserve attachment and parameter-rerun correctness across resumed/new chats.
 3. Keep history search/delete/import-export behavior deterministic.
 4. Continue reducing renderer complexity through small, SRP-safe refactors.
-5. Stabilize sync behavior, extend coverage around merge/deletion propagation, and review sync engine design constraints listed in the [syncImprovements.md](file:///D:/Projects/PromptCatcher/prompt-catcher/memory-bank/syncImprovements.md) memo.
+5. Stabilize sync behavior, extend coverage around merge/deletion propagation, and use the new sync logs to validate real startup/shutdown/background-trigger behavior.
 
 ## Known Risks To Watch
 

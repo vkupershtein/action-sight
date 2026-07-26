@@ -4,8 +4,8 @@
 
 Functional and stable with cross-platform compatibility for Windows and macOS.
 
-**Version**: 3.1.0  
-**Last Updated**: July 5, 2026
+**Version**: 3.2.0  
+**Last Updated**: July 26, 2026
 
 ## Milestones Completed
 
@@ -139,6 +139,11 @@ Functional and stable with cross-platform compatibility for Windows and macOS.
   - sync template normalization now converts missing or null `reasoning_effort` values to `none` before insert/update so older device snapshots do not fail legacy local schemas,
   - database startup now repairs legacy `templates.reasoning_effort` definitions that were created as `NOT NULL`,
   - when sync deduplicates templates by matching an existing local row on `name`, current-device template content fields remain authoritative while the remote `sync_id` is linked to prevent duplicate actions.
+- Improved sync diagnostics and trigger coverage:
+  - added explicit main-process sync logs for engine initialization, boot scheduling, background mutation scheduling, quit flush, sync-run lifecycle, remote manifest/snapshot processing, event-segment upload/download, and failure paths,
+  - added Google Drive provider logs for configuration visibility, OAuth/access-token steps, Drive file lookup/read/write operations, and refresh-token storage/decryption state,
+  - widened interaction-triggered background sync scheduling to include terminal `error` and `cancelled` interaction states in addition to `completed`,
+  - verified the sync-related changes with an elevated test run on July 26, 2026 after the default sandbox blocked the Electron test runner with `spawn EPERM`.
 
 ## Known Gaps
 
