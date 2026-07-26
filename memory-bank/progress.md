@@ -149,6 +149,12 @@ Functional and stable with cross-platform compatibility for Windows and macOS.
   - delete-then-recreate cases from another device now ignore deleted remote same-name rows when an active remote replacement exists in the same snapshot,
   - remote template inserts continue to leave `template_hotkey` empty instead of copying device-specific shortcuts,
   - verified with the Electron-backed test suite via `npm test`.
+- Fixed UTC timestamp drift on July 26, 2026:
+  - local template and interaction writes now persist ISO UTC timestamps with `Z` instead of relying on ambiguous SQLite defaults/triggers,
+  - timestamp update triggers for `settings`, `templates`, and `interactions` now emit ISO UTC strings,
+  - template and interaction getters now normalize legacy bare SQLite timestamps back to UTC ISO before app consumers parse them,
+  - added regression tests covering local template timestamp writes and bare SQLite timestamp normalization,
+  - verified with the Electron-backed test suite via `npm test`.
 
 ## Known Gaps
 

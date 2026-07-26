@@ -497,3 +497,67 @@ test('normalizeOptionalTimestamp treats timezone-less SQLite timestamps as UTC',
     cleanup();
   }
 });
+
+test('local template writes persist ISO UTC timestamps with Z suffix', () => {
+  const { db, cleanup } = createTestDb();
+  try {
+    const created = db.addTemplate({
+      name: 'Timestamp Action',
+      prompt: 'Initial prompt'
+    });
+
+    assert.match(created.created_at || '', /Z$/);
+    assert.match(created.updated_at || '', /Z$/);
+    assert.ok(!(created.created_at || '').includes(' '));
+    assert.ok(!(created.updated_at || '').includes(' '));
+
+    db.updateTemplate(created.id, {
+      name: 'Timestamp Action',
+      prompt: 'Updated prompt',
+      templateHotkey: created.template_hotkey
+    });
+
+    const rawRow = db.db.prepare('SELECT created_at, updated_at FROM templates WHERE id = ?').get(created.id);
+    assert.match(String(rawRow.created_at || ''), /Z$/);
+    assert.match(String(rawRow.updated_at || ''), /Z$/);
+    assert.ok(!String(rawRow.created_at || '').includes(' '));
+    assert.ok(!String(rawRow.updated_at || '').includes(' '));
+  } finally {
+    cleanup();
+  }
+});
+
+test('interaction getters normalize bare SQLite timestamps back to UTC ISO', () => {
+  const { db, cleanup } = createTestDb();
+  try {
+    db.db.prepare(`
+      INSERT INTO interactions (
+        conversation_id,
+        turn_index,
+        template_name,
+        model,
+        prompt_text,
+        status,
+        created_at,
+        updated_at
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      'conv-timestamp-normalize',
+      1,
+      'Timestamp Action',
+      'test-model',
+      'Prompt text',
+      'completed',
+      '2026-07-26 12:26:58',
+      '2026-07-26 12:30:00'
+    );
+
+    const turns = db.getInteractionsByConversationId('conv-timestamp-normalize');
+    assert.equal(turns.length, 1);
+    assert.equal(turns[0].created_at, '2026-07-26T12:26:58.000Z');
+    assert.equal(turns[0].updated_at, '2026-07-26T12:30:00.000Z');
+  } finally {
+    cleanup();
+  }
+});
