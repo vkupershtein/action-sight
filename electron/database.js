@@ -173,7 +173,19 @@ class TemplateDatabase {
     this.db.exec('DROP TRIGGER IF EXISTS update_interactions_timestamp');
     const interactionsTriggerSQL = `
       CREATE TRIGGER update_interactions_timestamp
-      AFTER UPDATE ON interactions
+      AFTER UPDATE OF
+        conversation_id,
+        turn_index,
+        template_name,
+        model,
+        prompt_text,
+        input_text,
+        response_text,
+        status,
+        error,
+        deleted_at,
+        last_modified_by
+      ON interactions
       WHEN NEW.updated_at = OLD.updated_at
       BEGIN
         UPDATE interactions SET updated_at = ${SQLITE_ISO_UTC_NOW} WHERE id = NEW.id;
@@ -1051,6 +1063,12 @@ class TemplateDatabase {
     `).all(normName);
   }
 
+  /**
+   * Relink interaction rows from one template id to another without changing activity timestamps.
+   * @param {number} oldId
+   * @param {number} newId
+   * @returns {void}
+   */
   relinkInteractionsTemplateId(oldId, newId) {
     this.db.prepare('UPDATE interactions SET template_id = ? WHERE template_id = ?').run(newId, oldId);
   }
@@ -1092,6 +1110,10 @@ class TemplateDatabase {
     transaction(duplicateGroups);
   }
 
+  /**
+   * Repair missing interaction template ids when one active template name resolves locally.
+   * @returns {void}
+   */
   backfillInteractionTemplateIds() {
     this.db.prepare(`
       UPDATE interactions
@@ -1105,6 +1127,11 @@ class TemplateDatabase {
       WHERE (template_id IS NULL OR template_id <= 0)
         AND template_name IS NOT NULL
         AND TRIM(template_name) != ''
+        AND EXISTS (
+          SELECT 1 FROM templates
+          WHERE lower(trim(templates.name)) = lower(trim(interactions.template_name))
+            AND deleted_at IS NULL
+        )
     `).run();
   }
 

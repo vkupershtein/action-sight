@@ -155,6 +155,11 @@ Functional and stable with cross-platform compatibility for Windows and macOS.
   - template and interaction getters now normalize legacy bare SQLite timestamps back to UTC ISO before app consumers parse them,
   - added regression tests covering local template timestamp writes and bare SQLite timestamp normalization,
   - verified with the Electron-backed test suite via `npm test`.
+- Fixed history-order corruption from startup interaction template-id repair on July 26, 2026:
+  - `update_interactions_timestamp` now ignores `template_id`-only maintenance updates so local relinking/backfill does not change chat activity time,
+  - `backfillInteractionTemplateIds()` now updates only rows whose `template_name` resolves to an active local template, avoiding no-op touches on unresolved synced chats such as `Inline Action`,
+  - added regression tests covering preserved `updated_at` during same-name backfill and untouched unresolved Inline Action rows,
+  - verified with the Electron-backed test suite via `npm test`.
 
 ## Known Gaps
 

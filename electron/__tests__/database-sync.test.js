@@ -561,3 +561,198 @@ test('interaction getters normalize bare SQLite timestamps back to UTC ISO', () 
     cleanup();
   }
 });
+
+test('startup template-id backfill preserves interaction updated_at for resolved same-name rows', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'promptcatcher-test-backfill-'));
+  const dbPath = path.join(tmpDir, 'test-prompts.db');
+  const seedDb = new Database(dbPath);
+
+  try {
+    seedDb.exec(`
+      CREATE TABLE templates (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        sync_id TEXT,
+        name TEXT NOT NULL,
+        prompt TEXT NOT NULL,
+        template_hotkey TEXT DEFAULT NULL,
+        allow_pre_send_input INTEGER NOT NULL DEFAULT 0,
+        allow_screenshot_input INTEGER NOT NULL DEFAULT 0,
+        allow_image_input INTEGER NOT NULL DEFAULT 0,
+        allow_pdf_input INTEGER NOT NULL DEFAULT 0,
+        enable_web_search INTEGER NOT NULL DEFAULT 0,
+        reasoning_effort TEXT DEFAULT 'none',
+        deleted_at DATETIME DEFAULT NULL,
+        last_modified_by TEXT DEFAULT NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      );
+
+      CREATE TABLE settings (
+        key TEXT PRIMARY KEY,
+        value TEXT,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      );
+
+      CREATE TABLE interactions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        conversation_id TEXT,
+        turn_index INTEGER NOT NULL DEFAULT 1,
+        template_id INTEGER,
+        template_name TEXT,
+        model TEXT NOT NULL,
+        prompt_text TEXT NOT NULL,
+        input_text TEXT,
+        response_text TEXT,
+        status TEXT NOT NULL DEFAULT 'pending',
+        error TEXT,
+        deleted_at DATETIME DEFAULT NULL,
+        last_modified_by TEXT DEFAULT NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+
+    seedDb.prepare(`
+      INSERT INTO templates (name, prompt, created_at, updated_at)
+      VALUES (?, ?, ?, ?)
+    `).run(
+      'Shared Sync Action',
+      'Prompt text',
+      '2026-07-24T10:00:00.000Z',
+      '2026-07-24T10:00:00.000Z'
+    );
+
+    seedDb.prepare(`
+      INSERT INTO interactions (
+        conversation_id,
+        turn_index,
+        template_id,
+        template_name,
+        model,
+        prompt_text,
+        response_text,
+        status,
+        created_at,
+        updated_at
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      'conv-backfill-preserve',
+      1,
+      null,
+      'Shared Sync Action',
+      'test-model',
+      'Prompt text',
+      'Response text',
+      'completed',
+      '2026-07-24T10:05:00.000Z',
+      '2026-07-24T10:06:00.000Z'
+    );
+  } finally {
+    seedDb.close();
+  }
+
+  const db = new TemplateDatabase(dbPath);
+  try {
+    const turns = db.getInteractionsByConversationId('conv-backfill-preserve');
+    assert.equal(turns.length, 1);
+    assert.ok(Number(turns[0].template_id) > 0);
+    assert.equal(turns[0].updated_at, '2026-07-24T10:06:00.000Z');
+  } finally {
+    db.db.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('startup template-id backfill leaves unresolved Inline Action rows untouched', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'promptcatcher-test-inline-backfill-'));
+  const dbPath = path.join(tmpDir, 'test-prompts.db');
+  const seedDb = new Database(dbPath);
+
+  try {
+    seedDb.exec(`
+      CREATE TABLE templates (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        sync_id TEXT,
+        name TEXT NOT NULL,
+        prompt TEXT NOT NULL,
+        template_hotkey TEXT DEFAULT NULL,
+        allow_pre_send_input INTEGER NOT NULL DEFAULT 0,
+        allow_screenshot_input INTEGER NOT NULL DEFAULT 0,
+        allow_image_input INTEGER NOT NULL DEFAULT 0,
+        allow_pdf_input INTEGER NOT NULL DEFAULT 0,
+        enable_web_search INTEGER NOT NULL DEFAULT 0,
+        reasoning_effort TEXT DEFAULT 'none',
+        deleted_at DATETIME DEFAULT NULL,
+        last_modified_by TEXT DEFAULT NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      );
+
+      CREATE TABLE settings (
+        key TEXT PRIMARY KEY,
+        value TEXT,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      );
+
+      CREATE TABLE interactions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        conversation_id TEXT,
+        turn_index INTEGER NOT NULL DEFAULT 1,
+        template_id INTEGER,
+        template_name TEXT,
+        model TEXT NOT NULL,
+        prompt_text TEXT NOT NULL,
+        input_text TEXT,
+        response_text TEXT,
+        status TEXT NOT NULL DEFAULT 'pending',
+        error TEXT,
+        deleted_at DATETIME DEFAULT NULL,
+        last_modified_by TEXT DEFAULT NULL,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+
+    seedDb.prepare(`
+      INSERT INTO interactions (
+        conversation_id,
+        turn_index,
+        template_id,
+        template_name,
+        model,
+        prompt_text,
+        response_text,
+        status,
+        created_at,
+        updated_at
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      'conv-inline-preserve',
+      1,
+      null,
+      'Inline Action',
+      'test-model',
+      'Inline prompt',
+      'Inline response',
+      'completed',
+      '2026-07-23T08:00:00.000Z',
+      '2026-07-23T08:05:00.000Z'
+    );
+  } finally {
+    seedDb.close();
+  }
+
+  const db = new TemplateDatabase(dbPath);
+  try {
+    const turns = db.getInteractionsByConversationId('conv-inline-preserve');
+    assert.equal(turns.length, 1);
+    assert.equal(turns[0].template_id, null);
+    assert.equal(turns[0].template_name, 'Inline Action');
+    assert.equal(turns[0].updated_at, '2026-07-23T08:05:00.000Z');
+  } finally {
+    db.db.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

@@ -49,6 +49,10 @@ Maintaining stability and packaging capabilities after implementing full Windows
   - `electron/sync-engine.js` logs initialization state, boot scheduling decisions, mutation-trigger decisions, sync-run lifecycle, manifest/snapshot/event-segment processing, revision-conflict retry, and final error state.
   - `electron/google-drive-sync-provider.js` logs provider configuration visibility, connection status, OAuth/auth-token steps, Drive file lookup/download/write operations, and refresh-token storage/decryption state.
 - Interaction-triggered background sync now schedules not only for `completed` turns but also for terminal `error` and `cancelled` interaction states, reducing cases where local history changes appear unsynced after non-successful runs.
+- Interaction `template_id` repair on startup is now timestamp-neutral:
+  - the `update_interactions_timestamp` trigger no longer fires for `template_id`-only maintenance updates,
+  - startup `backfillInteractionTemplateIds()` now updates only rows whose `template_name` resolves to a live local template,
+  - unresolved synced chats such as `Inline Action` remain resumable without being promoted in history ordering.
 - Google Drive refresh-token failures with provider message `invalid_grant` are now treated as revoked/expired authorization:
   - the app clears the stored refresh token automatically,
   - sync moves to a reconnect-required state instead of repeatedly appearing connected with a permanently failing token refresh.
