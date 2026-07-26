@@ -144,6 +144,11 @@ Functional and stable with cross-platform compatibility for Windows and macOS.
   - added Google Drive provider logs for configuration visibility, OAuth/access-token steps, Drive file lookup/read/write operations, and refresh-token storage/decryption state,
   - widened interaction-triggered background sync scheduling to include terminal `error` and `cancelled` interaction states in addition to `completed`,
   - verified the sync-related changes with an elevated test run on July 26, 2026 after the default sandbox blocked the Electron test runner with `spawn EPERM`.
+- Fixed template sync replacement semantics on July 26, 2026:
+  - same-name conflicts across devices now let the winning remote template replace local prompt/settings fields while preserving the local hotkey,
+  - delete-then-recreate cases from another device now ignore deleted remote same-name rows when an active remote replacement exists in the same snapshot,
+  - remote template inserts continue to leave `template_hotkey` empty instead of copying device-specific shortcuts,
+  - verified with the Electron-backed test suite via `npm test`.
 
 ## Known Gaps
 

@@ -1195,6 +1195,16 @@ class TemplateDatabase {
   }
 
   /**
+   * Normalize one template name into the case-insensitive sync-key form.
+   * @param {string} value
+   * @returns {string}
+   */
+  normalizeTemplateNameKey(value) {
+    const normalizedName = this.normalizeTemplateName(value);
+    return normalizedName ? normalizedName.toLowerCase() : '';
+  }
+
+  /**
    * Check whether a template name already exists in storage.
    * Matching is case-insensitive and ignores leading/trailing spaces.
    * @param {string} name
@@ -1388,20 +1398,35 @@ class TemplateDatabase {
    */
   mergeSyncedTemplateConflict(localRow, remoteRow) {
     const local = this.normalizeExistingTemplateForSync(localRow);
-    const remoteUpdatedAt = this.parseTimestampToMillis(remoteRow?.updated_at);
-    const localUpdatedAt = this.parseTimestampToMillis(local?.updated_at);
-    const safeRemote = Number.isNaN(remoteUpdatedAt) ? 0 : remoteUpdatedAt;
-    const safeLocal = Number.isNaN(localUpdatedAt) ? 0 : localUpdatedAt;
-    const resolvedUpdatedAt = new Date(Math.max(safeRemote, safeLocal, Date.now())).toISOString();
-
     return {
-      ...local,
+      ...remoteRow,
       sync_id: remoteRow.sync_id || local.sync_id,
-      name: local.name || remoteRow.name,
+      name: remoteRow.name || local.name,
+      created_at: local.created_at || remoteRow.created_at,
       deleted_at: remoteRow.deleted_at ?? local.deleted_at,
-      last_modified_by: remoteRow.last_modified_by ?? local.last_modified_by,
-      updated_at: resolvedUpdatedAt
+      last_modified_by: remoteRow.last_modified_by ?? local.last_modified_by
     };
+  }
+
+  /**
+   * Build one lookup of active remote template replacements keyed by normalized name.
+   * @param {Array<object>} templates
+   * @returns {Map<string, object>}
+   */
+  buildActiveRemoteTemplateNameMap(templates) {
+    return templates.reduce((acc, template) => {
+      const normalized = this.normalizeSyncTemplate(template);
+      const normalizedName = this.normalizeTemplateNameKey(normalized?.name);
+      if (!normalized.sync_id || !normalizedName || normalized.deleted_at) {
+        return acc;
+      }
+
+      const existing = acc.get(normalizedName);
+      if (!existing || this.shouldApplyRemoteRecord(existing, normalized)) {
+        acc.set(normalizedName, normalized);
+      }
+      return acc;
+    }, new Map());
   }
 
   /**
@@ -1834,6 +1859,7 @@ class TemplateDatabase {
     return this.withoutMutationEvents(() => this.executeTransaction(() => {
       const templateMap = this.buildTemplateSyncMap();
       const templateNameMap = this.buildTemplateSyncNameMap();
+      const activeRemoteTemplateNameMap = this.buildActiveRemoteTemplateNameMap(templates);
       const interactionMap = this.buildInteractionSyncMap();
       let templateChanged = false;
       let interactionChanged = false;
@@ -1841,10 +1867,14 @@ class TemplateDatabase {
       templates.forEach((template) => {
         const normalized = this.normalizeSyncTemplate(template);
         if (!normalized.sync_id) return;
+        const normalizedName = this.normalizeTemplateNameKey(normalized.name);
+        if (normalized.deleted_at && normalizedName && activeRemoteTemplateNameMap.has(normalizedName)) {
+          return;
+        }
         let existing = templateMap.get(normalized.sync_id);
         let matchedByName = false;
-        if (!existing && normalized.name) {
-          existing = templateNameMap.get(normalized.name.toLowerCase().trim());
+        if (!existing && normalizedName) {
+          existing = templateNameMap.get(normalizedName);
           matchedByName = Boolean(existing);
         }
         if (existing && matchedByName && normalized.deleted_at) return;
@@ -1856,15 +1886,17 @@ class TemplateDatabase {
         if (existing) {
           this.updateSyncedTemplate(existing.id, resolvedTemplate);
           templateMap.set(normalized.sync_id, { ...existing, ...resolvedTemplate });
-          if (resolvedTemplate.name) {
-            templateNameMap.set(resolvedTemplate.name.toLowerCase().trim(), { ...existing, ...resolvedTemplate });
+          const resolvedName = this.normalizeTemplateNameKey(resolvedTemplate.name);
+          if (resolvedName) {
+            templateNameMap.set(resolvedName, { ...existing, ...resolvedTemplate });
           }
         } else {
           const newId = this.insertSyncedTemplate(resolvedTemplate);
           const newRow = { id: newId, ...resolvedTemplate };
           templateMap.set(normalized.sync_id, newRow);
-          if (resolvedTemplate.name) {
-            templateNameMap.set(resolvedTemplate.name.toLowerCase().trim(), newRow);
+          const resolvedName = this.normalizeTemplateNameKey(resolvedTemplate.name);
+          if (resolvedName) {
+            templateNameMap.set(resolvedName, newRow);
           }
         }
         templateChanged = true;
@@ -2036,7 +2068,7 @@ class TemplateDatabase {
     `).all();
     return rows.reduce((acc, row) => {
       if (row.name) {
-        acc.set(String(row.name).toLowerCase().trim(), row);
+        acc.set(this.normalizeTemplateNameKey(row.name), row);
       }
       return acc;
     }, new Map());

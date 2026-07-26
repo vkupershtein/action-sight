@@ -95,24 +95,25 @@ test('applySyncSnapshot matches existing templates by name to avoid duplicate ac
     assert.ok(match);
     assert.equal(match.id, local.id);
     assert.equal(match.sync_id, 'custom-alpha-remote-id');
-    assert.equal(match.prompt, 'Local prompt');
+    assert.equal(match.prompt, 'Remote updated prompt');
   } finally {
     cleanup();
   }
 });
 
-test('applySyncSnapshot preserves local template fields on name conflict while linking remote sync id', () => {
+test('applySyncSnapshot applies remote template fields on name conflict while preserving local hotkey', () => {
   const { db, cleanup } = createTestDb();
   try {
     const local = db.addTemplate({
       name: 'Conflict Action',
       prompt: 'Local prompt',
+      templateHotkey: 'CommandOrControl+Shift+9',
       allowPreSendInput: true,
       allowScreenshotInput: true,
-      allowImageInput: true,
-      allowPdfInput: true,
-      enableWebSearch: true,
-      reasoningEffort: 'high'
+      allowImageInput: false,
+      allowPdfInput: false,
+      enableWebSearch: false,
+      reasoningEffort: 'low'
     });
 
     const remoteSnapshot = {
@@ -120,13 +121,14 @@ test('applySyncSnapshot preserves local template fields on name conflict while l
         {
           sync_id: 'remote-conflict-id',
           name: 'Conflict Action',
-          prompt: 'Remote prompt should not win',
+          prompt: 'Remote prompt should win',
           allow_pre_send_input: 0,
-          allow_screenshot_input: 0,
-          allow_image_input: 0,
-          allow_pdf_input: 0,
-          enable_web_search: 0,
-          reasoning_effort: null,
+          allow_screenshot_input: 1,
+          allow_image_input: 1,
+          allow_pdf_input: 1,
+          enable_web_search: 1,
+          reasoning_effort: 'high',
+          template_hotkey: 'CommandOrControl+6',
           updated_at: new Date(Date.now() + 10000).toISOString()
         }
       ]
@@ -138,13 +140,14 @@ test('applySyncSnapshot preserves local template fields on name conflict while l
     assert.ok(match);
     assert.equal(match.id, local.id);
     assert.equal(match.sync_id, 'remote-conflict-id');
-    assert.equal(match.prompt, 'Local prompt');
-    assert.equal(match.allow_pre_send_input, true);
+    assert.equal(match.prompt, 'Remote prompt should win');
+    assert.equal(match.allow_pre_send_input, false);
     assert.equal(match.allow_screenshot_input, true);
     assert.equal(match.allow_image_input, true);
     assert.equal(match.allow_pdf_input, true);
     assert.equal(match.enable_web_search, true);
     assert.equal(match.reasoning_effort, 'high');
+    assert.equal(match.template_hotkey, 'CommandOrControl+Shift+9');
   } finally {
     cleanup();
   }
@@ -174,6 +177,71 @@ test('applySyncSnapshot does not apply delete tombstones through name-only fallb
     assert.ok(row);
     assert.equal(row.deleted_at, null);
     assert.notEqual(row.sync_id, 'remote-deleted-template');
+  } finally {
+    cleanup();
+  }
+});
+
+test('applySyncSnapshot ignores deleted remote name match when an active remote replacement exists', () => {
+  const { db, cleanup } = createTestDb();
+  try {
+    const local = db.addTemplate({
+      name: 'Replacement Action',
+      prompt: 'Local prompt'
+    });
+    const deletedTimestamp = new Date(Date.now() + 10000).toISOString();
+    const activeTimestamp = new Date(Date.now() + 20000).toISOString();
+
+    db.applySyncSnapshot({
+      templates: [
+        {
+          sync_id: 'remote-deleted-template',
+          name: 'Replacement Action',
+          prompt: 'Old remote prompt',
+          deleted_at: deletedTimestamp,
+          updated_at: deletedTimestamp
+        },
+        {
+          sync_id: 'remote-active-template',
+          name: 'Replacement Action',
+          prompt: 'New remote prompt',
+          allow_pre_send_input: 1,
+          enable_web_search: 1,
+          updated_at: activeTimestamp
+        }
+      ]
+    });
+
+    const row = db.getTemplate(local.id, { includeDeleted: true });
+    assert.ok(row);
+    assert.equal(row.deleted_at, null);
+    assert.equal(row.sync_id, 'remote-active-template');
+    assert.equal(row.prompt, 'New remote prompt');
+    assert.equal(row.allow_pre_send_input, true);
+    assert.equal(row.enable_web_search, true);
+  } finally {
+    cleanup();
+  }
+});
+
+test('insertSyncedTemplate does not copy remote hotkey values', () => {
+  const { db, cleanup } = createTestDb();
+  try {
+    db.applySyncSnapshot({
+      templates: [
+        {
+          sync_id: 'remote-inserted-template',
+          name: 'Imported Action',
+          prompt: 'Imported prompt',
+          template_hotkey: 'CommandOrControl+7',
+          updated_at: '2026-07-26T12:00:00.000Z'
+        }
+      ]
+    });
+
+    const row = db.getTemplateByName('Imported Action');
+    assert.ok(row);
+    assert.equal(row.template_hotkey, null);
   } finally {
     cleanup();
   }
