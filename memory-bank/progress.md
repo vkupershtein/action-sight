@@ -57,6 +57,13 @@ Functional and stable with cross-platform compatibility for Windows and macOS.
   - Added sync engine with boot/manual/resume/debounced background triggers.
   - Added tombstone-based soft deletes for sync-enabled template/history deletion propagation.
   - Added settings UI and IPC for Cloud Sync status/connect/disconnect/manual sync.
+- Implemented Version 2 Google Drive sync with event-log interaction history syncing:
+  - Added interaction event export (`exportInteractionEventsSince`) and idempotent replay (`applyInteractionEvents`) in `TemplateDatabase` ([electron/database.js](file:///D:/Projects/PromptCatcher/prompt-catcher/electron/database.js)).
+  - Preserved original timestamps during replays and bypassed local sync-triggers using context-aware event suppression.
+  - Implemented event log segment downloading, chronological replay, and sequential uploading with automatic 1 MB size rollover in `SyncEngine` ([electron/sync-engine.js](file:///D:/Projects/PromptCatcher/prompt-catcher/electron/sync-engine.js)).
+  - Implemented version 1 to version 2 legacy format migration, ignoring legacy remote interaction history to protect database integrity.
+  - Handled large backlog local catch-ups by automatically segmenting mutations into batched chunks.
+  - Added comprehensive unit tests in `database-sync.test.js` and `sync-engine.test.js` to verify event logging, segmenting, timestamp preservation, and migration.
 
 - Throttled reasoning-delta updates during LLM response streaming:
   - Added a 250ms update throttle inside `consumeFullStream` ([ai-provider-client.js](file:///D:/Projects/PromptCatcher/prompt-catcher/electron/ai-provider-client.js)) to limit the frequency of transient thinking updates.

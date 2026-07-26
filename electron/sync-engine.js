@@ -186,34 +186,80 @@ class SyncEngine {
     this.broadcastStatus();
 
     try {
+      const accessToken = await this.provider.getAccessToken();
       const remoteManifest = await this.provider.readManifest();
       const remoteRevision = typeof remoteManifest?.revision === 'string' ? remoteManifest.revision : null;
-      let remoteSnapshot = null;
+      const lastSyncAt = this.db.getSetting('sync_last_sync_at') || null;
+
       let appliedRemoteChanges = false;
       let appliedInteractionChanges = false;
 
+      const remoteVersion = remoteManifest ? (remoteManifest.version || 1) : 2;
+      const isLegacyMigration = remoteManifest && remoteVersion === 1;
+
+      let remoteSnapshot = null;
       if (remoteManifest) {
         remoteSnapshot = await this.provider.downloadSnapshot();
-        const applyResult = this.db.applySyncSnapshot(remoteSnapshot || {}, {
+        const templatesApplyResult = this.db.applySyncSnapshot({
+          templates: remoteSnapshot?.templates || []
+        }, {
           remoteRevision
         });
-        appliedRemoteChanges = Boolean(applyResult?.templateChanged || applyResult?.interactionChanged);
-        appliedInteractionChanges = Boolean(applyResult?.interactionChanged);
+        if (templatesApplyResult?.templateChanged) {
+          appliedRemoteChanges = true;
+        }
+      }
+
+      let existingSegments = [];
+      if (remoteManifest && remoteManifest.interactionSegments) {
+        existingSegments = remoteManifest.interactionSegments;
+      }
+
+      if (remoteManifest && !isLegacyMigration && existingSegments.length > 0) {
+        const segmentsToDownload = existingSegments.filter(seg => {
+          if (!lastSyncAt) return true;
+          return new Date(seg.lastUpdatedAt) > new Date(lastSyncAt);
+        });
+
+        for (const seg of segmentsToDownload) {
+          const segmentData = await this.provider.readJsonFile(seg.fileName, accessToken);
+          if (segmentData && Array.isArray(segmentData.events)) {
+            const replayResult = this.db.applyInteractionEvents(segmentData.events);
+            if (replayResult && replayResult.appliedCount > 0) {
+              appliedRemoteChanges = true;
+              appliedInteractionChanges = true;
+            }
+          }
+        }
       }
 
       const localSnapshot = this.db.exportSyncSnapshot();
+      const localTemplates = Array.isArray(localSnapshot.templates) ? localSnapshot.templates : [];
+
+      const localEventsQueryTime = isLegacyMigration ? null : lastSyncAt;
+      const localEvents = this.db.exportInteractionEventsSince(localEventsQueryTime, this.db.getSyncClientId());
+
+      const updatedSegments = await this.segmentAndUploadEvents(localEvents, existingSegments, accessToken);
+
       const nextRevision = randomUUID();
+      const totalInteractionCount = this.db.getSyncInteractionCount();
+
       const manifest = {
         format: 'promptcatcher.sync.snapshot',
-        version: 1,
+        version: 2,
         revision: nextRevision,
         updatedAt: new Date().toISOString(),
         updatedBy: this.db.getSyncClientId(),
-        templateCount: Array.isArray(localSnapshot.templates) ? localSnapshot.templates.length : 0,
-        interactionCount: Array.isArray(localSnapshot.interactions) ? localSnapshot.interactions.length : 0
+        templateCount: localTemplates.length,
+        interactionCount: totalInteractionCount,
+        interactionSegments: updatedSegments
       };
+
       const snapshot = {
-        ...localSnapshot,
+        format: 'promptcatcher.sync.snapshot',
+        version: 2,
+        exportedAt: new Date().toISOString(),
+        templates: localTemplates,
         revision: nextRevision
       };
 
@@ -264,6 +310,90 @@ class SyncEngine {
       return this.getStatus();
     }
   }
+
+  /**
+   * Segment local events and upload them to Google Drive.
+   * @param {Array<object>} localEvents
+   * @param {Array<object>} existingSegments
+   * @param {string} accessToken
+   * @returns {Promise<Array<object>>}
+   */
+  async segmentAndUploadEvents(localEvents, existingSegments, accessToken) {
+    const segments = [...existingSegments];
+    if (localEvents.length === 0) {
+      return segments;
+    }
+
+    let activeSegmentIndex = segments.findIndex((s) => !s.isFull);
+    let activeSegment = activeSegmentIndex >= 0 ? segments[activeSegmentIndex] : null;
+    let activeEvents = [];
+
+    if (activeSegment) {
+      try {
+        const data = await this.provider.readJsonFile(activeSegment.fileName, accessToken);
+        activeEvents = data && Array.isArray(data.events) ? data.events : [];
+      } catch (error) {
+        console.error(`[SyncEngine] Fatal: Failed to read active segment ${activeSegment.fileName}:`, error);
+        throw error;
+      }
+    }
+
+    let currentEvents = [...activeEvents];
+    let eventIndex = 0;
+    const maxSegmentSize = 1024 * 1024;
+
+    const getSegmentSize = (events) => JSON.stringify({ events }).length;
+
+    while (eventIndex < localEvents.length) {
+      if (!activeSegment) {
+        const nextNum = String(segments.length + 1).padStart(3, '0');
+        const fileName = `interactions_segment_${nextNum}.json`;
+        activeSegment = {
+          fileName,
+          firstEventAt: localEvents[eventIndex].timestamp,
+          lastUpdatedAt: localEvents[eventIndex].timestamp,
+          sizeBytes: 0,
+          isFull: false
+        };
+        segments.push(activeSegment);
+        activeSegmentIndex = segments.length - 1;
+        currentEvents = [];
+      }
+
+      while (eventIndex < localEvents.length) {
+        const event = localEvents[eventIndex];
+        const newEvents = [...currentEvents, event];
+        if (currentEvents.length > 0 && getSegmentSize(newEvents) > maxSegmentSize) {
+          activeSegment.isFull = true;
+          activeSegment.sizeBytes = getSegmentSize(currentEvents);
+          activeSegment.lastUpdatedAt = currentEvents[currentEvents.length - 1].timestamp;
+
+          await this.provider.writeJsonFile(activeSegment.fileName, {
+            segmentId: activeSegment.fileName,
+            events: currentEvents
+          }, accessToken);
+
+          activeSegment = null;
+          break;
+        } else {
+          currentEvents.push(event);
+          activeSegment.lastUpdatedAt = event.timestamp;
+          eventIndex++;
+        }
+      }
+    }
+
+    if (activeSegment) {
+      activeSegment.sizeBytes = getSegmentSize(currentEvents);
+      await this.provider.writeJsonFile(activeSegment.fileName, {
+        segmentId: activeSegment.fileName,
+        events: currentEvents
+      }, accessToken);
+    }
+
+    return segments;
+  }
+
 
   /**
    * Refresh in-memory status from storage and provider state.

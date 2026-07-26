@@ -18,9 +18,11 @@ function createDbMock(initialSettings = {}) {
     templates: [],
     interactions: []
   }];
+  let appliedEventsList = [];
 
   return {
     appliedSnapshots,
+    appliedEventsList,
     getSetting(key) {
       return settings.has(key) ? settings.get(key) : null;
     },
@@ -62,6 +64,9 @@ function createDbMock(initialSettings = {}) {
         mutationListener(event);
       }
     },
+    getSyncInteractionCount() {
+      return 1;
+    },
     exportSyncSnapshot() {
       return exportedSnapshots[exportedSnapshots.length - 1];
     },
@@ -74,6 +79,13 @@ function createDbMock(initialSettings = {}) {
         templateChanged: Array.isArray(snapshot?.templates) && snapshot.templates.length > 0,
         interactionChanged: Array.isArray(snapshot?.interactions) && snapshot.interactions.length > 0
       };
+    },
+    exportInteractionEventsSince(sinceTimestamp) {
+      return [];
+    },
+    applyInteractionEvents(events) {
+      appliedEventsList.push(...events);
+      return { appliedCount: events.length };
     }
   };
 }
@@ -87,6 +99,7 @@ function createProviderMock() {
     manifest: null,
     snapshot: null,
     uploads: [],
+    writtenFiles: {},
     authenticateCalls: 0,
     disconnectCalls: 0,
     getConnectionStatus() {
@@ -110,7 +123,20 @@ function createProviderMock() {
     },
     async uploadSnapshot(payload) {
       this.uploads.push(payload);
+      this.manifest = payload?.manifest || null;
+      this.snapshot = payload?.snapshot || null;
       return { revision: payload?.manifest?.revision || '' };
+    },
+    async getAccessToken() {
+      return 'mock-access-token';
+    },
+    async readJsonFile(fileName, accessToken) {
+      if (fileName === 'snapshot.json') return this.snapshot;
+      if (fileName === 'manifest.json') return this.manifest;
+      return this.writtenFiles[fileName] || null;
+    },
+    async writeJsonFile(fileName, data, accessToken) {
+      this.writtenFiles[fileName] = data;
     }
   };
 }
@@ -167,3 +193,138 @@ test('handleMutationEvent schedules sync only for completed interactions', async
 
   assert.deepEqual(scheduledReasons, ['boot', 'interaction:completed', 'template:upsert']);
 });
+
+test('runSync handles version 2 event-log syncing with segments', async () => {
+  const db = createDbMock({
+    sync_enabled: 'true',
+    sync_provider: 'google-drive',
+    sync_google_refresh_token: 'encrypted',
+    sync_last_sync_at: '2026-07-26T11:00:00Z'
+  });
+  const provider = createProviderMock();
+  provider.manifest = {
+    format: 'promptcatcher.sync.snapshot',
+    version: 2,
+    revision: 'remote-2',
+    updatedAt: '2026-07-26T12:00:00Z',
+    interactionCount: 1,
+    interactionSegments: [
+      {
+        fileName: 'interactions_segment_001.json',
+        firstEventAt: '2026-07-26T12:00:00Z',
+        lastUpdatedAt: '2026-07-26T12:00:00Z',
+        sizeBytes: 150,
+        isFull: false
+      }
+    ]
+  };
+  provider.snapshot = {
+    templates: []
+  };
+
+  provider.writtenFiles['interactions_segment_001.json'] = {
+    segmentId: 'interactions_segment_001.json',
+    events: [
+      {
+        type: 'upsert',
+        conversation_id: 'conversation-1',
+        turn_index: 1,
+        timestamp: '2026-07-26T12:00:00Z',
+        data: {
+          prompt_text: 'Remote interaction text',
+          updated_at: '2026-07-26T12:00:00Z'
+        }
+      }
+    ]
+  };
+
+  db.exportInteractionEventsSince = (sinceTimestamp) => {
+    assert.equal(sinceTimestamp, '2026-07-26T11:00:00Z');
+    return [
+      {
+        type: 'upsert',
+        conversation_id: 'conversation-1',
+        turn_index: 2,
+        timestamp: '2026-07-26T13:00:00Z',
+        data: {
+          prompt_text: 'Local reply text',
+          updated_at: '2026-07-26T13:00:00Z'
+        }
+      }
+    ];
+  };
+
+  const engine = new SyncEngine({ db, provider });
+  const status = await engine.runSync({ reason: 'manual', interactive: true });
+
+  assert.equal(db.appliedEventsList.length, 1);
+  assert.equal(db.appliedEventsList[0].conversation_id, 'conversation-1');
+  assert.equal(db.appliedEventsList[0].data.prompt_text, 'Remote interaction text');
+
+  assert.equal(provider.uploads.length, 1);
+  const uploadedManifest = provider.uploads[0].manifest;
+  assert.equal(uploadedManifest.version, 2);
+  assert.equal(uploadedManifest.interactionSegments.length, 1);
+  assert.equal(uploadedManifest.interactionSegments[0].fileName, 'interactions_segment_001.json');
+
+  const uploadedSegmentData = provider.writtenFiles['interactions_segment_001.json'];
+  assert.equal(uploadedSegmentData.events.length, 2);
+  assert.equal(uploadedSegmentData.events[1].data.prompt_text, 'Local reply text');
+
+  assert.equal(status.connected, true);
+  assert.equal(status.syncing, false);
+});
+
+test('runSync aborts and reports error on active segment read failure', async () => {
+  const db = createDbMock({
+    sync_enabled: 'true',
+    sync_provider: 'google-drive',
+    sync_google_refresh_token: 'encrypted',
+    sync_last_sync_at: '2026-07-26T11:00:00Z'
+  });
+
+  const provider = createProviderMock();
+  provider.manifest = {
+    format: 'promptcatcher.sync.snapshot',
+    version: 2,
+    revision: 'rev-remote-1',
+    interactionSegments: [
+      {
+        fileName: 'interactions_segment_001.json',
+        lastUpdatedAt: '2026-07-26T12:00:00Z',
+        isFull: false
+      }
+    ]
+  };
+  provider.snapshot = { templates: [] };
+
+  provider.readJsonFile = async (fileName) => {
+    if (fileName === 'interactions_segment_001.json') {
+      throw new Error('Transient read error');
+    }
+    return null;
+  };
+
+  db.exportInteractionEventsSince = (sinceTimestamp) => {
+    return [
+      {
+        type: 'upsert',
+        conversation_id: 'conversation-1',
+        turn_index: 2,
+        timestamp: '2026-07-26T13:00:00Z',
+        data: {
+          prompt_text: 'Local reply text',
+          updated_at: '2026-07-26T13:00:00Z'
+        }
+      }
+    ];
+  };
+
+  const engine = new SyncEngine({ db, provider });
+  const status = await engine.runSync({ reason: 'manual', interactive: true });
+
+  assert.equal(status.state, 'error');
+  assert.match(status.lastError, /Transient read error/);
+  assert.equal(provider.uploads.length, 0);
+});
+
