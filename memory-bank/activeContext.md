@@ -41,6 +41,10 @@ Maintaining stability and packaging capabilities after implementing full Windows
 - Cloud sync template merge now treats missing/null `reasoning_effort` from older devices as `none`, repairs legacy local schemas that still mark `templates.reasoning_effort` as `NOT NULL`, and preserves current-device template content fields when a remote template only conflicts by name while still linking the remote `sync_id`.
 - Cloud sync template merge now treats active remote same-name templates as replacements for deleted same-name remote rows during the same sync pass, making delete-then-recreate-on-another-device converge to one active template instead of an order-dependent delete.
 - Same-name template conflicts with different `sync_id` now allow the winning remote template to replace local prompt/settings fields while keeping the local `template_hotkey`; remotely synced inserts still never import a hotkey and leave `template_hotkey` empty on the receiving device.
+- Database timestamp handling for syncable rows now avoids ambiguous SQLite bare timestamps during normal app writes and trigger-driven updates:
+  - local template/interaction inserts write explicit ISO-8601 UTC timestamps with `Z`,
+  - timestamp auto-update triggers now write ISO UTC strings instead of `CURRENT_TIMESTAMP`'s bare `YYYY-MM-DD HH:MM:SS` format,
+  - normalized template and interaction getters convert legacy bare SQLite timestamps back to UTC ISO before renderer/sync consumers use them.
 - Sync observability is now stronger in the main process:
   - `electron/sync-engine.js` logs initialization state, boot scheduling decisions, mutation-trigger decisions, sync-run lifecycle, manifest/snapshot/event-segment processing, revision-conflict retry, and final error state.
   - `electron/google-drive-sync-provider.js` logs provider configuration visibility, connection status, OAuth/auth-token steps, Drive file lookup/download/write operations, and refresh-token storage/decryption state.

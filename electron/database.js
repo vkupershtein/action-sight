@@ -6,6 +6,7 @@ const path = require('path');
 const BUNDLED_TEMPLATE_CATALOG_PATH = path.join(__dirname, '..', 'src', 'renderer', 'config', 'prompt-templates.json');
 const SQLITE_UTC_TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?$/;
 const ISO_NO_ZONE_TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?$/;
+const SQLITE_ISO_UTC_NOW = "STRFTIME('%Y-%m-%dT%H:%M:%fZ', 'now')";
 const DEFAULT_TEMPLATE_HOTKEY_CANDIDATES = process.platform === 'darwin'
   ? [
       'Control+1',
@@ -110,7 +111,7 @@ class TemplateDatabase {
       AFTER UPDATE ON settings
       WHEN NEW.updated_at = OLD.updated_at
       BEGIN
-        UPDATE settings SET updated_at = CURRENT_TIMESTAMP WHERE key = NEW.key;
+        UPDATE settings SET updated_at = ${SQLITE_ISO_UTC_NOW} WHERE key = NEW.key;
       END
     `;
     
@@ -132,7 +133,7 @@ class TemplateDatabase {
       AFTER UPDATE ON templates
       WHEN NEW.updated_at = OLD.updated_at
       BEGIN
-        UPDATE templates SET updated_at = CURRENT_TIMESTAMP WHERE id = NEW.id;
+        UPDATE templates SET updated_at = ${SQLITE_ISO_UTC_NOW} WHERE id = NEW.id;
       END
     `;
     
@@ -175,7 +176,7 @@ class TemplateDatabase {
       AFTER UPDATE ON interactions
       WHEN NEW.updated_at = OLD.updated_at
       BEGIN
-        UPDATE interactions SET updated_at = CURRENT_TIMESTAMP WHERE id = NEW.id;
+        UPDATE interactions SET updated_at = ${SQLITE_ISO_UTC_NOW} WHERE id = NEW.id;
       END
     `;
 
@@ -218,6 +219,7 @@ class TemplateDatabase {
 
   addTemplate(template) {
     this.assertTemplateNameAvailable(template?.name);
+    const timestamp = this.getCurrentTimestampIso();
     const stmt = this.db.prepare(`
       INSERT INTO templates (
         sync_id,
@@ -231,9 +233,11 @@ class TemplateDatabase {
         enable_web_search,
         reasoning_effort,
         deleted_at,
-        last_modified_by
+        last_modified_by,
+        created_at,
+        updated_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     
     const normalized = this.normalizeTemplateInput(template);
@@ -254,7 +258,9 @@ class TemplateDatabase {
       normalized.enable_web_search,
       normalized.reasoning_effort,
       null,
-      normalized.last_modified_by || syncClientId
+      normalized.last_modified_by || syncClientId,
+      timestamp,
+      timestamp
     );
     const created = this.getTemplate(info.lastInsertRowid, { includeDeleted: true });
     this.emitMutationEvent('template', 'upsert', created);
@@ -263,9 +269,10 @@ class TemplateDatabase {
 
   updateTemplate(id, template) {
     this.assertTemplateNameAvailable(template?.name, id);
+    const nextUpdatedAt = this.normalizeOptionalTimestamp(template?.updated_at ?? template?.updatedAt) || this.getCurrentTimestampIso();
     const stmt = this.db.prepare(`
       UPDATE templates 
-      SET name = ?, prompt = ?, template_hotkey = ?, allow_pre_send_input = ?, allow_screenshot_input = ?, allow_image_input = ?, allow_pdf_input = ?, enable_web_search = ?, reasoning_effort = ?, deleted_at = ?, last_modified_by = ?, updated_at = COALESCE(?, updated_at)
+      SET name = ?, prompt = ?, template_hotkey = ?, allow_pre_send_input = ?, allow_screenshot_input = ?, allow_image_input = ?, allow_pdf_input = ?, enable_web_search = ?, reasoning_effort = ?, deleted_at = ?, last_modified_by = ?, updated_at = ?
       WHERE id = ?
     `);
     
@@ -283,7 +290,7 @@ class TemplateDatabase {
       normalized.reasoning_effort,
       normalized.deleted_at ?? null,
       normalized.last_modified_by ?? this.getSyncClientId(),
-      normalized.updated_at ?? null,
+      nextUpdatedAt,
       id
     );
     const updated = this.getTemplate(id, { includeDeleted: true });
@@ -330,6 +337,7 @@ class TemplateDatabase {
   }
 
   addInteraction(interaction) {
+    const timestamp = this.getCurrentTimestampIso();
     const stmt = this.db.prepare(`
       INSERT INTO interactions (
         conversation_id,
@@ -343,9 +351,11 @@ class TemplateDatabase {
         status,
         error,
         deleted_at,
-        last_modified_by
+        last_modified_by,
+        created_at,
+        updated_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     const info = stmt.run(
@@ -360,7 +370,9 @@ class TemplateDatabase {
       interaction.status || 'pending',
       interaction.error ?? null,
       interaction.deleted_at ?? null,
-      interaction.last_modified_by ?? this.getSyncClientId()
+      interaction.last_modified_by ?? this.getSyncClientId(),
+      this.normalizeOptionalTimestamp(interaction.created_at) || timestamp,
+      this.normalizeOptionalTimestamp(interaction.updated_at) || timestamp
     );
 
     const created = this.getInteraction(info.lastInsertRowid, { includeDeleted: true });
@@ -371,6 +383,10 @@ class TemplateDatabase {
   updateInteraction(id, updates) {
     const fields = [];
     const values = [];
+    const nextUpdates = {
+      ...updates,
+      updated_at: this.normalizeOptionalTimestamp(updates?.updated_at) || this.getCurrentTimestampIso()
+    };
 
     const allowed = {
       template_id: 'template_id',
@@ -389,9 +405,9 @@ class TemplateDatabase {
     };
 
     Object.keys(allowed).forEach((key) => {
-      if (key in updates) {
+      if (key in nextUpdates) {
         fields.push(`${allowed[key]} = ?`);
-        values.push(updates[key]);
+        values.push(nextUpdates[key]);
       }
     });
 
@@ -412,12 +428,12 @@ class TemplateDatabase {
       WHERE id = ?
         ${includeDeleted ? '' : 'AND deleted_at IS NULL'}
     `);
-    return stmt.get(id);
+    return this.normalizeInteractionRow(stmt.get(id));
   }
 
   getInteractions(limit = 50) {
     const stmt = this.db.prepare('SELECT * FROM interactions WHERE deleted_at IS NULL ORDER BY created_at DESC LIMIT ?');
-    return stmt.all(limit);
+    return stmt.all(limit).map((row) => this.normalizeInteractionRow(row));
   }
 
   /**
@@ -680,7 +696,7 @@ class TemplateDatabase {
         datetime(created_at) DESC,
         id DESC
     `);
-    return stmt.all(...normalizedIds);
+    return stmt.all(...normalizedIds).map((row) => this.normalizeInteractionRow(row));
   }
 
   /**
@@ -700,7 +716,7 @@ class TemplateDatabase {
         datetime(created_at) ASC,
         id ASC
     `);
-    return stmt.all(conversationId);
+    return stmt.all(conversationId).map((row) => this.normalizeInteractionRow(row));
   }
 
   deleteInteraction(id) {
@@ -1472,6 +1488,8 @@ class TemplateDatabase {
       allow_image_input: this.fromDbBool(template.allow_image_input),
       allow_pdf_input: this.fromDbBool(template.allow_pdf_input),
       enable_web_search: this.fromDbBool(template.enable_web_search),
+      created_at: this.normalizeOptionalTimestamp(template.created_at),
+      updated_at: this.normalizeOptionalTimestamp(template.updated_at),
       deleted_at: this.normalizeOptionalTimestamp(template.deleted_at),
       last_modified_by: this.normalizeOptionalString(template.last_modified_by),
       templateHotkey: this.normalizeTemplateHotkey(template.template_hotkey),
@@ -1483,6 +1501,22 @@ class TemplateDatabase {
       reasoningEffort: template.reasoning_effort !== undefined ? template.reasoning_effort : null,
       deletedAt: this.normalizeOptionalTimestamp(template.deleted_at),
       lastModifiedBy: this.normalizeOptionalString(template.last_modified_by)
+    };
+  }
+
+  /**
+   * Normalize one persisted interaction row for renderer and sync consumption.
+   * @param {object} interaction
+   * @returns {object|null}
+   */
+  normalizeInteractionRow(interaction) {
+    if (!interaction) return interaction;
+    return {
+      ...interaction,
+      deleted_at: this.normalizeOptionalTimestamp(interaction.deleted_at),
+      last_modified_by: this.normalizeOptionalString(interaction.last_modified_by),
+      created_at: this.normalizeOptionalTimestamp(interaction.created_at),
+      updated_at: this.normalizeOptionalTimestamp(interaction.updated_at)
     };
   }
 
