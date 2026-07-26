@@ -46,6 +46,14 @@ Maintaining stability and packaging capabilities after implementing full Windows
 - Google Drive refresh-token failures with provider message `invalid_grant` are now treated as revoked/expired authorization:
   - the app clears the stored refresh token automatically,
   - sync moves to a reconnect-required state instead of repeatedly appearing connected with a permanently failing token refresh.
+- Added a standalone PowerShell diagnostic utility at `scripts/download-google-drive-sync-files.ps1`:
+  - reuses the repo's Google OAuth client id/secret from environment, `.env`, or `build/google-drive-oauth-config.json`,
+  - runs a browser OAuth flow outside the Electron app,
+  - lists hidden `appDataFolder` files and optionally downloads them locally for sync inspection.
+- Added a standalone PowerShell cleanup utility at `scripts/delete-google-drive-sync-files.ps1`:
+  - reuses the same Google OAuth config,
+  - lists hidden `appDataFolder` sync files,
+  - deletes them only after explicit `DELETE` confirmation unless `-Force` is used.
 
 ## Active Architecture Context
 
