@@ -1117,6 +1117,11 @@ class TemplateDatabase {
     });
   }
 
+  getSyncInteractionCount() {
+    const row = this.db.prepare('SELECT COUNT(*) as count FROM interactions WHERE deleted_at IS NULL').get();
+    return Number(row?.count || 0);
+  }
+
   getTemplateCount() {
     const row = this.db.prepare('SELECT COUNT(*) as count FROM templates').get();
     return Number(row?.count || 0);
@@ -1847,8 +1852,17 @@ class TemplateDatabase {
           : normalized;
         if (existing) {
           this.updateSyncedTemplate(existing.id, resolvedTemplate);
+          templateMap.set(normalized.sync_id, { ...existing, ...resolvedTemplate });
+          if (resolvedTemplate.name) {
+            templateNameMap.set(resolvedTemplate.name.toLowerCase().trim(), { ...existing, ...resolvedTemplate });
+          }
         } else {
-          this.insertSyncedTemplate(resolvedTemplate);
+          const newId = this.insertSyncedTemplate(resolvedTemplate);
+          const newRow = { id: newId, ...resolvedTemplate };
+          templateMap.set(normalized.sync_id, newRow);
+          if (resolvedTemplate.name) {
+            templateNameMap.set(resolvedTemplate.name.toLowerCase().trim(), newRow);
+          }
         }
         templateChanged = true;
       });
@@ -1862,8 +1876,10 @@ class TemplateDatabase {
         if (!shouldApply) return;
         if (existing) {
           this.updateSyncedInteraction(existing.id, normalized);
+          interactionMap.set(key, { ...existing, ...normalized });
         } else {
-          this.insertSyncedInteraction(normalized);
+          const newId = this.insertSyncedInteraction(normalized);
+          interactionMap.set(key, { id: newId, ...normalized });
         }
         interactionChanged = true;
       });
@@ -2129,7 +2145,7 @@ class TemplateDatabase {
   /**
    * Insert one synced template row while preserving local-only hotkey settings.
    * @param {object} row
-   * @returns {void}
+   * @returns {number}
    */
   insertSyncedTemplate(row) {
     const stmt = this.db.prepare(`
@@ -2151,7 +2167,7 @@ class TemplateDatabase {
       )
       VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
-    stmt.run(
+    const info = stmt.run(
       row.sync_id,
       row.name,
       row.prompt,
@@ -2166,6 +2182,7 @@ class TemplateDatabase {
       row.created_at,
       row.updated_at
     );
+    return Number(info.lastInsertRowid);
   }
 
   /**
@@ -2201,7 +2218,7 @@ class TemplateDatabase {
   /**
    * Insert one synced interaction row.
    * @param {object} row
-   * @returns {void}
+   * @returns {number}
    */
   insertSyncedInteraction(row) {
     const templateId = this.resolveTemplateIdForSync(row.template_name);
@@ -2224,7 +2241,7 @@ class TemplateDatabase {
       )
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
-    stmt.run(
+    const info = stmt.run(
       row.conversation_id,
       row.turn_index,
       templateId,
@@ -2240,6 +2257,7 @@ class TemplateDatabase {
       row.created_at,
       row.updated_at
     );
+    return Number(info.lastInsertRowid);
   }
 
   /**
@@ -2272,6 +2290,112 @@ class TemplateDatabase {
       row.updated_at,
       id
     );
+  }
+
+  /**
+   * Export interaction events modified after a given timestamp.
+   * @param {string|null} sinceTimestamp
+   * @param {string|null} localClientId
+   * @returns {Array<object>}
+   */
+  exportInteractionEventsSince(sinceTimestamp, localClientId) {
+    const normalized = this.normalizeOptionalTimestamp(sinceTimestamp);
+    const client = this.normalizeOptionalString(localClientId);
+    let rows;
+    if (normalized) {
+      if (client) {
+        rows = this.db.prepare(`
+          SELECT *
+          FROM interactions
+          WHERE datetime(updated_at) > datetime(?)
+            AND (last_modified_by IS NULL OR last_modified_by = ?)
+          ORDER BY datetime(updated_at) ASC, turn_index ASC
+        `).all(normalized, client);
+      } else {
+        rows = this.db.prepare(`
+          SELECT *
+          FROM interactions
+          WHERE datetime(updated_at) > datetime(?)
+          ORDER BY datetime(updated_at) ASC, turn_index ASC
+        `).all(normalized);
+      }
+    } else {
+      if (client) {
+        rows = this.db.prepare(`
+          SELECT *
+          FROM interactions
+          WHERE last_modified_by IS NULL OR last_modified_by = ?
+          ORDER BY datetime(updated_at) ASC, turn_index ASC
+        `).all(client);
+      } else {
+        rows = this.db.prepare(`
+          SELECT *
+          FROM interactions
+          ORDER BY datetime(updated_at) ASC, turn_index ASC
+        `).all();
+      }
+    }
+
+    return rows.map((row) => ({
+      type: 'upsert',
+      conversation_id: row.conversation_id,
+      turn_index: Number(row.turn_index),
+      timestamp: this.normalizeOptionalTimestamp(row.updated_at) || this.getCurrentTimestampIso(),
+      data: {
+        template_name: row.template_name ?? null,
+        model: row.model,
+        prompt_text: row.prompt_text,
+        input_text: row.input_text ?? null,
+        response_text: row.response_text ?? null,
+        status: row.status ?? 'completed',
+        error: row.error ?? null,
+        deleted_at: this.normalizeOptionalTimestamp(row.deleted_at),
+        last_modified_by: this.normalizeOptionalString(row.last_modified_by),
+        created_at: this.normalizeOptionalTimestamp(row.created_at),
+        updated_at: this.normalizeOptionalTimestamp(row.updated_at)
+      }
+    }));
+  }
+
+  /**
+   * Apply remote interaction events locally.
+   * @param {Array<object>} events
+   * @returns {{appliedCount: number}}
+   */
+  applyInteractionEvents(events = []) {
+    if (!Array.isArray(events) || events.length === 0) {
+      return { appliedCount: 0 };
+    }
+
+    return this.withoutMutationEvents(() => this.executeTransaction(() => {
+      const interactionMap = this.buildInteractionSyncMap();
+      let appliedCount = 0;
+
+      events.forEach((event) => {
+        if (event.type !== 'upsert') return;
+        const merged = event.data
+          ? { ...event.data, conversation_id: event.conversation_id, turn_index: event.turn_index }
+          : event;
+        const normalized = this.normalizeSyncInteraction(merged);
+        const key = this.buildInteractionSyncKey(normalized.conversation_id, normalized.turn_index);
+        if (!key) return;
+
+        const existing = interactionMap.get(key);
+        const shouldApply = !existing || this.shouldApplyRemoteRecord(existing, normalized);
+        if (!shouldApply) return;
+
+        if (existing) {
+          this.updateSyncedInteraction(existing.id, normalized);
+          interactionMap.set(key, { ...existing, ...normalized });
+        } else {
+          const newId = this.insertSyncedInteraction(normalized);
+          interactionMap.set(key, { id: newId, ...normalized });
+        }
+        appliedCount++;
+      });
+
+      return { appliedCount };
+    }));
   }
 
   /**

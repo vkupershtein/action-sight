@@ -1,57 +1,60 @@
-# Sync Feature: Google Drive Snapshot Sync
+# Sync Feature: Google Drive Sync (Version 2)
 
 ## Scope
 
-- Phase 1 sync covers templates and interaction history only.
-- Device-local settings remain local: OpenRouter key, Google refresh token, hotkeys, launch-at-login, theme, default template pin, provider override settings.
+- **Templates:** Synced using the snapshot-based model via `snapshot.json`. The template count is small, so full-snapshot replacement remains highly efficient.
+- **Interactions (History):** Synced using a transaction/event-log replay model. Individual events are recorded and segmented into multiple files once they exceed size thresholds.
+- **Device-Local Settings:** Remain local-only (OpenRouter keys, theme, hotkeys, default pin).
+
+---
 
 ## Core Model
 
-- Templates now carry:
-  - `sync_id`
-  - `deleted_at`
-  - `last_modified_by`
-- Interactions now carry:
-  - `deleted_at`
-  - `last_modified_by`
-- Deletes are soft deletes when sync is enabled.
+### Templates
+- Carry `sync_id`, `deleted_at`, and `last_modified_by`.
+- Deletes are soft deletes (tombstones).
+- Merge is snapshot-based and resolves names/conflicts.
 
-## Sync Flow
+### Interactions
+- Sync-enabled deletes are soft deletes (`deleted_at` is set to the deletion timestamp).
+- Events are represented as full-row upserts in the transaction log segments.
+- Sync replication runs within a context-aware bypass flag (`withoutMutationEvents`), which suppresses local mutation event emission during replay to prevent sync feedback loops.
+- Local SQLite FTS5 triggers continue to run during replay, ensuring the local search index stays in sync.
 
-- `google-drive-sync-provider.js` owns Google OAuth PKCE and Drive `appDataFolder` file IO.
-- `sync-engine.js` owns status, debounced scheduling, pull/merge/push, optimistic revision conflict retry, and quit-time best-effort flush.
-- Snapshot format is JSON-based:
-  - `manifest.json`
-  - `snapshot.json`
+---
 
-## Merge Rules
+## Sync Flow & Rollover Logic
 
-- Templates merge by `sync_id` (with fallback to matching existing local templates by normalized `name` if `sync_id` differs, preventing template duplication across devices).
-- For template name-only conflicts during sync, the current device keeps its existing content fields (`prompt`, input/search toggles, reasoning effort, and other action settings) while the remote `sync_id` is linked for future dedupe.
-- Missing or null remote `reasoning_effort` values from older snapshots are normalized to `none` during sync import.
-- Catalog seed templates maintain deterministic `sync_id`s derived from catalog template IDs (`chat-basic`, `translation-service`, etc.).
-- Interactions merge by `(conversation_id, turn_index)`. Synced interactions resolve local `template_id` by matching `template_name` to active local templates.
-- Conflict policy is `updated_at` last-write-wins.
-- Tombstones win over older live rows.
-- Template hotkeys are local-only and are not part of remote snapshot state.
+1. **Manifest and ETag Concurrency:**
+   - The engine reads `manifest.json` from the Google Drive `appDataFolder`.
+   - Uses optimistic concurrency checks via Google Drive revisions/ETags to manage concurrent uploads.
 
-## UI/IPC
+2. **Incoming Replays (Downloads):**
+   - The client compares its local `sync_last_sync_at` timestamp ($T$) with the `lastUpdatedAt` field of segments in `manifest.json`.
+   - Only segments where `lastUpdatedAt > T` are downloaded and applied.
+   - Events in the segments are replayed chronologically.
+   - **Timestamp Preservation:** Original timestamps (`created_at` and `updated_at`) of remote events are written directly into the local SQLite database.
 
-- Main process exposes:
-  - `sync-get-status`
-  - `sync-connect-google`
-  - `sync-disconnect`
-  - `sync-run-now`
-- Main process broadcasts:
-  - `sync-status-changed`
-  - `sync-data-changed`
-- Settings modal owns the Cloud Sync controls and the manual-sync overlay.
+3. **Outgoing Changes (Uploads):**
+   - The client queries local interaction mutations where `updated_at > T` and the `last_modified_by` matches the local client ID (or is null), preventing replayed remote events from being re-exported and uploaded.
+   - The client downloads the active segment (where `isFull: false` in the manifest). A read error on the active segment is treated as a fatal failure, aborting the sync run immediately to prevent overwriting existing remote segment files.
+   - Events are appended to the active segment.
+   - If the active segment's size exceeds **1 MB** after appending, it is marked as full (`isFull = true`), uploaded to Drive, and a new sequentially numbered segment is created.
+   - The client uploads updated segment files and the new `manifest.json`, resolving the `interactionCount` by querying the active interaction count directly from the local database.
 
-## Configuration Assumption
+---
 
-- Google OAuth client id and client secret are resolved from:
-  - `PROMPTCATCHER_GOOGLE_CLIENT_ID` and `PROMPTCATCHER_GOOGLE_CLIENT_SECRET`
-  - or local `.env` during dev/build prep
-  - or optional `build/google-drive-oauth-config.json` (`clientId`/`googleClientId` and `clientSecret`/`googleClientSecret`)
-- Packaged build preparation now embeds both `clientId` and `clientSecret` into `build/google-drive-oauth-config.json` when available from env or `.env`, and preserves any existing values in that file when no override is supplied.
-- The settings Connect button is intentionally clickable even when config is missing so the user receives an explicit error instead of a silent disabled no-op.
+## Legacy Format Migration
+
+To protect the local database from chronologically-corrupted records created by the old snapshot format:
+1. **Detection:** If `manifest.json` has `version: 1` or is missing version metadata, it is recognized as legacy.
+2. **Discarding Remote History:** The old interaction list in the legacy `snapshot.json` is discarded and ignored (not merged locally).
+3. **Migration:** Local templates are merged. The client converts local interactions into initial events, uploads them starting at `interactions_segment_001.json`, and writes a new version 2 `manifest.json`. The provider then cleans up space by uploading a template-only `snapshot.json`.
+
+---
+
+## Large Local catch-up (Initial Sync / Long Offline)
+
+If a client has a massive backlog of local unsynced interactions:
+1. **Batched Event Segmenting:** Unsynced events are divided into chunks (max 500 events or ~500 KB per chunk).
+2. **Rollover Loop:** The client fills the active segment to its limit, allocates remaining chunks to new numbered segments (e.g. `interactions_segment_002.json`), and uploads all segments in a single batch.

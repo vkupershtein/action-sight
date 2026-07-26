@@ -245,3 +245,142 @@ test('deduplicateTemplatesOnStartup merges duplicate templates and relinks inter
     cleanup();
   }
 });
+
+test('exportInteractionEventsSince and applyInteractionEvents support version 2 sync', () => {
+  const { db, cleanup } = createTestDb();
+  try {
+    const timestamp1 = '2026-07-26T12:00:00.000Z';
+    const timestamp2 = '2026-07-26T12:05:00.000Z';
+
+    db.insertSyncedInteraction({
+      conversation_id: 'conv-test-1',
+      turn_index: 1,
+      template_name: 'Action 1',
+      model: 'model-a',
+      prompt_text: 'hello',
+      status: 'completed',
+      last_modified_by: 'local-client-id',
+      created_at: timestamp1,
+      updated_at: timestamp1
+    });
+
+    db.insertSyncedInteraction({
+      conversation_id: 'conv-test-1',
+      turn_index: 2,
+      template_name: 'Action 1',
+      model: 'model-a',
+      prompt_text: 'follow up',
+      status: 'completed',
+      last_modified_by: 'local-client-id',
+      created_at: timestamp2,
+      updated_at: timestamp2
+    });
+
+    const allEvents = db.exportInteractionEventsSince(null);
+    assert.equal(allEvents.length, 2);
+    assert.equal(allEvents[0].conversation_id, 'conv-test-1');
+    assert.equal(allEvents[0].turn_index, 1);
+    assert.equal(allEvents[0].data.prompt_text, 'hello');
+    assert.equal(allEvents[0].data.created_at, timestamp1);
+
+    const sinceEvents = db.exportInteractionEventsSince('2026-07-26T12:02:00.000Z');
+    assert.equal(sinceEvents.length, 1);
+    assert.equal(sinceEvents[0].turn_index, 2);
+    assert.equal(sinceEvents[0].data.prompt_text, 'follow up');
+
+    const remoteTimestamp = '2026-07-26T12:10:00.000Z';
+    const remoteEvents = [
+      {
+        type: 'upsert',
+        conversation_id: 'conv-test-1',
+        turn_index: 3,
+        timestamp: remoteTimestamp,
+        data: {
+          template_name: 'Action 1',
+          model: 'model-a',
+          prompt_text: 'remote turn',
+          status: 'completed',
+          last_modified_by: 'remote-client-id',
+          created_at: remoteTimestamp,
+          updated_at: remoteTimestamp
+        }
+      }
+    ];
+
+    const result = db.applyInteractionEvents(remoteEvents);
+    assert.equal(result.appliedCount, 1);
+
+    // Verify client ID filtering: only local events are exported when filtered
+    const filteredEvents = db.exportInteractionEventsSince(null, 'local-client-id');
+    assert.equal(filteredEvents.length, 2);
+    assert.ok(!filteredEvents.some(event => event.turn_index === 3));
+
+    // Verify when no client ID filter is set, all events (including remote replayed) are exported
+    const unfilteredEvents = db.exportInteractionEventsSince(null, null);
+    assert.equal(unfilteredEvents.length, 3);
+
+    const turns = db.getInteractionsByConversationId('conv-test-1');
+    assert.equal(turns.length, 3);
+    assert.equal(turns[2].turn_index, 3);
+    assert.equal(turns[2].prompt_text, 'remote turn');
+    assert.equal(turns[2].created_at, remoteTimestamp);
+    assert.equal(turns[2].updated_at, remoteTimestamp);
+
+    const olderRemoteEvents = [
+      {
+        type: 'upsert',
+        conversation_id: 'conv-test-1',
+        turn_index: 3,
+        timestamp: '2026-07-26T12:09:00.000Z',
+        data: {
+          template_name: 'Action 1',
+          model: 'model-a',
+          prompt_text: 'older text should not win',
+          status: 'completed',
+          created_at: '2026-07-26T12:09:00.000Z',
+          updated_at: '2026-07-26T12:09:00.000Z'
+        }
+      }
+    ];
+
+    const resultOlder = db.applyInteractionEvents(olderRemoteEvents);
+    assert.equal(resultOlder.appliedCount, 0);
+
+    const turnsAfterOlder = db.getInteractionsByConversationId('conv-test-1');
+    assert.equal(turnsAfterOlder[2].prompt_text, 'remote turn');
+
+    // Verify batch deduplication and conflict resolution within a single batch
+    const duplicateEvents = [
+      {
+        type: 'upsert',
+        conversation_id: 'conv-test-1',
+        turn_index: 4,
+        timestamp: '2026-07-26T12:20:00.000Z',
+        data: {
+          prompt_text: 'first edit',
+          updated_at: '2026-07-26T12:20:00.000Z'
+        }
+      },
+      {
+        type: 'upsert',
+        conversation_id: 'conv-test-1',
+        turn_index: 4,
+        timestamp: '2026-07-26T12:21:00.000Z',
+        data: {
+          prompt_text: 'second edit',
+          updated_at: '2026-07-26T12:21:00.000Z'
+        }
+      }
+    ];
+
+    const duplicateResult = db.applyInteractionEvents(duplicateEvents);
+    assert.equal(duplicateResult.appliedCount, 2);
+
+    const turnsAfterDup = db.getInteractionsByConversationId('conv-test-1');
+    assert.equal(turnsAfterDup.length, 4);
+    assert.equal(turnsAfterDup[3].turn_index, 4);
+    assert.equal(turnsAfterDup[3].prompt_text, 'second edit');
+  } finally {
+    cleanup();
+  }
+});
