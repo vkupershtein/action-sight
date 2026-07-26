@@ -150,6 +150,35 @@ test('applySyncSnapshot preserves local template fields on name conflict while l
   }
 });
 
+test('applySyncSnapshot does not apply delete tombstones through name-only fallback', () => {
+  const { db, cleanup } = createTestDb();
+  try {
+    const local = db.addTemplate({
+      name: 'Delete Conflict Action',
+      prompt: 'Local prompt'
+    });
+
+    db.applySyncSnapshot({
+      templates: [
+        {
+          sync_id: 'remote-deleted-template',
+          name: 'Delete Conflict Action',
+          prompt: 'Remote prompt',
+          deleted_at: '2026-07-26T12:00:00.000Z',
+          updated_at: '2026-07-26T12:00:00.000Z'
+        }
+      ]
+    });
+
+    const row = db.getTemplate(local.id, { includeDeleted: true });
+    assert.ok(row);
+    assert.equal(row.deleted_at, null);
+    assert.notEqual(row.sync_id, 'remote-deleted-template');
+  } finally {
+    cleanup();
+  }
+});
+
 test('applySyncSnapshot defaults null reasoning effort to none for legacy schemas', () => {
   const { db, cleanup } = createLegacyReasoningSchemaDb();
   try {
@@ -380,6 +409,22 @@ test('exportInteractionEventsSince and applyInteractionEvents support version 2 
     assert.equal(turnsAfterDup.length, 4);
     assert.equal(turnsAfterDup[3].turn_index, 4);
     assert.equal(turnsAfterDup[3].prompt_text, 'second edit');
+  } finally {
+    cleanup();
+  }
+});
+
+test('normalizeOptionalTimestamp treats timezone-less SQLite timestamps as UTC', () => {
+  const { db, cleanup } = createTestDb();
+  try {
+    const exported = db.normalizeOptionalTimestamp('2026-07-26 12:26:58');
+    assert.equal(exported, '2026-07-26T12:26:58.000Z');
+
+    const isoWithoutZone = db.normalizeOptionalTimestamp('2026-07-26T10:35:44.000');
+    assert.equal(isoWithoutZone, '2026-07-26T10:35:44.000Z');
+
+    const alreadyUtc = db.normalizeOptionalTimestamp('2026-07-26T10:35:44.000Z');
+    assert.equal(alreadyUtc, '2026-07-26T10:35:44.000Z');
   } finally {
     cleanup();
   }

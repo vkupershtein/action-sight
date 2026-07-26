@@ -4,6 +4,8 @@ const fs = require('fs');
 const path = require('path');
 
 const BUNDLED_TEMPLATE_CATALOG_PATH = path.join(__dirname, '..', 'src', 'renderer', 'config', 'prompt-templates.json');
+const SQLITE_UTC_TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?$/;
+const ISO_NO_ZONE_TIMESTAMP_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?$/;
 const DEFAULT_TEMPLATE_HOTKEY_CANDIDATES = process.platform === 'darwin'
   ? [
       'Control+1',
@@ -1386,8 +1388,8 @@ class TemplateDatabase {
    */
   mergeSyncedTemplateConflict(localRow, remoteRow) {
     const local = this.normalizeExistingTemplateForSync(localRow);
-    const remoteUpdatedAt = Date.parse(remoteRow?.updated_at || '');
-    const localUpdatedAt = Date.parse(local?.updated_at || '');
+    const remoteUpdatedAt = this.parseTimestampToMillis(remoteRow?.updated_at);
+    const localUpdatedAt = this.parseTimestampToMillis(local?.updated_at);
     const safeRemote = Number.isNaN(remoteUpdatedAt) ? 0 : remoteUpdatedAt;
     const safeLocal = Number.isNaN(localUpdatedAt) ? 0 : localUpdatedAt;
     const resolvedUpdatedAt = new Date(Math.max(safeRemote, safeLocal, Date.now())).toISOString();
@@ -1845,6 +1847,7 @@ class TemplateDatabase {
           existing = templateNameMap.get(normalized.name.toLowerCase().trim());
           matchedByName = Boolean(existing);
         }
+        if (existing && matchedByName && normalized.deleted_at) return;
         const shouldApply = !existing || this.shouldApplyRemoteRecord(existing, normalized);
         if (!shouldApply) return;
         const resolvedTemplate = existing && matchedByName
@@ -2127,8 +2130,8 @@ class TemplateDatabase {
    * @returns {boolean}
    */
   shouldApplyRemoteRecord(localRow, remoteRow) {
-    const localUpdatedAt = Date.parse(localRow?.updated_at || '');
-    const remoteUpdatedAt = Date.parse(remoteRow?.updated_at || '');
+    const localUpdatedAt = this.parseTimestampToMillis(localRow?.updated_at);
+    const remoteUpdatedAt = this.parseTimestampToMillis(remoteRow?.updated_at);
     const safeLocal = Number.isNaN(localUpdatedAt) ? 0 : localUpdatedAt;
     const safeRemote = Number.isNaN(remoteUpdatedAt) ? 0 : remoteUpdatedAt;
     if (safeRemote > safeLocal) return true;
@@ -2418,9 +2421,31 @@ class TemplateDatabase {
     if (typeof value !== 'string') return null;
     const trimmed = value.trim();
     if (!trimmed) return null;
-    const parsed = Date.parse(trimmed);
+    const parsed = this.parseTimestampToMillis(trimmed);
     if (Number.isNaN(parsed)) return null;
     return new Date(parsed).toISOString();
+  }
+
+  /**
+   * Parse one timestamp string into epoch milliseconds.
+   * Bare SQLite timestamps are treated as UTC, not local time.
+   * @param {unknown} value
+   * @returns {number}
+   */
+  parseTimestampToMillis(value) {
+    if (typeof value !== 'string') return Number.NaN;
+    const trimmed = value.trim();
+    if (!trimmed) return Number.NaN;
+
+    if (SQLITE_UTC_TIMESTAMP_PATTERN.test(trimmed)) {
+      return Date.parse(trimmed.replace(' ', 'T') + 'Z');
+    }
+
+    if (ISO_NO_ZONE_TIMESTAMP_PATTERN.test(trimmed)) {
+      return Date.parse(trimmed + 'Z');
+    }
+
+    return Date.parse(trimmed);
   }
 
   /**
