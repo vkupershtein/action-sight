@@ -1,89 +1,59 @@
-﻿# Product Context: PromptCatcher
+# Product Context: PromptCatcher
 
 ## Why This Project Exists
-
-Users often need to improve, rewrite, or translate text while working in other apps. The traditional flow is slow and disruptive:
-
-1. Copy text.
-2. Switch to a chatbot site.
+Users often need to improve, rewrite, or translate text while working in other apps. The traditional workflow is slow and disruptive:
+1. Copy text from the active application.
+2. Switch to a web browser or chatbot app.
 3. Paste text and write a prompt.
-4. Wait for a response.
+4. Wait for the response.
 5. Copy the output.
-6. Switch back and paste.
+6. Switch back to the original application and paste.
 
-PromptCatcher removes this friction with a modal workflow and a global hotkey so users stay in their current app.
+PromptCatcher removes this friction with a global hotkey and an embedded modal workflow so users can query LLMs and replace selected text without leaving their active application.
 
-## Current Approach (February 2026)
-
-- Responses are generated via the OpenRouter API (no WebView automation).
-- Users store their own OpenRouter key locally, encrypted using Windows DPAPI.
-- Requests stream into the response review modal.
-- A best-free model option and provider shortcuts are available in the model picker.
+## Current Approach
+- Responses are generated via the OpenRouter API using direct streaming (no slower WebView browser automation).
+- Users configure their own OpenRouter API key, which is encrypted locally using the OS credential manager (via Electron `safeStorage`).
+- Streamed responses appear in an editable review panel.
+- Users can choose from a wide range of models (including a default "best-free" model option and provider shortcuts).
 
 ## Problems Being Solved
+1. Context-switching overhead and workflow disruption.
+2. Repetitive prompt writing for common editing tasks.
+3. Multi-step manual copy/paste workflows.
+4. Intrusive window management.
+5. Lack of control over the final output before replacing original text.
+6. Need for a fast, local-first utility supporting attachments and web search.
 
-1. Context switching overhead.
-2. Repetitive prompt writing.
-3. Manual copy/paste workflow.
-4. Intrusive window switching.
-5. Lack of control over final output.
-6. Need for a fast, reliable workflow that supports attachments and streaming.
+## How It Works
 
-## How It Should Work
+### Setup Phase (One-time)
+1. Open PromptCatcher settings from the system tray or menu.
+2. Add an OpenRouter API key.
+3. Choose a default model.
+4. Import or create custom prompt templates.
 
-### Setup phase (one-time)
+### Usage Phase
+1. Select text in any active application (e.g., text editor, browser, email client).
+2. Press the global hotkey (`Control+Space` / `Command+Space`).
+3. If a default template is pinned, it runs immediately. Otherwise, select a template from the list.
+4. The response streams into the review workspace. The user can review, edit, or type follow-up questions.
+5. Click "Replace" to paste the final text back into the source application, or "Continue" to open the full chat.
 
-1. Open PromptCatcher from the system tray.
-2. Add an OpenRouter API key in Settings.
-3. Choose a default model in the main window.
-4. Create or import templates.
-
-### Usage phase (repeated)
-
-1. Select text in any application.
-2. Press the global hotkey.
-3. If a default template is pinned, it runs immediately. Otherwise select a template.
-4. Response review modal streams output and allows edits.
-5. Replace the original text or open the main window to continue.
-
-### Template capabilities
-
-- `{{input}}` placeholder to inject composed input text.
-- Parameter placeholders like `{{Tone: Formal, Casual}}`.
-- Optional pre-send input mode to gather typed text, selected text, and optional image/PDF attachments before first send.
-- Optional web search mode per template.
+### Template Capabilities
+- `{{input}}` placeholder to dynamically inject the active selection.
+- Custom parameter placeholders (e.g., `{{Tone: Formal, Casual}}`).
+- Optional pre-send input mode to customize text and attachments before sending.
+- Optional screenshot capture mode.
+- Optional web search orchestration.
 
 ## Key User Experience Goals
-
-- Seamlessness: minimal context switching.
-- Non-intrusiveness: small modals, background operation.
-- Speed: hotkey to result in seconds.
-- Control: review and edit before replacing.
-- Reliability: consistent streaming and clear errors.
-
-## Target Users
-
-- Writers, editors, translators.
-- Developers and analysts who rewrite or explain text.
-- Business users drafting messages and summaries.
-- Anyone who repeatedly uses LLMs for text transforms.
+- **Seamlessness**: Minimal context switching.
+- **Speed**: Hotkey to final result in seconds.
+- **Control**: Ability to review, modify, and refine the AI's response before pasting.
+- **Reliability**: Smooth streaming, clear error diagnostics, and robust clipboard restoration.
 
 ## Success Criteria
-
-1. Users can apply AI transformations without leaving their current app.
-2. Common tasks become one-hotkey operations.
-3. Responses stream reliably and are editable.
-4. Setup is simple and local-first.
-
-## Current Limitations and Considerations
-
-- Windows-only due to native automation module.
-- Requires an OpenRouter API key and network access.
-- API costs apply based on the selected model.
-- Native module compilation can be a hurdle for some users.
-
-## Project History
-
-- 2025: WebView automation for ChatGPT and Gemini.
-- Feb 2026: Migration to OpenRouter API for reliability and streaming.
-- Feb 2026: Added model selection, history UI, and attachment support.
+- Common editing/translation tasks become one-hotkey operations.
+- Responses stream reliably and are fully editable in place.
+- Deletions and additions propagate seamlessly across synced devices.
