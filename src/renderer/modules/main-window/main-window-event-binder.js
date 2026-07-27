@@ -160,6 +160,7 @@ export class MainWindowEventBinder {
       const railHistoryBtn = this.documentRef.getElementById('railHistoryBtn');
       const historySearchInput = this.documentRef.getElementById('railHistorySearchInput');
       const settingsBtn = this.documentRef.getElementById('settingsBtn');
+      const syncStatusPill = this.documentRef.getElementById('syncStatusPill');
       const connectStatusPill = this.documentRef.getElementById('connectStatusPill');
       const themeToggleBtn = this.documentRef.getElementById('themeToggleBtn');
       const newChatToolbarBtn = this.documentRef.getElementById('newChatToolbarBtn');
@@ -192,6 +193,10 @@ export class MainWindowEventBinder {
 
       this._listen(settingsBtn, 'click', () => {
         void deps.openSettingsModal();
+      });
+
+      this._listen(syncStatusPill, 'click', () => {
+        void deps.openSettingsModal({ section: 'cloud-sync' });
       });
 
       this._listen(connectStatusPill, 'click', () => {
@@ -475,6 +480,15 @@ export class MainWindowEventBinder {
 
       this._bindIpcListener(() => this.electronAPI.onOpenRouterAuthChanged, () => {
         void deps.refreshConnectStatus();
+      });
+
+      this._bindIpcListener(() => this.electronAPI.onSyncStatusChanged, (status) => {
+        void deps.refreshSyncStatusPill(status);
+      });
+
+      this._bindIpcListener(() => this.electronAPI.onSyncDataChanged, () => {
+        void deps.refreshTemplates();
+        void deps.refreshHistoryList(deps.getActiveHistoryQuery());
       });
 
       this._bindIpcListener(() => this.electronAPI.onAppThemeChanged, () => {

@@ -1397,13 +1397,75 @@ export class MainWindowController {
       const isConnected = status?.hasKey || false;
       statusDot.style.background = isConnected ? 'var(--green)' : 'var(--red)';
       statusText.textContent = isConnected ? 'Connected' : 'Not Connected';
-      statusPill.style.background = isConnected ? 'var(--green-soft)' : 'rgba(243,139,168,0.12)';
+      statusPill.style.background = isConnected ? 'var(--green-soft)' : 'var(--red-soft)';
       statusPill.style.color = isConnected ? 'var(--green)' : 'var(--red)';
     } catch {
       statusDot.style.background = 'var(--red)';
       statusText.textContent = 'Not Connected';
-      statusPill.style.background = 'rgba(243,139,168,0.12)';
+      statusPill.style.background = 'var(--red-soft)';
       statusPill.style.color = 'var(--red)';
+    }
+  }
+
+  /**
+   * Refresh sync status indicator text and colors.
+   * @param {object} [status] - Optional pre-fetched or event-emitted status object.
+   * @returns {Promise<void>}
+   */
+  async refreshSyncStatusPill(status = null) {
+    const statusPill = document.getElementById('syncStatusPill');
+    const statusDot = document.getElementById('syncStatusDot');
+    const statusText = document.getElementById('syncStatusText');
+    if (!statusPill || !statusDot || !statusText) return;
+
+    try {
+      if (!status) {
+        status = await window.electronAPI.getSyncStatus();
+      }
+
+      statusDot.classList.remove('pulsing');
+
+      if (!status?.configured || !status?.syncEnabled) {
+        statusDot.style.background = 'var(--grey)';
+        statusText.textContent = 'Sync Off';
+        statusPill.style.background = 'var(--grey-soft)';
+        statusPill.style.color = 'var(--grey)';
+        statusPill.title = 'Google Drive sync is not configured or disabled. Click to open settings.';
+      } else if (status?.syncing) {
+        statusDot.style.background = 'var(--yellow)';
+        statusDot.classList.add('pulsing');
+        statusText.textContent = 'Syncing...';
+        statusPill.style.background = 'var(--yellow-soft)';
+        statusPill.style.color = 'var(--yellow)';
+        statusPill.title = 'Syncing actions and history with Google Drive...';
+      } else if (status?.lastError) {
+        statusDot.style.background = 'var(--red)';
+        statusText.textContent = 'Sync Error';
+        statusPill.style.background = 'var(--red-soft)';
+        statusPill.style.color = 'var(--red)';
+        statusPill.title = `Sync error: ${status.lastError}. Click to open settings.`;
+      } else if (status?.connected) {
+        statusDot.style.background = 'var(--green)';
+        statusText.textContent = 'Synced';
+        statusPill.style.background = 'var(--green-soft)';
+        statusPill.style.color = 'var(--green)';
+        statusPill.title = status.lastSyncAt
+          ? `Synced. Last sync: ${new Date(status.lastSyncAt).toLocaleString()}.`
+          : 'Synced. Ready to sync.';
+      } else {
+        statusDot.style.background = 'var(--grey)';
+        statusText.textContent = 'Sync Off';
+        statusPill.style.background = 'var(--grey-soft)';
+        statusPill.style.color = 'var(--grey)';
+        statusPill.title = 'Google Drive is not connected. Click to open settings.';
+      }
+    } catch (error) {
+      statusDot.style.background = 'var(--red)';
+      statusDot.classList.remove('pulsing');
+      statusText.textContent = 'Sync Error';
+      statusPill.style.background = 'var(--red-soft)';
+      statusPill.style.color = 'var(--red)';
+      statusPill.title = error?.message || 'Failed to load sync status.';
     }
   }
 
@@ -2184,6 +2246,7 @@ export class MainWindowController {
         });
       },
       refreshConnectStatus: () => this.refreshConnectStatus(),
+      refreshSyncStatusPill: (status) => this.refreshSyncStatusPill(status),
       renderThemeToggle: () => this.renderThemeToggle(),
       getModelSelectionUpdatedEventName,
       handleModelSelectionUpdated: (modelId) => this.syncParamsPopoverModelSelection(modelId),
@@ -2231,6 +2294,7 @@ export class MainWindowController {
     await this.refreshTemplates();
     await this.refreshHistoryList('');
     await this.refreshConnectStatus();
+    await this.refreshSyncStatusPill();
     await this.refreshHotkeyChip();
     await this.renderStatusBarVersion();
     this.renderThemeToggle();
