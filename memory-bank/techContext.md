@@ -1,127 +1,113 @@
 # Technical Context: PromptCatcher
 
 ## Technology Stack
-
-- Electron 28 (desktop runtime).
-- JavaScript (ES6 modules, no TypeScript).
-- SQLite via `better-sqlite3`.
-- Vercel AI SDK v6 (`ai`) with OpenRouter provider (`@openrouter/ai-sdk-provider`) for chat streaming and tool-calling.
-- Google Drive sync uses direct REST calls through Node `fetch` plus Google OAuth 2.0 PKCE; no additional Google SDK dependency is required.
-- AI SDK v6 tool-calling control uses `stopWhen` / `stepCountIs(...)` for multi-step flows; PromptCatcher's adaptive web-search first pass intentionally stays on default single-step behavior.
-- AI SDK emits a warning when `system` messages are passed inside `messages`; PromptCatcher now resolves this by mapping system content into the dedicated `system` option and setting non-system turns in `messages`.
-- Direct OpenRouter HTTP remains for OAuth exchange and `/v1/models` catalog/prewarm endpoints.
-- Native Windows automation via `win-automation` (C++ addon).
-- Logging via `electron-log`.
+- **Desktop Runtime**: Electron 28
+- **Language**: JavaScript (ES6 modules, no TypeScript compiler)
+- **Database**: SQLite via `better-sqlite3`
+- **AI/LLM Client**: Vercel AI SDK v6 (`ai`) and OpenRouter provider (`@openrouter/ai-sdk-provider`)
+- **Cloud Sync**: Google Drive API (via direct Node `fetch` calls, no heavy Google Client SDK) and Google OAuth 2.0 PKCE
+- **System Automation**: Native C++ addon (`win-automation`) on Windows; AppleScript execution on macOS
+- **Logging**: `electron-log`
 
 ## Development Environment
-
-- Windows 10/11, macOS 10.15+ (Catalina and later).
-- Node.js 18+ recommended (Electron 28 runtime).
-- Visual Studio Build Tools + Python 3 (Windows) or Xcode Command Line Tools (macOS) for native module compilation.
+- **Operating Systems**: Windows 10/11, macOS 10.15+ (Catalina and later)
+- **Node.js**: Version 18+ (ensures Electron ABI compatibility)
+- **Build Requirements**: Visual Studio Build Tools + Python 3 (Windows) or Xcode Command Line Tools (macOS) for native `better-sqlite3` and `win-automation` compilation.
 
 ## Project Structure
-
 ```
 prompt-catcher/
-  electron/
-    main.js
-    global-settings-manager.js
-    preload.js
-    workflow-manager.js
-    ai-provider-client.js
-    openrouter-dynamic-routing.js
-    openrouter-models.js
-    openrouter-settings.js
-    database.js
-    clipboard.js
-    prompt-template-config.js
-  src/renderer/
-    index.html
-    app.js
-    styles.css
-    template-selector.*
-    response-review.*
-    modules/
-    config/
-  memory-bank/
-  win-automation-native/
+  electron/                 # Main process modules
+    __tests__/              # Electron-run test suites
+    main.js                 # App entry point
+    database.js             # SQLite initialization & triggers
+    ai-provider-client.js   # LLM integration client
+    sync-engine.js          # Google Drive sync orchestrator
+    workflow-manager.js     # Modal/Review state coordinator
+    clipboard.js            # OS-specific copy/paste hooks
+  src/renderer/             # UI codebase
+    index.html              # Main entry layout
+    app.js                  # Composition root
+    styles.css              # Main design styles
+    modules/                # Renderer sub-services
+  win-automation-native/    # C++ Windows automation source
+  memory-bank/              # Project design/state docs
 ```
 
-## Scripts
+## Build & Test Scripts
+- `npm start` -> Starts the application via `electron-forge`.
+- `npm run dev` -> Runs Electron locally in development mode.
+- `npm run test` -> Runs all `electron/__tests__/*.test.js` tests via Electron-as-Node (`ELECTRON_RUN_AS_NODE=1`).
+- `npm run package` / `npm run make` -> Packages/compiles platform installers.
+- `npm run lint` / `npm run lint:fix` -> Runs ESLint checks.
 
-- `npm start` -> `electron-forge start`
-- `npm run dev` -> `electron . --dev`
-- `npm run test` -> runs all `electron/__tests__/*.test.js` through the Electron binary with `ELECTRON_RUN_AS_NODE=1`, keeping native-module ABI aligned with the app runtime
-- `npm run package` -> `electron-forge package`
-- `npm run make` -> `electron-forge make`
-- `npm run lint` -> `eslint .`
-- `npm run lint:fix` -> `eslint . --fix`
-
-If native modules fail to load:
-
-```
- npx electron-rebuild
-```
+---
 
 ## Data Storage
 
-### Database location
+### Database File
+Stored in the Electron standard application data folder (`app.getPath('userData')`) as `prompts.db`.
 
-- Stored in Electron `userData` as `prompts.db`.
+### Database Schema
 
-### Templates table
-
-```
-templates:
-  id, name, prompt,
-  allow_pre_send_input, allow_screenshot_input, allow_image_input, allow_pdf_input, enable_web_search,
-  created_at, updated_at
-```
-
-### Settings keys (selected)
-
-- `global_hotkey`
-- `default_template_id`
-- `ui_theme` (`light` or `dark`, default `light`)
-- `openrouter_api_key` (encrypted)
-- `selected_model`
-- `provider_model_overrides`
-- `openrouter_temperature`
-- `openrouter_max_tokens`
-- `sync_enabled`
-- `sync_provider`
-- `sync_client_id`
-- `sync_google_refresh_token` (encrypted)
-- `sync_last_sync_at`
-- `sync_last_remote_revision`
-- `sync_last_error`
-- legacy model resolution cache keys remain in settings storage but routing now uses OpenRouter routers directly (`openrouter/free` and `openrouter/auto`)
-
-### Interactions table
-
-```
-interactions:
-  id, conversation_id, turn_index,
-  template_id, template_name, model,
-  prompt_text, input_text, response_text,
-  status, error, created_at, updated_at
+#### 1. `templates`
+Stores prompt templates and their runtime flags/shortcuts.
+```sql
+CREATE TABLE templates (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  sync_id TEXT,                         -- Stable GUID for cloud sync
+  name TEXT NOT NULL,                   -- Unique template identifier
+  prompt TEXT NOT NULL,                 -- Prompt text with placeholders
+  template_hotkey TEXT DEFAULT NULL,    -- Global custom shortcut
+  allow_pre_send_input INTEGER DEFAULT 0,
+  allow_screenshot_input INTEGER DEFAULT 0,
+  allow_image_input INTEGER DEFAULT 0,
+  allow_pdf_input INTEGER DEFAULT 0,
+  enable_web_search INTEGER DEFAULT 0,
+  reasoning_effort TEXT DEFAULT NULL,   -- none, low, medium, high
+  deleted_at DATETIME DEFAULT NULL,     -- Soft delete tombstone
+  last_modified_by TEXT DEFAULT NULL,   -- Client tracking ID
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
 ```
 
-## Security Notes
+#### 2. `settings`
+Key-value store for configurations.
+```sql
+CREATE TABLE settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+```
+*Key entries:* `global_hotkey`, `default_template_id`, `ui_theme`, `openrouter_api_key` (encrypted), `sync_enabled`, `sync_google_refresh_token` (encrypted).
 
-- API keys are encrypted with Electron `safeStorage` (Windows DPAPI).
-- Renderer has context isolation; privileged operations go through IPC.
-- Attachments are read into memory and sent to OpenRouter as data URLs.
+#### 3. `interactions`
+Logs conversation turns.
+```sql
+CREATE TABLE interactions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  conversation_id TEXT,                 -- Links turns in a thread
+  turn_index INTEGER NOT NULL DEFAULT 1,
+  template_id INTEGER,
+  template_name TEXT,
+  model TEXT NOT NULL,
+  prompt_text TEXT NOT NULL,
+  input_text TEXT,
+  response_text TEXT,
+  status TEXT NOT NULL DEFAULT 'pending',
+  error TEXT,
+  deleted_at DATETIME DEFAULT NULL,     -- Soft delete tombstone
+  last_modified_by TEXT DEFAULT NULL,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+```
 
-## Constraints
+---
 
-- Requires Accessibility permissions on macOS for programmatic copy/paste automation.
-- Requires Screen Recording permissions on macOS for screenshots.
-- Requires network connectivity for OpenRouter.
-- Requires network connectivity and a configured Google OAuth client id for Drive sync.
-- Native module compilation required for dev setup (better-sqlite3, and win-automation on Windows).
-
-## Future Technical Considerations
-
-- Optional hosted backend for free/paid tier routing.
-- Developer code signing for macOS staging/production packaging.
+## Security & OS Constraints
+- **Key Encryption**: API keys and sync credentials are encrypted via Electron `safeStorage` (delegates to Windows DPAPI or macOS Keychain).
+- **macOS Permissions**: Requires OS-level *Accessibility* permissions for clipboard simulation, and *Screen Recording* permissions for screenshot snip overlays.
+- **Network Isolation**: Preload script enforces context isolation; renderer is sandboxed.
