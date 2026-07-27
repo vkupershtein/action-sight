@@ -22,6 +22,7 @@
 - Resolved attachment encoding compatibility from OpenRouter-style formats to standard AI SDK CoreMessage payloads.
 
 ### 3. Action Execution & Inputs
+- Polished toolbar UI: styled the ambiguous "New Chat" plus icon button as a standard, clear pill-shaped button with a text label matching other menubar elements.
 - Added template placeholders (`{{input}}` and parameters).
 - Added per-template hotkey registration.
 - Added screenshot capture snip overlay.
