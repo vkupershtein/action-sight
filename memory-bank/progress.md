@@ -43,6 +43,8 @@
 - Resolved remote sync template duplicates by using deterministic `sync_id` mapping.
 - Handled sync connection revoking by clearing refresh tokens upon `invalid_grant` detection.
 - Added standalone sync inspection/cleanup scripts.
+- Added a dynamic Cloud Sync status chip button to the main menubar header that reflects current sync states (Sync Off, Syncing..., Synced, Sync Error) and links directly to the Cloud Sync settings section.
+
 
 ## Known Gaps
 - Automated test coverage is still partial for complex multi-mode workflows.

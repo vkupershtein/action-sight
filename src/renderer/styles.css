@@ -790,14 +790,45 @@ body {
   background: var(--green);
 }
 
+@keyframes pulse-animation {
+  0% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.6);
+    opacity: 0.4;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.status-dot.pulsing {
+  animation: pulse-animation 1.5s infinite ease-in-out;
+}
+
 :root {
   --green: #16a34a;
   --green-soft: rgba(22, 163, 74, 0.08);
+  --red: #dc2626;
+  --red-soft: rgba(220, 38, 38, 0.08);
+  --yellow: #ca8a04;
+  --yellow-soft: rgba(202, 138, 4, 0.08);
+  --grey: #5f6b7a;
+  --grey-soft: rgba(95, 107, 122, 0.08);
 }
 
 :root[data-theme="dark"] {
   --green: #a6e3a1;
   --green-soft: rgba(166, 227, 161, 0.12);
+  --red: #f38ba8;
+  --red-soft: rgba(243, 139, 168, 0.12);
+  --yellow: #f9e2af;
+  --yellow-soft: rgba(249, 226, 175, 0.12);
+  --grey: #a6adc8;
+  --grey-soft: rgba(166, 172, 200, 0.12);
 }
 
 .shortcut-chip {
