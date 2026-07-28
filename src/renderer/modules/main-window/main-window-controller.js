@@ -2276,7 +2276,10 @@ export class MainWindowController {
     this.setupOnboardingListeners();
 
     try {
-      await window.electronAPI.checkOnboarding();
+      const onboardingResult = await window.electronAPI.checkOnboarding();
+      if (onboardingResult && !onboardingResult.onboardingShown) {
+        await window.electronAPI.checkAccessibilityPermission();
+      }
     } catch (err) {
       console.error('[MainWindow] Onboarding check failed:', err);
     }

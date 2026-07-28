@@ -1811,18 +1811,62 @@ ipcMain.handle('set-onboarding-seen', async (_event, seen) => {
   }
 });
 
+/**
+ * Check if onboarding has been seen and trigger it if not.
+ * @returns {Promise<{success: boolean, onboardingShown?: boolean, error?: string}>}
+ */
 ipcMain.handle('check-onboarding', async () => {
   try {
     const onboardingSeen = db.getSetting(SETTINGS_KEYS.ONBOARDING_SEEN);
     console.log('[Main] Onboarding status requested by renderer, currently seen:', onboardingSeen);
+    let onboardingShown = false;
     if ((onboardingSeen === null || onboardingSeen === undefined || onboardingSeen === '' || onboardingSeen === 'false') && mainWindow) {
       const hotkey = db.getSetting('global_hotkey') || 'CommandOrControl+Space';
       console.log('[Main] Triggering show-onboarding event to renderer, hotkey:', hotkey);
       mainWindow.webContents.send('show-onboarding', { hotkey });
+      onboardingShown = true;
     }
-    return { success: true };
+    return { success: true, onboardingShown };
   } catch (error) {
     console.error('Error checking onboarding:', error);
+    return { success: false, error: error.message };
+  }
+});
+
+/**
+ * Handle verification of macOS Accessibility permission.
+ * Prompts user to open System Settings if accessibility permission is not granted.
+ * @returns {Promise<{success: boolean, isTrusted: boolean}>}
+ */
+ipcMain.handle('check-accessibility-permission', async () => {
+  try {
+    if (process.platform !== 'darwin') {
+      return { success: true, isTrusted: true };
+    }
+
+    const { systemPreferences, dialog, shell } = require('electron');
+    const isTrusted = systemPreferences.isTrustedAccessibilityClient(false);
+
+    if (!isTrusted) {
+      const result = await dialog.showMessageBox({
+        type: 'info',
+        title: 'Accessibility Permission Required',
+        message: 'PromptCatcher requires Accessibility permissions to capture text and paste responses in other applications.',
+        detail: 'Click "Open Settings" to enable it, toggle the switch for PromptCatcher, and restart the application.',
+        buttons: ['Open Settings', 'Later'],
+        defaultId: 0,
+        cancelId: 1
+      });
+
+      if (result.response === 0) {
+        systemPreferences.isTrustedAccessibilityClient(true);
+        shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility');
+      }
+    }
+
+    return { success: true, isTrusted };
+  } catch (error) {
+    console.error('Error checking accessibility permission:', error);
     return { success: false, error: error.message };
   }
 });
