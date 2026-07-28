@@ -1,17 +1,14 @@
 # Active Context: PromptCatcher
 
 ## Current Focus
-- Condensing and cleaning up the `memory-bank` documentation to remove duplicate and outdated information, improving readability and maintenance overhead.
+- Verifying packaged macOS application functionality, including Keychain secure storage permissions and Accessibility assistive automation permissions.
 
-**Last Updated**: July 27, 2026
+**Last Updated**: July 28, 2026
 
 ## Active Task
-- [x] Streamline `projectbrief.md` to remove historical details.
-- [x] Streamline `productContext.md` to update cross-platform context and remove duplicated history.
-- [x] Clean up `activeContext.md` to focus strictly on active state, priorities, and immediate next steps.
-- [ ] Streamline `progress.md` by consolidating verbose logs of bug fixes into summarized feature milestones.
-- [ ] Refactor `systemPatterns.md` to refer to `techContext.md` for database schemas and remove redundant descriptions of past fixes.
-- [ ] Clean up `techContext.md` to contain the authoritative full database schemas and remove outdated notes.
+- [x] Configure ad-hoc codesigning (`osxSign`) in `forge.config.js` to enable Keychain secure storage in packaged builds.
+- [x] Integrate macOS startup accessibility checking and onboarding-aware settings redirection.
+- [ ] Verify packaged macOS builds run successfully with the new permissions workflow.
 
 ## Current Product State
 - **Stable Core**: Fully cross-platform on Windows and macOS. Direct streaming via OpenRouter and Vercel AI SDK.

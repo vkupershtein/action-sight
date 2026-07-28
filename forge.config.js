@@ -22,6 +22,12 @@ if (fs.existsSync(globalSettingsConfigPath)) {
 module.exports = {
   packagerConfig: {
     asar: true,
+    osxSign: {
+      identity: '-'
+    },
+    extendInfo: {
+      NSAppleEventsUsageDescription: 'PromptCatcher needs access to System Events to simulate Copy and Paste keystroke shortcuts in your active application.'
+    },
     icon: process.platform === 'win32'
       ? path.join(process.cwd(), 'assets', 'icon.ico')
       : path.join(process.cwd(), 'assets', 'icon.icns'),
@@ -80,6 +86,7 @@ module.exports = {
     // at package time, before code signing the application
     new FusesPlugin({
       version: FuseVersion.V1,
+      resetAdHocDarwinSignature: true,
       [FuseV1Options.RunAsNode]: false,
       [FuseV1Options.EnableCookieEncryption]: true,
       [FuseV1Options.EnableNodeOptionsEnvironmentVariable]: false,
