@@ -141,6 +141,7 @@ function buildRequest(overrides = {}) {
     inputText: 'source text',
     attachments: [],
     enableWebSearch: false,
+    enableWebFetch: false,
     model: 'openai/gpt-4o-mini',
     modelCandidates: null,
     fallbackModels: ['openai/gpt-4o'],
@@ -281,6 +282,87 @@ test('startLlmRequest runs a second pass when web search planning requests it', 
   const mainUpdates = findEvents(mainWindow.sentEvents, 'main-response-update');
   assert.ok(mainUpdates.some((event) => event.payload.responseText === ''));
   assert.equal(mainUpdates.at(-1).payload.responseText, 'Web-backed answer');
+});
+
+test('startLlmRequest enables fetch_web_page tool and stopWhen when web fetch is enabled', async () => {
+  const { manager } = createManagerHarness();
+  const streamCalls = [];
+
+  streamChatCompletionImpl = async (params) => {
+    streamCalls.push(params);
+    return {
+      text: 'Fetched answer',
+      model: 'openai/gpt-4o'
+    };
+  };
+
+  await manager.startLlmRequest(buildRequest({
+    enableWebFetch: true
+  }));
+
+  assert.equal(streamCalls.length, 1);
+  assert.ok(streamCalls[0].tools?.fetch_web_page);
+  assert.deepEqual(streamCalls[0].activeTools, ['fetch_web_page']);
+  assert.equal(typeof streamCalls[0].stopWhen, 'function');
+});
+
+test('startLlmRequest supports web search and web fetch in the same request path', async () => {
+  const { manager } = createManagerHarness();
+  const streamCalls = [];
+
+  streamChatCompletionImpl = async (params) => {
+    streamCalls.push(params);
+
+    if (streamCalls.length === 1) {
+      return {
+        toolCalls: [{ toolName: 'prepare_web_search_context' }],
+        toolResults: [{
+          toolName: 'prepare_web_search_context',
+          output: { query: 'promptcatcher release notes page' }
+        }],
+        model: 'openai/gpt-4o-mini'
+      };
+    }
+
+    return {
+      text: 'Combined answer',
+      model: 'openai/gpt-4o'
+    };
+  };
+
+  await manager.startLlmRequest(buildRequest({
+    enableWebSearch: true,
+    enableWebFetch: true
+  }));
+
+  assert.equal(streamCalls.length, 2);
+  assert.ok(streamCalls[0].tools?.prepare_web_search_context);
+  assert.equal(streamCalls[0].tools?.fetch_web_page, undefined);
+  assert.equal(streamCalls[1].enableWebSearch, true);
+  assert.ok(streamCalls[1].tools?.fetch_web_page);
+  assert.deepEqual(streamCalls[1].activeTools, ['fetch_web_page']);
+});
+
+test('startLlmRequest accepts final text when AI SDK already completed fetch tool loop', async () => {
+  const { manager, mainWindow } = createManagerHarness();
+  const streamCalls = [];
+
+  streamChatCompletionImpl = async (params) => {
+    streamCalls.push(params);
+    return {
+      text: 'Final fetched summary',
+      model: 'openai/gpt-4o',
+      toolCalls: [{ toolName: 'fetch_web_page' }]
+    };
+  };
+
+  await manager.startLlmRequest(buildRequest({
+    enableWebFetch: true
+  }));
+
+  assert.equal(streamCalls.length, 1);
+  const mainComplete = findEvents(mainWindow.sentEvents, 'main-response-complete');
+  assert.equal(mainComplete.at(-1).payload.responseText, 'Final fetched summary');
 });
 
 test('startLlmRequest retries the next candidate after a failed attempt', async () => {

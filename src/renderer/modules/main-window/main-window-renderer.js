@@ -266,6 +266,17 @@ export class MainWindowRenderer {
   }
 
   /**
+   * Render web-fetch toggle active state.
+   * @param {{enabled: boolean}} viewModel
+   * @returns {void}
+   */
+  renderWebFetchToggle(viewModel) {
+    const fetchBtn = this.documentRef.getElementById('webFetchToggleBtn');
+    if (!fetchBtn) return;
+    fetchBtn.classList.toggle('is-active', Boolean(viewModel?.enabled));
+  }
+
+  /**
    * Render footer status counters.
    * @param {{toolsCount: number, chatsCount: number}} viewModel
    * @returns {void}

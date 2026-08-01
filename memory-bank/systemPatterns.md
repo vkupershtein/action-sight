@@ -52,23 +52,29 @@ PromptCatcher uses a standard Electron separation between main (Node.js/native) 
 - Interfaces with Vercel AI SDK and `@openrouter/ai-sdk-provider` for completion streaming.
 - Normalizes stream chunks (handling text, reasoning, and errors) and maps provider failures into descriptive errors.
 - Isolates system messages to the SDK's top-level `system` option.
+- Accepts request-scoped `tools`, `activeTools`, and `stopWhen` so workflow-level tool exposure can vary per pass.
 
 ### 7. Web Search Orchestrator (`electron/web-search-orchestrator.js`)
 - Manages adaptive search gating for web-enabled templates.
 - Evaluates search relevance via a first-pass model call. If a search query is generated, executes a second-pass query with the OpenRouter `web` plugin.
 
-### 8. Model Routing (`electron/global-settings-manager.js`)
+### 8. Web Fetch Stack (`electron/web-fetch-tool.js`, `electron/web-page-extractor.js`)
+- Exposes an AI SDK tool named `fetch_web_page` with a strict `{ url }` input contract and structured success/error result payloads.
+- Renders one public webpage in a hidden ephemeral `BrowserWindow`, waits for page load plus a short settle delay, captures final DOM output, and destroys the window after every attempt.
+- Applies URL policy checks before navigation, then extracts readable content and converts it to capped Markdown for reuse in the same tool loop.
+
+### 9. Model Routing (`electron/global-settings-manager.js`)
 - Resolves models through a 3-tier fallback chain:
   1. User settings/overrides.
   2. Downloaded/cached global configuration JSON.
   3. Hardcoded defaults (`openrouter/free` and `openrouter/auto`).
 
-### 9. Sync Engine (`electron/sync-engine.js`)
+### 10. Sync Engine (`electron/sync-engine.js`)
 - Connects to Google Drive (`appDataFolder`) using direct REST calls and OAuth PKCE.
 - Replays chronological interaction event-logs (V2) to keep templates and conversation history synchronized across devices.
 - Uses tombstones (`deleted_at`) for safe deletion propagation.
 
-### 10. Renderer Architecture (`src/renderer/*`)
+### 11. Renderer Architecture (`src/renderer/*`)
 - Split into a composition root (`app.js`), controllers (`main-window-controller`), UI renderers, state containers, and services (history, attachments, streaming, requests).
 - Enforces bottom-scroll locking on streaming tick updates.
 - Theme state is persisted by the main process and applied via `document.documentElement.dataset.theme`.
@@ -79,7 +85,9 @@ PromptCatcher uses a standard Electron separation between main (Node.js/native) 
 ```
 Select Text -> Hotkey -> (Bypass to Pinned Default OR Open Template Selector)
   -> Check Pre-Send / Screenshot inputs -> Capture
-  -> Send Request via AI SDK -> Enter Review Mode (Embedded Workspace)
+  -> Optional Web Search Planning Pass
+  -> Send Final Request via AI SDK (Provider Web Search and/or fetch_web_page available as enabled)
+  -> Enter Review Mode (Embedded Workspace)
   -> Stream response -> User edits / follow-ups
   -> Click "Replace" (Write to clipboard and simulate Paste) OR "Continue" (Move to main chat)
 ```
@@ -99,3 +107,4 @@ Select Text -> Hotkey -> (Bypass to Pinned Default OR Open Template Selector)
 - **Direct API Streaming**: Moved from WebView automation in early 2026 to ensure low latency and native attachment support.
 - **Embedded Modal Design**: Moved from separate windows to a unified main-window workspace to simplify focus handling.
 - **Event-Log Replication**: History sync uses event replays instead of copying the SQLite database file to avoid cross-device data loss.
+- **Rendered-Page Extraction over Raw Fetch**: Public webpage fetching happens through a hidden BrowserWindow so JS-rendered pages can settle before extraction, while output remains sanitized Markdown instead of raw DOM.

@@ -272,6 +272,7 @@ class AppDataTransferService {
     const allowImageInput = this.toDbBool(item.allowImageInput ?? item.allow_image_input);
     const allowPdfInput = this.toDbBool(item.allowPdfInput ?? item.allow_pdf_input);
     const enableWebSearch = this.toDbBool(item.enableWebSearch ?? item.enable_web_search);
+    const enableWebFetch = this.toDbBool(item.enableWebFetch ?? item.enable_web_fetch);
 
     return {
       id: this.normalizeOptionalInteger(item.id),
@@ -283,6 +284,7 @@ class AppDataTransferService {
       allow_image_input: allowImageInput,
       allow_pdf_input: allowPdfInput,
       enable_web_search: enableWebSearch,
+      enable_web_fetch: enableWebFetch,
       reasoning_effort: item.reasoningEffort !== undefined ? item.reasoningEffort : (item.reasoning_effort !== undefined ? item.reasoning_effort : null),
       created_at: this.normalizeOptionalIsoTimestamp(item.created_at) || new Date().toISOString(),
       updated_at: this.normalizeOptionalIsoTimestamp(item.updated_at) || new Date().toISOString()

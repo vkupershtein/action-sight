@@ -1,29 +1,29 @@
 # Active Context: PromptCatcher
 
 ## Current Focus
-- Condensing and cleaning up the `memory-bank` documentation to remove duplicate and outdated information, improving readability and maintenance overhead.
+- Shipping an AI-callable `web_fetch` capability that lets Vercel AI SDK tool loops open one public webpage, extract readable content, convert it to Markdown, and feed that result back into the same response pass.
 
-**Last Updated**: July 27, 2026
+**Last Updated**: August 1, 2026
 
 ## Active Task
-- [x] Streamline `projectbrief.md` to remove historical details.
-- [x] Streamline `productContext.md` to update cross-platform context and remove duplicated history.
-- [x] Clean up `activeContext.md` to focus strictly on active state, priorities, and immediate next steps.
-- [ ] Streamline `progress.md` by consolidating verbose logs of bug fixes into summarized feature milestones.
-- [ ] Refactor `systemPatterns.md` to refer to `techContext.md` for database schemas and remove redundant descriptions of past fixes.
-- [ ] Clean up `techContext.md` to contain the authoritative full database schemas and remove outdated notes.
+- [x] Add `enable_web_fetch` / `enableWebFetch` to template persistence, normalization, sync payloads, import/export, renderer state, and `llm-request` payloads.
+- [x] Add a dedicated main-process web fetch stack with `web-fetch-tool` and `web-page-extractor`.
+- [x] Integrate AI SDK multi-step tool execution so `fetch_web_page` can run inside the final answer pass.
+- [x] Add renderer toggles and tool metadata chips for Web Fetch.
+- [x] Add targeted tests for extractor behavior, workflow tool exposure, and persistence/import-export.
+- [ ] Run a final full-project lint/test pass when Electron runner constraints allow it.
 
 ## Current Product State
 - **Stable Core**: Fully cross-platform on Windows and macOS. Direct streaming via OpenRouter and Vercel AI SDK.
-- **Unified Review Workspace**: Single-window chat/review surface with support for attachments, reasoning efforts, pre-send inputs, screenshot mode, and web search.
+- **Unified Review Workspace**: Single-window chat/review surface with support for attachments, reasoning efforts, pre-send inputs, screenshot mode, web search, and public-page web fetch.
 - **Google Drive Sync (V2)**: Bidirectional row-level template and history synchronization using a local SQLite JSON snapshot engine and appDataFolder event logs.
 - **Resilient Storage**: Normalized SQLite timestamps, FTS5 virtual table indexing for history search, and tombstones for synced deletions.
 
 ## Current Priorities & Risks
-1. **Maintain Sync Reliability**: Ensure merge conflicts, soft deletes, and timezone offsets are correctly resolved.
-2. **State Transition Stability**: Prevent state/transcript desync across hotkey runs, review modes, and new chat actions.
-3. **Keep Files Trimmed**: Avoid bloat in the memory bank; developer notes for specific bug fixes should be recorded in commit history or summarized in `progress.md`.
+1. **Web Fetch Safety**: Keep URL policy locked to public `http`/`https` pages and block localhost, loopback, private IP literals, and non-web schemes.
+2. **Tool Loop Stability**: Preserve the existing web-search planning pass while allowing `fetch_web_page` multi-step execution in the final answer pass.
+3. **Maintain Sync Reliability**: Ensure the new template capability flag replicates cleanly across import/export and Google Drive sync flows.
 
 ## Next Steps
-1. Finish the memory-bank cleanup task.
-2. Verify all tests pass (`npm run test`) to ensure documentation edits have no side effects.
+1. Run final verification over the changed suites and linting surface.
+2. Monitor for any extraction quality gaps on complex JS-rendered public pages and expand sanitizer rules only when needed.

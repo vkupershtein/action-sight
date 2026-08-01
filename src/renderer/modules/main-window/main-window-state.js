@@ -26,6 +26,7 @@ export class MainWindowState {
       detailMessages: [],
       detailAttachments: [],
       chatWebSearchEnabled: false,
+      chatWebFetchEnabled: false,
       activeMessageEditId: '',
       detailInitialInputSeed: '',
       detailInitialAttachmentsSeed: [],
@@ -303,6 +304,15 @@ export class MainWindowState {
    * Set flat alias: chatWebSearchEnabled.
    */
   set chatWebSearchEnabled(value) { this.chat.chatWebSearchEnabled = value; }
+
+  /**
+   * Get flat alias: chatWebFetchEnabled.
+   */
+  get chatWebFetchEnabled() { return this.chat.chatWebFetchEnabled; }
+  /**
+   * Set flat alias: chatWebFetchEnabled.
+   */
+  set chatWebFetchEnabled(value) { this.chat.chatWebFetchEnabled = value; }
 
   /**
    * Get flat alias: activeMessageEditId.

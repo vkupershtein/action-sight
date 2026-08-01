@@ -45,6 +45,7 @@ class TemplateDatabase {
         allow_image_input INTEGER NOT NULL DEFAULT 0,
         allow_pdf_input INTEGER NOT NULL DEFAULT 0,
         enable_web_search INTEGER NOT NULL DEFAULT 0,
+        enable_web_fetch INTEGER NOT NULL DEFAULT 0,
         reasoning_effort TEXT DEFAULT NULL,
         deleted_at DATETIME DEFAULT NULL,
         last_modified_by TEXT DEFAULT NULL,
@@ -74,6 +75,7 @@ class TemplateDatabase {
           allow_image_input INTEGER NOT NULL DEFAULT 0,
           allow_pdf_input INTEGER NOT NULL DEFAULT 0,
           enable_web_search INTEGER NOT NULL DEFAULT 0,
+          enable_web_fetch INTEGER NOT NULL DEFAULT 0,
           reasoning_effort TEXT DEFAULT NULL,
           deleted_at DATETIME DEFAULT NULL,
           last_modified_by TEXT DEFAULT NULL,
@@ -243,13 +245,14 @@ class TemplateDatabase {
         allow_image_input,
         allow_pdf_input,
         enable_web_search,
+        enable_web_fetch,
         reasoning_effort,
         deleted_at,
         last_modified_by,
         created_at,
         updated_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     
     const normalized = this.normalizeTemplateInput(template);
@@ -268,6 +271,7 @@ class TemplateDatabase {
       normalized.allow_image_input,
       normalized.allow_pdf_input,
       normalized.enable_web_search,
+      normalized.enable_web_fetch,
       normalized.reasoning_effort,
       null,
       normalized.last_modified_by || syncClientId,
@@ -284,7 +288,7 @@ class TemplateDatabase {
     const nextUpdatedAt = this.normalizeOptionalTimestamp(template?.updated_at ?? template?.updatedAt) || this.getCurrentTimestampIso();
     const stmt = this.db.prepare(`
       UPDATE templates 
-      SET name = ?, prompt = ?, template_hotkey = ?, allow_pre_send_input = ?, allow_screenshot_input = ?, allow_image_input = ?, allow_pdf_input = ?, enable_web_search = ?, reasoning_effort = ?, deleted_at = ?, last_modified_by = ?, updated_at = ?
+      SET name = ?, prompt = ?, template_hotkey = ?, allow_pre_send_input = ?, allow_screenshot_input = ?, allow_image_input = ?, allow_pdf_input = ?, enable_web_search = ?, enable_web_fetch = ?, reasoning_effort = ?, deleted_at = ?, last_modified_by = ?, updated_at = ?
       WHERE id = ?
     `);
     
@@ -299,6 +303,7 @@ class TemplateDatabase {
       normalized.allow_image_input,
       normalized.allow_pdf_input,
       normalized.enable_web_search,
+      normalized.enable_web_fetch,
       normalized.reasoning_effort,
       normalized.deleted_at ?? null,
       normalized.last_modified_by ?? this.getSyncClientId(),
@@ -465,6 +470,7 @@ class TemplateDatabase {
         allow_image_input,
         allow_pdf_input,
         enable_web_search,
+        enable_web_fetch,
         reasoning_effort,
         deleted_at,
         last_modified_by,
@@ -560,13 +566,14 @@ class TemplateDatabase {
         allow_image_input,
         allow_pdf_input,
         enable_web_search,
+        enable_web_fetch,
         reasoning_effort,
         deleted_at,
         last_modified_by,
         created_at,
         updated_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     stmt.run(
       template.sync_id || randomUUID(),
@@ -578,6 +585,7 @@ class TemplateDatabase {
       template.allow_image_input,
       template.allow_pdf_input,
       template.enable_web_search,
+      template.enable_web_fetch,
       template.reasoning_effort,
       template.deleted_at ?? null,
       template.last_modified_by ?? null,
@@ -909,6 +917,7 @@ class TemplateDatabase {
       'allow_image_input',
       'allow_pdf_input',
       'enable_web_search',
+      'enable_web_fetch',
       'reasoning_effort'
     ];
 
@@ -945,6 +954,7 @@ class TemplateDatabase {
         allow_image_input INTEGER NOT NULL DEFAULT 0,
         allow_pdf_input INTEGER NOT NULL DEFAULT 0,
         enable_web_search INTEGER NOT NULL DEFAULT 0,
+        enable_web_fetch INTEGER NOT NULL DEFAULT 0,
         reasoning_effort TEXT DEFAULT NULL,
         deleted_at DATETIME DEFAULT NULL,
         last_modified_by TEXT DEFAULT NULL,
@@ -962,6 +972,7 @@ class TemplateDatabase {
         allow_image_input,
         allow_pdf_input,
         enable_web_search,
+        enable_web_fetch,
         reasoning_effort,
         deleted_at,
         last_modified_by,
@@ -979,6 +990,7 @@ class TemplateDatabase {
         allow_image_input,
         allow_pdf_input,
         enable_web_search,
+        enable_web_fetch,
         reasoning_effort,
         deleted_at,
         last_modified_by,
@@ -1206,7 +1218,8 @@ class TemplateDatabase {
       allowScreenshotInput: item.allowScreenshotInput ?? item.allow_screenshot_input ?? false,
       allowImageInput: item.allowImageInput ?? item.allow_image_input ?? false,
       allowPdfInput: item.allowPdfInput ?? item.allow_pdf_input ?? false,
-      enableWebSearch: item.enableWebSearch ?? item.enable_web_search ?? false
+      enableWebSearch: item.enableWebSearch ?? item.enable_web_search ?? false,
+      enableWebFetch: item.enableWebFetch ?? item.enable_web_fetch ?? false
     };
   }
 
@@ -1422,6 +1435,7 @@ class TemplateDatabase {
       allow_image_input: normalized.allow_image_input,
       allow_pdf_input: normalized.allow_pdf_input,
       enable_web_search: normalized.enable_web_search,
+      enable_web_fetch: normalized.enable_web_fetch,
       reasoning_effort: this.normalizeReasoningEffort(
         row?.reasoning_effort !== undefined ? row.reasoning_effort : row?.reasoningEffort,
         { defaultToNone: true }
@@ -1492,6 +1506,7 @@ class TemplateDatabase {
       allow_image_input: this.toDbBool(template?.allowImageInput ?? template?.allow_image_input),
       allow_pdf_input: this.toDbBool(template?.allowPdfInput ?? template?.allow_pdf_input),
       enable_web_search: this.toDbBool(template?.enableWebSearch ?? template?.enable_web_search),
+      enable_web_fetch: this.toDbBool(template?.enableWebFetch ?? template?.enable_web_fetch),
       reasoning_effort: this.normalizeReasoningEffort(
         template?.reasoningEffort !== undefined ? template.reasoningEffort : template?.reasoning_effort
       ),
@@ -1515,6 +1530,7 @@ class TemplateDatabase {
       allow_image_input: this.fromDbBool(template.allow_image_input),
       allow_pdf_input: this.fromDbBool(template.allow_pdf_input),
       enable_web_search: this.fromDbBool(template.enable_web_search),
+      enable_web_fetch: this.fromDbBool(template.enable_web_fetch),
       created_at: this.normalizeOptionalTimestamp(template.created_at),
       updated_at: this.normalizeOptionalTimestamp(template.updated_at),
       deleted_at: this.normalizeOptionalTimestamp(template.deleted_at),
@@ -1525,6 +1541,7 @@ class TemplateDatabase {
       allowImageInput: this.fromDbBool(template.allow_image_input),
       allowPdfInput: this.fromDbBool(template.allow_pdf_input),
       enableWebSearch: this.fromDbBool(template.enable_web_search),
+      enableWebFetch: this.fromDbBool(template.enable_web_fetch),
       reasoningEffort: template.reasoning_effort !== undefined ? template.reasoning_effort : null,
       deletedAt: this.normalizeOptionalTimestamp(template.deleted_at),
       lastModifiedBy: this.normalizeOptionalString(template.last_modified_by)
@@ -1842,6 +1859,7 @@ class TemplateDatabase {
         allow_image_input,
         allow_pdf_input,
         enable_web_search,
+        enable_web_fetch,
         reasoning_effort,
         deleted_at,
         last_modified_by,
@@ -1858,6 +1876,7 @@ class TemplateDatabase {
       allow_image_input: this.toDbBool(row.allow_image_input),
       allow_pdf_input: this.toDbBool(row.allow_pdf_input),
       enable_web_search: this.toDbBool(row.enable_web_search),
+      enable_web_fetch: this.toDbBool(row.enable_web_fetch),
       reasoning_effort: row.reasoning_effort ?? null,
       deleted_at: this.normalizeOptionalTimestamp(row.deleted_at),
       last_modified_by: this.normalizeOptionalString(row.last_modified_by),
@@ -2170,6 +2189,7 @@ class TemplateDatabase {
       allow_image_input: normalized.allow_image_input,
       allow_pdf_input: normalized.allow_pdf_input,
       enable_web_search: normalized.enable_web_search,
+      enable_web_fetch: normalized.enable_web_fetch,
       reasoning_effort: this.normalizeReasoningEffort(normalized.reasoning_effort, { defaultToNone: true }),
       deleted_at: normalized.deleted_at,
       last_modified_by: normalized.last_modified_by,
@@ -2255,13 +2275,14 @@ class TemplateDatabase {
         allow_image_input,
         allow_pdf_input,
         enable_web_search,
+        enable_web_fetch,
         reasoning_effort,
         deleted_at,
         last_modified_by,
         created_at,
         updated_at
       )
-      VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     const info = stmt.run(
       row.sync_id,
@@ -2272,6 +2293,7 @@ class TemplateDatabase {
       row.allow_image_input,
       row.allow_pdf_input,
       row.enable_web_search,
+      row.enable_web_fetch,
       row.reasoning_effort,
       row.deleted_at,
       row.last_modified_by,
@@ -2290,7 +2312,7 @@ class TemplateDatabase {
   updateSyncedTemplate(id, row) {
     const stmt = this.db.prepare(`
       UPDATE templates
-      SET sync_id = ?, name = ?, prompt = ?, allow_pre_send_input = ?, allow_screenshot_input = ?, allow_image_input = ?, allow_pdf_input = ?, enable_web_search = ?, reasoning_effort = ?, deleted_at = ?, last_modified_by = ?, created_at = ?, updated_at = ?
+      SET sync_id = ?, name = ?, prompt = ?, allow_pre_send_input = ?, allow_screenshot_input = ?, allow_image_input = ?, allow_pdf_input = ?, enable_web_search = ?, enable_web_fetch = ?, reasoning_effort = ?, deleted_at = ?, last_modified_by = ?, created_at = ?, updated_at = ?
       WHERE id = ?
     `);
     stmt.run(
@@ -2302,6 +2324,7 @@ class TemplateDatabase {
       row.allow_image_input,
       row.allow_pdf_input,
       row.enable_web_search,
+      row.enable_web_fetch,
       row.reasoning_effort,
       row.deleted_at,
       row.last_modified_by,

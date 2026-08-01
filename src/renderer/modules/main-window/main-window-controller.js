@@ -55,7 +55,7 @@ const SESSION_KEYS = {
   contextManual: 'main.contextManual'
 };
 const SIDEBAR_SCROLLABLE_IDS = ['toolsList', 'railHistoryList'];
-const TOOL_FEATURE_IDS = ['chat', 'screenshot', 'web_search', 'shortcut'];
+const TOOL_FEATURE_IDS = ['chat', 'screenshot', 'web_search', 'web_fetch', 'shortcut'];
 const MODEL_PARAM_NAME = '__model__';
 const REASONING_EFFORT_PARAM_NAME = '__reasoning_effort__';
 
@@ -149,7 +149,8 @@ export class MainWindowController {
       prompt,
       allowPreSendInput: Boolean(payload?.allowPreSendInput ?? payload?.allow_pre_send_input),
       allowScreenshotInput: Boolean(payload?.allowScreenshotInput ?? payload?.allow_screenshot_input),
-      enableWebSearch: Boolean(payload?.enableWebSearch ?? payload?.enable_web_search)
+      enableWebSearch: Boolean(payload?.enableWebSearch ?? payload?.enable_web_search),
+      enableWebFetch: Boolean(payload?.enableWebFetch ?? payload?.enable_web_fetch)
     };
   }
 
@@ -161,7 +162,7 @@ export class MainWindowController {
   buildToolFeatureTags(tool) {
     const supportedFeatures = getSupportedToolFeatures(tool);
     const shortcutLabel = getToolShortcutLabel(tool);
-    const supportsCoreFeature = ['chat', 'screenshot', 'web_search']
+    const supportsCoreFeature = ['chat', 'screenshot', 'web_search', 'web_fetch']
       .some((featureId) => supportedFeatures.has(featureId));
 
     if (!supportsCoreFeature) {
@@ -175,6 +176,7 @@ export class MainWindowController {
       if (id === 'chat') return { label: 'Chat', active: supportedFeatures.has('chat') };
       if (id === 'screenshot') return { label: 'Screenshot', active: supportedFeatures.has('screenshot') };
       if (id === 'web_search') return { label: 'Web Search', active: supportedFeatures.has('web_search') };
+      if (id === 'web_fetch') return { label: 'Web Fetch', active: supportedFeatures.has('web_fetch') };
       return { label: shortcutLabel || 'Shortcut', active: supportedFeatures.has('shortcut') };
     });
   }
@@ -636,6 +638,9 @@ export class MainWindowController {
     this.mainWindowRenderer.renderWebSearchToggle({
       enabled: this.state.chatWebSearchEnabled
     });
+    this.mainWindowRenderer.renderWebFetchToggle({
+      enabled: this.state.chatWebFetchEnabled
+    });
   }
 
   /**
@@ -1037,6 +1042,7 @@ export class MainWindowController {
     this.state.isReviewStreaming = false;
     this.state.activeMessageEditId = '';
     this.state.chatWebSearchEnabled = Boolean(targetTool.enableWebSearch);
+    this.state.chatWebFetchEnabled = Boolean(targetTool.enableWebFetch);
     this.state.chatReasoningEffort = targetTool.reasoningEffort ?? targetTool.reasoning_effort ?? null;
     this.closeAttachOptionsPopover();
     this.closeParamsPopover();
@@ -1093,6 +1099,8 @@ export class MainWindowController {
         allow_screenshot_input: false,
         enableWebSearch: false,
         enable_web_search: false,
+        enableWebFetch: false,
+        enable_web_fetch: false,
         reasoningEffort: null
       };
     }
@@ -1119,6 +1127,7 @@ export class MainWindowController {
     this.state.isReviewStreaming = false;
     this.state.activeMessageEditId = '';
     this.state.chatWebSearchEnabled = Boolean(tool.enableWebSearch);
+    this.state.chatWebFetchEnabled = Boolean(tool.enableWebFetch);
     this.state.chatReasoningEffort = tool.reasoningEffort ?? tool.reasoning_effort ?? null;
 
     this.uiModeController.maybeAutoCollapseContextPanel();
@@ -1810,6 +1819,8 @@ export class MainWindowController {
         allow_screenshot_input: false,
         enableWebSearch: false,
         enable_web_search: false,
+        enableWebFetch: false,
+        enable_web_fetch: false,
         reasoningEffort: null
       };
     }
@@ -1894,6 +1905,7 @@ export class MainWindowController {
 
     const tool = this.getSelectedTool();
     this.state.chatWebSearchEnabled = Boolean(tool?.enableWebSearch ?? tool?.enable_web_search);
+    this.state.chatWebFetchEnabled = Boolean(tool?.enableWebFetch ?? tool?.enable_web_fetch);
     this.state.chatReasoningEffort = tool?.reasoningEffort ?? tool?.reasoning_effort ?? null;
 
     if (!this.state.hasManualContextOverride) {
@@ -2050,6 +2062,7 @@ export class MainWindowController {
     this.state.selectedToolId = toTemplateId(template.id) || this.state.selectedToolId;
     this.state.chatReasoningEffort = template?.reasoningEffort ?? template?.reasoning_effort ?? null;
     this.state.chatWebSearchEnabled = Boolean(template?.enableWebSearch ?? template?.enable_web_search);
+    this.state.chatWebFetchEnabled = Boolean(template?.enableWebFetch ?? template?.enable_web_fetch);
     this.state.isInitialActionTurnPending = false;
     if (forceNewConversation) {
       this.state.selectedHistoryConversationId = null;
@@ -2097,6 +2110,7 @@ export class MainWindowController {
         turnIndex: nextTurn.turnIndex,
         attachments: requestAttachments,
         enableWebSearch: Boolean(template?.enableWebSearch ?? template?.enable_web_search),
+        enableWebFetch: Boolean(template?.enableWebFetch ?? template?.enable_web_fetch),
         reasoningEffort: template?.reasoningEffort ?? template?.reasoning_effort ?? null,
         temperature: settings?.temperature,
         maxTokens: settings?.maxTokens,
