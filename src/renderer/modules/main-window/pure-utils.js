@@ -66,7 +66,8 @@ export function normalizeTemplate(template) {
     id: Number(template.id),
     allowPreSendInput: Boolean(template.allowPreSendInput ?? template.allow_pre_send_input),
     allowScreenshotInput: Boolean(template.allowScreenshotInput ?? template.allow_screenshot_input),
-    enableWebSearch: Boolean(template.enableWebSearch ?? template.enable_web_search)
+    enableWebSearch: Boolean(template.enableWebSearch ?? template.enable_web_search),
+    enableWebFetch: Boolean(template.enableWebFetch ?? template.enable_web_fetch)
   };
 }
 
@@ -81,6 +82,7 @@ export function normalizeToolFeatureId(value) {
   if (raw === 'chat' || raw === 'allowpresendinput' || raw === 'allow_pre_send_input') return 'chat';
   if (raw === 'screenshot' || raw === 'allowscreenshotinput' || raw === 'allow_screenshot_input') return 'screenshot';
   if (raw === 'websearch' || raw === 'web_search' || raw === 'enablewebsearch' || raw === 'enable_web_search') return 'web_search';
+  if (raw === 'webfetch' || raw === 'web_fetch' || raw === 'enablewebfetch' || raw === 'enable_web_fetch') return 'web_fetch';
   if (raw === 'shortcut' || raw === 'hotkey' || raw === 'templatehotkey' || raw === 'template_hotkey') return 'shortcut';
   return '';
 }
@@ -119,6 +121,7 @@ export function getSupportedToolFeatures(tool) {
   if (tool.allowPreSendInput ?? tool.allow_pre_send_input) features.add('chat');
   if (tool.allowScreenshotInput ?? tool.allow_screenshot_input) features.add('screenshot');
   if (tool.enableWebSearch ?? tool.enable_web_search) features.add('web_search');
+  if (tool.enableWebFetch ?? tool.enable_web_fetch) features.add('web_fetch');
   if (getToolShortcutLabel(tool)) features.add('shortcut');
 
   return features;

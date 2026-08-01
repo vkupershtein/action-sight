@@ -109,6 +109,7 @@ class PromptTemplateConfigManager {
       allowPreSendInput: Boolean(template.allowPreSendInput ?? template.allow_pre_send_input),
       allowScreenshotInput: Boolean(template.allowScreenshotInput ?? template.allow_screenshot_input),
       enableWebSearch: Boolean(template.enableWebSearch ?? template.enable_web_search),
+      enableWebFetch: Boolean(template.enableWebFetch ?? template.enable_web_fetch),
       seedOnFirstLaunch: Boolean(template.seedOnFirstLaunch),
       templateHotkey: typeof template.templateHotkey === 'string'
         ? template.templateHotkey.trim()

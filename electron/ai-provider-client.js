@@ -580,6 +580,8 @@ function buildOpenRouterModel(apiKey, model) {
  * @param {number} params.temperature
  * @param {number} params.maxTokens
  * @param {string[]|null} params.allowedModels
+ * @param {Array<string>|undefined} params.activeTools
+ * @param {unknown} params.stopWhen
  * @param {AbortSignal} params.signal
  * @param {Function} params.onDelta
  * @param {boolean} params.injectDateSystemMessage
@@ -599,6 +601,8 @@ async function streamChatCompletion({
   webPluginOptions = null,
   tools = undefined,
   toolChoice = undefined,
+  activeTools = undefined,
+  stopWhen = undefined,
   signal,
   onDelta,
   injectDateSystemMessage = true,
@@ -637,6 +641,8 @@ async function streamChatCompletion({
       allowSystemInMessages: false,
       tools,
       toolChoice,
+      activeTools,
+      stopWhen,
       temperature: typeof temperature === 'number' && Number.isFinite(temperature) ? temperature : undefined,
       maxTokens: typeof maxTokens === 'number' && Number.isFinite(maxTokens) ? maxTokens : undefined,
       abortSignal: signal,
@@ -689,6 +695,8 @@ async function streamChatCompletion({
  * @param {number} params.maxTokens
  * @param {string[]|null} params.allowedModels
  * @param {Object|null} params.webPluginOptions
+ * @param {Array<string>|undefined} params.activeTools
+ * @param {unknown} params.stopWhen
  * @param {AbortSignal} params.signal
  * @param {boolean} params.injectDateSystemMessage
  * @returns {Promise<{text: string, model: string|null}>}
@@ -707,6 +715,8 @@ async function generateChatCompletion({
   webPluginOptions = null,
   tools = undefined,
   toolChoice = undefined,
+  activeTools = undefined,
+  stopWhen = undefined,
   signal,
   injectDateSystemMessage = true,
   costQualityTradeoff,
@@ -744,6 +754,8 @@ async function generateChatCompletion({
       allowSystemInMessages: false,
       tools,
       toolChoice,
+      activeTools,
+      stopWhen,
       temperature: typeof temperature === 'number' && Number.isFinite(temperature) ? temperature : undefined,
       maxTokens: typeof maxTokens === 'number' && Number.isFinite(maxTokens) ? maxTokens : undefined,
       abortSignal: signal,

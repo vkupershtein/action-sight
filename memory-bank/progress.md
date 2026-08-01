@@ -3,7 +3,7 @@
 ## Current Status
 - **Current Version**: 3.2.0
 - **Build Quality**: Stable and functional cross-platform build (macOS and Windows) with robust automated test coverage.
-- **Last Updated**: July 27, 2026
+- **Last Updated**: August 1, 2026
 
 ## Milestones Completed
 
@@ -28,6 +28,7 @@
 - Added screenshot capture snip overlay.
 - Added unified pre-send input mode (gathering typed text + selection + attachments).
 - Implemented adaptive web-search query generation and tool-calling execution.
+- Added AI-callable public-page web fetch with a hidden Electron renderer, readable-content extraction, Markdown conversion, and AI SDK multi-step tool continuation.
 
 ### 4. Database, Search & History
 - Threaded interaction history (by `conversation_id` and `turn_index`).
@@ -49,7 +50,8 @@
 ## Known Gaps
 - Automated test coverage is still partial for complex multi-mode workflows.
 - Sync requires a developer-configured Google OAuth client id; no embedded public fallback credential.
+- Full `npm run test` execution can still be environment-sensitive because Electron-backed suites require the Electron runtime and Windows may emit benign registration access log lines.
 
 ## Next Steps
-1. Clean up and verify memory bank integrity.
-2. Expand regression tests for first-turn seed, parameter overrides, and inline chat history resumes.
+1. Expand regression coverage around real-world extraction edge cases for long JS-rendered articles and aggressive boilerplate layouts.
+2. Continue broad workflow regression coverage for first-turn seed, parameter overrides, and inline chat history resumes.

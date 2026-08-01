@@ -23,7 +23,7 @@ PromptCatcher removes this friction with a global hotkey and an embedded modal w
 3. Multi-step manual copy/paste workflows.
 4. Intrusive window management.
 5. Lack of control over the final output before replacing original text.
-6. Need for a fast, local-first utility supporting attachments and web search.
+6. Need for a fast, local-first utility supporting attachments, web search, and targeted webpage inspection without leaving the app.
 
 ## How It Works
 
@@ -46,6 +46,7 @@ PromptCatcher removes this friction with a global hotkey and an embedded modal w
 - Optional pre-send input mode to customize text and attachments before sending.
 - Optional screenshot capture mode.
 - Optional web search orchestration.
+- Optional AI-callable web fetch for one explicit public URL at a time.
 
 ## Key User Experience Goals
 - **Seamlessness**: Minimal context switching.

@@ -8,8 +8,11 @@
  * 4. User chooses action → replace text OR continue in expanded main layout
  */
 const { randomUUID } = require('crypto');
+const { stepCountIs } = require('ai');
 const { createWebSearchOrchestrator } = require('./web-search-orchestrator');
 const { streamChatCompletion } = require('./ai-provider-client');
+const { createWebPageExtractor } = require('./web-page-extractor');
+const { createWebFetchTools } = require('./web-fetch-tool');
 
 class WorkflowManager {
   constructor(mainWindow, db, clipboardManager, screenshotCaptureService = null) {
@@ -54,6 +57,7 @@ class WorkflowManager {
     this.webSearchOrchestrator = createWebSearchOrchestrator({
       db: this.db
     });
+    this.webPageExtractor = createWebPageExtractor();
   }
 
   /**
@@ -916,6 +920,7 @@ class WorkflowManager {
     inputText,
     attachments,
     enableWebSearch,
+    enableWebFetch,
     model,
     modelCandidates,
     fallbackModels,
@@ -999,7 +1004,10 @@ class WorkflowManager {
     let lastError = null;
     let succeeded = false;
     const requestState = {
-      searchPlan: null
+      searchPlan: null,
+      webFetchTools: enableWebFetch ? createWebFetchTools({
+        extractor: this.webPageExtractor
+      }) : null
     };
 
     for (let i = 0; i < candidates.length; i++) {
@@ -1038,31 +1046,41 @@ class WorkflowManager {
           let currentModel = candidate;
           let currentTools = undefined;
           let currentToolChoice = undefined;
+          let currentActiveTools = undefined;
+          let currentStopWhen = undefined;
           let currentEnableWebSearch = false;
           let currentWebPluginOptions = null;
-          let currentFallbackModels = null;
+          let currentFallbackModels = fallbackModels;
+          const runningSearchPlanningPass = Boolean(enableWebSearch)
+            && Boolean(this.webSearchOrchestrator)
+            && !requestState.searchPlan;
 
-          if (Boolean(enableWebSearch) && this.webSearchOrchestrator) {
-            if (!requestState.searchPlan) {
-              currentModel = this.webSearchOrchestrator.resolveEvaluationModel({
-                selectedModel: candidate
-              });
-              const toolConfig = this.webSearchOrchestrator.buildToolCallConfig();
-              currentTools = toolConfig.tools;
-              currentToolChoice = toolConfig.toolChoice;
-            } else if (requestState.searchPlan.shouldSearch) {
-              currentEnableWebSearch = true;
-              currentMessages = this.webSearchOrchestrator.buildSearchAugmentedMessages(
-                executionMessages,
-                requestState.searchPlan.generatedQuery
-              );
-              currentWebPluginOptions = requestState.searchPlan.generatedQuery
-                ? { search_prompt: requestState.searchPlan.generatedQuery }
-                : null;
-              currentFallbackModels = fallbackModels;
-            }
-          } else {
-            currentFallbackModels = fallbackModels;
+          if (runningSearchPlanningPass && this.webSearchOrchestrator) {
+            currentFallbackModels = null;
+            currentModel = this.webSearchOrchestrator.resolveEvaluationModel({
+              selectedModel: candidate
+            });
+            const toolConfig = this.webSearchOrchestrator.buildToolCallConfig();
+            currentTools = toolConfig.tools;
+            currentToolChoice = toolConfig.toolChoice;
+          } else if (requestState.searchPlan?.shouldSearch && this.webSearchOrchestrator) {
+            currentEnableWebSearch = true;
+            currentMessages = this.webSearchOrchestrator.buildSearchAugmentedMessages(
+              executionMessages,
+              requestState.searchPlan.generatedQuery
+            );
+            currentWebPluginOptions = requestState.searchPlan.generatedQuery
+              ? { search_prompt: requestState.searchPlan.generatedQuery }
+              : null;
+          }
+
+          if (!runningSearchPlanningPass && requestState.webFetchTools) {
+            currentTools = {
+              ...(currentTools || {}),
+              ...requestState.webFetchTools
+            };
+            currentActiveTools = ['fetch_web_page'];
+            currentStopWhen = stepCountIs(4);
           }
 
           console.log(`[Workflow] LLM step: ${step}, model: ${currentModel}`);
@@ -1081,6 +1099,8 @@ class WorkflowManager {
             webPluginOptions: currentWebPluginOptions,
             tools: currentTools,
             toolChoice: currentToolChoice,
+            activeTools: currentActiveTools,
+            stopWhen: currentStopWhen,
             signal: this.currentAbortController.signal,
             injectDateSystemMessage: true,
             costQualityTradeoff,
@@ -1115,6 +1135,23 @@ class WorkflowManager {
               step++;
               continue;
             }
+          }
+
+          if (runningSearchPlanningPass && requestState.webFetchTools && !requestState.searchPlan) {
+            requestState.searchPlan = {
+              shouldSearch: false,
+              generatedQuery: '',
+              contextCount: 0,
+              evalModel: candidate
+            };
+            this.currentResponse = '';
+            if (this.currentStreamTarget === 'main') {
+              this.emitMainStreamUpdate('');
+            } else {
+              this.emitReviewStreamUpdate('');
+            }
+            step++;
+            continue;
           }
 
           if (typeof result?.text === 'string') {

@@ -1,0 +1,530 @@
+const { randomUUID } = require('crypto');
+
+const PAGE_LOAD_TIMEOUT_MS = 15000;
+const PAGE_SETTLE_DELAY_MS = 1200;
+const MAX_MARKDOWN_CHARS = 40000;
+const TRUNCATION_MARKER = '\n\n[Content truncated after 40000 characters]';
+
+/**
+ * Determine whether one hostname is a blocked literal loopback or private IPv4 address.
+ * @param {string} hostname
+ * @returns {boolean}
+ */
+function isBlockedIpv4Literal(hostname) {
+  const match = String(hostname || '').trim().match(/^(\d{1,3})(?:\.(\d{1,3})){3}$/);
+  if (!match) return false;
+
+  const parts = String(hostname).split('.').map((part) => Number(part));
+  if (parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) {
+    return true;
+  }
+
+  const [first, second] = parts;
+  if (first === 0 || first === 10 || first === 127) return true;
+  if (first === 169 && second === 254) return true;
+  if (first === 172 && second >= 16 && second <= 31) return true;
+  if (first === 192 && second === 168) return true;
+  return false;
+}
+
+/**
+ * Determine whether one hostname is a blocked literal loopback or private IPv6 address.
+ * @param {string} hostname
+ * @returns {boolean}
+ */
+function isBlockedIpv6Literal(hostname) {
+  const normalized = String(hostname || '').trim().replace(/^\[|\]$/g, '').toLowerCase();
+  if (!normalized.includes(':')) return false;
+  if (normalized === '::1') return true;
+  if (normalized === '::') return true;
+  if (normalized.startsWith('fc') || normalized.startsWith('fd')) return true;
+  if (normalized.startsWith('fe80:')) return true;
+  return false;
+}
+
+/**
+ * Determine whether one URL is allowed for public web fetch.
+ * @param {string} value
+ * @returns {{ok: boolean, url: URL|null, error: string|null}}
+ */
+function isUrlAllowedForWebFetch(value) {
+  try {
+    const url = new URL(String(value || '').trim());
+    const protocol = url.protocol.toLowerCase();
+    if (protocol !== 'http:' && protocol !== 'https:') {
+      return { ok: false, url: null, error: 'Only http and https URLs are supported.' };
+    }
+
+    const hostname = url.hostname.trim().toLowerCase();
+    if (!hostname) {
+      return { ok: false, url: null, error: 'URL hostname is required.' };
+    }
+
+    if (hostname === 'localhost' || hostname.endsWith('.localhost')) {
+      return { ok: false, url: null, error: 'Localhost URLs are not allowed.' };
+    }
+
+    if (isBlockedIpv4Literal(hostname) || isBlockedIpv6Literal(hostname)) {
+      return { ok: false, url: null, error: 'Private or loopback IP URLs are not allowed.' };
+    }
+
+    return { ok: true, url, error: null };
+  } catch {
+    return { ok: false, url: null, error: 'Invalid URL.' };
+  }
+}
+
+/**
+ * Decode a small safe subset of HTML entities.
+ * @param {string} value
+ * @returns {string}
+ */
+function decodeHtmlEntities(value) {
+  const entities = {
+    '&nbsp;': ' ',
+    '&amp;': '&',
+    '&lt;': '<',
+    '&gt;': '>',
+    '&quot;': '"',
+    '&#39;': "'"
+  };
+
+  return String(value || '')
+    .replace(/&(nbsp|amp|lt|gt|quot);|&#39;/g, (match) => entities[match] || match)
+    .replace(/&#(\d+);/g, (_match, code) => {
+      const numeric = Number(code);
+      return Number.isInteger(numeric) ? String.fromCharCode(numeric) : '';
+    })
+    .replace(/&#x([0-9a-f]+);/gi, (_match, code) => {
+      const numeric = Number.parseInt(code, 16);
+      return Number.isInteger(numeric) ? String.fromCharCode(numeric) : '';
+    });
+}
+
+/**
+ * Collapse whitespace while preserving intentional line breaks.
+ * @param {string} value
+ * @returns {string}
+ */
+function normalizeWhitespace(value) {
+  return String(value || '')
+    .replace(/\r/g, '')
+    .replace(/[ \t\f\v]+/g, ' ')
+    .replace(/ *\n */g, '\n')
+    .trim();
+}
+
+/**
+ * Strip HTML tags from one string and return readable text.
+ * @param {string} value
+ * @returns {string}
+ */
+function stripTagsToText(value) {
+  return normalizeWhitespace(
+    decodeHtmlEntities(
+      String(value || '')
+        .replace(/<br\s*\/?>/gi, '\n')
+        .replace(/<\/(p|div|section|article|main|li|blockquote|tr|h[1-6])>/gi, '\n')
+        .replace(/<[^>]+>/g, ' ')
+    )
+  );
+}
+
+/**
+ * Escape Markdown-sensitive characters in plain text.
+ * @param {string} value
+ * @returns {string}
+ */
+function escapeMarkdownText(value) {
+  return String(value || '')
+    .replace(/\\/g, '\\\\')
+    .replace(/[[\]`*_{}()#+!|>-]/g, '\\$&');
+}
+
+/**
+ * Resolve one possibly-relative URL against a page URL.
+ * @param {string} href
+ * @param {string} baseUrl
+ * @returns {string}
+ */
+function resolveHref(href, baseUrl) {
+  try {
+    return new URL(String(href || '').trim(), baseUrl).toString();
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Remove clearly non-content blocks from one HTML fragment.
+ * @param {string} html
+ * @returns {string}
+ */
+function removeBoilerplateHtml(html) {
+  return String(html || '')
+    .replace(/<script\b[\s\S]*?<\/script>/gi, '')
+    .replace(/<style\b[\s\S]*?<\/style>/gi, '')
+    .replace(/<noscript\b[\s\S]*?<\/noscript>/gi, '')
+    .replace(/<template\b[\s\S]*?<\/template>/gi, '')
+    .replace(/<svg\b[\s\S]*?<\/svg>/gi, '')
+    .replace(/<canvas\b[\s\S]*?<\/canvas>/gi, '')
+    .replace(/<iframe\b[\s\S]*?<\/iframe>/gi, '')
+    .replace(/<(nav|header|footer|aside|form|dialog|button|select|option|textarea)\b[\s\S]*?<\/\1>/gi, '')
+    .replace(/<(input|meta|link)\b[^>]*>/gi, '');
+}
+
+/**
+ * Extract the inner body HTML from one full document string.
+ * @param {string} html
+ * @returns {string}
+ */
+function extractBodyHtml(html) {
+  const match = String(html || '').match(/<body\b[^>]*>([\s\S]*?)<\/body>/i);
+  if (match) return match[1];
+  return String(html || '');
+}
+
+/**
+ * Extract the best readable content block from one rendered HTML document.
+ * @param {string} html
+ * @returns {string}
+ */
+function selectReadableHtml(html) {
+  const bodyHtml = removeBoilerplateHtml(extractBodyHtml(html));
+  const prioritizedPatterns = [
+    /<article\b[^>]*>([\s\S]*?)<\/article>/i,
+    /<main\b[^>]*>([\s\S]*?)<\/main>/i,
+    /<([a-z0-9]+)\b[^>]*\brole=["']main["'][^>]*>([\s\S]*?)<\/\1>/i,
+    /<([a-z0-9]+)\b[^>]*\bclass=["'][^"']*(entry-content|post-content|article-body|article-content|main-content)[^"']*["'][^>]*>([\s\S]*?)<\/\1>/i
+  ];
+
+  for (const pattern of prioritizedPatterns) {
+    const match = bodyHtml.match(pattern);
+    if (!match) continue;
+    const candidate = match[match.length - 1];
+    if (stripTagsToText(candidate).length >= 120) {
+      return candidate;
+    }
+  }
+
+  return bodyHtml;
+}
+
+/**
+ * Convert one HTML list block into Markdown.
+ * @param {string} html
+ * @param {string} tagName
+ * @param {string} baseUrl
+ * @returns {string}
+ */
+function convertListBlocks(html, tagName, baseUrl) {
+  const pattern = new RegExp(`<${tagName}\\b[^>]*>([\\s\\S]*?)<\\/${tagName}>`, 'gi');
+  return String(html || '').replace(pattern, (_match, listHtml) => {
+    const itemPattern = /<li\b[^>]*>([\s\S]*?)<\/li>/gi;
+    const items = [];
+    let itemMatch;
+    let index = 1;
+
+    while ((itemMatch = itemPattern.exec(listHtml)) !== null) {
+      const itemText = htmlToMarkdown(itemMatch[1], baseUrl).trim();
+      if (!itemText) continue;
+      const prefix = tagName.toLowerCase() === 'ol' ? `${index}. ` : '- ';
+      items.push(`${prefix}${itemText.replace(/\n+/g, ' ').trim()}`);
+      index += 1;
+    }
+
+    return items.length ? `\n\n${items.join('\n')}\n\n` : '\n\n';
+  });
+}
+
+/**
+ * Convert simple HTML tables into Markdown-like lines.
+ * @param {string} html
+ * @param {string} baseUrl
+ * @returns {string}
+ */
+function convertTables(html, baseUrl) {
+  return String(html || '').replace(/<table\b[^>]*>([\s\S]*?)<\/table>/gi, (_match, tableHtml) => {
+    const rowPattern = /<tr\b[^>]*>([\s\S]*?)<\/tr>/gi;
+    const rows = [];
+    let rowMatch;
+
+    while ((rowMatch = rowPattern.exec(tableHtml)) !== null) {
+      const cellPattern = /<(th|td)\b[^>]*>([\s\S]*?)<\/\1>/gi;
+      const cells = [];
+      let cellMatch;
+
+      while ((cellMatch = cellPattern.exec(rowMatch[1])) !== null) {
+        const cellText = htmlToMarkdown(cellMatch[2], baseUrl).replace(/\n+/g, ' ').trim();
+        cells.push(cellText);
+      }
+
+      if (cells.length) {
+        rows.push(`| ${cells.join(' | ')} |`);
+      }
+    }
+
+    return rows.length ? `\n\n${rows.join('\n')}\n\n` : '\n\n';
+  });
+}
+
+/**
+ * Convert readable HTML into Markdown.
+ * @param {string} html
+ * @param {string} baseUrl
+ * @returns {string}
+ */
+function htmlToMarkdown(html, baseUrl) {
+  let markdown = removeBoilerplateHtml(html);
+
+  markdown = convertTables(markdown, baseUrl);
+  markdown = convertListBlocks(markdown, 'ol', baseUrl);
+  markdown = convertListBlocks(markdown, 'ul', baseUrl);
+
+  markdown = markdown.replace(/<pre\b[^>]*>\s*<code\b[^>]*>([\s\S]*?)<\/code>\s*<\/pre>/gi, (_match, code) => {
+    return `\n\n\`\`\`\n${decodeHtmlEntities(code).trim()}\n\`\`\`\n\n`;
+  });
+
+  markdown = markdown.replace(/<pre\b[^>]*>([\s\S]*?)<\/pre>/gi, (_match, code) => {
+    return `\n\n\`\`\`\n${stripTagsToText(code)}\n\`\`\`\n\n`;
+  });
+
+  markdown = markdown.replace(/<blockquote\b[^>]*>([\s\S]*?)<\/blockquote>/gi, (_match, content) => {
+    const lines = htmlToMarkdown(content, baseUrl)
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line) => `> ${line}`);
+    return lines.length ? `\n\n${lines.join('\n')}\n\n` : '\n\n';
+  });
+
+  markdown = markdown.replace(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi, (_match, level, content) => {
+    const text = stripTagsToText(content);
+    return text ? `\n\n${'#'.repeat(Number(level))} ${escapeMarkdownText(text)}\n\n` : '\n\n';
+  });
+
+  markdown = markdown.replace(/<p\b[^>]*>([\s\S]*?)<\/p>/gi, (_match, content) => {
+    const text = htmlToMarkdown(content, baseUrl).trim();
+    return text ? `\n\n${text}\n\n` : '\n\n';
+  });
+
+  markdown = markdown.replace(/<(article|main|section|div)\b[^>]*>([\s\S]*?)<\/\1>/gi, (_match, _tag, content) => {
+    const text = htmlToMarkdown(content, baseUrl).trim();
+    return text ? `\n\n${text}\n\n` : '\n\n';
+  });
+
+  markdown = markdown.replace(/<br\s*\/?>/gi, '  \n');
+  markdown = markdown.replace(/<hr\s*\/?>/gi, '\n\n---\n\n');
+
+  markdown = markdown.replace(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi, (_match, href, content) => {
+    const text = stripTagsToText(content);
+    const resolvedHref = resolveHref(href, baseUrl);
+    if (!resolvedHref) {
+      return escapeMarkdownText(text || href);
+    }
+    const label = escapeMarkdownText(text || resolvedHref);
+    return `[${label}](${resolvedHref})`;
+  });
+
+  markdown = markdown.replace(/<img\b[^>]*alt=["']([^"']*)["'][^>]*src=["']([^"']+)["'][^>]*>/gi, (_match, alt, src) => {
+    const resolvedSrc = resolveHref(src, baseUrl);
+    const label = escapeMarkdownText(stripTagsToText(alt) || 'image');
+    return resolvedSrc ? `![${label}](${resolvedSrc})` : label;
+  });
+
+  markdown = markdown.replace(/<(strong|b)\b[^>]*>([\s\S]*?)<\/\1>/gi, (_match, _tag, content) => {
+    const text = stripTagsToText(content);
+    return text ? `**${escapeMarkdownText(text)}**` : '';
+  });
+
+  markdown = markdown.replace(/<(em|i)\b[^>]*>([\s\S]*?)<\/\1>/gi, (_match, _tag, content) => {
+    const text = stripTagsToText(content);
+    return text ? `*${escapeMarkdownText(text)}*` : '';
+  });
+
+  markdown = markdown.replace(/<code\b[^>]*>([\s\S]*?)<\/code>/gi, (_match, content) => {
+    const text = stripTagsToText(content);
+    return text ? `\`${escapeMarkdownText(text)}\`` : '';
+  });
+
+  markdown = decodeHtmlEntities(markdown);
+  markdown = markdown.replace(/<[^>]+>/g, ' ');
+  markdown = markdown.replace(/[ \t]+\n/g, '\n');
+  markdown = markdown.replace(/\n{3,}/g, '\n\n');
+  markdown = markdown.replace(/[ \t]{2,}/g, ' ');
+  markdown = markdown.trim();
+
+  return markdown;
+}
+
+/**
+ * Truncate Markdown content to the configured cap.
+ * @param {string} markdown
+ * @param {number} maxChars
+ * @returns {{markdown: string, truncated: boolean}}
+ */
+function truncateMarkdown(markdown, maxChars = MAX_MARKDOWN_CHARS) {
+  const text = String(markdown || '').trim();
+  if (text.length <= maxChars) {
+    return { markdown: text, truncated: false };
+  }
+
+  const headLength = Math.max(0, maxChars - TRUNCATION_MARKER.length);
+  const truncatedText = `${text.slice(0, headLength).trimEnd()}${TRUNCATION_MARKER}`;
+  return { markdown: truncatedText, truncated: true };
+}
+
+/**
+ * Build the final readable document payload from one rendered page snapshot.
+ * @param {{html?: string, url?: string, title?: string, description?: string}} snapshot
+ * @param {{maxMarkdownChars?: number}} options
+ * @returns {{title: string, description: string, markdown: string, truncated: boolean}}
+ */
+function extractReadableDocument(snapshot, options = {}) {
+  const html = typeof snapshot?.html === 'string' ? snapshot.html : '';
+  const url = typeof snapshot?.url === 'string' ? snapshot.url : '';
+  const title = normalizeWhitespace(snapshot?.title || '');
+  const description = normalizeWhitespace(snapshot?.description || '');
+  const readableHtml = selectReadableHtml(html);
+  const markdown = htmlToMarkdown(readableHtml, url);
+  const fallbackMarkdown = markdown || stripTagsToText(readableHtml);
+  const truncated = truncateMarkdown(fallbackMarkdown, options.maxMarkdownChars ?? MAX_MARKDOWN_CHARS);
+
+  return {
+    title,
+    description,
+    markdown: truncated.markdown,
+    truncated: truncated.truncated
+  };
+}
+
+/**
+ * Build the page-snapshot JavaScript executed inside the hidden renderer.
+ * @returns {string}
+ */
+function buildPageSnapshotScript() {
+  return `(() => {
+    const metaDescription = document.querySelector('meta[name="description"], meta[property="og:description"]');
+    return {
+      html: document.documentElement ? document.documentElement.outerHTML : '',
+      url: window.location.href,
+      title: document.title || '',
+      description: metaDescription ? (metaDescription.getAttribute('content') || '') : ''
+    };
+  })();`;
+}
+
+/**
+ * Delay for the provided number of milliseconds.
+ * @param {number} durationMs
+ * @returns {Promise<void>}
+ */
+function sleep(durationMs) {
+  return new Promise((resolve) => setTimeout(resolve, durationMs));
+}
+
+/**
+ * Create one web-page extractor backed by a hidden Electron BrowserWindow.
+ * @param {{BrowserWindow?: any, timeoutMs?: number, settleDelayMs?: number, maxMarkdownChars?: number}} deps
+ * @returns {{extractPage: (url: string) => Promise<{url: string, finalUrl: string|null, title: string, description: string, markdown: string, truncated: boolean}>}}
+ */
+function createWebPageExtractor(deps = {}) {
+  const BrowserWindowClass = deps.BrowserWindow || require('electron').BrowserWindow;
+  const timeoutMs = Number(deps.timeoutMs) > 0 ? Number(deps.timeoutMs) : PAGE_LOAD_TIMEOUT_MS;
+  const settleDelayMs = Number(deps.settleDelayMs) >= 0 ? Number(deps.settleDelayMs) : PAGE_SETTLE_DELAY_MS;
+  const maxMarkdownChars = Number(deps.maxMarkdownChars) > 0 ? Number(deps.maxMarkdownChars) : MAX_MARKDOWN_CHARS;
+
+  /**
+   * Extract readable Markdown content from one public webpage.
+   * @param {string} rawUrl
+   * @returns {Promise<{url: string, finalUrl: string|null, title: string, description: string, markdown: string, truncated: boolean}>}
+   */
+  async function extractPage(rawUrl) {
+    const allowed = isUrlAllowedForWebFetch(rawUrl);
+    if (!allowed.ok || !allowed.url) {
+      throw new Error(allowed.error || 'Invalid URL.');
+    }
+
+    let windowRef = null;
+    let timeoutId = null;
+    const partition = `web-fetch-${randomUUID()}`;
+
+    try {
+      const operation = (async () => {
+        windowRef = new BrowserWindowClass({
+          show: false,
+          width: 1200,
+          height: 900,
+          frame: false,
+          skipTaskbar: true,
+          focusable: false,
+          webPreferences: {
+            sandbox: true,
+            contextIsolation: true,
+            nodeIntegration: false,
+            partition
+          }
+        });
+
+        if (windowRef.webContents?.setWindowOpenHandler) {
+          windowRef.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+        }
+
+        await windowRef.loadURL(allowed.url.toString());
+        if (settleDelayMs > 0) {
+          await sleep(settleDelayMs);
+        }
+
+        const snapshot = await windowRef.webContents.executeJavaScript(buildPageSnapshotScript(), true);
+        const finalUrl = typeof snapshot?.url === 'string' ? snapshot.url : allowed.url.toString();
+        const readable = extractReadableDocument({
+          html: snapshot?.html || '',
+          url: finalUrl,
+          title: snapshot?.title || '',
+          description: snapshot?.description || ''
+        }, { maxMarkdownChars });
+
+        return {
+          url: allowed.url.toString(),
+          finalUrl,
+          title: readable.title,
+          description: readable.description,
+          markdown: readable.markdown,
+          truncated: readable.truncated
+        };
+      })();
+
+      const timeout = new Promise((_, reject) => {
+        timeoutId = setTimeout(() => {
+          reject(new Error(`Page load timed out after ${timeoutMs}ms.`));
+        }, timeoutMs);
+      });
+
+      return await Promise.race([operation, timeout]);
+    } finally {
+      if (timeoutId) {
+        clearTimeout(timeoutId);
+      }
+      if (windowRef && !windowRef.isDestroyed()) {
+        windowRef.destroy();
+      }
+    }
+  }
+
+  return {
+    extractPage
+  };
+}
+
+module.exports = {
+  PAGE_LOAD_TIMEOUT_MS,
+  PAGE_SETTLE_DELAY_MS,
+  MAX_MARKDOWN_CHARS,
+  TRUNCATION_MARKER,
+  createWebPageExtractor,
+  extractReadableDocument,
+  isUrlAllowedForWebFetch,
+  htmlToMarkdown,
+  selectReadableHtml,
+  truncateMarkdown
+};

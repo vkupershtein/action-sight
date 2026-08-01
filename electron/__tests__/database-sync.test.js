@@ -562,6 +562,26 @@ test('interaction getters normalize bare SQLite timestamps back to UTC ISO', () 
   }
 });
 
+test('database initializes templates.enable_web_fetch and normalizes it in rows', () => {
+  const { db, cleanup } = createTestDb();
+  try {
+    const column = db.db.prepare('PRAGMA table_info(templates)').all()
+      .find((entry) => entry.name === 'enable_web_fetch');
+    assert.ok(column);
+
+    const created = db.addTemplate({
+      name: 'Fetch Enabled Action',
+      prompt: 'Read this page',
+      enableWebFetch: true
+    });
+
+    assert.equal(created.enable_web_fetch, true);
+    assert.equal(created.enableWebFetch, true);
+  } finally {
+    cleanup();
+  }
+});
+
 test('startup template-id backfill preserves interaction updated_at for resolved same-name rows', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'promptcatcher-test-backfill-'));
   const dbPath = path.join(tmpDir, 'test-prompts.db');

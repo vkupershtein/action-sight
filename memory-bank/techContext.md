@@ -5,6 +5,7 @@
 - **Language**: JavaScript (ES6 modules, no TypeScript compiler)
 - **Database**: SQLite via `better-sqlite3`
 - **AI/LLM Client**: Vercel AI SDK v6 (`ai`) and OpenRouter provider (`@openrouter/ai-sdk-provider`)
+- **Rendered Web Extraction**: Hidden Electron `BrowserWindow` rendering plus in-process HTML-to-Markdown cleanup for public page fetches
 - **Cloud Sync**: Google Drive API (via direct Node `fetch` calls, no heavy Google Client SDK) and Google OAuth 2.0 PKCE
 - **System Automation**: Native C++ addon (`win-automation`) on Windows; AppleScript execution on macOS
 - **Logging**: `electron-log`
@@ -64,6 +65,7 @@ CREATE TABLE templates (
   allow_image_input INTEGER DEFAULT 0,
   allow_pdf_input INTEGER DEFAULT 0,
   enable_web_search INTEGER DEFAULT 0,
+  enable_web_fetch INTEGER DEFAULT 0,
   reasoning_effort TEXT DEFAULT NULL,   -- none, low, medium, high
   deleted_at DATETIME DEFAULT NULL,     -- Soft delete tombstone
   last_modified_by TEXT DEFAULT NULL,   -- Client tracking ID
@@ -111,3 +113,4 @@ CREATE TABLE interactions (
 - **Key Encryption**: API keys and sync credentials are encrypted via Electron `safeStorage` (delegates to Windows DPAPI or macOS Keychain).
 - **macOS Permissions**: Requires OS-level *Accessibility* permissions for clipboard simulation, and *Screen Recording* permissions for screenshot snip overlays.
 - **Network Isolation**: Preload script enforces context isolation; renderer is sandboxed.
+- **Web Fetch Restrictions**: The web fetch tool allows only public `http`/`https` URLs, blocks localhost/loopback/private literal IP hosts, uses a non-persistent hidden renderer, and caps extracted Markdown at 40,000 characters.
