@@ -1111,6 +1111,12 @@ class WorkflowManager {
             injectDateSystemMessage: true,
             costQualityTradeoff,
             reasoningEffort,
+            traceLabel: this.buildLlmTraceLabel({
+              candidate: currentModel,
+              loopStep: step,
+              enableWebSearch: currentEnableWebSearch || runningSearchPlanningPass,
+              enableWebFetch: Boolean(requestState.webFetchTools) && !runningSearchPlanningPass
+            }),
             onDelta: ({ fullText, model: resolvedModel }) => {
               this.currentResponse = fullText;
               if (resolvedModel) {
@@ -1550,6 +1556,28 @@ class WorkflowManager {
     }
 
     return 1;
+  }
+
+  /**
+   * Build one readable trace label for AI request logging.
+   * @param {{candidate: string, loopStep: number, enableWebSearch: boolean, enableWebFetch: boolean}} params
+   * @returns {string}
+   */
+  buildLlmTraceLabel({ candidate, loopStep, enableWebSearch, enableWebFetch }) {
+    const conversation = typeof this.currentConversationId === 'string' && this.currentConversationId.trim().length > 0
+      ? this.currentConversationId.trim()
+      : 'unknown';
+    const turn = Number.isInteger(this.currentTurnIndex) && this.currentTurnIndex > 0
+      ? this.currentTurnIndex
+      : 0;
+    const model = typeof candidate === 'string' && candidate.trim().length > 0
+      ? candidate.trim()
+      : 'unknown';
+    const features = [
+      enableWebSearch ? 'web-search' : null,
+      enableWebFetch ? 'web-fetch' : null
+    ].filter(Boolean).join('+') || 'base';
+    return `conv=${conversation} turn=${turn} model=${model} pass=${loopStep} features=${features}`;
   }
 
   /**

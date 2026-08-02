@@ -352,26 +352,161 @@ async function resolveMaybePromise(value) {
 }
 
 /**
+ * Build one stable trace prefix for AI request logging.
+ * @param {string} traceLabel
+ * @returns {string}
+ */
+function buildTracePrefix(traceLabel) {
+  const suffix = typeof traceLabel === 'string' && traceLabel.trim().length > 0
+    ? ` ${traceLabel.trim()}`
+    : '';
+  return `[AI Trace]${suffix}`;
+}
+
+/**
+ * Convert maybe-structured values into concise log text.
+ * @param {unknown} value
+ * @param {number} [maxLength]
+ * @returns {string}
+ */
+function summarizeValueForTrace(value, maxLength = 240) {
+  if (value == null) return '';
+
+  let text = '';
+  if (typeof value === 'string') {
+    text = value;
+  } else {
+    try {
+      text = JSON.stringify(value);
+    } catch {
+      text = String(value);
+    }
+  }
+
+  const normalized = text.replace(/\s+/g, ' ').trim();
+  if (normalized.length <= maxLength) {
+    return normalized;
+  }
+  return `${normalized.slice(0, Math.max(0, maxLength - 3))}...`;
+}
+
+/**
+ * Emit one structured AI trace line.
+ * @param {string} traceLabel
+ * @param {string} message
+ * @returns {void}
+ */
+function logTraceLine(traceLabel, message) {
+  console.log(`${buildTracePrefix(traceLabel)} ${message}`);
+}
+
+/**
+ * Emit one aggregated step-chain summary for completed result steps.
+ * @param {object} params
+ * @param {string} params.traceLabel
+ * @param {Array<object>} params.steps
+ * @returns {void}
+ */
+function logStepChainSummary({ traceLabel, steps }) {
+  const entries = Array.isArray(steps) ? steps : [];
+  if (entries.length === 0) {
+    logTraceLine(traceLabel, 'chain steps=0');
+    return;
+  }
+
+  const chain = entries
+    .map((step, index) => {
+      const stepToolCalls = Array.isArray(step?.toolCalls) ? step.toolCalls : [];
+      const toolNames = stepToolCalls
+        .map((call) => String(call?.toolName || '').trim())
+        .filter(Boolean);
+      const textLength = typeof step?.text === 'string' ? step.text.length : 0;
+      const finishReason = String(step?.finishReason || 'unknown');
+      return `#${index + 1}[reason=${finishReason};tools=${toolNames.length > 0 ? toolNames.join(',') : 'none'};text=${textLength}]`;
+    })
+    .join(' -> ');
+
+  logTraceLine(traceLabel, `chain ${chain}`);
+}
+
+/**
  * Consume one AI SDK full stream and preserve text plus stream error parts.
  * @param {Object} params
  * @param {any} params.result
  * @param {Function} params.onDelta
  * @param {boolean} params.enableWebSearch
+ * @param {string} [params.traceLabel]
  * @returns {Promise<{fullText: string, streamError: unknown}>}
  */
-async function consumeFullStream({ result, onDelta, enableWebSearch }) {
+async function consumeFullStream({ result, onDelta, enableWebSearch, traceLabel = '' }) {
   let fullText = '';
   let streamError = null;
   let emittedWebSearchStatus = false;
   let lastReasoningUpdateMs = 0;
+  let currentStepNumber = 0;
+  let currentStepTextLength = 0;
+  let currentStepToolCalls = 0;
+  let currentStepToolResults = 0;
+  let currentStepToolErrors = 0;
 
   for await (const part of result.fullStream) {
     if (!part || typeof part !== 'object') {
       continue;
     }
 
+    if (part.type === 'start-step') {
+      currentStepNumber += 1;
+      currentStepTextLength = 0;
+      currentStepToolCalls = 0;
+      currentStepToolResults = 0;
+      currentStepToolErrors = 0;
+      logTraceLine(traceLabel, `step-start #${currentStepNumber}`);
+      continue;
+    }
+
+    if (part.type === 'tool-call') {
+      currentStepToolCalls += 1;
+      logTraceLine(
+        traceLabel,
+        `tool-call step=${currentStepNumber || 1} name=${String(part.toolName || 'unknown')} input=${summarizeValueForTrace(part.input)}`
+      );
+      continue;
+    }
+
+    if (part.type === 'tool-result') {
+      currentStepToolResults += 1;
+      logTraceLine(
+        traceLabel,
+        `tool-result step=${currentStepNumber || 1} name=${String(part.toolName || 'unknown')} output=${summarizeValueForTrace(part.output)}`
+      );
+      continue;
+    }
+
+    if (part.type === 'tool-error') {
+      currentStepToolErrors += 1;
+      logTraceLine(
+        traceLabel,
+        `tool-error step=${currentStepNumber || 1} name=${String(part.toolName || 'unknown')} error=${summarizeValueForTrace(part.error)}`
+      );
+      continue;
+    }
+
+    if (part.type === 'finish-step') {
+      logTraceLine(
+        traceLabel,
+        `step-finish #${currentStepNumber || 1} reason=${String(part.finishReason || 'unknown')} text=${currentStepTextLength} toolCalls=${currentStepToolCalls} toolResults=${currentStepToolResults} toolErrors=${currentStepToolErrors}`
+      );
+      continue;
+    }
+
+    if (part.type === 'finish') {
+      logTraceLine(traceLabel, `finish reason=${String(part.finishReason || 'unknown')}`);
+      continue;
+    }
+
     if (part.type === 'error') {
       streamError = part.error ?? new Error('OpenRouter request failed');
+      logTraceLine(traceLabel, `stream-error ${summarizeValueForTrace(streamError?.message || streamError)}`);
       continue;
     }
 
@@ -390,6 +525,7 @@ async function consumeFullStream({ result, onDelta, enableWebSearch }) {
 
     if (part.type === 'text-delta' && typeof part.text === 'string' && part.text.length > 0) {
       fullText += part.text;
+      currentStepTextLength += part.text.length;
       if (onDelta) {
         onDelta({ fullText, delta: part.text, model: null });
       }
@@ -585,6 +721,7 @@ function buildOpenRouterModel(apiKey, model) {
  * @param {AbortSignal} params.signal
  * @param {Function} params.onDelta
  * @param {boolean} params.injectDateSystemMessage
+ * @param {string} [params.traceLabel]
  * @returns {Promise<{text: string, model: string|null}>}
  */
 async function streamChatCompletion({
@@ -607,7 +744,8 @@ async function streamChatCompletion({
   onDelta,
   injectDateSystemMessage = true,
   costQualityTradeoff,
-  reasoningEffort
+  reasoningEffort,
+  traceLabel = ''
 }) {
   if (!apiKey) {
     throw new Error('Missing OpenRouter API key');
@@ -634,6 +772,12 @@ async function streamChatCompletion({
   });
 
   try {
+    const exposedToolNames = Object.keys(tools || {});
+    logTraceLine(
+      traceLabel,
+      `request-start model=${model} webSearch=${enableWebSearch ? 'on' : 'off'} tools=${exposedToolNames.length > 0 ? exposedToolNames.join(',') : 'none'} activeTools=${Array.isArray(activeTools) && activeTools.length > 0 ? activeTools.join(',') : 'none'}`
+    );
+
     const result = streamText({
       model: buildOpenRouterModel(apiKey, model),
       system: requestPayload.system,
@@ -651,7 +795,12 @@ async function streamChatCompletion({
       }
     });
 
-    const { fullText, streamError } = await consumeFullStream({ result, onDelta, enableWebSearch });
+    const { fullText, streamError } = await consumeFullStream({
+      result,
+      onDelta,
+      enableWebSearch,
+      traceLabel
+    });
 
     if (streamError) {
       throw streamError;
@@ -668,6 +817,11 @@ async function streamChatCompletion({
     const toolCalls = Array.isArray(rawToolCalls) ? rawToolCalls : [];
     const toolResults = Array.isArray(rawToolResults) ? rawToolResults : [];
     const responseMessages = Array.isArray(rawResponse?.messages) ? rawResponse.messages : [];
+    logStepChainSummary({ traceLabel, steps });
+    logTraceLine(
+      traceLabel,
+      `request-complete model=${resolvedModel || model} finalText=${text.length} lastStepToolCalls=${toolCalls.length} lastStepToolResults=${toolResults.length}`
+    );
     return {
       text,
       model: resolvedModel,
