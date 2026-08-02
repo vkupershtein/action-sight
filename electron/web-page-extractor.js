@@ -424,9 +424,76 @@ function sleep(durationMs) {
 }
 
 /**
+ * Classify readable document content.
+ * @param {{title: string, description: string, markdown: string}} readable
+ * @param {string} rawUrl
+ * @param {string} finalUrl
+ * @returns {{status: string, blockedReason: string|null, contentScore: number}}
+ */
+function classifyPage(readable, _rawUrl, _finalUrl) {
+  const title = readable.title || '';
+  const description = readable.description || '';
+  const markdown = readable.markdown || '';
+
+  const markers = [
+    'captcha',
+    'verify you are human',
+    'access denied',
+    'unusual traffic',
+    'sign in',
+    'log in',
+    'accept cookies',
+    'consent'
+  ];
+
+  const textToTest = `${title} ${description} ${markdown}`.toLowerCase();
+
+  let matchedMarker = null;
+  for (const marker of markers) {
+    if (textToTest.includes(marker)) {
+      matchedMarker = marker;
+      break;
+    }
+  }
+
+  let contentScore = Math.min(100, Math.floor(markdown.length / 10));
+  if (matchedMarker) {
+    contentScore = Math.max(0, contentScore - 50);
+  }
+
+  if (matchedMarker) {
+    let blockedReason = 'captcha';
+    if (matchedMarker === 'sign in' || matchedMarker === 'log in') {
+      blockedReason = 'login';
+    } else if (matchedMarker === 'accept cookies' || matchedMarker === 'consent') {
+      blockedReason = 'consent';
+    }
+    return {
+      status: 'interactive_required',
+      blockedReason,
+      contentScore
+    };
+  }
+
+  if (markdown.length < 400) {
+    return {
+      status: 'interactive_required',
+      blockedReason: 'low_content',
+      contentScore
+    };
+  }
+
+  return {
+    status: 'success',
+    blockedReason: null,
+    contentScore
+  };
+}
+
+/**
  * Create one web-page extractor backed by a hidden Electron BrowserWindow.
  * @param {{BrowserWindow?: any, timeoutMs?: number, settleDelayMs?: number, maxMarkdownChars?: number}} deps
- * @returns {{extractPage: (url: string) => Promise<{url: string, finalUrl: string|null, title: string, description: string, markdown: string, truncated: boolean}>}}
+ * @returns {{extractPage: (url: string) => Promise<object>}}
  */
 function createWebPageExtractor(deps = {}) {
   const BrowserWindowClass = deps.BrowserWindow || require('electron').BrowserWindow;
@@ -437,12 +504,23 @@ function createWebPageExtractor(deps = {}) {
   /**
    * Extract readable Markdown content from one public webpage.
    * @param {string} rawUrl
-   * @returns {Promise<{url: string, finalUrl: string|null, title: string, description: string, markdown: string, truncated: boolean}>}
+   * @returns {Promise<object>}
    */
   async function extractPage(rawUrl) {
     const allowed = isUrlAllowedForWebFetch(rawUrl);
     if (!allowed.ok || !allowed.url) {
-      throw new Error(allowed.error || 'Invalid URL.');
+      return {
+        status: 'failed',
+        blockedReason: 'navigation_error',
+        url: rawUrl,
+        finalUrl: null,
+        title: '',
+        description: '',
+        markdown: '',
+        truncated: false,
+        contentScore: 0,
+        error: allowed.error || 'Invalid URL.'
+      };
     }
 
     let windowRef = null;
@@ -450,7 +528,7 @@ function createWebPageExtractor(deps = {}) {
     const partition = `web-fetch-${randomUUID()}`;
 
     try {
-      const operation = (async () => {
+      const operation = new Promise((resolve, reject) => {
         windowRef = new BrowserWindowClass({
           show: false,
           width: 1200,
@@ -470,29 +548,66 @@ function createWebPageExtractor(deps = {}) {
           windowRef.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
         }
 
-        await windowRef.loadURL(allowed.url.toString());
-        if (settleDelayMs > 0) {
-          await sleep(settleDelayMs);
-        }
-
-        const snapshot = await windowRef.webContents.executeJavaScript(buildPageSnapshotScript(), true);
-        const finalUrl = typeof snapshot?.url === 'string' ? snapshot.url : allowed.url.toString();
-        const readable = extractReadableDocument({
-          html: snapshot?.html || '',
-          url: finalUrl,
-          title: snapshot?.title || '',
-          description: snapshot?.description || ''
-        }, { maxMarkdownChars });
-
-        return {
-          url: allowed.url.toString(),
-          finalUrl,
-          title: readable.title,
-          description: readable.description,
-          markdown: readable.markdown,
-          truncated: readable.truncated
+        let safetyBlocked = false;
+        const checkSafety = (event, url) => {
+          const allowedUrl = isUrlAllowedForWebFetch(url);
+          if (!allowedUrl.ok) {
+            event.preventDefault();
+            safetyBlocked = true;
+            reject(new Error(allowedUrl.error || 'Blocked by security policy'));
+          }
         };
-      })();
+
+        windowRef.webContents.on('will-navigate', checkSafety);
+        windowRef.webContents.on('will-redirect', checkSafety);
+
+        windowRef.webContents.on('did-fail-load', (_event, errorCode, errorDescription, _validatedURL) => {
+          if (safetyBlocked) return;
+          reject(new Error(`Failed to load page: ${errorDescription} (${errorCode})`));
+        });
+
+        windowRef.loadURL(allowed.url.toString()).then(async () => {
+          try {
+            if (settleDelayMs > 0) {
+              await sleep(settleDelayMs);
+            }
+
+            const snapshot = await windowRef.webContents.executeJavaScript(buildPageSnapshotScript(), true);
+            const finalUrl = typeof snapshot?.url === 'string' ? snapshot.url : allowed.url.toString();
+
+            // Re-validate final URL
+            const finalAllowed = isUrlAllowedForWebFetch(finalUrl);
+            if (!finalAllowed.ok) {
+              reject(new Error(`Final URL blocked: ${finalAllowed.error}`));
+              return;
+            }
+
+            const readable = extractReadableDocument({
+              html: snapshot?.html || '',
+              url: finalUrl,
+              title: snapshot?.title || '',
+              description: snapshot?.description || ''
+            }, { maxMarkdownChars });
+
+            const classification = classifyPage(readable, allowed.url.toString(), finalUrl);
+
+            resolve({
+              status: classification.status,
+              blockedReason: classification.blockedReason,
+              url: allowed.url.toString(),
+              finalUrl,
+              title: readable.title,
+              description: readable.description,
+              markdown: readable.markdown,
+              truncated: readable.truncated,
+              contentScore: classification.contentScore,
+              error: null
+            });
+          } catch (err) {
+            reject(err);
+          }
+        }).catch(reject);
+      });
 
       const timeout = new Promise((_, reject) => {
         timeoutId = setTimeout(() => {
@@ -501,6 +616,20 @@ function createWebPageExtractor(deps = {}) {
       });
 
       return await Promise.race([operation, timeout]);
+    } catch (error) {
+      const isTimeout = error.message && error.message.includes('timed out');
+      return {
+        status: 'failed',
+        blockedReason: isTimeout ? 'timeout' : 'navigation_error',
+        url: allowed.url.toString(),
+        finalUrl: null,
+        title: '',
+        description: '',
+        markdown: '',
+        truncated: false,
+        contentScore: 0,
+        error: error.message || 'Failed to fetch page.'
+      };
     } finally {
       if (timeoutId) {
         clearTimeout(timeoutId);
@@ -526,5 +655,7 @@ module.exports = {
   isUrlAllowedForWebFetch,
   htmlToMarkdown,
   selectReadableHtml,
-  truncateMarkdown
+  truncateMarkdown,
+  buildPageSnapshotScript,
+  classifyPage
 };

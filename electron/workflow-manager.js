@@ -13,6 +13,7 @@ const { createWebSearchOrchestrator } = require('./web-search-orchestrator');
 const { streamChatCompletion } = require('./ai-provider-client');
 const { createWebPageExtractor } = require('./web-page-extractor');
 const { createWebFetchTools } = require('./web-fetch-tool');
+const { InteractiveWebCaptureManager } = require('./interactive-web-capture-manager');
 
 class WorkflowManager {
   constructor(mainWindow, db, clipboardManager, screenshotCaptureService = null) {
@@ -58,6 +59,7 @@ class WorkflowManager {
       db: this.db
     });
     this.webPageExtractor = createWebPageExtractor();
+    this.interactiveWebCaptureManager = new InteractiveWebCaptureManager(this.mainWindow);
   }
 
   /**
@@ -1006,7 +1008,11 @@ class WorkflowManager {
     const requestState = {
       searchPlan: null,
       webFetchTools: enableWebFetch ? createWebFetchTools({
-        extractor: this.webPageExtractor
+        extractor: this.webPageExtractor,
+        interactiveCaptureManager: this.interactiveWebCaptureManager,
+        onEscalationStart: (reason) => {
+          this.onResponseUpdate(`Waiting for page interaction in browser window (${reason || 'consent'})...`);
+        }
       }) : null
     };
 

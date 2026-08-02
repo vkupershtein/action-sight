@@ -8,28 +8,34 @@ const DEFAULT_MAX_FETCH_USES = 3;
  * Build one structured tool error result payload.
  * @param {string} url
  * @param {string} message
- * @returns {{ok: boolean, url: string, finalUrl: null, title: string, description: string, markdown: string, truncated: boolean, error: string}}
+ * @param {string} [blockedReason]
+ * @returns {object}
  */
-function buildToolErrorResult(url, message) {
+function buildToolErrorResult(url, message, blockedReason = 'navigation_error') {
   return {
     ok: false,
+    status: 'failed',
+    blockedReason,
     url: String(url || ''),
     finalUrl: null,
     title: '',
     description: '',
     markdown: '',
     truncated: false,
+    contentScore: 0,
     error: String(message || 'Failed to fetch page.')
   };
 }
 
 /**
  * Create one request-scoped AI SDK web fetch tool set.
- * @param {{extractor?: {extractPage: Function}, maxUses?: number}} deps
+ * @param {{extractor?: {extractPage: Function}, interactiveCaptureManager?: object, onEscalationStart?: Function, maxUses?: number}} deps
  * @returns {{fetch_web_page: object}}
  */
 function createWebFetchTools(deps = {}) {
   const extractor = deps.extractor || createWebPageExtractor();
+  const interactiveCaptureManager = deps.interactiveCaptureManager || null;
+  const onEscalationStart = deps.onEscalationStart || null;
   const maxUses = Number(deps.maxUses) > 0 ? Number(deps.maxUses) : DEFAULT_MAX_FETCH_USES;
   let useCount = 0;
 
@@ -41,28 +47,59 @@ function createWebFetchTools(deps = {}) {
       }),
       execute: async ({ url }) => {
         if (useCount >= maxUses) {
-          return buildToolErrorResult(url, `Web fetch limit reached for this request (${maxUses} pages).`);
+          return buildToolErrorResult(url, `Web fetch limit reached for this request (${maxUses} pages).`, 'navigation_error');
         }
 
         useCount += 1;
 
         try {
           const result = await extractor.extractPage(url);
+          
+          if (result.status === 'success') {
+            return {
+              ok: true,
+              ...result
+            };
+          }
+
+          if (result.status === 'interactive_required') {
+            if (interactiveCaptureManager) {
+              if (onEscalationStart) {
+                onEscalationStart(result.blockedReason);
+              }
+              const interactiveResult = await interactiveCaptureManager.capture(
+                url,
+                (blockedReason) => {
+                  if (onEscalationStart) {
+                    onEscalationStart(blockedReason);
+                  }
+                }
+              );
+              return {
+                ok: true,
+                ...interactiveResult
+              };
+            } else {
+              return {
+                ok: false,
+                ...result
+              };
+            }
+          }
+
           return {
-            ok: true,
-            url: result.url,
-            finalUrl: result.finalUrl || null,
-            title: result.title || '',
-            description: result.description || '',
-            markdown: result.markdown || '',
-            truncated: Boolean(result.truncated),
-            error: null
+            ok: false,
+            ...result
           };
         } catch (error) {
-          if (error instanceof Error) {
-            return buildToolErrorResult(url, error.message || 'Failed to fetch page.');
+          if (error && typeof error === 'object' && error.status === 'failed') {
+            return {
+              ok: false,
+              ...error
+            };
           }
-          throw error;
+          const msg = error instanceof Error ? error.message : String(error);
+          return buildToolErrorResult(url, msg, 'navigation_error');
         }
       }
     })
