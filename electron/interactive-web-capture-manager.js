@@ -1,3 +1,4 @@
+const { markWebContentsForInternalNavigation } = require('./external-link-handler');
 const { isUrlAllowedForWebFetch, buildPageSnapshotScript, extractReadableDocument, classifyPage } = require('./web-page-extractor');
 
 class InteractiveWebCaptureManager {
@@ -35,6 +36,8 @@ class InteractiveWebCaptureManager {
         partition: 'persist:web-fetch-interactive'
       }
     });
+
+    markWebContentsForInternalNavigation(this.window.webContents);
 
     if (this.window.webContents?.setWindowOpenHandler) {
       this.window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));

@@ -31,6 +31,7 @@
 - Added unified pre-send input mode (gathering typed text + selection + attachments).
 - Implemented adaptive web-search query generation and tool-calling execution.
 - Added AI-callable public-page web fetch with a hidden Electron renderer, readable-content extraction, Markdown conversion, and AI SDK multi-step tool continuation.
+- Exempted the hidden and interactive web-fetch BrowserWindows from the global external-navigation guard so captcha, login, and consent flows remain inside the embedded Electron browser instead of opening the OS default browser.
 
 ### 4. Database, Search & History
 - Threaded interaction history (by `conversation_id` and `turn_index`).

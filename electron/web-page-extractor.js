@@ -1,4 +1,5 @@
 const { randomUUID } = require('crypto');
+const { markWebContentsForInternalNavigation } = require('./external-link-handler');
 
 const PAGE_LOAD_TIMEOUT_MS = 15000;
 const PAGE_SETTLE_DELAY_MS = 1200;
@@ -543,6 +544,8 @@ function createWebPageExtractor(deps = {}) {
             partition
           }
         });
+
+        markWebContentsForInternalNavigation(windowRef.webContents);
 
         if (windowRef.webContents?.setWindowOpenHandler) {
           windowRef.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
