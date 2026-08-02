@@ -230,6 +230,48 @@ test('consumeFullStream preserves error parts when web search is enabled', async
   assert.match(result.streamError?.message ?? '', /search failed/);
 });
 
+test('consumeFullStream logs step and tool trace events', async () => {
+  const recordedLogs = [];
+  const originalConsoleLog = console.log;
+  console.log = (...args) => {
+    recordedLogs.push(args.join(' '));
+  };
+
+  try {
+    await consumeFullStream({
+      result: {
+        fullStream: (async function* fullStream() {
+          yield { type: 'start-step' };
+          yield {
+            type: 'tool-call',
+            toolName: 'fetch_web_page',
+            input: { url: 'https://example.com' }
+          };
+          yield {
+            type: 'tool-result',
+            toolName: 'fetch_web_page',
+            output: { status: 'success', title: 'Example Domain' }
+          };
+          yield { type: 'text-delta', text: 'Summary text' };
+          yield { type: 'finish-step', finishReason: 'stop' };
+          yield { type: 'finish', finishReason: 'stop' };
+        }())
+      },
+      onDelta: () => {},
+      enableWebSearch: false,
+      traceLabel: 'conv=test turn=1'
+    });
+  } finally {
+    console.log = originalConsoleLog;
+  }
+
+  assert.ok(recordedLogs.some((line) => line.includes('[AI Trace] conv=test turn=1 step-start #1')));
+  assert.ok(recordedLogs.some((line) => line.includes('tool-call step=1 name=fetch_web_page')));
+  assert.ok(recordedLogs.some((line) => line.includes('tool-result step=1 name=fetch_web_page')));
+  assert.ok(recordedLogs.some((line) => line.includes('step-finish #1 reason=stop text=12 toolCalls=1 toolResults=1 toolErrors=0')));
+  assert.ok(recordedLogs.some((line) => line.includes('finish reason=stop')));
+});
+
 test('buildProviderExtraBody appends cost_quality_tradeoff when it is valid', () => {
   const extraWithTradeoff = buildProviderExtraBody({
     fallbackModels: null,
@@ -297,5 +339,4 @@ test('consumeFullStream throttles reasoning-delta updates to at least 250ms apar
     'Thinking: third...'
   ]);
 });
-
 

@@ -4,6 +4,7 @@
 - Auto-escalating web fetch flow with interactive Electron fallback browser when captchas, consent forms, login panels, or low content are encountered.
 - Keeping captcha/login/consent escalation inside embedded Electron windows by exempting web-fetch BrowserWindows from the app-wide external navigation guard.
 - Verifying packaged macOS application functionality, including Keychain secure storage permissions and Accessibility assistive automation permissions.
+- Capturing AI SDK request-step traces for mixed web-search and web-fetch runs so tool-chain behavior can be diagnosed before changing stream/final-answer orchestration.
 
 **Last Updated**: August 2, 2026
 
@@ -32,7 +33,8 @@
 1. **Web Fetch Safety**: Keep URL policy locked to public `http`/`https` pages and block localhost, loopback, private IP literals, and non-web schemes.
 2. **Tool Loop Stability**: Preserve the existing web-search planning pass while allowing `fetch_web_page` multi-step execution in the final answer pass.
 3. **Maintain Sync Reliability**: Ensure the new template capability flag replicates cleanly across import/export and Google Drive sync flows.
+4. **Trace Signal Quality**: Keep the new AI trace logs concise enough to reconstruct step/tool order without flooding normal streaming diagnostics.
 
 ## Next Steps
-1. Run final verification over the changed suites and linting surface.
-2. Monitor for any extraction quality gaps on complex JS-rendered public pages and expand sanitizer rules only when needed.
+1. Inspect live mixed-tool traces to confirm when interim text is emitted relative to search planning and fetch execution.
+2. Use those traces to decide whether to suppress interim text, split planning/execution more strictly, or enforce one-tool selection per request.

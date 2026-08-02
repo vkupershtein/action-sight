@@ -3,7 +3,7 @@
 ## Current Status
 - **Current Version**: 3.2.0
 - **Build Quality**: Stable and functional cross-platform build (macOS and Windows) with robust automated test coverage.
-- **Last Updated**: August 1, 2026
+- **Last Updated**: August 2, 2026
 
 ## Milestones Completed
 
@@ -32,6 +32,7 @@
 - Implemented adaptive web-search query generation and tool-calling execution.
 - Added AI-callable public-page web fetch with a hidden Electron renderer, readable-content extraction, Markdown conversion, and AI SDK multi-step tool continuation.
 - Exempted the hidden and interactive web-fetch BrowserWindows from the global external-navigation guard so captcha, login, and consent flows remain inside the embedded Electron browser instead of opening the OS default browser.
+- Added structured AI trace logging for streamed multi-step runs, including step start/finish markers, tool calls/results/errors, and a final step-chain summary for mixed web-search and web-fetch diagnostics.
 
 ### 4. Database, Search & History
 - Threaded interaction history (by `conversation_id` and `turn_index`).
