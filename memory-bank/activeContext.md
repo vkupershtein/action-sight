@@ -34,7 +34,7 @@
 1. **Web Fetch Safety**: Keep URL policy locked to public `http`/`https` pages and block localhost, loopback, private IP literals, and non-web schemes.
 2. **Tool Loop Stability**: Preserve direct-answer fast paths while allowing a provisional first pass to expose both search planning and `fetch_web_page`.
 3. **Maintain Sync Reliability**: Ensure the new template capability flag replicates cleanly across import/export and Google Drive sync flows.
-4. **Trace Signal Quality**: Verbose AI request traces are now limited to explicit debug runs so normal streaming diagnostics stay focused on warnings and errors.
+4. **Trace Signal Quality**: Verbose AI request and sync traces are now limited to explicit debug runs so normal diagnostics stay focused on warnings and errors.
 
 ## Next Steps
 1. Monitor live mixed-tool traces for providers that emit text before a later search-tool call in the same provisional pass.
