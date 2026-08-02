@@ -17,6 +17,26 @@ const MANIFEST_FILE_NAME = 'manifest.json';
 const SNAPSHOT_FILE_NAME = 'snapshot.json';
 
 /**
+ * Return whether verbose sync provider diagnostics are enabled.
+ * @returns {boolean}
+ */
+function isSyncProviderDebugLoggingEnabled() {
+  return process.env.IS_DEBUG_LOG === 'true';
+}
+
+/**
+ * Emit one provider info log only during explicit debug runs.
+ * @param {...unknown} args
+ * @returns {void}
+ */
+function logSyncProviderInfo(...args) {
+  if (!isSyncProviderDebugLoggingEnabled()) {
+    return;
+  }
+  console.info(...args);
+}
+
+/**
  * Create one provider-specific error object.
  * @param {string} message
  * @param {string} code
@@ -271,7 +291,7 @@ class GoogleDriveSyncProvider {
     this.db = deps.db;
     this.clientId = resolveGoogleClientId();
     this.clientSecret = resolveGoogleClientSecret();
-    console.info('[SyncProvider] Initialized Google Drive provider:', {
+    logSyncProviderInfo('[SyncProvider] Initialized Google Drive provider:', {
       hasClientId: Boolean(this.clientId),
       hasClientSecret: Boolean(this.clientSecret)
     });
@@ -282,7 +302,7 @@ class GoogleDriveSyncProvider {
    * @returns {Promise<{connected: boolean}>}
    */
   async authenticate() {
-    console.info('[SyncProvider] Starting Google OAuth authentication flow.');
+    logSyncProviderInfo('[SyncProvider] Starting Google OAuth authentication flow.');
     if (!this.clientId || !this.clientSecret) {
       throw makeProviderError('Google Drive sync is not configured. Set PROMPTCATCHER_GOOGLE_CLIENT_ID and PROMPTCATCHER_GOOGLE_CLIENT_SECRET, or build/google-drive-oauth-config.json.', 'missing_client_id');
     }
@@ -293,7 +313,7 @@ class GoogleDriveSyncProvider {
     const session = this.startOAuthSession();
     const result = await session.promise;
     this.storeRefreshToken(result.refreshToken);
-    console.info('[SyncProvider] Google OAuth authentication completed successfully.');
+    logSyncProviderInfo('[SyncProvider] Google OAuth authentication completed successfully.');
     return { connected: true };
   }
 
@@ -302,7 +322,7 @@ class GoogleDriveSyncProvider {
    * @returns {{connected: boolean}}
    */
   disconnect() {
-    console.info('[SyncProvider] Clearing stored Google Drive refresh token.');
+    logSyncProviderInfo('[SyncProvider] Clearing stored Google Drive refresh token.');
     this.storeRefreshToken('');
     return { connected: false };
   }
@@ -316,7 +336,6 @@ class GoogleDriveSyncProvider {
       configured: Boolean(this.clientId && this.clientSecret),
       connected: Boolean(this.getStoredRefreshToken())
     };
-    console.info('[SyncProvider] Current connection status:', status);
     return status;
   }
 
@@ -326,7 +345,7 @@ class GoogleDriveSyncProvider {
    */
   async readManifest() {
     const accessToken = await this.getAccessToken();
-    console.info('[SyncProvider] Reading remote manifest.');
+    logSyncProviderInfo('[SyncProvider] Reading remote manifest.');
     return this.readJsonFile(MANIFEST_FILE_NAME, accessToken);
   }
 
@@ -336,7 +355,7 @@ class GoogleDriveSyncProvider {
    */
   async downloadSnapshot() {
     const accessToken = await this.getAccessToken();
-    console.info('[SyncProvider] Downloading remote snapshot.');
+    logSyncProviderInfo('[SyncProvider] Downloading remote snapshot.');
     return this.readJsonFile(SNAPSHOT_FILE_NAME, accessToken);
   }
 
@@ -355,7 +374,7 @@ class GoogleDriveSyncProvider {
       throw makeProviderError('Remote sync revision changed during upload.', 'revision_conflict');
     }
 
-    console.info('[SyncProvider] Uploading snapshot and manifest:', {
+    logSyncProviderInfo('[SyncProvider] Uploading snapshot and manifest:', {
       baseRevision,
       remoteRevision,
       nextRevision: typeof params?.manifest?.revision === 'string' ? params.manifest.revision : null
@@ -471,7 +490,7 @@ class GoogleDriveSyncProvider {
         }
 
         callbackUrl = `http://127.0.0.1:${address.port}/google-sync/callback`;
-        console.info('[SyncProvider] OAuth callback server listening:', { callbackUrl });
+        logSyncProviderInfo('[SyncProvider] OAuth callback server listening:', { callbackUrl });
         const authUrl = new URL(GOOGLE_AUTH_URL);
         authUrl.searchParams.set('client_id', this.clientId);
         authUrl.searchParams.set('redirect_uri', callbackUrl);
@@ -539,7 +558,6 @@ class GoogleDriveSyncProvider {
       throw makeProviderError('Google Drive sync is not configured.', 'missing_client_id');
     }
 
-    console.info('[SyncProvider] Requesting Google access token from stored refresh token.');
     let payload;
     try {
       payload = await performRequest(GOOGLE_TOKEN_URL, {
@@ -583,11 +601,10 @@ class GoogleDriveSyncProvider {
   async readJsonFile(fileName, accessToken) {
     const file = await this.findDriveFile(fileName, accessToken);
     if (!file?.id) {
-      console.info('[SyncProvider] Remote file not found:', { fileName });
       return null;
     }
 
-    console.info('[SyncProvider] Downloading remote JSON file:', {
+    logSyncProviderInfo('[SyncProvider] Downloading remote JSON file:', {
       fileName,
       fileId: file.id
     });
@@ -623,7 +640,7 @@ class GoogleDriveSyncProvider {
       ? `${GOOGLE_DRIVE_UPLOAD_URL}/${encodeURIComponent(existing.id)}?uploadType=multipart`
       : `${GOOGLE_DRIVE_UPLOAD_URL}?uploadType=multipart`;
 
-    console.info('[SyncProvider] Writing remote JSON file:', {
+    logSyncProviderInfo('[SyncProvider] Writing remote JSON file:', {
       fileName,
       mode: existing?.id ? 'update' : 'create'
     });
@@ -662,10 +679,6 @@ class GoogleDriveSyncProvider {
     });
 
     const file = Array.isArray(payload?.files) && payload.files.length > 0 ? payload.files[0] : null;
-    console.info('[SyncProvider] Drive file lookup result:', {
-      fileName,
-      found: Boolean(file)
-    });
     return file;
   }
 
@@ -677,12 +690,10 @@ class GoogleDriveSyncProvider {
   storeRefreshToken(refreshToken) {
     if (!refreshToken) {
       this.db.setSyncSetting('sync_google_refresh_token', '');
-      console.info('[SyncProvider] Removed stored Google refresh token.');
       return;
     }
     const encrypted = safeStorage.encryptString(refreshToken);
     this.db.setSyncSetting('sync_google_refresh_token', encrypted.toString('base64'));
-    console.info('[SyncProvider] Stored encrypted Google refresh token.');
   }
 
   /**
@@ -692,10 +703,6 @@ class GoogleDriveSyncProvider {
   getStoredRefreshToken() {
     const raw = this.db.getSetting('sync_google_refresh_token');
     if (!raw || !safeStorage.isEncryptionAvailable()) {
-      console.info('[SyncProvider] No decryptable Google refresh token is available:', {
-        hasStoredValue: Boolean(raw),
-        encryptionAvailable: safeStorage.isEncryptionAvailable()
-      });
       return null;
     }
     try {

@@ -1,6 +1,26 @@
 const { randomUUID } = require('crypto');
 
 /**
+ * Return whether verbose sync diagnostics are enabled.
+ * @returns {boolean}
+ */
+function isSyncDebugLoggingEnabled() {
+  return process.env.IS_DEBUG_LOG === 'true';
+}
+
+/**
+ * Emit one sync info log only during explicit debug runs.
+ * @param {...unknown} args
+ * @returns {void}
+ */
+function logSyncInfo(...args) {
+  if (!isSyncDebugLoggingEnabled()) {
+    return;
+  }
+  console.info(...args);
+}
+
+/**
  * Return whether an error looks like an offline or transient connectivity failure.
  * @param {Error} error
  * @returns {boolean}
@@ -62,7 +82,7 @@ class SyncEngine {
    */
   initialize() {
     this.refreshStatusFromStorage();
-    console.info('[Sync] Initializing sync engine.');
+    logSyncInfo('[Sync] Initializing sync engine.');
     this.db.setMutationListener((event) => {
       this.handleMutationEvent(event);
     });
@@ -94,12 +114,12 @@ class SyncEngine {
    * @returns {Promise<object>}
    */
   async connectGoogle() {
-    console.info('[Sync] Starting Google Drive connect flow.');
+    logSyncInfo('[Sync] Starting Google Drive connect flow.');
     await this.provider.authenticate();
     this.db.setSyncSetting('sync_enabled', 'true');
     this.db.setSyncSetting('sync_provider', 'google-drive');
     this.refreshStatusFromStorage();
-    console.info('[Sync] Google Drive connected. Running initial sync.');
+    logSyncInfo('[Sync] Google Drive connected. Running initial sync.');
     await this.runSync({ reason: 'connect', interactive: true });
     return this.getStatus();
   }
@@ -109,7 +129,7 @@ class SyncEngine {
    * @returns {Promise<object>}
    */
   async disconnect() {
-    console.info('[Sync] Disconnecting Google Drive sync.');
+    logSyncInfo('[Sync] Disconnecting Google Drive sync.');
     this.provider.disconnect();
     this.db.setSyncSetting('sync_enabled', 'false');
     this.db.setSyncSetting('sync_provider', '');
@@ -151,9 +171,9 @@ class SyncEngine {
       return this.syncPromise;
     }
 
-    console.info(`[Sync] Starting sync run (reason: ${options?.reason || 'unspecified'}).`);
+    logSyncInfo(`[Sync] Starting sync run (reason: ${options?.reason || 'unspecified'}).`);
     this.syncPromise = this.executeSync(options).finally(() => {
-      console.info('[Sync] Sync run finished.');
+      logSyncInfo('[Sync] Sync run finished.');
       this.syncPromise = null;
     });
     return this.syncPromise;
@@ -167,7 +187,7 @@ class SyncEngine {
     if (!this.db.isSyncEnabled() || !this.provider.getConnectionStatus().connected) {
       return;
     }
-    console.info('[Sync] Running quit-time sync flush.');
+    logSyncInfo('[Sync] Running quit-time sync flush.');
     await Promise.race([
       this.runSync({ reason: 'quit', interactive: false }),
       new Promise((resolve) => setTimeout(resolve, 2500))
@@ -195,7 +215,6 @@ class SyncEngine {
       if (!connection.configured) {
         this.status.lastError = 'Google Drive sync is not configured.';
       }
-      console.warn('[Sync] Sync run exited because provider is not connected.');
       this.broadcastStatus();
       return this.getStatus();
     }
@@ -291,7 +310,7 @@ class SyncEngine {
         });
       } catch (error) {
         if (error?.code === 'revision_conflict' && options?.allowRetry !== false) {
-          console.warn('[Sync] Revision conflict detected. Retrying sync once.');
+          logSyncInfo('[Sync] Revision conflict detected. Retrying sync once.');
           return this.executeSync({
             ...options,
             allowRetry: false
@@ -313,7 +332,7 @@ class SyncEngine {
       this.broadcastStatus();
 
       if (appliedRemoteChanges && this.onDataChanged) {
-        console.info('[Sync] Applied remote changes locally.');
+        logSyncInfo('[Sync] Applied remote changes locally.');
         this.onDataChanged({
           templatesChanged: appliedRemoteChanges,
           interactionsChanged: appliedInteractionChanges
