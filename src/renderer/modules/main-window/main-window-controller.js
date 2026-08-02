@@ -697,6 +697,14 @@ export class MainWindowController {
           renderMessages.push(this.createChatMessage('user', lastRequest.content));
         }
       }
+      if (normalizeMessageContent(this.state.pendingStatusText)) {
+        renderMessages.push({
+          id: 'stream-status',
+          role: 'status',
+          content: String(this.state.pendingStatusText || ''),
+          timestampIso: ''
+        });
+      }
       if (this.state.pendingRequestMessages.length > 0 || normalizeMessageContent(this.state.pendingAssistantText)) {
         renderMessages.push(this.createChatMessage('assistant', this.state.pendingAssistantText || '...'));
       }
@@ -1034,6 +1042,7 @@ export class MainWindowController {
     this.state.detailMessages = [];
     this.state.pendingRequestMessages = [];
     this.state.pendingAssistantText = '';
+    this.state.pendingStatusText = '';
     this.state.detailAttachments = [];
     this.state.detailInitialInputSeed = '';
     this.state.detailInitialAttachmentsSeed = [];
@@ -1122,6 +1131,7 @@ export class MainWindowController {
     this.state.detailInitialAttachmentsSeed = restored.state.detailInitialAttachmentsSeed;
     this.state.pendingRequestMessages = [];
     this.state.pendingAssistantText = '';
+    this.state.pendingStatusText = '';
     this.state.detailAttachments = [];
     this.state.isMainStreaming = false;
     this.state.isReviewStreaming = false;
@@ -1291,6 +1301,7 @@ export class MainWindowController {
       this.state.detailInitialAttachmentsSeed = [];
       this.state.pendingRequestMessages = [];
       this.state.pendingAssistantText = '';
+      this.state.pendingStatusText = '';
       this.renderAttachmentList();
       this.renderWebSearchToggle();
       this.renderChatView();
@@ -1802,6 +1813,7 @@ export class MainWindowController {
       this.state.detailMessages = [this.createChatMessage('assistant', 'Unable to restore this conversation. Select a different chat from history.')];
       this.state.pendingRequestMessages = [];
       this.state.pendingAssistantText = '';
+      this.state.pendingStatusText = '';
       return;
     }
 
@@ -1837,6 +1849,7 @@ export class MainWindowController {
     this.state.detailInitialAttachmentsSeed = restored.state.detailInitialAttachmentsSeed;
     this.state.pendingRequestMessages = [];
     this.state.pendingAssistantText = '';
+    this.state.pendingStatusText = '';
     this.state.reviewHasStartedInitialRequest = true;
   }
 
@@ -1896,6 +1909,7 @@ export class MainWindowController {
     if (!preserveInFlightReviewRequest) {
       this.state.pendingRequestMessages = [];
       this.state.pendingAssistantText = '';
+      this.state.pendingStatusText = '';
       this.state.isMainStreaming = false;
       this.state.isReviewStreaming = false;
     }
@@ -2073,6 +2087,7 @@ export class MainWindowController {
     this.state.pendingRequestMessages = [{ role: 'user', content: this.buildPromptText(template, capturedText) }];
     this.state.detailInitialInputSeed = normalizeMessageContent(capturedText);
     this.state.pendingAssistantText = '';
+    this.state.pendingStatusText = '';
     this.state.isReviewStreaming = true;
     this.state.isMainStreaming = false;
     this.state.reviewHasStartedInitialRequest = true;
@@ -2093,6 +2108,7 @@ export class MainWindowController {
       this.state.isReviewStreaming = false;
       this.state.pendingRequestMessages = [];
       this.state.pendingAssistantText = '';
+      this.state.pendingStatusText = '';
       this.renderChatView();
       showNotification(error?.message || 'Failed to prepare attachments for background request.', 'error');
       return;
@@ -2120,6 +2136,7 @@ export class MainWindowController {
       this.state.isReviewStreaming = false;
       this.state.pendingRequestMessages = [];
       this.state.pendingAssistantText = '';
+      this.state.pendingStatusText = '';
       this.renderChatView();
       showNotification(error?.message || 'Failed to send background review request.', 'error');
     }

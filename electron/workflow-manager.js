@@ -8,7 +8,7 @@
  * 4. User chooses action → replace text OR continue in expanded main layout
  */
 const { randomUUID } = require('crypto');
-const { stepCountIs } = require('ai');
+const { hasToolCall, stepCountIs } = require('ai');
 const { createWebSearchOrchestrator } = require('./web-search-orchestrator');
 const { streamChatCompletion } = require('./ai-provider-client');
 const { createWebPageExtractor } = require('./web-page-extractor');
@@ -38,6 +38,7 @@ class WorkflowManager {
     this.currentInlineInstruction = '';
     this.currentCapturedText = '';
     this.currentResponse = '';
+    this.currentStatusText = '';
 
     this.currentAbortController = null;
     this.currentResponseCompleted = false;
@@ -420,6 +421,7 @@ class WorkflowManager {
     console.log('[Workflow] Response ready');
     
     this.currentResponse = responseText;
+    this.currentStatusText = '';
     this.flushInteraction(true);
     if (this.currentStreamTarget === 'main') {
       this.emitMainStreamUpdate(responseText);
@@ -455,6 +457,26 @@ class WorkflowManager {
 
     this.emitReviewStreamUpdate(responseText);
   }
+
+  /**
+   * Handle one transient non-answer status update for the active request.
+   * @param {string} statusText
+   * @returns {void}
+   */
+  onStatusUpdate(statusText) {
+    this.currentStatusText = typeof statusText === 'string' ? statusText : '';
+
+    if (this.currentStreamTarget === 'main') {
+      this.emitMainStreamUpdate({ statusText: this.currentStatusText });
+      return;
+    }
+
+    if (!this.reviewModeActive) {
+      this.showResponseReview('', this.currentTemplate?.name || 'Unknown Template');
+    }
+
+    this.emitReviewStreamUpdate({ statusText: this.currentStatusText });
+  }
   
   /**
    * Handle response completion
@@ -462,6 +484,7 @@ class WorkflowManager {
   onResponseComplete() {
     console.log('[Workflow] Response completed');
     this.currentResponseCompleted = true;
+    this.currentStatusText = '';
     this.flushInteraction(true);
 
     if (this.currentStreamTarget === 'main') {
@@ -966,6 +989,7 @@ class WorkflowManager {
     }
 
     this.currentResponse = '';
+    this.currentStatusText = '';
     this.currentAbortController = new AbortController();
     this.currentResponseCompleted = false;
     this.currentStreamTarget = streamTarget === 'main' ? 'main' : 'review';
@@ -1011,9 +1035,10 @@ class WorkflowManager {
         extractor: this.webPageExtractor,
         interactiveCaptureManager: this.interactiveWebCaptureManager,
         onEscalationStart: (reason) => {
-          this.onResponseUpdate(`Waiting for page interaction in browser window (${reason || 'consent'})...`);
+          this.onStatusUpdate(`Waiting for page interaction in browser window (${reason || 'consent'})...`);
         }
-      }) : null
+      }) : null,
+      provisionalResponseMessages: []
     };
 
     for (let i = 0; i < candidates.length; i++) {
@@ -1028,10 +1053,13 @@ class WorkflowManager {
 
       if (i > 0) {
         this.currentResponse = '';
+        this.currentStatusText = '';
         if (this.currentStreamTarget === 'main') {
           this.emitMainStreamUpdate('');
+          this.emitMainStreamUpdate({ statusText: '' });
         } else {
           this.emitReviewStreamUpdate('');
+          this.emitReviewStreamUpdate({ statusText: '' });
         }
       }
 
@@ -1072,7 +1100,10 @@ class WorkflowManager {
           } else if (requestState.searchPlan?.shouldSearch && this.webSearchOrchestrator) {
             currentEnableWebSearch = true;
             currentMessages = this.webSearchOrchestrator.buildSearchAugmentedMessages(
-              executionMessages,
+              [
+                ...executionMessages,
+                ...(Array.isArray(requestState.provisionalResponseMessages) ? requestState.provisionalResponseMessages : [])
+              ],
               requestState.searchPlan.generatedQuery
             );
             currentWebPluginOptions = requestState.searchPlan.generatedQuery
@@ -1080,7 +1111,14 @@ class WorkflowManager {
               : null;
           }
 
-          if (!runningSearchPlanningPass && requestState.webFetchTools) {
+          if (runningSearchPlanningPass && requestState.webFetchTools) {
+            currentTools = {
+              ...(currentTools || {}),
+              ...requestState.webFetchTools
+            };
+            currentActiveTools = ['prepare_web_search_context', 'fetch_web_page'];
+            currentStopWhen = [hasToolCall('prepare_web_search_context'), stepCountIs(4)];
+          } else if (!runningSearchPlanningPass && requestState.webFetchTools) {
             currentTools = {
               ...(currentTools || {}),
               ...requestState.webFetchTools
@@ -1115,12 +1153,18 @@ class WorkflowManager {
               candidate: currentModel,
               loopStep: step,
               enableWebSearch: currentEnableWebSearch || runningSearchPlanningPass,
-              enableWebFetch: Boolean(requestState.webFetchTools) && !runningSearchPlanningPass
+              enableWebFetch: Boolean(requestState.webFetchTools)
             }),
+            onEvent: (event) => {
+              this.handleLlmStreamEvent(event);
+            },
             onDelta: ({ fullText, model: resolvedModel }) => {
               this.currentResponse = fullText;
               if (resolvedModel) {
                 this.updateInteraction({ model: resolvedModel });
+              }
+              if (this.currentStatusText) {
+                this.onStatusUpdate('');
               }
               this.onResponseUpdate(fullText);
             }
@@ -1135,35 +1179,22 @@ class WorkflowManager {
 
             if (processed.searchPlan) {
               requestState.searchPlan = processed.searchPlan;
+              requestState.provisionalResponseMessages = processed.responseMessages;
             }
 
             if (requestState.searchPlan?.shouldSearch) {
-              this.currentResponse = '';
-              if (this.currentStreamTarget === 'main') {
-                this.emitMainStreamUpdate('');
-              } else {
-                this.emitReviewStreamUpdate('');
+              this.onStatusUpdate('Running web search...');
+              if (this.currentResponse) {
+                this.currentResponse = '';
+                if (this.currentStreamTarget === 'main') {
+                  this.emitMainStreamUpdate('');
+                } else {
+                  this.emitReviewStreamUpdate('');
+                }
               }
               step++;
               continue;
             }
-          }
-
-          if (runningSearchPlanningPass && requestState.webFetchTools && !requestState.searchPlan) {
-            requestState.searchPlan = {
-              shouldSearch: false,
-              generatedQuery: '',
-              contextCount: 0,
-              evalModel: candidate
-            };
-            this.currentResponse = '';
-            if (this.currentStreamTarget === 'main') {
-              this.emitMainStreamUpdate('');
-            } else {
-              this.emitReviewStreamUpdate('');
-            }
-            step++;
-            continue;
           }
 
           if (typeof result?.text === 'string') {
@@ -1242,8 +1273,52 @@ class WorkflowManager {
         contextCount: 0,
         evalModel
       };
+      state.responseMessages = Array.isArray(result?.responseMessages) ? result.responseMessages : [];
     }
     return state;
+  }
+
+  /**
+   * Handle one low-level AI stream lifecycle event.
+   * @param {object} event
+   * @returns {void}
+   */
+  handleLlmStreamEvent(event) {
+    if (!event || typeof event !== 'object') {
+      return;
+    }
+
+    if (event.type === 'reasoning-delta') {
+      const reasoningText = typeof event.text === 'string' ? event.text.slice(0, 100) : '';
+      this.onStatusUpdate(`Thinking: ${reasoningText || 'working'}...`);
+      return;
+    }
+
+    if (event.type === 'tool-call') {
+      if (event.toolName === 'prepare_web_search_context') {
+        this.onStatusUpdate('Preparing web search...');
+        return;
+      }
+      if (event.toolName === 'fetch_web_page') {
+        this.onStatusUpdate('Fetching webpage...');
+      }
+      return;
+    }
+
+    if (event.type === 'tool-result') {
+      if (event.toolName === 'prepare_web_search_context') {
+        this.onStatusUpdate('Running web search...');
+        return;
+      }
+      if (event.toolName === 'fetch_web_page') {
+        this.onStatusUpdate('Webpage fetched. Preparing answer...');
+      }
+      return;
+    }
+
+    if (event.type === 'status') {
+      this.onStatusUpdate(typeof event.statusText === 'string' ? event.statusText : '');
+    }
   }
 
   abortCurrentRequest(reason = 'cancelled') {
@@ -1413,8 +1488,16 @@ class WorkflowManager {
    */
   emitMainStreamUpdate(responseText) {
     if (!this.mainWindow || this.mainWindow.isDestroyed()) return;
+    const payload = typeof responseText === 'object' && responseText
+      ? responseText
+      : { responseText };
     this.mainWindow.webContents.send('main-response-update', {
-      responseText: typeof responseText === 'string' ? responseText : this.currentResponse || '',
+      ...(Object.prototype.hasOwnProperty.call(payload, 'responseText')
+        ? { responseText: typeof payload.responseText === 'string' ? payload.responseText : this.currentResponse || '' }
+        : {}),
+      ...(Object.prototype.hasOwnProperty.call(payload, 'statusText')
+        ? { statusText: typeof payload.statusText === 'string' ? payload.statusText : this.currentStatusText || '' }
+        : {}),
       conversationId: this.currentConversationId || '',
       turnIndex: Number.isInteger(this.currentTurnIndex) ? this.currentTurnIndex : 0,
       templateId: this.currentTemplate?.id ?? null
@@ -1429,6 +1512,7 @@ class WorkflowManager {
     if (!this.mainWindow || this.mainWindow.isDestroyed()) return;
     this.mainWindow.webContents.send('main-response-complete', {
       responseText: this.currentResponse || '',
+      statusText: '',
       conversationId: this.currentConversationId || '',
       turnIndex: Number.isInteger(this.currentTurnIndex) ? this.currentTurnIndex : 0,
       templateId: this.currentTemplate?.id ?? null
@@ -1441,8 +1525,16 @@ class WorkflowManager {
    * @returns {void}
    */
   emitReviewStreamUpdate(responseText) {
+    const payload = typeof responseText === 'object' && responseText
+      ? responseText
+      : { responseText };
     this.sendToMainWindow('review-response-update', {
-      responseText: typeof responseText === 'string' ? responseText : this.currentResponse || '',
+      ...(Object.prototype.hasOwnProperty.call(payload, 'responseText')
+        ? { responseText: typeof payload.responseText === 'string' ? payload.responseText : this.currentResponse || '' }
+        : {}),
+      ...(Object.prototype.hasOwnProperty.call(payload, 'statusText')
+        ? { statusText: typeof payload.statusText === 'string' ? payload.statusText : this.currentStatusText || '' }
+        : {}),
       conversationId: this.currentConversationId || '',
       turnIndex: Number.isInteger(this.currentTurnIndex) ? this.currentTurnIndex : 0,
       templateId: this.currentTemplate?.id ?? null
@@ -1456,6 +1548,7 @@ class WorkflowManager {
   emitReviewStreamComplete() {
     this.sendToMainWindow('review-response-complete', {
       responseText: this.currentResponse || '',
+      statusText: '',
       conversationId: this.currentConversationId || '',
       turnIndex: Number.isInteger(this.currentTurnIndex) ? this.currentTurnIndex : 0,
       templateId: this.currentTemplate?.id ?? null

@@ -18,14 +18,18 @@ test('normalizeMessages keeps valid roles and trims content', () => {
   const messages = normalizeMessages([
     { role: 'user', content: ' hello ' },
     { role: 'assistant', content: 'world' },
-    { role: 'tool', content: 'ignored' },
+    { role: 'tool', content: [{ type: 'tool-result', toolCallId: 'tool-1', toolName: 'fetch_web_page', output: { type: 'json', value: { ok: true } } }] },
     { role: 'system', content: '' },
     null
   ]);
 
   assert.deepEqual(messages, [
     { role: 'user', content: 'hello' },
-    { role: 'assistant', content: 'world' }
+    { role: 'assistant', content: 'world' },
+    {
+      role: 'tool',
+      content: [{ type: 'tool-result', toolCallId: 'tool-1', toolName: 'fetch_web_page', output: { type: 'json', value: { ok: true } } }]
+    }
   ]);
 });
 
@@ -193,6 +197,7 @@ test('buildRequestPayload moves system content into system option', () => {
 
 test('consumeFullStream preserves accumulated text across non-text events', async () => {
   const deltas = [];
+  const events = [];
   const result = await consumeFullStream({
     result: {
       fullStream: (async function* fullStream() {
@@ -202,6 +207,7 @@ test('consumeFullStream preserves accumulated text across non-text events', asyn
       }())
     },
     onDelta: (payload) => deltas.push(payload.fullText),
+    onEvent: (event) => events.push(event),
     enableWebSearch: false
   });
 
@@ -209,9 +215,9 @@ test('consumeFullStream preserves accumulated text across non-text events', asyn
   assert.equal(result.fullText, 'Hello world');
   assert.deepEqual(deltas, [
     'Hello',
-    'Thinking: checking context...',
     'Hello world'
   ]);
+  assert.equal(events.some((event) => event.type === 'reasoning-delta' && event.text === 'checking context'), true);
 });
 
 test('consumeFullStream preserves error parts when web search is enabled', async () => {
@@ -320,7 +326,7 @@ test('buildProviderExtraBody appends reasoning effort when valid', () => {
  * Test case for consumeFullStream throttling of reasoning-delta updates.
  */
 test('consumeFullStream throttles reasoning-delta updates to at least 250ms apart', async () => {
-  const deltas = [];
+  const events = [];
   await consumeFullStream({
     result: {
       fullStream: (async function* fullStream() {
@@ -330,13 +336,12 @@ test('consumeFullStream throttles reasoning-delta updates to at least 250ms apar
         yield { type: 'reasoning-delta', text: 'third' };
       }())
     },
-    onDelta: (payload) => deltas.push(payload.fullText),
+    onEvent: (event) => events.push(event),
     enableWebSearch: false
   });
 
-  assert.deepEqual(deltas, [
-    'Thinking: first...',
-    'Thinking: third...'
+  assert.deepEqual(events.map((event) => event.text), [
+    'first',
+    'third'
   ]);
 });
-

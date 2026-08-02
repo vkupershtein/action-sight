@@ -1088,6 +1088,10 @@ body {
   align-items: flex-start;
 }
 
+.chat-msg.status {
+  align-items: flex-start;
+}
+
 .chat-msg-body {
   width: 100%;
   color: var(--text);  
@@ -1102,10 +1106,31 @@ body {
   padding: 8px 20px;  
 }
 
+.chat-msg.status .chat-msg-body {
+  width: 100%;
+  color: var(--text-subtle);
+}
+
 .chat-msg-content {
   font-size: 13px;
   line-height: 1.7;
   color: var(--text);
+}
+
+.chat-msg-status {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  max-width: min(100%, 720px);
+  padding: 6px 12px;
+  border-left: 2px solid var(--accent-border);
+  border-radius: 0 6px 6px 0;
+  background: var(--bg-surface);
+  color: var(--text-subtle);
+  font-size: 12px;
+  font-style: normal;
+  line-height: 1.5;
+  text-align: left;
 }
 
 .chat-msg-content :is(h1, h2, h3, h4, h5, h6) {
