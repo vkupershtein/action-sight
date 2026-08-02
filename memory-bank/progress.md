@@ -33,6 +33,7 @@
 - Added AI-callable public-page web fetch with a hidden Electron renderer, readable-content extraction, Markdown conversion, and AI SDK multi-step tool continuation.
 - Exempted the hidden and interactive web-fetch BrowserWindows from the global external-navigation guard so captcha, login, and consent flows remain inside the embedded Electron browser instead of opening the OS default browser.
 - Added structured AI trace logging for streamed multi-step runs, including step start/finish markers, tool calls/results/errors, and a final step-chain summary for mixed web-search and web-fetch diagnostics.
+- Reduced the web-fetch-related AI/request trace noise in normal runs by limiting verbose step/tool trace logging to explicit debug sessions while keeping failure warnings and errors intact.
 - Refactored mixed web-search/web-fetch orchestration so a provisional first pass can expose both search planning and `fetch_web_page`, preserve direct-answer fast paths, and keep reasoning/tool activity on a dedicated transient status channel instead of folding it into assistant text.
 
 ### 4. Database, Search & History
