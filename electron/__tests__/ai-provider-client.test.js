@@ -236,14 +236,16 @@ test('consumeFullStream preserves error parts when web search is enabled', async
   assert.match(result.streamError?.message ?? '', /search failed/);
 });
 
-test('consumeFullStream logs step and tool trace events', async () => {
+test('consumeFullStream does not log step and tool trace events outside debug mode', async () => {
   const recordedLogs = [];
   const originalConsoleLog = console.log;
+  const originalDebugFlag = process.env.IS_DEBUG_LOG;
   console.log = (...args) => {
     recordedLogs.push(args.join(' '));
   };
 
   try {
+    process.env.IS_DEBUG_LOG = 'false';
     await consumeFullStream({
       result: {
         fullStream: (async function* fullStream() {
@@ -269,6 +271,48 @@ test('consumeFullStream logs step and tool trace events', async () => {
     });
   } finally {
     console.log = originalConsoleLog;
+    process.env.IS_DEBUG_LOG = originalDebugFlag;
+  }
+
+  assert.equal(recordedLogs.length, 0);
+});
+
+test('consumeFullStream logs step and tool trace events in debug mode', async () => {
+  const recordedLogs = [];
+  const originalConsoleLog = console.log;
+  const originalDebugFlag = process.env.IS_DEBUG_LOG;
+  console.log = (...args) => {
+    recordedLogs.push(args.join(' '));
+  };
+
+  try {
+    process.env.IS_DEBUG_LOG = 'true';
+    await consumeFullStream({
+      result: {
+        fullStream: (async function* fullStream() {
+          yield { type: 'start-step' };
+          yield {
+            type: 'tool-call',
+            toolName: 'fetch_web_page',
+            input: { url: 'https://example.com' }
+          };
+          yield {
+            type: 'tool-result',
+            toolName: 'fetch_web_page',
+            output: { status: 'success', title: 'Example Domain' }
+          };
+          yield { type: 'text-delta', text: 'Summary text' };
+          yield { type: 'finish-step', finishReason: 'stop' };
+          yield { type: 'finish', finishReason: 'stop' };
+        }())
+      },
+      onDelta: () => {},
+      enableWebSearch: false,
+      traceLabel: 'conv=test turn=1'
+    });
+  } finally {
+    console.log = originalConsoleLog;
+    process.env.IS_DEBUG_LOG = originalDebugFlag;
   }
 
   assert.ok(recordedLogs.some((line) => line.includes('[AI Trace] conv=test turn=1 step-start #1')));

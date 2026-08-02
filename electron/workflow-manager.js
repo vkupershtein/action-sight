@@ -1064,7 +1064,6 @@ class WorkflowManager {
       }
 
       this.updateInteraction({ model: candidate, status: 'streaming', error: null });
-      console.log('[Workflow] LLM attempt with model:', candidate);
 
       try {
         let currentMessages = executionMessages;
@@ -1126,8 +1125,6 @@ class WorkflowManager {
             currentActiveTools = ['fetch_web_page'];
             currentStopWhen = stepCountIs(4);
           }
-
-          console.log(`[Workflow] LLM step: ${step}, model: ${currentModel}`);
 
           const result = await streamChatCompletion({
             apiKey,

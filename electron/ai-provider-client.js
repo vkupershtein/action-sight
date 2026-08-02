@@ -2,6 +2,14 @@ const { streamText, generateText } = require('ai');
 const { createOpenRouter } = require('@openrouter/ai-sdk-provider');
 
 /**
+ * Determine whether verbose AI trace logging is enabled for this process.
+ * @returns {boolean}
+ */
+function isAiTraceLoggingEnabled() {
+  return process.env.IS_DEBUG_LOG === 'true';
+}
+
+/**
  * Parse JSON text safely.
  * @param {string} text - Raw payload text.
  * @returns {Object|null}
@@ -448,6 +456,9 @@ function summarizeValueForTrace(value, maxLength = 240) {
  * @returns {void}
  */
 function logTraceLine(traceLabel, message) {
+  if (!isAiTraceLoggingEnabled()) {
+    return;
+  }
   console.log(`${buildTracePrefix(traceLabel)} ${message}`);
 }
 

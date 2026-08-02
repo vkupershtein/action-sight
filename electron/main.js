@@ -2164,7 +2164,6 @@ ipcMain.handle('llm-request', async (_event, payload) => {
     ...(payload && typeof payload === 'object' ? payload : {}),
     attachments: normalizedAttachments
   };
-  console.log('[Main] LLM request key source:', apiKeySource);
   const routing = resolveRequestRouting(normalizedPayload?.model, { correlationId });
   const resolvedModel = routing.model;
   const modelCandidates = [
@@ -2174,23 +2173,6 @@ ipcMain.handle('llm-request', async (_event, payload) => {
   const fallbackModels = routing.fallbackModels;
   const allowedModels = routing.allowedModels;
   const costQualityTradeoff = routing.costQualityTradeoff;
-
-  if (allowedModels?.length) {
-    console.log('[Main] Provider fallback request:', {
-      selected: routing.selectedModel,
-      model: resolvedModel,
-      allowedModels,
-      routingMode: routing.routingMode
-    });
-  } else {
-    console.log('[Main] Routed model request:', {
-      selected: routing.selectedModel,
-      model: resolvedModel,
-      fallbackModels,
-      routingMode: routing.routingMode,
-      correlationId
-    });
-  }
 
   if (workflowManager) {
     await workflowManager.startLlmRequest({
