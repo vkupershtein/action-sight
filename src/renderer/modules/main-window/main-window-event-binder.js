@@ -379,6 +379,7 @@ export class MainWindowEventBinder {
         }
         overlay?.classList.remove('active');
         overlay?.setAttribute('aria-hidden', 'true');
+        await this.electronAPI.checkAccessibilityPermission();
       };
 
       const showOnboardingOverlay = (hotkey) => {
