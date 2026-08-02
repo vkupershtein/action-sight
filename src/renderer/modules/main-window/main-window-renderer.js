@@ -324,13 +324,19 @@ export class MainWindowRenderer {
         }
       }
 
-      const isEditing = activeMessageEditId === String(message?.id || '');
+      const isStatusMessage = message?.role === 'status';
+      const isEditing = !isStatusMessage && activeMessageEditId === String(message?.id || '');
       const wrapper = this.documentRef.createElement('div');
-      wrapper.className = `chat-msg ${message?.role === 'assistant' ? 'assistant' : 'user'}`;
+      wrapper.className = `chat-msg ${isStatusMessage ? 'status' : (message?.role === 'assistant' ? 'assistant' : 'user')}`;
 
       const body = this.documentRef.createElement('div');
       body.className = 'chat-msg-body';
-      if (isEditing) {
+      if (isStatusMessage) {
+        const content = this.documentRef.createElement('div');
+        content.className = 'chat-msg-content chat-msg-status';
+        content.textContent = String(message?.content || '');
+        body.appendChild(content);
+      } else if (isEditing) {
         const editor = this.documentRef.createElement('textarea');
         editor.className = 'chat-msg-editor';
         editor.value = String(message?.content || '');
@@ -344,18 +350,19 @@ export class MainWindowRenderer {
         body.appendChild(content);
       }
 
-      const toolbar = this.documentRef.createElement('div');
-      toolbar.className = 'chat-msg-toolbar';
-      const messageId = String(message?.id || '');
-      const toggleLabel = isEditing ? 'Read mode' : 'Edit mode';
-      toolbar.innerHTML = `
-        <button class="msg-toolbar-btn msg-edit-btn" type="button" data-message-id="${messageId}" title="${toggleLabel}" aria-label="${toggleLabel}">${isEditing ? '&#10003;' : '&#9998;'}</button>
-        <button class="msg-toolbar-btn msg-copy-btn" type="button" data-message-id="${messageId}" title="Copy message" aria-label="Copy message">&#128203;</button>
-        <span class="msg-toolbar-time">${formatTimeLabel(String(message?.timestampIso || ''))}</span>
-      `;
-
       wrapper.appendChild(body);
-      wrapper.appendChild(toolbar);
+      if (!isStatusMessage) {
+        const toolbar = this.documentRef.createElement('div');
+        toolbar.className = 'chat-msg-toolbar';
+        const messageId = String(message?.id || '');
+        const toggleLabel = isEditing ? 'Read mode' : 'Edit mode';
+        toolbar.innerHTML = `
+          <button class="msg-toolbar-btn msg-edit-btn" type="button" data-message-id="${messageId}" title="${toggleLabel}" aria-label="${toggleLabel}">${isEditing ? '&#10003;' : '&#9998;'}</button>
+          <button class="msg-toolbar-btn msg-copy-btn" type="button" data-message-id="${messageId}" title="Copy message" aria-label="Copy message">&#128203;</button>
+          <span class="msg-toolbar-time">${formatTimeLabel(String(message?.timestampIso || ''))}</span>
+        `;
+        wrapper.appendChild(toolbar);
+      }
       messagesEl.appendChild(wrapper);
     });
   }

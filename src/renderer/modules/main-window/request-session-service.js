@@ -83,6 +83,7 @@ export class RequestSessionService {
 
     state.pendingRequestMessages = requestMessages;
     state.pendingAssistantText = '';
+    state.pendingStatusText = '';
     state.isMainStreaming = true;
     state.isReviewStreaming = false;
 
@@ -117,6 +118,7 @@ export class RequestSessionService {
       state.isReviewStreaming = false;
       state.pendingRequestMessages = [];
       state.pendingAssistantText = '';
+      state.pendingStatusText = '';
       renderChatView();
       showNotification(error?.message || 'Failed to send message.', 'error');
       return;
@@ -185,6 +187,7 @@ export class RequestSessionService {
     state.detailInitialAttachmentsSeed = attachmentService.cloneEntries(state.detailAttachments);
     state.pendingRequestMessages = [{ role: 'user', content: promptText }];
     state.pendingAssistantText = '';
+    state.pendingStatusText = '';
     state.detailMessages = [];
     state.isReviewStreaming = true;
     state.isMainStreaming = false;
@@ -219,6 +222,7 @@ export class RequestSessionService {
       state.isReviewStreaming = false;
       state.pendingRequestMessages = [];
       state.pendingAssistantText = '';
+      state.pendingStatusText = '';
       renderChatView();
       showNotification(error?.message || 'Failed to send review prompt.', 'error');
     }
@@ -285,6 +289,7 @@ export class RequestSessionService {
 
     state.pendingRequestMessages = requestMessages;
     state.pendingAssistantText = '';
+    state.pendingStatusText = '';
     state.isReviewStreaming = true;
     state.isMainStreaming = false;
 
@@ -317,6 +322,7 @@ export class RequestSessionService {
       state.isReviewStreaming = false;
       state.pendingRequestMessages = [];
       state.pendingAssistantText = '';
+      state.pendingStatusText = '';
       renderChatView();
       showNotification(error?.message || 'Failed to send follow-up.', 'error');
     }
@@ -393,6 +399,7 @@ export class RequestSessionService {
 
     state.pendingRequestMessages = requestMessages;
     state.pendingAssistantText = '';
+    state.pendingStatusText = '';
     state.isMainStreaming = !state.isReviewSession;
     state.isReviewStreaming = state.isReviewSession;
     renderChatView();
@@ -422,6 +429,7 @@ export class RequestSessionService {
       state.isReviewStreaming = false;
       state.pendingRequestMessages = [];
       state.pendingAssistantText = '';
+      state.pendingStatusText = '';
       renderChatView();
       showNotification(error?.message || 'Failed to rerun prompt with updated params.', 'error');
     }

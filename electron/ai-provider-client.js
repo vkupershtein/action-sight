@@ -116,6 +116,14 @@ function normalizeContentPart(part) {
     };
   }
 
+  if (part.type === 'file' && part.data && typeof part.mediaType === 'string' && part.mediaType.trim().length > 0) {
+    return {
+      type: 'file',
+      data: part.data,
+      mediaType: part.mediaType.trim()
+    };
+  }
+
   if (part.type === 'file' && part.file?.file_data) {
     const dataUrl = String(part.file.file_data);
     const mimeType = extractDataUrlMimeType(dataUrl) || 'application/octet-stream';
@@ -123,6 +131,49 @@ function normalizeContentPart(part) {
       type: 'file',
       data: dataUrl,
       mimeType
+    };
+  }
+
+  if (part.type === 'reasoning' && typeof part.text === 'string') {
+    return {
+      type: 'reasoning',
+      text: part.text
+    };
+  }
+
+  if (part.type === 'tool-call' && typeof part.toolCallId === 'string' && typeof part.toolName === 'string') {
+    return {
+      type: 'tool-call',
+      toolCallId: part.toolCallId,
+      toolName: part.toolName,
+      input: part.input,
+      providerExecuted: Boolean(part.providerExecuted)
+    };
+  }
+
+  if (part.type === 'tool-result' && typeof part.toolCallId === 'string' && typeof part.toolName === 'string') {
+    return {
+      type: 'tool-result',
+      toolCallId: part.toolCallId,
+      toolName: part.toolName,
+      output: part.output
+    };
+  }
+
+  if (part.type === 'tool-approval-request' && typeof part.approvalId === 'string' && typeof part.toolCallId === 'string') {
+    return {
+      type: 'tool-approval-request',
+      approvalId: part.approvalId,
+      toolCallId: part.toolCallId
+    };
+  }
+
+  if (part.type === 'tool-approval-response' && typeof part.approvalId === 'string' && typeof part.approved === 'boolean') {
+    return {
+      type: 'tool-approval-response',
+      approvalId: part.approvalId,
+      approved: part.approved,
+      reason: typeof part.reason === 'string' ? part.reason : undefined
     };
   }
 
@@ -184,7 +235,7 @@ function hasMessageContent(content) {
 /**
  * Normalize message list from renderer/workflow.
  * @param {Array<object>} messages
- * @returns {Array<{role: 'system'|'user'|'assistant', content: string|Array<Object>}>}
+ * @returns {Array<{role: 'system'|'user'|'assistant'|'tool', content: string|Array<Object>}>}
  */
 function normalizeMessages(messages) {
   if (!Array.isArray(messages)) return [];
@@ -195,7 +246,7 @@ function normalizeMessages(messages) {
       role: typeof message.role === 'string' ? message.role : '',
       content: normalizeMessageContent(message.content)
     }))
-    .filter((message) => ['system', 'user', 'assistant'].includes(message.role) && hasMessageContent(message.content));
+    .filter((message) => ['system', 'user', 'assistant', 'tool'].includes(message.role) && hasMessageContent(message.content));
 }
 
 /**
@@ -435,10 +486,11 @@ function logStepChainSummary({ traceLabel, steps }) {
  * @param {any} params.result
  * @param {Function} params.onDelta
  * @param {boolean} params.enableWebSearch
+ * @param {Function} [params.onEvent]
  * @param {string} [params.traceLabel]
  * @returns {Promise<{fullText: string, streamError: unknown}>}
  */
-async function consumeFullStream({ result, onDelta, enableWebSearch, traceLabel = '' }) {
+async function consumeFullStream({ result, onDelta, enableWebSearch, onEvent, traceLabel = '' }) {
   let fullText = '';
   let streamError = null;
   let emittedWebSearchStatus = false;
@@ -460,12 +512,23 @@ async function consumeFullStream({ result, onDelta, enableWebSearch, traceLabel 
       currentStepToolCalls = 0;
       currentStepToolResults = 0;
       currentStepToolErrors = 0;
+      if (onEvent) {
+        onEvent({ type: 'step-start', stepNumber: currentStepNumber });
+      }
       logTraceLine(traceLabel, `step-start #${currentStepNumber}`);
       continue;
     }
 
     if (part.type === 'tool-call') {
       currentStepToolCalls += 1;
+      if (onEvent) {
+        onEvent({
+          type: 'tool-call',
+          stepNumber: currentStepNumber || 1,
+          toolName: String(part.toolName || 'unknown'),
+          input: part.input
+        });
+      }
       logTraceLine(
         traceLabel,
         `tool-call step=${currentStepNumber || 1} name=${String(part.toolName || 'unknown')} input=${summarizeValueForTrace(part.input)}`
@@ -475,6 +538,14 @@ async function consumeFullStream({ result, onDelta, enableWebSearch, traceLabel 
 
     if (part.type === 'tool-result') {
       currentStepToolResults += 1;
+      if (onEvent) {
+        onEvent({
+          type: 'tool-result',
+          stepNumber: currentStepNumber || 1,
+          toolName: String(part.toolName || 'unknown'),
+          output: part.output
+        });
+      }
       logTraceLine(
         traceLabel,
         `tool-result step=${currentStepNumber || 1} name=${String(part.toolName || 'unknown')} output=${summarizeValueForTrace(part.output)}`
@@ -484,6 +555,14 @@ async function consumeFullStream({ result, onDelta, enableWebSearch, traceLabel 
 
     if (part.type === 'tool-error') {
       currentStepToolErrors += 1;
+      if (onEvent) {
+        onEvent({
+          type: 'tool-error',
+          stepNumber: currentStepNumber || 1,
+          toolName: String(part.toolName || 'unknown'),
+          error: part.error
+        });
+      }
       logTraceLine(
         traceLabel,
         `tool-error step=${currentStepNumber || 1} name=${String(part.toolName || 'unknown')} error=${summarizeValueForTrace(part.error)}`
@@ -492,6 +571,17 @@ async function consumeFullStream({ result, onDelta, enableWebSearch, traceLabel 
     }
 
     if (part.type === 'finish-step') {
+      if (onEvent) {
+        onEvent({
+          type: 'step-finish',
+          stepNumber: currentStepNumber || 1,
+          finishReason: String(part.finishReason || 'unknown'),
+          textLength: currentStepTextLength,
+          toolCallCount: currentStepToolCalls,
+          toolResultCount: currentStepToolResults,
+          toolErrorCount: currentStepToolErrors
+        });
+      }
       logTraceLine(
         traceLabel,
         `step-finish #${currentStepNumber || 1} reason=${String(part.finishReason || 'unknown')} text=${currentStepTextLength} toolCalls=${currentStepToolCalls} toolResults=${currentStepToolResults} toolErrors=${currentStepToolErrors}`
@@ -500,12 +590,24 @@ async function consumeFullStream({ result, onDelta, enableWebSearch, traceLabel 
     }
 
     if (part.type === 'finish') {
+      if (onEvent) {
+        onEvent({
+          type: 'finish',
+          finishReason: String(part.finishReason || 'unknown')
+        });
+      }
       logTraceLine(traceLabel, `finish reason=${String(part.finishReason || 'unknown')}`);
       continue;
     }
 
     if (part.type === 'error') {
       streamError = part.error ?? new Error('OpenRouter request failed');
+      if (onEvent) {
+        onEvent({
+          type: 'error',
+          error: streamError
+        });
+      }
       logTraceLine(traceLabel, `stream-error ${summarizeValueForTrace(streamError?.message || streamError)}`);
       continue;
     }
@@ -514,10 +616,11 @@ async function consumeFullStream({ result, onDelta, enableWebSearch, traceLabel 
       const now = Date.now();
       if (now - lastReasoningUpdateMs >= 250) {
         lastReasoningUpdateMs = now;
-        const reasoningText = typeof part.text === 'string' ? part.text.slice(0, 100) : '';
-        const statusText = `Thinking: ${reasoningText || 'working'}...`;
-        if (onDelta) {
-          onDelta({ fullText: statusText, model: null });
+        if (onEvent) {
+          onEvent({
+            type: 'reasoning-delta',
+            text: typeof part.text === 'string' ? part.text : ''
+          });
         }
       }
       continue;
@@ -534,8 +637,11 @@ async function consumeFullStream({ result, onDelta, enableWebSearch, traceLabel 
 
     if (enableWebSearch && !emittedWebSearchStatus && fullText.length === 0) {
       emittedWebSearchStatus = true;
-      if (onDelta) {
-        onDelta({ fullText: '**Web search ...**', model: null });
+      if (onEvent) {
+        onEvent({
+          type: 'status',
+          statusText: 'Running web search...'
+        });
       }
     }
   }
@@ -720,6 +826,7 @@ function buildOpenRouterModel(apiKey, model) {
  * @param {unknown} params.stopWhen
  * @param {AbortSignal} params.signal
  * @param {Function} params.onDelta
+ * @param {Function} [params.onEvent]
  * @param {boolean} params.injectDateSystemMessage
  * @param {string} [params.traceLabel]
  * @returns {Promise<{text: string, model: string|null}>}
@@ -742,6 +849,7 @@ async function streamChatCompletion({
   stopWhen = undefined,
   signal,
   onDelta,
+  onEvent,
   injectDateSystemMessage = true,
   costQualityTradeoff,
   reasoningEffort,
@@ -799,6 +907,7 @@ async function streamChatCompletion({
       result,
       onDelta,
       enableWebSearch,
+      onEvent,
       traceLabel
     });
 

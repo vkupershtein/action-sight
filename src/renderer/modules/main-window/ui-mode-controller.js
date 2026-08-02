@@ -238,6 +238,7 @@ export class UiModeController {
     this.state.detailInitialInputSeed = '';
     this.state.isReviewStreaming = false;
     this.state.pendingAssistantText = '';
+    this.state.pendingStatusText = '';
     this.state.pendingRequestMessages = [];
   }
 }

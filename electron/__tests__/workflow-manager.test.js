@@ -280,7 +280,7 @@ test('startLlmRequest runs a second pass when web search planning requests it', 
   assert.match(streamCalls[1].messages[0].content, /Web search query context:/);
 
   const mainUpdates = findEvents(mainWindow.sentEvents, 'main-response-update');
-  assert.ok(mainUpdates.some((event) => event.payload.responseText === ''));
+  assert.equal(mainUpdates.some((event) => event.payload.responseText === ''), false);
   assert.equal(mainUpdates.at(-1).payload.responseText, 'Web-backed answer');
 });
 
@@ -337,10 +337,55 @@ test('startLlmRequest supports web search and web fetch in the same request path
 
   assert.equal(streamCalls.length, 2);
   assert.ok(streamCalls[0].tools?.prepare_web_search_context);
-  assert.equal(streamCalls[0].tools?.fetch_web_page, undefined);
+  assert.ok(streamCalls[0].tools?.fetch_web_page);
+  assert.deepEqual(streamCalls[0].activeTools, ['prepare_web_search_context', 'fetch_web_page']);
   assert.equal(streamCalls[1].enableWebSearch, true);
   assert.ok(streamCalls[1].tools?.fetch_web_page);
   assert.deepEqual(streamCalls[1].activeTools, ['fetch_web_page']);
+});
+
+test('startLlmRequest completes in one pass when web search is enabled but no tool is needed', async () => {
+  const { manager } = createManagerHarness();
+  const streamCalls = [];
+
+  streamChatCompletionImpl = async (params) => {
+    streamCalls.push(params);
+    return {
+      text: 'Direct answer',
+      model: 'openai/gpt-4o'
+    };
+  };
+
+  await manager.startLlmRequest(buildRequest({
+    enableWebSearch: true
+  }));
+
+  assert.equal(streamCalls.length, 1);
+  assert.ok(streamCalls[0].tools?.prepare_web_search_context);
+  assert.equal(streamCalls[0].enableWebSearch, false);
+});
+
+test('startLlmRequest completes in one pass when combined search and fetch use only fetch', async () => {
+  const { manager } = createManagerHarness();
+  const streamCalls = [];
+
+  streamChatCompletionImpl = async (params) => {
+    streamCalls.push(params);
+    return {
+      text: 'Fetch-only answer',
+      model: 'openai/gpt-4o',
+      toolCalls: [{ toolName: 'fetch_web_page' }]
+    };
+  };
+
+  await manager.startLlmRequest(buildRequest({
+    enableWebSearch: true,
+    enableWebFetch: true
+  }));
+
+  assert.equal(streamCalls.length, 1);
+  assert.ok(streamCalls[0].tools?.prepare_web_search_context);
+  assert.ok(streamCalls[0].tools?.fetch_web_page);
 });
 
 test('startLlmRequest accepts final text when AI SDK already completed fetch tool loop', async () => {
@@ -401,6 +446,31 @@ test('startLlmRequest retries the next candidate after a failed attempt', async 
   const mainUpdates = findEvents(mainWindow.sentEvents, 'main-response-update');
   assert.ok(mainUpdates.some((event) => event.payload.responseText === ''));
   assert.equal(mainUpdates.at(-1).payload.responseText, 'Recovered answer');
+});
+
+test('startLlmRequest emits transient status updates for reasoning and tool activity', async () => {
+  const { manager, mainWindow } = createManagerHarness();
+
+  streamChatCompletionImpl = async (params) => {
+    params.onEvent({ type: 'reasoning-delta', text: 'checking sources' });
+    params.onEvent({ type: 'tool-call', toolName: 'fetch_web_page' });
+    params.onEvent({ type: 'tool-result', toolName: 'fetch_web_page' });
+    params.onDelta({ fullText: 'Answer text', model: 'openai/gpt-4o' });
+    return {
+      text: 'Answer text',
+      model: 'openai/gpt-4o'
+    };
+  };
+
+  await manager.startLlmRequest(buildRequest({
+    enableWebFetch: true
+  }));
+
+  const mainUpdates = findEvents(mainWindow.sentEvents, 'main-response-update');
+  assert.ok(mainUpdates.some((event) => event.payload.statusText === 'Thinking: checking sources...'));
+  assert.ok(mainUpdates.some((event) => event.payload.statusText === 'Fetching webpage...'));
+  assert.ok(mainUpdates.some((event) => event.payload.statusText === 'Webpage fetched. Preparing answer...'));
+  assert.ok(mainUpdates.some((event) => event.payload.statusText === ''));
 });
 
 test('startLlmRequest propagates reasoningEffort to streamChatCompletion', async () => {

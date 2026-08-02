@@ -36,6 +36,7 @@ export class MainWindowState {
     this.stream = {
       pendingRequestMessages: [],
       pendingAssistantText: '',
+      pendingStatusText: '',
       isMainStreaming: false,
       isReviewStreaming: false
     };
@@ -95,6 +96,7 @@ export class MainWindowState {
     this.stream.isMainStreaming = false;
     this.stream.isReviewStreaming = false;
     this.stream.pendingAssistantText = '';
+    this.stream.pendingStatusText = '';
     this.stream.pendingRequestMessages = [];
   }
 
@@ -129,6 +131,7 @@ export class MainWindowState {
     this.chat.detailInitialAttachmentsSeed = [];
     this.stream.pendingRequestMessages = [];
     this.stream.pendingAssistantText = '';
+    this.stream.pendingStatusText = '';
     this.stream.isMainStreaming = false;
     this.stream.isReviewStreaming = false;
   }
@@ -367,6 +370,16 @@ export class MainWindowState {
    * Set flat alias: pendingAssistantText.
    */
   set pendingAssistantText(value) { this.stream.pendingAssistantText = value; }
+
+  /**
+   * Get flat alias: pendingStatusText.
+   */
+  get pendingStatusText() { return this.stream.pendingStatusText; }
+
+  /**
+   * Set flat alias: pendingStatusText.
+   */
+  set pendingStatusText(value) { this.stream.pendingStatusText = value; }
 
   /**
    * Get flat alias: isMainStreaming.

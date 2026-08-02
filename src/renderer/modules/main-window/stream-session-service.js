@@ -23,7 +23,12 @@ export class StreamSessionService {
 
     state.isMainStreaming = target === 'main';
     state.isReviewStreaming = target === 'review';
-    state.pendingAssistantText = typeof payload?.responseText === 'string' ? payload.responseText : '';
+    if (payload && Object.prototype.hasOwnProperty.call(payload, 'responseText')) {
+      state.pendingAssistantText = typeof payload?.responseText === 'string' ? payload.responseText : '';
+    }
+    if (payload && Object.prototype.hasOwnProperty.call(payload, 'statusText')) {
+      state.pendingStatusText = typeof payload?.statusText === 'string' ? payload.statusText : '';
+    }
     if (typeof payload?.conversationId === 'string' && payload.conversationId.trim()) {
       state.detailConversationId = payload.conversationId;
     }
@@ -74,6 +79,7 @@ export class StreamSessionService {
     state.isMainStreaming = false;
     state.isReviewStreaming = false;
     state.pendingAssistantText = '';
+    state.pendingStatusText = '';
     state.pendingRequestMessages = [];
     state.detailAttachments = [];
     state.activeMessageEditId = '';
@@ -112,6 +118,7 @@ export class StreamSessionService {
       state.isReviewStreaming = false;
       state.pendingRequestMessages = [];
       state.pendingAssistantText = '';
+      state.pendingStatusText = '';
       renderChatView();
     }
 

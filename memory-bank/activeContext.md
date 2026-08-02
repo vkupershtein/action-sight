@@ -5,6 +5,7 @@
 - Keeping captcha/login/consent escalation inside embedded Electron windows by exempting web-fetch BrowserWindows from the app-wide external navigation guard.
 - Verifying packaged macOS application functionality, including Keychain secure storage permissions and Accessibility assistive automation permissions.
 - Capturing AI SDK request-step traces for mixed web-search and web-fetch runs so tool-chain behavior can be diagnosed before changing stream/final-answer orchestration.
+- Keeping reasoning/tool activity visible while preventing provisional first-pass assistant text from masquerading as final output during mixed web-search and web-fetch runs.
 
 **Last Updated**: August 2, 2026
 
@@ -31,10 +32,10 @@
 
 ## Current Priorities & Risks
 1. **Web Fetch Safety**: Keep URL policy locked to public `http`/`https` pages and block localhost, loopback, private IP literals, and non-web schemes.
-2. **Tool Loop Stability**: Preserve the existing web-search planning pass while allowing `fetch_web_page` multi-step execution in the final answer pass.
+2. **Tool Loop Stability**: Preserve direct-answer fast paths while allowing a provisional first pass to expose both search planning and `fetch_web_page`.
 3. **Maintain Sync Reliability**: Ensure the new template capability flag replicates cleanly across import/export and Google Drive sync flows.
 4. **Trace Signal Quality**: Keep the new AI trace logs concise enough to reconstruct step/tool order without flooding normal streaming diagnostics.
 
 ## Next Steps
-1. Inspect live mixed-tool traces to confirm when interim text is emitted relative to search planning and fetch execution.
-2. Use those traces to decide whether to suppress interim text, split planning/execution more strictly, or enforce one-tool selection per request.
+1. Monitor live mixed-tool traces for providers that emit text before a later search-tool call in the same provisional pass.
+2. Expand renderer UX around transient stream status only if the current inline chip treatment proves insufficient during long fetch/search runs.
