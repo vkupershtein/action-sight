@@ -2,6 +2,7 @@
 
 ## Current Focus
 - Auto-escalating web fetch flow with interactive Electron fallback browser when captchas, consent forms, login panels, or low content are encountered.
+- Verifying packaged macOS application functionality, including Keychain secure storage permissions and Accessibility assistive automation permissions.
 
 **Last Updated**: August 2, 2026
 
@@ -16,6 +17,9 @@
 - [x] Enforce stricter redirect and navigation checks, revalidating every top-level navigation, blocking localhost/loopback, and denying popups.
 - [x] Wire escalation review status notifications through `WorkflowManager` to main review workspace.
 - [x] Run a final full-project lint/test pass and verify 100% test success and zero lint warnings.
+- [x] Configure ad-hoc codesigning (`osxSign`) in `forge.config.js` to enable Keychain secure storage in packaged builds.
+- [x] Integrate macOS startup accessibility checking and onboarding-aware settings redirection.
+- [ ] Verify packaged macOS builds run successfully with the new permissions workflow.
 
 ## Current Product State
 - **Stable Core**: Fully cross-platform on Windows and macOS. Direct streaming via OpenRouter and Vercel AI SDK.

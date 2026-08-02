@@ -13,6 +13,8 @@
 - Configured platform-dependent UI elements (system tray for Windows, standard menu/Dock behaviors for macOS).
 - Resolved macOS global hotkey conflicts (normalized default global hotkey to `Control+Space` and templates to `Control+1..5`).
 - Created macOS `.icns` and dynamic DMG build setup.
+- Configured ad-hoc signing (osxSign) in forge.config.js to enable secure storage (safeStorage) functionality in packaged macOS builds.
+- Integrated startup check and onboarding-aware redirect to macOS Accessibility System Settings to prevent global shortcut automation failures.
 
 ### 2. Vercel AI SDK Migration & Routing
 - Migrated LLM API integration from direct HTTP client to Vercel AI SDK v6 (`ai`) and `@openrouter/ai-sdk-provider`.

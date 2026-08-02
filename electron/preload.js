@@ -67,6 +67,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   setOnboardingSeen: (seen) => ipcRenderer.invoke('set-onboarding-seen', seen),
   checkOnboarding: () => ipcRenderer.invoke('check-onboarding'),
+  checkAccessibilityPermission: () => ipcRenderer.invoke('check-accessibility-permission'),
 
   // Default template pinning
   getDefaultTemplateId: () => ipcRenderer.invoke('get-default-template-id'),
