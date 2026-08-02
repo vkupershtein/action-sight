@@ -58,10 +58,14 @@ PromptCatcher uses a standard Electron separation between main (Node.js/native) 
 - Manages adaptive search gating for web-enabled templates.
 - Evaluates search relevance via a first-pass model call. If a search query is generated, executes a second-pass query with the OpenRouter `web` plugin.
 
-### 8. Web Fetch Stack (`electron/web-fetch-tool.js`, `electron/web-page-extractor.js`)
-- Exposes an AI SDK tool named `fetch_web_page` with a strict `{ url }` input contract and structured success/error result payloads.
-- Renders one public webpage in a hidden ephemeral `BrowserWindow`, waits for page load plus a short settle delay, captures final DOM output, and destroys the window after every attempt.
-- Applies URL policy checks before navigation, then extracts readable content and converts it to capped Markdown for reuse in the same tool loop.
+### 8. Web Fetch Stack (`electron/web-fetch-tool.js`, `electron/web-page-extractor.js`, `electron/interactive-web-capture-manager.js`)
+- Exposes an AI SDK tool named `fetch_web_page` with a strict `{ url }` input contract and returns a rich structured result payload (`status`, `blockedReason`, `markdown`, etc.).
+- Implements an **Auto-Escalating Fetch State Machine** managed by the host app rather than the model:
+  1. **Hidden Pass**: Attempts fetching via a hidden, ephemeral `BrowserWindow` (`web-page-extractor.js`).
+  2. **Page Classification**: Evaluates the rendered snapshot. If challenge signals (captcha, logins, cookie consent) or extremely low content (<400 chars) are detected, it classifies the page as `interactive_required`.
+  3. **Interactive Pass**: Automatically escalates to a visible browser window (`interactive-web-capture-manager.js`) using a single shared persistent partition (`persist:web-fetch-interactive`) so cookies/login state persist. It retries capture after each settled top-level navigation and on a polling interval, resolving back to the model once usable content is obtained, or timing out after 5 minutes.
+- Enforces strict web safety: revalidates every top-level navigation/redirect against localhost, private IP ranges, and non-web schemes, and denies popup windows.
+- Keeps the user informed in review mode with status updates (e.g. "Waiting for page interaction...").
 
 ### 9. Model Routing (`electron/global-settings-manager.js`)
 - Resolves models through a 3-tier fallback chain:

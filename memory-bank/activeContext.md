@@ -1,9 +1,9 @@
 # Active Context: PromptCatcher
 
 ## Current Focus
-- Shipping an AI-callable `web_fetch` capability that lets Vercel AI SDK tool loops open one public webpage, extract readable content, convert it to Markdown, and feed that result back into the same response pass.
+- Auto-escalating web fetch flow with interactive Electron fallback browser when captchas, consent forms, login panels, or low content are encountered.
 
-**Last Updated**: August 1, 2026
+**Last Updated**: August 2, 2026
 
 ## Active Task
 - [x] Add `enable_web_fetch` / `enableWebFetch` to template persistence, normalization, sync payloads, import/export, renderer state, and `llm-request` payloads.
@@ -11,7 +11,11 @@
 - [x] Integrate AI SDK multi-step tool execution so `fetch_web_page` can run inside the final answer pass.
 - [x] Add renderer toggles and tool metadata chips for Web Fetch.
 - [x] Add targeted tests for extractor behavior, workflow tool exposure, and persistence/import-export.
-- [ ] Run a final full-project lint/test pass when Electron runner constraints allow it.
+- [x] Implement host-app-managed escalation check during hidden extraction, returning status classification: `success | interactive_required | failed`.
+- [x] Create `InteractiveWebCaptureManager` to manage fallback Electron BrowserWindow using a shared persistent partition `persist:web-fetch-interactive` for cookies/logins.
+- [x] Enforce stricter redirect and navigation checks, revalidating every top-level navigation, blocking localhost/loopback, and denying popups.
+- [x] Wire escalation review status notifications through `WorkflowManager` to main review workspace.
+- [x] Run a final full-project lint/test pass and verify 100% test success and zero lint warnings.
 
 ## Current Product State
 - **Stable Core**: Fully cross-platform on Windows and macOS. Direct streaming via OpenRouter and Vercel AI SDK.
