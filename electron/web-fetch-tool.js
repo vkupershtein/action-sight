@@ -41,7 +41,7 @@ function createWebFetchTools(deps = {}) {
 
   return {
     fetch_web_page: tool({
-      description: 'Fetch a public webpage by URL, render it, and return readable Markdown content. Use this when a specific page URL must be inspected directly.',
+      description: 'Fetch a webpage by URL, render it, and return readable Markdown content. If the page is guarded by authentication or captcha return status interactive_required. Use this when a specific page URL must be inspected directly.',
       inputSchema: z.object({
         url: z.string().url().describe('The public http or https URL of the page to fetch')
       }),
