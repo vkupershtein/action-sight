@@ -1,4 +1,8 @@
 const { app, BrowserWindow, ipcMain, Tray, Menu, clipboard, dialog, powerMonitor } = require('electron');
+
+app.commandLine.appendSwitch('disable-features', 'WebAuthentication,WebAuthenticationCable');
+app.commandLine.appendSwitch('disable-bluetooth');
+
 const path = require('path');
 const fs = require('fs');
 const { randomUUID } = require('crypto');

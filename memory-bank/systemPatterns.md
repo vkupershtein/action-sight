@@ -64,7 +64,7 @@ PromptCatcher uses a standard Electron separation between main (Node.js/native) 
   1. **Hidden Pass**: Attempts fetching via a hidden, ephemeral `BrowserWindow` (`web-page-extractor.js`).
   2. **Page Classification**: Evaluates the rendered snapshot. If challenge signals (captcha, logins, cookie consent) or extremely low content (<400 chars) are detected, it classifies the page as `interactive_required`.
   3. **Interactive Pass**: Automatically escalates to a visible browser window (`interactive-web-capture-manager.js`) using a single shared persistent partition (`persist:web-fetch-interactive`) so cookies/login state persist. It retries capture after each settled top-level navigation and on a polling interval, resolving back to the model once usable content is obtained, or timing out after 5 minutes.
-- Enforces strict web safety: revalidates every top-level navigation/redirect against localhost, private IP ranges, and non-web schemes, and denies popup windows.
+- Enforces strict web safety: revalidates every top-level navigation/redirect against localhost, private IP ranges, and non-web schemes, masks the User-Agent to avoid bot/automation blocks, and permits safe popup windows (as child windows sharing the partition) dynamically guarded by the same safety navigation checks to support OAuth/SSO login flows.
 - Keeps the user informed in review mode with status updates (e.g. "Waiting for page interaction...").
 
 ### 9. Model Routing (`electron/global-settings-manager.js`)
