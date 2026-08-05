@@ -431,47 +431,156 @@ function sleep(durationMs) {
  * @param {string} finalUrl
  * @returns {{status: string, blockedReason: string|null, contentScore: number}}
  */
-function classifyPage(readable, _rawUrl, _finalUrl) {
+function classifyPage(readable, rawUrl, finalUrl) {
   const title = readable.title || '';
   const description = readable.description || '';
   const markdown = readable.markdown || '';
 
-  const markers = [
+  const textMarkers = [
     'captcha',
     'verify you are human',
     'access denied',
     'unusual traffic',
     'sign in',
     'log in',
+    'login',
+    'signin',
+    'sign-in',
+    'log-in',
+    'sign into',
+    'log into',
+    'sign-on',
+    'log-on',
+    'sign on',
+    'log on',
+    'two-factor',
+    '2fa',
+    'mfa',
+    'one-time password',
+    'otp',
+    'enter code',
+    'password',
+    'create account',
     'accept cookies',
-    'consent'
+    'consent',
+    'cookie policy',
+    'privacy settings'
+  ];
+
+  const urlMarkers = [
+    'login',
+    'signin',
+    'signup',
+    'authorize',
+    'auth',
+    'oauth',
+    'sso',
+    'checkpoint',
+    'captcha',
+    'challenge'
   ];
 
   const textToTest = `${title} ${description} ${markdown}`.toLowerCase();
+  const urlToTest = `${rawUrl || ''} ${finalUrl || ''}`.toLowerCase();
 
   let matchedMarker = null;
-  for (const marker of markers) {
+  for (const marker of textMarkers) {
     if (textToTest.includes(marker)) {
       matchedMarker = marker;
       break;
     }
   }
 
+  let matchedUrlMarker = null;
+  if (!matchedMarker) {
+    for (const marker of urlMarkers) {
+      if (urlToTest.includes(marker)) {
+        matchedUrlMarker = marker;
+        break;
+      }
+    }
+  }
+
+  const loadingMarkers = [
+    'loading...',
+    'loading gmail',
+    'loading inbox',
+    'wird geladen',
+    'please wait',
+    'working...'
+  ];
+
+  let matchedLoadingMarker = null;
+  if (!matchedMarker && !matchedUrlMarker) {
+    for (const marker of loadingMarkers) {
+      if (textToTest.includes(marker)) {
+        matchedLoadingMarker = marker;
+        break;
+      }
+    }
+  }
+
   let contentScore = Math.min(100, Math.floor(markdown.length / 10));
-  if (matchedMarker) {
+  if (matchedMarker || matchedUrlMarker) {
     contentScore = Math.max(0, contentScore - 50);
   }
 
   if (matchedMarker) {
     let blockedReason = 'captcha';
-    if (matchedMarker === 'sign in' || matchedMarker === 'log in') {
+    if (
+      matchedMarker === 'sign in' ||
+      matchedMarker === 'log in' ||
+      matchedMarker === 'login' ||
+      matchedMarker === 'signin' ||
+      matchedMarker === 'sign-in' ||
+      matchedMarker === 'log-in' ||
+      matchedMarker === 'sign into' ||
+      matchedMarker === 'log into' ||
+      matchedMarker === 'sign-on' ||
+      matchedMarker === 'log-on' ||
+      matchedMarker === 'sign on' ||
+      matchedMarker === 'log on' ||
+      matchedMarker === 'two-factor' ||
+      matchedMarker === '2fa' ||
+      matchedMarker === 'mfa' ||
+      matchedMarker === 'one-time password' ||
+      matchedMarker === 'otp' ||
+      matchedMarker === 'enter code' ||
+      matchedMarker === 'password' ||
+      matchedMarker === 'create account'
+    ) {
       blockedReason = 'login';
-    } else if (matchedMarker === 'accept cookies' || matchedMarker === 'consent') {
+    } else if (
+      matchedMarker === 'accept cookies' ||
+      matchedMarker === 'consent' ||
+      matchedMarker === 'cookie policy' ||
+      matchedMarker === 'privacy settings'
+    ) {
       blockedReason = 'consent';
     }
     return {
       status: 'interactive_required',
       blockedReason,
+      contentScore
+    };
+  }
+
+  if (matchedUrlMarker) {
+    let blockedReason = 'login';
+    if (matchedUrlMarker === 'captcha' || matchedUrlMarker === 'challenge') {
+      blockedReason = 'captcha';
+    }
+    return {
+      status: 'interactive_required',
+      blockedReason,
+      contentScore
+    };
+  }
+
+  if (matchedLoadingMarker) {
+    return {
+      status: 'interactive_required',
+      blockedReason: 'low_content',
       contentScore
     };
   }
@@ -545,7 +654,30 @@ function createWebPageExtractor(deps = {}) {
           }
         });
 
+        const session = windowRef.webContents.session;
+        if (session) {
+          session.setPermissionCheckHandler((webContents, permission) => {
+            if (permission === 'web-authn' || permission === 'bluetooth') {
+              return false;
+            }
+            return true;
+          });
+          session.setDevicePermissionHandler(() => {
+            return false;
+          });
+        }
+
         markWebContentsForInternalNavigation(windowRef.webContents);
+
+        if (typeof windowRef.webContents.getUserAgent === 'function') {
+          const defaultUA = windowRef.webContents.getUserAgent();
+          const maskedUA = defaultUA
+            .replace(/Electron\/\S+\s?/g, '')
+            .replace(/Chrome\/\d+(\.\d+)+/g, 'Chrome/128.0.0.0');
+          if (typeof windowRef.webContents.setUserAgent === 'function') {
+            windowRef.webContents.setUserAgent(maskedUA);
+          }
+        }
 
         if (windowRef.webContents?.setWindowOpenHandler) {
           windowRef.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -553,6 +685,9 @@ function createWebPageExtractor(deps = {}) {
 
         let safetyBlocked = false;
         const checkSafety = (event, url) => {
+          if (url === 'about:blank') {
+            return;
+          }
           const allowedUrl = isUrlAllowedForWebFetch(url);
           if (!allowedUrl.ok) {
             event.preventDefault();
@@ -566,10 +701,11 @@ function createWebPageExtractor(deps = {}) {
 
         windowRef.webContents.on('did-fail-load', (_event, errorCode, errorDescription, _validatedURL) => {
           if (safetyBlocked) return;
+          if (errorCode === -3) return;
           reject(new Error(`Failed to load page: ${errorDescription} (${errorCode})`));
         });
 
-        windowRef.loadURL(allowed.url.toString()).then(async () => {
+        const performExtraction = async () => {
           try {
             if (settleDelayMs > 0) {
               await sleep(settleDelayMs);
@@ -578,7 +714,6 @@ function createWebPageExtractor(deps = {}) {
             const snapshot = await windowRef.webContents.executeJavaScript(buildPageSnapshotScript(), true);
             const finalUrl = typeof snapshot?.url === 'string' ? snapshot.url : allowed.url.toString();
 
-            // Re-validate final URL
             const finalAllowed = isUrlAllowedForWebFetch(finalUrl);
             if (!finalAllowed.ok) {
               reject(new Error(`Final URL blocked: ${finalAllowed.error}`));
@@ -609,7 +744,15 @@ function createWebPageExtractor(deps = {}) {
           } catch (err) {
             reject(err);
           }
-        }).catch(reject);
+        };
+
+        windowRef.loadURL(allowed.url.toString()).then(performExtraction).catch((err) => {
+          if (err && (err.code === 'ERR_ABORTED' || err.errno === -3)) {
+            void performExtraction();
+            return;
+          }
+          reject(err);
+        });
       });
 
       const timeout = new Promise((_, reject) => {

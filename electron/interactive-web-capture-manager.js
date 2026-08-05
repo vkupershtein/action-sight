@@ -37,14 +37,35 @@ class InteractiveWebCaptureManager {
       }
     });
 
-    markWebContentsForInternalNavigation(this.window.webContents);
-
-    if (this.window.webContents?.setWindowOpenHandler) {
-      this.window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    const session = this.window.webContents.session;
+    if (session) {
+      session.setPermissionCheckHandler((webContents, permission) => {
+        if (permission === 'web-authn' || permission === 'bluetooth') {
+          return false;
+        }
+        return true;
+      });
+      session.setDevicePermissionHandler(() => {
+        return false;
+      });
     }
 
-    // Revalidate every top-level navigation and redirect, not just the initial URL
+    markWebContentsForInternalNavigation(this.window.webContents);
+
+    if (typeof this.window.webContents.getUserAgent === 'function') {
+      const defaultUA = this.window.webContents.getUserAgent();
+      const maskedUA = defaultUA
+        .replace(/Electron\/\S+\s?/g, '')
+        .replace(/Chrome\/\d+(\.\d+)+/g, 'Chrome/128.0.0.0');
+      if (typeof this.window.webContents.setUserAgent === 'function') {
+        this.window.webContents.setUserAgent(maskedUA);
+      }
+    }
+
     const checkSafety = (event, url) => {
+      if (url === 'about:blank') {
+        return;
+      }
       const allowed = isUrlAllowedForWebFetch(url);
       if (!allowed.ok) {
         event.preventDefault();
@@ -65,6 +86,51 @@ class InteractiveWebCaptureManager {
         }
       }
     };
+
+    if (this.window.webContents?.setWindowOpenHandler) {
+      this.window.webContents.setWindowOpenHandler(({ url }) => {
+        const allowed = isUrlAllowedForWebFetch(url);
+        if (!allowed.ok) {
+          return { action: 'deny' };
+        }
+        return {
+          action: 'allow',
+          overrideBrowserWindowOptions: {
+            parent: this.window,
+            show: true,
+            width: 800,
+            height: 600,
+            webPreferences: {
+              sandbox: true,
+              contextIsolation: true,
+              nodeIntegration: false,
+              partition: 'persist:web-fetch-interactive'
+            }
+          }
+        };
+      });
+    }
+
+    this.window.webContents.on('did-create-window', (childWindow) => {
+      if (!childWindow || childWindow.isDestroyed()) {
+        return;
+      }
+      markWebContentsForInternalNavigation(childWindow.webContents);
+      if (typeof childWindow.webContents.getUserAgent === 'function') {
+        const defaultUA = childWindow.webContents.getUserAgent();
+        const maskedUA = defaultUA
+          .replace(/Electron\/\S+\s?/g, '')
+          .replace(/Chrome\/\d+(\.\d+)+/g, 'Chrome/128.0.0.0');
+        if (typeof childWindow.webContents.setUserAgent === 'function') {
+          childWindow.webContents.setUserAgent(maskedUA);
+        }
+      }
+      childWindow.webContents.on('will-navigate', checkSafety);
+      childWindow.webContents.on('will-redirect', checkSafety);
+      if (childWindow.webContents?.setWindowOpenHandler) {
+        childWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+      }
+    });
 
     this.window.webContents.on('will-navigate', checkSafety);
     this.window.webContents.on('will-redirect', checkSafety);
@@ -180,6 +246,10 @@ class InteractiveWebCaptureManager {
           const snapshot = await this.window.webContents.executeJavaScript(buildPageSnapshotScript(), true);
           const finalUrl = snapshot?.url || this.window.webContents.getURL() || url;
 
+          if (finalUrl === 'about:blank' || !finalUrl) {
+            return;
+          }
+
           const finalAllowed = isUrlAllowedForWebFetch(finalUrl);
           if (!finalAllowed.ok) {
             reject({
@@ -245,6 +315,9 @@ class InteractiveWebCaptureManager {
       };
 
       this.window.loadURL(allowed.url.toString()).catch((err) => {
+        if (err && (err.code === 'ERR_ABORTED' || err.errno === -3)) {
+          return;
+        }
         console.error('[Interactive Capture] Initial loadURL error:', err);
       });
     });

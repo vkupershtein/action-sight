@@ -116,4 +116,4 @@ CREATE TABLE interactions (
 - **Web Fetch Stack & Fallback**: The web fetch tool has a dual hidden/visible structure:
   - Ephemeral hidden `BrowserWindow` for initial extraction.
   - Visible `BrowserWindow` with persistent session partition `persist:web-fetch-interactive` for user interaction when captcha, logins, or consent walls are hit.
-- **Safety Policies**: Allowed only public `http` and `https` URLs. Restricts and blocks `localhost`, `.localhost`, private/loopback IP literal hosts. Revalidates every single top-level navigation and redirect against safety rules. Aborts window popup creations via `setWindowOpenHandler` deny rule. Caps extracted Markdown at 40,000 characters.
+- **Safety Policies**: Allowed only public `http` and `https` URLs. Restricts and blocks `localhost`, `.localhost`, private/loopback IP literal hosts. Revalidates every single top-level navigation and redirect against safety rules. Masks the User-Agent to prevent bot/automation blocking. Allows secure popup windows (as child windows sharing the session partition) dynamically guarded by safety checks. Caps extracted Markdown at 40,000 characters.
