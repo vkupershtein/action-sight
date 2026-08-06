@@ -36,6 +36,8 @@
 - Reduced the web-fetch-related AI/request trace noise in normal runs by limiting verbose step/tool trace logging to explicit debug sessions while keeping failure warnings and errors intact.
 - Refactored mixed web-search/web-fetch orchestration so a provisional first pass can expose both search planning and `fetch_web_page`, preserve direct-answer fast paths, and keep reasoning/tool activity on a dedicated transient status channel instead of folding it into assistant text.
 - Added a floating toolbar in the interactive browser window with a manual "Capture Page" override button (implemented via an isolated Shadow DOM and CSP-safe inline styling to prevent React reconciliation crashes and stylesheet blocks on modern SPAs like Sentry), and relaxed the page classification heuristics (ignoring password/consent/auth keywords and lowering length limits) to support fetching private pages without getting stuck.
+- Supported saving raw initial snapshot HTML and resulting extracted markdown (`web-capture-[timestamp]-[id]-[prefix]`) in the log directory when running in debug log mode (`IS_DEBUG_LOG` enabled).
+- Integrated the `turndown` HTML-to-Markdown library and `turndown-plugin-gfm` (GitHub Flavored Markdown) to replace the custom regex-based parser, providing robust conversion of nested lists, inline formatting, code blocks, and tables (including table content inside forms/dialogs).
 
 
 ### 4. Database, Search & History

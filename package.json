@@ -53,6 +53,8 @@
     "electron-log": "^5.4.3",
     "electron-squirrel-startup": "^1.0.1",
     "marked": "^17.0.4",
+    "turndown": "^7.2.4",
+    "turndown-plugin-gfm": "^1.0.2",
     "win-automation": "file:win-automation-native",
     "zod": "^4.4.3"
   }

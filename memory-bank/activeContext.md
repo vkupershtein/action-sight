@@ -24,6 +24,8 @@
 - [x] Integrate macOS startup accessibility checking and onboarding-aware settings redirection.
 - [x] Implement manual capture override toolbar button in interactive browser window and relax page classification heuristics (ignoring password/consent/auth keywords, lowering length limits) to support private web page fetches without getting stuck.
 - [x] Prevent database triggers from updating chat and template timestamps during sync by adding a connection-level `is_sync_active` bypass.
+- [x] Save initial snapshot HTML and extracted markdown near log files when running in debug log mode.
+- [x] Integrate the `turndown` HTML-to-Markdown library and GFM plugin to replace the custom regex-based parser.
 - [ ] Verify packaged macOS builds run successfully with the new permissions workflow.
 
 ## Current Product State
