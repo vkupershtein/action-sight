@@ -173,3 +173,22 @@ test('InteractiveWebCaptureManager returns timeout if usable content does not ap
     global.setTimeout = originalSetTimeout;
   }
 });
+
+test('InteractiveWebCaptureManager resolves when snapshot.forceCapture is true', async () => {
+  MockBrowserWindow.instances = [];
+  MockBrowserWindow.executeJavaScriptResult = {
+    html: '<html><body>Please solve this captcha</body></html>',
+    url: 'https://example.com/captcha',
+    title: 'Captcha',
+    description: '',
+    forceCapture: true
+  };
+
+  const manager = new InteractiveWebCaptureManager(mockMainWindow, {
+    BrowserWindow: MockBrowserWindow
+  });
+
+  const result = await manager.capture('https://example.com/captcha');
+  assert.equal(result.status, 'success');
+  assert.equal(result.blockedReason, null);
+});

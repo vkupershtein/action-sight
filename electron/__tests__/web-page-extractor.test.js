@@ -265,3 +265,27 @@ test('createWebPageExtractor re-blocks redirected URLs that violate safety rules
   assert.equal(result.blockedReason, 'navigation_error');
   assert.equal(destroyed, true);
 });
+
+test('classifyPage relaxes checks when options.isInteractive is true', () => {
+  const docConsent = {
+    title: 'Welcome to Our Website',
+    description: 'We value your privacy.',
+    markdown: 'We use cookies. Accept cookies and cookie policy to continue.'
+  };
+  const resConsentBefore = classifyPage(docConsent, 'https://example.com', 'https://example.com');
+  assert.equal(resConsentBefore.status, 'interactive_required');
+
+  const resConsentAfter = classifyPage(docConsent, 'https://example.com', 'https://example.com', { isInteractive: true });
+  assert.equal(resConsentAfter.status, 'success');
+
+  const docLow = {
+    title: 'Minimal Page',
+    description: 'Not much here.',
+    markdown: 'Short text. '.repeat(10)
+  };
+  const resLowBefore = classifyPage(docLow, 'https://example.com', 'https://example.com');
+  assert.equal(resLowBefore.status, 'interactive_required');
+
+  const resLowAfter = classifyPage(docLow, 'https://example.com', 'https://example.com', { isInteractive: true });
+  assert.equal(resLowAfter.status, 'success');
+});

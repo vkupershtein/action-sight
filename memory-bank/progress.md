@@ -35,6 +35,7 @@
 - Added structured AI trace logging for streamed multi-step runs, including step start/finish markers, tool calls/results/errors, and a final step-chain summary for mixed web-search and web-fetch diagnostics.
 - Reduced the web-fetch-related AI/request trace noise in normal runs by limiting verbose step/tool trace logging to explicit debug sessions while keeping failure warnings and errors intact.
 - Refactored mixed web-search/web-fetch orchestration so a provisional first pass can expose both search planning and `fetch_web_page`, preserve direct-answer fast paths, and keep reasoning/tool activity on a dedicated transient status channel instead of folding it into assistant text.
+- Added a floating toolbar in the interactive browser window with a manual "Capture Page" override button and relaxed the page classification heuristics (ignoring password/consent/auth keywords and lowering length limits) to support fetching private pages without getting stuck.
 
 ### 4. Database, Search & History
 - Threaded interaction history (by `conversation_id` and `turn_index`).

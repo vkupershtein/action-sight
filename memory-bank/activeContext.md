@@ -22,6 +22,7 @@
 - [x] Run a final full-project lint/test pass and verify 100% test success and zero lint warnings.
 - [x] Configure ad-hoc codesigning (`osxSign`) in `forge.config.js` to enable Keychain secure storage in packaged builds.
 - [x] Integrate macOS startup accessibility checking and onboarding-aware settings redirection.
+- [x] Implement manual capture override toolbar button in interactive browser window and relax page classification heuristics (ignoring password/consent/auth keywords, lowering length limits) to support private web page fetches without getting stuck.
 - [ ] Verify packaged macOS builds run successfully with the new permissions workflow.
 
 ## Current Product State
