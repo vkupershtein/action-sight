@@ -407,79 +407,82 @@ function extractReadableDocument(snapshot, options = {}) {
 function buildPageSnapshotScript(options = {}) {
   const injectToolbar = !!options.injectToolbar;
   return `(() => {
-    if (${injectToolbar} && !document.getElementById('prompt-catcher-capture-toolbar')) {
-      const styleId = 'prompt-catcher-capture-styles';
-      if (!document.getElementById(styleId)) {
-        const style = document.createElement('style');
-        style.id = styleId;
-        style.textContent = \`
-          #prompt-catcher-capture-toolbar {
-            position: fixed !important;
-            top: 15px !important;
-            left: 50% !important;
-            transform: translateX(-50%) !important;
-            width: auto !important;
-            max-width: 90% !important;
-            height: 48px !important;
-            background: rgba(18, 18, 23, 0.85) !important;
-            backdrop-filter: blur(12px) !important;
-            -webkit-backdrop-filter: blur(12px) !important;
-            border: 1px solid rgba(255, 255, 255, 0.15) !important;
-            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4) !important;
-            border-radius: 24px !important;
-            z-index: 2147483647 !important;
-            display: flex !important;
-            align-items: center !important;
-            padding: 0 6px 0 16px !important;
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif !important;
-            color: #ffffff !important;
-            box-sizing: border-box !important;
-            gap: 12px !important;
-            user-select: none !important;
-          }
-          #prompt-catcher-capture-toolbar .text {
-            font-size: 13px !important;
-            font-weight: 500 !important;
-            white-space: nowrap !important;
-            color: rgba(255, 255, 255, 0.9) !important;
-          }
-          #prompt-catcher-capture-toolbar .btn {
-            background: linear-gradient(135deg, #6366f1 0%, #a855f7 100%) !important;
-            color: #ffffff !important;
-            border: none !important;
-            padding: 0 16px !important;
-            height: 36px !important;
-            border-radius: 18px !important;
-            font-size: 13px !important;
-            font-weight: 600 !important;
-            cursor: pointer !important;
-            display: flex !important;
-            align-items: center !important;
-            justify-content: center !important;
-            transition: transform 0.15s ease, filter 0.15s ease !important;
-            box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3) !important;
-          }
-          #prompt-catcher-capture-toolbar .btn:hover {
-            transform: translateY(-1px) scale(1.02) !important;
-            filter: brightness(1.1) !important;
-          }
-          #prompt-catcher-capture-toolbar .btn:active {
-            transform: translateY(1px) scale(0.98) !important;
-          }
-        \`;
-        document.head.appendChild(style);
-      }
+    if (${injectToolbar} && !document.getElementById('prompt-catcher-capture-toolbar-host')) {
+      const host = document.createElement('div');
+      host.id = 'prompt-catcher-capture-toolbar-host';
+      host.style.position = 'fixed';
+      host.style.top = '15px';
+      host.style.left = '50%';
+      host.style.transform = 'translateX(-50%)';
+      host.style.width = 'auto';
+      host.style.height = '48px';
+      host.style.zIndex = '2147483647';
+      host.style.pointerEvents = 'none';
+
+      const shadowRoot = host.attachShadow({ mode: 'open' });
 
       const toolbar = document.createElement('div');
       toolbar.id = 'prompt-catcher-capture-toolbar';
-      
+      toolbar.style.pointerEvents = 'auto';
+      toolbar.style.width = 'auto';
+      toolbar.style.maxWidth = '90vw';
+      toolbar.style.height = '48px';
+      toolbar.style.background = 'rgba(18, 18, 23, 0.85)';
+      toolbar.style.backdropFilter = 'blur(12px)';
+      toolbar.style.webkitBackdropFilter = 'blur(12px)';
+      toolbar.style.border = '1px solid rgba(255, 255, 255, 0.15)';
+      toolbar.style.boxShadow = '0 8px 32px rgba(0, 0, 0, 0.4)';
+      toolbar.style.borderRadius = '24px';
+      toolbar.style.display = 'flex';
+      toolbar.style.alignItems = 'center';
+      toolbar.style.padding = '0 6px 0 16px';
+      toolbar.style.fontFamily = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+      toolbar.style.color = '#ffffff';
+      toolbar.style.boxSizing = 'border-box';
+      toolbar.style.gap = '12px';
+      toolbar.style.userSelect = 'none';
+
       const text = document.createElement('span');
       text.className = 'text';
       text.textContent = 'Sign in/interact if needed, then click capture';
-      
+      text.style.fontSize = '13px';
+      text.style.fontWeight = '500';
+      text.style.whiteSpace = 'nowrap';
+      text.style.color = 'rgba(255, 255, 255, 0.9)';
+
       const btn = document.createElement('button');
       btn.className = 'btn';
       btn.textContent = 'Capture Page';
+      btn.style.background = 'linear-gradient(135deg, #6366f1 0%, #a855f7 100%)';
+      btn.style.color = '#ffffff';
+      btn.style.border = 'none';
+      btn.style.padding = '0 16px';
+      btn.style.height = '36px';
+      btn.style.borderRadius = '18px';
+      btn.style.fontSize = '13px';
+      btn.style.fontWeight = '600';
+      btn.style.cursor = 'pointer';
+      btn.style.display = 'flex';
+      btn.style.alignItems = 'center';
+      btn.style.justifyContent = 'center';
+      btn.style.transition = 'transform 0.15s ease, filter 0.15s ease';
+      btn.style.boxShadow = '0 4px 12px rgba(99, 102, 241, 0.3)';
+
+      btn.onmouseenter = () => {
+        btn.style.transform = 'translateY(-1px) scale(1.02)';
+        btn.style.filter = 'brightness(1.1)';
+      };
+      btn.onmouseleave = () => {
+        btn.style.transform = 'none';
+        btn.style.filter = 'none';
+      };
+      btn.onmousedown = () => {
+        btn.style.transform = 'translateY(1px) scale(0.98)';
+      };
+      btn.onmouseup = () => {
+        btn.style.transform = 'translateY(-1px) scale(1.02)';
+      };
+
       btn.onclick = (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -488,7 +491,8 @@ function buildPageSnapshotScript(options = {}) {
 
       toolbar.appendChild(text);
       toolbar.appendChild(btn);
-      document.body.appendChild(toolbar);
+      shadowRoot.appendChild(toolbar);
+      document.body.appendChild(host);
     }
 
     const metaDescription = document.querySelector('meta[name="description"], meta[property="og:description"]');
