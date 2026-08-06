@@ -56,6 +56,7 @@
 - Reduced routine sync engine and Google Drive provider logging in normal runs by limiting progress-level trace output to explicit debug sessions while preserving sync warnings and errors.
 - Added standalone sync inspection/cleanup scripts.
 - Added a dynamic Cloud Sync status chip button to the main menubar header that reflects current sync states (Sync Off, Syncing..., Synced, Sync Error) and links directly to the Cloud Sync settings section.
+- Fixed trigger-based timestamp updates during sync by introducing connection-level `is_sync_active` checks in SQLite triggers, preserving original timestamps for synced templates and interactions.
 
 
 ## Known Gaps

@@ -482,6 +482,54 @@ test('exportInteractionEventsSince and applyInteractionEvents support version 2 
   }
 });
 
+test('applyInteractionEvents preserves timestamp during sync for existing interactions', () => {
+  const { db, cleanup } = createTestDb();
+  try {
+    const timestamp = '2026-07-26T12:00:00.000Z';
+    db.insertSyncedInteraction({
+      conversation_id: 'timestamp-preserve-test',
+      turn_index: 1,
+      template_name: 'Action 1',
+      model: 'model-a',
+      prompt_text: 'hello',
+      status: 'completed',
+      last_modified_by: 'local-client-id',
+      created_at: timestamp,
+      updated_at: timestamp
+    });
+
+    const existingBefore = db.getInteractionsByConversationId('timestamp-preserve-test')[0];
+    assert.equal(existingBefore.updated_at, timestamp);
+
+    const remoteEvents = [
+      {
+        type: 'upsert',
+        conversation_id: 'timestamp-preserve-test',
+        turn_index: 1,
+        timestamp: timestamp,
+        data: {
+          template_name: 'Action 1',
+          model: 'model-a',
+          prompt_text: 'hello',
+          status: 'completed',
+          last_modified_by: 'remote-client-id',
+          created_at: timestamp,
+          updated_at: timestamp
+        }
+      }
+    ];
+
+    const result = db.applyInteractionEvents(remoteEvents);
+    assert.equal(result.appliedCount, 1);
+
+    const existingAfter = db.getInteractionsByConversationId('timestamp-preserve-test')[0];
+    assert.equal(existingAfter.updated_at, timestamp);
+    assert.equal(existingAfter.last_modified_by, 'remote-client-id');
+  } finally {
+    cleanup();
+  }
+});
+
 test('normalizeOptionalTimestamp treats timezone-less SQLite timestamps as UTC', () => {
   const { db, cleanup } = createTestDb();
   try {

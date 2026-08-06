@@ -7,7 +7,7 @@
 - Capturing AI SDK request-step traces for mixed web-search and web-fetch runs so tool-chain behavior can be diagnosed before changing stream/final-answer orchestration.
 - Keeping reasoning/tool activity visible while preventing provisional first-pass assistant text from masquerading as final output during mixed web-search and web-fetch runs.
 
-**Last Updated**: August 2, 2026
+**Last Updated**: August 6, 2026
 
 ## Active Task
 - [x] Add `enable_web_fetch` / `enableWebFetch` to template persistence, normalization, sync payloads, import/export, renderer state, and `llm-request` payloads.
@@ -23,6 +23,7 @@
 - [x] Configure ad-hoc codesigning (`osxSign`) in `forge.config.js` to enable Keychain secure storage in packaged builds.
 - [x] Integrate macOS startup accessibility checking and onboarding-aware settings redirection.
 - [x] Implement manual capture override toolbar button in interactive browser window and relax page classification heuristics (ignoring password/consent/auth keywords, lowering length limits) to support private web page fetches without getting stuck.
+- [x] Prevent database triggers from updating chat and template timestamps during sync by adding a connection-level `is_sync_active` bypass.
 - [ ] Verify packaged macOS builds run successfully with the new permissions workflow.
 
 ## Current Product State
