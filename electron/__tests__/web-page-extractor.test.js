@@ -270,7 +270,7 @@ test('classifyPage relaxes checks when options.isInteractive is true', () => {
   const docConsent = {
     title: 'Welcome to Our Website',
     description: 'We value your privacy.',
-    markdown: 'We use cookies. Accept cookies and cookie policy to continue.'
+    markdown: 'We use cookies. Accept cookies and cookie policy to continue. ' + 'Generic filler content to reach minimum length requirement for classification check. '.repeat(3)
   };
   const resConsentBefore = classifyPage(docConsent, 'https://example.com', 'https://example.com');
   assert.equal(resConsentBefore.status, 'interactive_required');
@@ -281,7 +281,7 @@ test('classifyPage relaxes checks when options.isInteractive is true', () => {
   const docLow = {
     title: 'Minimal Page',
     description: 'Not much here.',
-    markdown: 'Short text. '.repeat(10)
+    markdown: 'Short text. '.repeat(20)
   };
   const resLowBefore = classifyPage(docLow, 'https://example.com', 'https://example.com');
   assert.equal(resLowBefore.status, 'interactive_required');
