@@ -693,6 +693,46 @@ class TemplateDatabase {
   }
 
   /**
+   * Return lightweight metadata for unique conversations.
+   * @param {number} limit
+   * @param {number} offset
+   * @returns {Array<object>}
+   */
+  getConversationsMetadata(limit = 50, offset = 0) {
+    const stmt = this.db.prepare(`
+      SELECT 
+        i.conversation_id AS id,
+        i.template_name AS title,
+        i.model AS model,
+        COALESCE(i.updated_at, i.created_at) AS latest_time
+      FROM interactions i
+      INNER JOIN (
+        SELECT conversation_id, MAX(id) as max_id
+        FROM interactions
+        WHERE deleted_at IS NULL
+        GROUP BY conversation_id
+      ) latest ON i.id = latest.max_id
+      ORDER BY latest_time DESC
+      LIMIT ? OFFSET ?
+    `);
+    return stmt.all(limit, offset);
+  }
+
+  /**
+   * Return the total count of unique, non-deleted conversations.
+   * @returns {number}
+   */
+  getConversationsCount() {
+    const stmt = this.db.prepare(`
+      SELECT COUNT(DISTINCT conversation_id) AS count
+      FROM interactions
+      WHERE deleted_at IS NULL
+    `);
+    const row = stmt.get();
+    return Number(row?.count || 0);
+  }
+
+  /**
    * Return interactions for multiple conversation ids in deterministic order.
    * @param {Array<string>} conversationIds
    * @returns {Array<object>}

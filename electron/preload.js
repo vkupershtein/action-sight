@@ -185,6 +185,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Interaction history
   getInteractions: (limit) => ipcRenderer.invoke('get-interactions', limit),
+  getConversationsMetadata: (limit, offset) => ipcRenderer.invoke('get-conversations-metadata', limit, offset),
+  getConversationsCount: () => ipcRenderer.invoke('get-conversations-count'),
   searchInteractions: (payload) => ipcRenderer.invoke('search-interactions', payload),
   getInteractionConversation: (conversationId) => ipcRenderer.invoke('get-interaction-conversation', conversationId),
   resumeInteractionConversation: (conversationId) => ipcRenderer.invoke('resume-interaction-conversation', conversationId),

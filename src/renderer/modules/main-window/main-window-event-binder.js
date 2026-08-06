@@ -293,6 +293,14 @@ export class MainWindowEventBinder {
         }
       });
 
+      this._listen(historyList, 'scroll', () => {
+        if (historyList.scrollTop + historyList.clientHeight >= historyList.scrollHeight - 20) {
+          if (typeof deps.onHistoryScrollBottom === 'function') {
+            void deps.onHistoryScrollBottom();
+          }
+        }
+      });
+
       this._listen(this.documentRef, 'click', (event) => {
         const target = event.target;
         if (!(target instanceof Element)) return;

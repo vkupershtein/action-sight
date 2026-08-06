@@ -650,7 +650,7 @@ export class MainWindowController {
   renderStatusBar() {
     this.mainWindowRenderer.renderStatusBar({
       toolsCount: this.state.templates.length,
-      chatsCount: this.state.historyConversations.length
+      chatsCount: this.state.historyConversationsTotalCount
     });
   }
 
@@ -1358,17 +1358,120 @@ export class MainWindowController {
   async refreshHistoryList(query = '') {
     this.state.activeHistoryQuery = query;
     const normalized = String(query || '').trim();
+    const limit = this.state.historyPageLimit || 50;
+
+    this.state.historyPageOffset = 0;
+    this.state.historyHasMore = true;
+
+    try {
+      this.state.historyConversationsTotalCount = await window.electronAPI.getConversationsCount();
+    } catch (error) {
+      console.warn('[History] Failed to load conversation count:', error);
+      this.state.historyConversationsTotalCount = 0;
+    }
 
     if (normalized) {
-      const result = await window.electronAPI.searchInteractions({ query: normalized, limit: 80, offset: 0 });
-      this.state.historyConversations = this.historyConversationService.buildConversations(Array.isArray(result?.interactions) ? result.interactions : []);
+      try {
+        const result = await window.electronAPI.searchInteractions({ query: normalized, limit, offset: 0 });
+        const interactions = Array.isArray(result?.interactions) ? result.interactions : [];
+        this.state.historyConversations = this.historyConversationService.buildConversations(interactions);
+        if (this.state.historyConversations.length < limit) {
+          this.state.historyHasMore = false;
+        }
+      } catch (error) {
+        console.warn('[History] Search failed:', error);
+        this.state.historyConversations = [];
+        this.state.historyHasMore = false;
+      }
     } else {
-      const rows = await window.electronAPI.getInteractions(220);
-      this.state.historyConversations = this.historyConversationService.buildConversations(rows);
+      try {
+        const metadata = await window.electronAPI.getConversationsMetadata(limit, 0);
+        this.state.historyConversations = metadata.map((m) => ({
+          id: m.id,
+          turns: [],
+          latest: {
+            template_name: m.title,
+            model: m.model,
+            created_at: m.latest_time,
+            updated_at: m.latest_time
+          },
+          latestTime: new Date(m.latest_time).getTime()
+        }));
+        if (metadata.length < limit) {
+          this.state.historyHasMore = false;
+        }
+      } catch (error) {
+        console.warn('[History] Failed to load history metadata:', error);
+        this.state.historyConversations = [];
+        this.state.historyHasMore = false;
+      }
     }
 
     this.renderHistoryRail();
     this.renderStatusBar();
+  }
+
+  /**
+   * Load the next page of conversations when scrolling to the bottom.
+   * @returns {Promise<void>}
+   */
+  async loadMoreHistory() {
+    if (this.state.historyLoading || !this.state.historyHasMore) return;
+
+    this.state.historyLoading = true;
+    const limit = this.state.historyPageLimit || 50;
+    const nextOffset = this.state.historyPageOffset + limit;
+    const query = String(this.state.activeHistoryQuery || '').trim();
+
+    try {
+      let newConversations = [];
+      if (query) {
+        const result = await window.electronAPI.searchInteractions({ query, limit, offset: nextOffset });
+        const interactions = Array.isArray(result?.interactions) ? result.interactions : [];
+        if (interactions.length === 0) {
+          this.state.historyHasMore = false;
+        } else {
+          newConversations = this.historyConversationService.buildConversations(interactions);
+          if (newConversations.length < limit) {
+            this.state.historyHasMore = false;
+          }
+        }
+      } else {
+        const metadata = await window.electronAPI.getConversationsMetadata(limit, nextOffset);
+        if (metadata.length === 0) {
+          this.state.historyHasMore = false;
+        } else {
+          newConversations = metadata.map((m) => ({
+            id: m.id,
+            turns: [],
+            latest: {
+              template_name: m.title,
+              model: m.model,
+              created_at: m.latest_time,
+              updated_at: m.latest_time
+            },
+            latestTime: new Date(m.latest_time).getTime()
+          }));
+          if (metadata.length < limit) {
+            this.state.historyHasMore = false;
+          }
+        }
+      }
+
+      if (newConversations.length > 0) {
+        const existingIds = new Set(this.state.historyConversations.map((c) => c.id));
+        const filtered = newConversations.filter((c) => !existingIds.has(c.id));
+        
+        this.state.historyConversations = [...this.state.historyConversations, ...filtered];
+        this.state.historyPageOffset = nextOffset;
+        
+        this.renderHistoryRail();
+      }
+    } catch (error) {
+      console.warn('[History] Failed to load more history:', error?.message || error);
+    } finally {
+      this.state.historyLoading = false;
+    }
   }
 
   /**
@@ -1383,6 +1486,11 @@ export class MainWindowController {
     }
 
     if (!this.upsertHistoryInteraction(interaction)) return;
+    try {
+      this.state.historyConversationsTotalCount = await window.electronAPI.getConversationsCount();
+    } catch (error) {
+      console.warn('[History] Failed to update count after creation:', error);
+    }
     this.renderHistoryRail();
     this.renderStatusBar();
   }
@@ -1399,6 +1507,11 @@ export class MainWindowController {
     }
 
     if (!this.upsertHistoryInteraction(interaction)) return;
+    try {
+      this.state.historyConversationsTotalCount = await window.electronAPI.getConversationsCount();
+    } catch (error) {
+      console.warn('[History] Failed to update count after update:', error);
+    }
     this.renderHistoryRail();
     this.renderStatusBar();
   }
@@ -2214,6 +2327,9 @@ export class MainWindowController {
       },
       onHistoryDelete: (conversationId, title) => {
         void this.handleDeleteHistoryConversation(conversationId, title);
+      },
+      onHistoryScrollBottom: () => {
+        void this.loadMoreHistory();
       }
     });
   }
