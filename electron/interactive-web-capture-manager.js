@@ -243,7 +243,7 @@ class InteractiveWebCaptureManager {
         if (!this.window || this.window.isDestroyed()) return;
 
         try {
-          const snapshot = await this.window.webContents.executeJavaScript(buildPageSnapshotScript(), true);
+          const snapshot = await this.window.webContents.executeJavaScript(buildPageSnapshotScript({ injectToolbar: true }), true);
           const finalUrl = snapshot?.url || this.window.webContents.getURL() || url;
 
           if (finalUrl === 'about:blank' || !finalUrl) {
@@ -275,7 +275,15 @@ class InteractiveWebCaptureManager {
             description: snapshot?.description || ''
           });
 
-          const classification = classifyPage(readable, url, finalUrl);
+          let classification = classifyPage(readable, url, finalUrl, { isInteractive: true });
+
+          if (snapshot?.forceCapture) {
+            classification = {
+              status: 'success',
+              blockedReason: null,
+              contentScore: classification.contentScore
+            };
+          }
 
           if (classification.status === 'success') {
             resolve({

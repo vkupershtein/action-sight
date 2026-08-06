@@ -401,16 +401,103 @@ function extractReadableDocument(snapshot, options = {}) {
 
 /**
  * Build the page-snapshot JavaScript executed inside the hidden renderer.
+ * @param {{injectToolbar?: boolean}} [options]
  * @returns {string}
  */
-function buildPageSnapshotScript() {
+function buildPageSnapshotScript(options = {}) {
+  const injectToolbar = !!options.injectToolbar;
   return `(() => {
+    if (${injectToolbar} && !document.getElementById('prompt-catcher-capture-toolbar')) {
+      const styleId = 'prompt-catcher-capture-styles';
+      if (!document.getElementById(styleId)) {
+        const style = document.createElement('style');
+        style.id = styleId;
+        style.textContent = \`
+          #prompt-catcher-capture-toolbar {
+            position: fixed !important;
+            top: 15px !important;
+            left: 50% !important;
+            transform: translateX(-50%) !important;
+            width: auto !important;
+            max-width: 90% !important;
+            height: 48px !important;
+            background: rgba(18, 18, 23, 0.85) !important;
+            backdrop-filter: blur(12px) !important;
+            -webkit-backdrop-filter: blur(12px) !important;
+            border: 1px solid rgba(255, 255, 255, 0.15) !important;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4) !important;
+            border-radius: 24px !important;
+            z-index: 2147483647 !important;
+            display: flex !important;
+            align-items: center !important;
+            padding: 0 6px 0 16px !important;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif !important;
+            color: #ffffff !important;
+            box-sizing: border-box !important;
+            gap: 12px !important;
+            user-select: none !important;
+          }
+          #prompt-catcher-capture-toolbar .text {
+            font-size: 13px !important;
+            font-weight: 500 !important;
+            white-space: nowrap !important;
+            color: rgba(255, 255, 255, 0.9) !important;
+          }
+          #prompt-catcher-capture-toolbar .btn {
+            background: linear-gradient(135deg, #6366f1 0%, #a855f7 100%) !important;
+            color: #ffffff !important;
+            border: none !important;
+            padding: 0 16px !important;
+            height: 36px !important;
+            border-radius: 18px !important;
+            font-size: 13px !important;
+            font-weight: 600 !important;
+            cursor: pointer !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            transition: transform 0.15s ease, filter 0.15s ease !important;
+            box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3) !important;
+          }
+          #prompt-catcher-capture-toolbar .btn:hover {
+            transform: translateY(-1px) scale(1.02) !important;
+            filter: brightness(1.1) !important;
+          }
+          #prompt-catcher-capture-toolbar .btn:active {
+            transform: translateY(1px) scale(0.98) !important;
+          }
+        \`;
+        document.head.appendChild(style);
+      }
+
+      const toolbar = document.createElement('div');
+      toolbar.id = 'prompt-catcher-capture-toolbar';
+      
+      const text = document.createElement('span');
+      text.className = 'text';
+      text.textContent = 'Sign in/interact if needed, then click capture';
+      
+      const btn = document.createElement('button');
+      btn.className = 'btn';
+      btn.textContent = 'Capture Page';
+      btn.onclick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        window.__promptCatcherForceCapture = true;
+      };
+
+      toolbar.appendChild(text);
+      toolbar.appendChild(btn);
+      document.body.appendChild(toolbar);
+    }
+
     const metaDescription = document.querySelector('meta[name="description"], meta[property="og:description"]');
     return {
       html: document.documentElement ? document.documentElement.outerHTML : '',
       url: window.location.href,
       title: document.title || '',
-      description: metaDescription ? (metaDescription.getAttribute('content') || '') : ''
+      description: metaDescription ? (metaDescription.getAttribute('content') || '') : '',
+      forceCapture: !!window.__promptCatcherForceCapture
     };
   })();`;
 }
@@ -429,14 +516,16 @@ function sleep(durationMs) {
  * @param {{title: string, description: string, markdown: string}} readable
  * @param {string} rawUrl
  * @param {string} finalUrl
+ * @param {{isInteractive?: boolean}} [options]
  * @returns {{status: string, blockedReason: string|null, contentScore: number}}
  */
-function classifyPage(readable, rawUrl, finalUrl) {
+function classifyPage(readable, rawUrl, finalUrl, options = {}) {
   const title = readable.title || '';
   const description = readable.description || '';
   const markdown = readable.markdown || '';
+  const isInteractive = !!options.isInteractive;
 
-  const textMarkers = [
+  let textMarkers = [
     'captcha',
     'verify you are human',
     'access denied',
@@ -467,7 +556,7 @@ function classifyPage(readable, rawUrl, finalUrl) {
     'privacy settings'
   ];
 
-  const urlMarkers = [
+  let urlMarkers = [
     'login',
     'signin',
     'signup',
@@ -479,6 +568,21 @@ function classifyPage(readable, rawUrl, finalUrl) {
     'captcha',
     'challenge'
   ];
+
+  if (isInteractive) {
+    textMarkers = textMarkers.filter((m) =>
+      m !== 'password' &&
+      m !== 'accept cookies' &&
+      m !== 'consent' &&
+      m !== 'cookie policy' &&
+      m !== 'privacy settings'
+    );
+    urlMarkers = urlMarkers.filter((m) =>
+      m !== 'auth' &&
+      m !== 'oauth' &&
+      m !== 'sso'
+    );
+  }
 
   const textToTest = `${title} ${description} ${markdown}`.toLowerCase();
   const urlToTest = `${rawUrl || ''} ${finalUrl || ''}`.toLowerCase();
@@ -585,7 +689,8 @@ function classifyPage(readable, rawUrl, finalUrl) {
     };
   }
 
-  if (markdown.length < 400) {
+  const minLength = isInteractive ? 200 : 400;
+  if (markdown.length < minLength) {
     return {
       status: 'interactive_required',
       blockedReason: 'low_content',
