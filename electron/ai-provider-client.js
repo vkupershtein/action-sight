@@ -117,28 +117,37 @@ function normalizeContentPart(part) {
   }
 
   if (part.type === 'file' && part.data && typeof part.mimeType === 'string' && part.mimeType.trim().length > 0) {
+    const filename = typeof part.filename === 'string' ? part.filename.trim() : undefined;
     return {
       type: 'file',
       data: part.data,
-      mimeType: part.mimeType.trim()
+      mimeType: part.mimeType.trim(),
+      mediaType: part.mimeType.trim(),
+      ...(filename ? { filename } : {})
     };
   }
 
   if (part.type === 'file' && part.data && typeof part.mediaType === 'string' && part.mediaType.trim().length > 0) {
+    const filename = typeof part.filename === 'string' ? part.filename.trim() : undefined;
     return {
       type: 'file',
       data: part.data,
-      mediaType: part.mediaType.trim()
+      mediaType: part.mediaType.trim(),
+      mimeType: part.mediaType.trim(),
+      ...(filename ? { filename } : {})
     };
   }
 
   if (part.type === 'file' && part.file?.file_data) {
     const dataUrl = String(part.file.file_data);
     const mimeType = extractDataUrlMimeType(dataUrl) || 'application/octet-stream';
+    const filename = typeof part.file?.filename === 'string' ? part.file.filename.trim() : undefined;
     return {
       type: 'file',
       data: dataUrl,
-      mimeType
+      mimeType,
+      mediaType: mimeType,
+      ...(filename ? { filename } : {})
     };
   }
 

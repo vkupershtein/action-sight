@@ -21,7 +21,7 @@
 - Supported streaming chat completions, token usage, and structured error responses.
 - Implemented action-level reasoning effort parameter routing and overrides.
 - Configured dynamic provider prewarm settings, free-model health probing, and automatic failover routing.
-- Resolved attachment encoding compatibility from OpenRouter-style formats to standard AI SDK CoreMessage payloads.
+- Resolved attachment encoding compatibility from OpenRouter-style formats to standard AI SDK CoreMessage payloads. Added both mimeType and mediaType mapping to prevent validation failures on file/PDF uploads under AI SDK v6.
 
 ### 3. Action Execution & Inputs
 - Polished toolbar UI: styled the ambiguous "New Chat" plus icon button as a standard, clear pill-shaped button with a text label matching other menubar elements.
