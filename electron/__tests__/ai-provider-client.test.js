@@ -71,7 +71,7 @@ test('normalizeMessages converts legacy file_data parts to AI SDK file parts', (
       role: 'user',
       content: [
         { type: 'text', text: 'read this' },
-        { type: 'file', data: 'data:application/pdf;base64,abc', mimeType: 'application/pdf' }
+        { type: 'file', data: 'data:application/pdf;base64,abc', mimeType: 'application/pdf', mediaType: 'application/pdf', filename: 'doc.pdf' }
       ]
     }
   ]);
