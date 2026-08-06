@@ -1,3 +1,4 @@
+const log = require('electron-log');
 const { randomUUID } = require('crypto');
 const { markWebContentsForInternalNavigation } = require('./external-link-handler');
 
@@ -666,6 +667,9 @@ function classifyPage(readable, rawUrl, finalUrl, options = {}) {
     ) {
       blockedReason = 'consent';
     }
+    if (!isInteractive) {
+      log.warn(`[Web Fetch Heuristics] Page classified as interactive_required (blockedReason: ${blockedReason}) for URL: ${finalUrl || rawUrl}. Trigger word: "${matchedMarker}"`);
+    }
     return {
       status: 'interactive_required',
       blockedReason,
@@ -678,6 +682,9 @@ function classifyPage(readable, rawUrl, finalUrl, options = {}) {
     if (matchedUrlMarker === 'captcha' || matchedUrlMarker === 'challenge') {
       blockedReason = 'captcha';
     }
+    if (!isInteractive) {
+      log.warn(`[Web Fetch Heuristics] Page classified as interactive_required (blockedReason: ${blockedReason}) for URL: ${finalUrl || rawUrl}. Trigger URL keyword: "${matchedUrlMarker}"`);
+    }
     return {
       status: 'interactive_required',
       blockedReason,
@@ -686,6 +693,9 @@ function classifyPage(readable, rawUrl, finalUrl, options = {}) {
   }
 
   if (matchedLoadingMarker) {
+    if (!isInteractive) {
+      log.warn(`[Web Fetch Heuristics] Page classified as interactive_required (blockedReason: low_content) for URL: ${finalUrl || rawUrl}. Trigger loading keyword: "${matchedLoadingMarker}"`);
+    }
     return {
       status: 'interactive_required',
       blockedReason: 'low_content',
@@ -693,8 +703,11 @@ function classifyPage(readable, rawUrl, finalUrl, options = {}) {
     };
   }
 
-  const minLength = isInteractive ? 200 : 400;
+  const minLength = 400;
   if (markdown.length < minLength) {
+    if (!isInteractive) {
+      log.warn(`[Web Fetch Heuristics] Page classified as interactive_required (blockedReason: low_content) for URL: ${finalUrl || rawUrl}. Content length (${markdown.length}) below threshold (${minLength})`);
+    }
     return {
       status: 'interactive_required',
       blockedReason: 'low_content',
