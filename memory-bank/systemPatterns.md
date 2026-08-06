@@ -103,7 +103,7 @@ Select Text -> Hotkey -> (Bypass to Pinned Default OR Open Template Selector)
 - **LLM / Key**: `llm-request`, `get-openrouter-key-status`, `set-openrouter-api-key`.
 - **Settings / Theme**: `get-hotkey`, `update-hotkey`, `get-llm-settings`, `set-llm-params`, `get-app-theme`, `set-app-theme`.
 - **Sync**: `get-sync-status`, `connect-sync`, `disconnect-sync`, `trigger-manual-sync`.
-- **History & Search**: `get-interactions`, `search-interactions`, `delete-interactions-by-period`.
+- **History & Search**: `get-interactions`, `get-conversations-metadata`, `get-conversations-count`, `search-interactions`, `delete-interactions-by-period`.
 
 ---
 

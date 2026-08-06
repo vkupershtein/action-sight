@@ -2202,6 +2202,14 @@ ipcMain.handle('get-interactions', async (_event, limit) => {
   return db.getInteractions(limit || 50);
 });
 
+ipcMain.handle('get-conversations-metadata', async (_event, limit, offset) => {
+  return db.getConversationsMetadata(limit || 50, offset || 0);
+});
+
+ipcMain.handle('get-conversations-count', async (_event) => {
+  return db.getConversationsCount();
+});
+
 ipcMain.handle('search-interactions', async (_event, payload) => {
   if (!historySearch) {
     return { query: '', interactions: [], matches: [] };

@@ -44,6 +44,8 @@
 - Implemented bulk conversation deletion and import/export utilities.
 - Refactored FTS5 triggers into a `BEFORE/AFTER` update pattern to prevent recursive index corruption.
 - Standardized ISO UTC timestamps with `Z` suffix to avoid timezone drift across devices.
+- Refactored history sidebar list retrieval to fetch lightweight metadata headers (avoiding reading large message text fields into memory) and implemented infinite scroll pagination (loading 50 chats at a time) for both main browsing and search results.
+- Updated the status bar count to report the actual total number of unique conversations in the database.
 
 ### 5. Google Drive Cloud Sync (V1 & V2)
 - Implemented row-level JSON snapshot sync for settings and templates (V1).

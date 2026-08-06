@@ -14,7 +14,12 @@ export class MainWindowState {
     this.history = {
       conversations: [],
       activeQuery: '',
-      selectedConversationId: null
+      selectedConversationId: null,
+      pageLimit: 50,
+      pageOffset: 0,
+      conversationsTotalCount: 0,
+      loading: false,
+      hasMore: true
     };
 
     this.chat = {
@@ -235,6 +240,61 @@ export class MainWindowState {
    * Set flat alias: selectedHistoryConversationId.
    */
   set selectedHistoryConversationId(value) { this.history.selectedConversationId = value; }
+
+  /**
+   * Get flat alias: historyPageLimit.
+   * @returns {number}
+   */
+  get historyPageLimit() { return this.history.pageLimit; }
+  /**
+   * Set flat alias: historyPageLimit.
+   * @param {number} value
+   */
+  set historyPageLimit(value) { this.history.pageLimit = value; }
+
+  /**
+   * Get flat alias: historyPageOffset.
+   * @returns {number}
+   */
+  get historyPageOffset() { return this.history.pageOffset; }
+  /**
+   * Set flat alias: historyPageOffset.
+   * @param {number} value
+   */
+  set historyPageOffset(value) { this.history.pageOffset = value; }
+
+  /**
+   * Get flat alias: historyConversationsTotalCount.
+   * @returns {number}
+   */
+  get historyConversationsTotalCount() { return this.history.conversationsTotalCount; }
+  /**
+   * Set flat alias: historyConversationsTotalCount.
+   * @param {number} value
+   */
+  set historyConversationsTotalCount(value) { this.history.conversationsTotalCount = value; }
+
+  /**
+   * Get flat alias: historyLoading.
+   * @returns {boolean}
+   */
+  get historyLoading() { return this.history.loading; }
+  /**
+   * Set flat alias: historyLoading.
+   * @param {boolean} value
+   */
+  set historyLoading(value) { this.history.loading = value; }
+
+  /**
+   * Get flat alias: historyHasMore.
+   * @returns {boolean}
+   */
+  get historyHasMore() { return this.history.hasMore; }
+  /**
+   * Set flat alias: historyHasMore.
+   * @param {boolean} value
+   */
+  set historyHasMore(value) { this.history.hasMore = value; }
 
   /**
    * Get flat alias: selectedToolId.
