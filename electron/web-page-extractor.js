@@ -1,5 +1,10 @@
+const fs = require('fs');
+const path = require('path');
 const log = require('electron-log');
 const { randomUUID } = require('crypto');
+const domino = require('@mixmark-io/domino');
+const TurndownService = require('turndown');
+const turndownPluginGfm = require('turndown-plugin-gfm');
 const { markWebContentsForInternalNavigation } = require('./external-link-handler');
 
 const PAGE_LOAD_TIMEOUT_MS = 15000;
@@ -158,116 +163,39 @@ function resolveHref(href, baseUrl) {
 }
 
 /**
- * Remove clearly non-content blocks from one HTML fragment.
- * @param {string} html
- * @returns {string}
- */
-function removeBoilerplateHtml(html) {
-  return String(html || '')
-    .replace(/<script\b[\s\S]*?<\/script>/gi, '')
-    .replace(/<style\b[\s\S]*?<\/style>/gi, '')
-    .replace(/<noscript\b[\s\S]*?<\/noscript>/gi, '')
-    .replace(/<template\b[\s\S]*?<\/template>/gi, '')
-    .replace(/<svg\b[\s\S]*?<\/svg>/gi, '')
-    .replace(/<canvas\b[\s\S]*?<\/canvas>/gi, '')
-    .replace(/<iframe\b[\s\S]*?<\/iframe>/gi, '')
-    .replace(/<(nav|header|footer|aside|form|dialog|button|select|option|textarea)\b[\s\S]*?<\/\1>/gi, '')
-    .replace(/<(input|meta|link)\b[^>]*>/gi, '');
-}
-
-/**
- * Extract the inner body HTML from one full document string.
- * @param {string} html
- * @returns {string}
- */
-function extractBodyHtml(html) {
-  const match = String(html || '').match(/<body\b[^>]*>([\s\S]*?)<\/body>/i);
-  if (match) return match[1];
-  return String(html || '');
-}
-
-/**
  * Extract the best readable content block from one rendered HTML document.
  * @param {string} html
  * @returns {string}
  */
 function selectReadableHtml(html) {
-  const bodyHtml = removeBoilerplateHtml(extractBodyHtml(html));
-  const prioritizedPatterns = [
-    /<article\b[^>]*>([\s\S]*?)<\/article>/i,
-    /<main\b[^>]*>([\s\S]*?)<\/main>/i,
-    /<([a-z0-9]+)\b[^>]*\brole=["']main["'][^>]*>([\s\S]*?)<\/\1>/i,
-    /<([a-z0-9]+)\b[^>]*\bclass=["'][^"']*(entry-content|post-content|article-body|article-content|main-content)[^"']*["'][^>]*>([\s\S]*?)<\/\1>/i
+  if (!html || typeof html !== 'string') {
+    return '';
+  }
+  const doc = domino.createDocument(html);
+  const selectors = [
+    'article',
+    'main',
+    '[role="main"]',
+    '.entry-content',
+    '.post-content',
+    '.article-body',
+    '.article-content',
+    '.main-content'
   ];
-
-  for (const pattern of prioritizedPatterns) {
-    const match = bodyHtml.match(pattern);
-    if (!match) continue;
-    const candidate = match[match.length - 1];
-    if (stripTagsToText(candidate).length >= 120) {
-      return candidate;
+  for (const selector of selectors) {
+    const element = doc.querySelector(selector);
+    if (element) {
+      const text = element.textContent || '';
+      if (text.trim().length >= 120) {
+        return element.innerHTML;
+      }
     }
   }
-
-  return bodyHtml;
-}
-
-/**
- * Convert one HTML list block into Markdown.
- * @param {string} html
- * @param {string} tagName
- * @param {string} baseUrl
- * @returns {string}
- */
-function convertListBlocks(html, tagName, baseUrl) {
-  const pattern = new RegExp(`<${tagName}\\b[^>]*>([\\s\\S]*?)<\\/${tagName}>`, 'gi');
-  return String(html || '').replace(pattern, (_match, listHtml) => {
-    const itemPattern = /<li\b[^>]*>([\s\S]*?)<\/li>/gi;
-    const items = [];
-    let itemMatch;
-    let index = 1;
-
-    while ((itemMatch = itemPattern.exec(listHtml)) !== null) {
-      const itemText = htmlToMarkdown(itemMatch[1], baseUrl).trim();
-      if (!itemText) continue;
-      const prefix = tagName.toLowerCase() === 'ol' ? `${index}. ` : '- ';
-      items.push(`${prefix}${itemText.replace(/\n+/g, ' ').trim()}`);
-      index += 1;
-    }
-
-    return items.length ? `\n\n${items.join('\n')}\n\n` : '\n\n';
-  });
-}
-
-/**
- * Convert simple HTML tables into Markdown-like lines.
- * @param {string} html
- * @param {string} baseUrl
- * @returns {string}
- */
-function convertTables(html, baseUrl) {
-  return String(html || '').replace(/<table\b[^>]*>([\s\S]*?)<\/table>/gi, (_match, tableHtml) => {
-    const rowPattern = /<tr\b[^>]*>([\s\S]*?)<\/tr>/gi;
-    const rows = [];
-    let rowMatch;
-
-    while ((rowMatch = rowPattern.exec(tableHtml)) !== null) {
-      const cellPattern = /<(th|td)\b[^>]*>([\s\S]*?)<\/\1>/gi;
-      const cells = [];
-      let cellMatch;
-
-      while ((cellMatch = cellPattern.exec(rowMatch[1])) !== null) {
-        const cellText = htmlToMarkdown(cellMatch[2], baseUrl).replace(/\n+/g, ' ').trim();
-        cells.push(cellText);
-      }
-
-      if (cells.length) {
-        rows.push(`| ${cells.join(' | ')} |`);
-      }
-    }
-
-    return rows.length ? `\n\n${rows.join('\n')}\n\n` : '\n\n';
-  });
+  const body = doc.querySelector('body');
+  if (body) {
+    return body.innerHTML;
+  }
+  return html;
 }
 
 /**
@@ -277,85 +205,57 @@ function convertTables(html, baseUrl) {
  * @returns {string}
  */
 function htmlToMarkdown(html, baseUrl) {
-  let markdown = removeBoilerplateHtml(html);
-
-  markdown = convertTables(markdown, baseUrl);
-  markdown = convertListBlocks(markdown, 'ol', baseUrl);
-  markdown = convertListBlocks(markdown, 'ul', baseUrl);
-
-  markdown = markdown.replace(/<pre\b[^>]*>\s*<code\b[^>]*>([\s\S]*?)<\/code>\s*<\/pre>/gi, (_match, code) => {
-    return `\n\n\`\`\`\n${decodeHtmlEntities(code).trim()}\n\`\`\`\n\n`;
+  const turndownService = new TurndownService({
+    headingStyle: 'atx',
+    codeBlockStyle: 'fenced',
+    bulletListMarker: '-'
   });
-
-  markdown = markdown.replace(/<pre\b[^>]*>([\s\S]*?)<\/pre>/gi, (_match, code) => {
-    return `\n\n\`\`\`\n${stripTagsToText(code)}\n\`\`\`\n\n`;
-  });
-
-  markdown = markdown.replace(/<blockquote\b[^>]*>([\s\S]*?)<\/blockquote>/gi, (_match, content) => {
-    const lines = htmlToMarkdown(content, baseUrl)
-      .split('\n')
-      .map((line) => line.trim())
-      .filter(Boolean)
-      .map((line) => `> ${line}`);
-    return lines.length ? `\n\n${lines.join('\n')}\n\n` : '\n\n';
-  });
-
-  markdown = markdown.replace(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi, (_match, level, content) => {
-    const text = stripTagsToText(content);
-    return text ? `\n\n${'#'.repeat(Number(level))} ${escapeMarkdownText(text)}\n\n` : '\n\n';
-  });
-
-  markdown = markdown.replace(/<p\b[^>]*>([\s\S]*?)<\/p>/gi, (_match, content) => {
-    const text = htmlToMarkdown(content, baseUrl).trim();
-    return text ? `\n\n${text}\n\n` : '\n\n';
-  });
-
-  markdown = markdown.replace(/<(article|main|section|div)\b[^>]*>([\s\S]*?)<\/\1>/gi, (_match, _tag, content) => {
-    const text = htmlToMarkdown(content, baseUrl).trim();
-    return text ? `\n\n${text}\n\n` : '\n\n';
-  });
-
-  markdown = markdown.replace(/<br\s*\/?>/gi, '  \n');
-  markdown = markdown.replace(/<hr\s*\/?>/gi, '\n\n---\n\n');
-
-  markdown = markdown.replace(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi, (_match, href, content) => {
-    const text = stripTagsToText(content);
-    const resolvedHref = resolveHref(href, baseUrl);
-    if (!resolvedHref) {
-      return escapeMarkdownText(text || href);
+  turndownService.use(turndownPluginGfm.gfm);
+  turndownService.addRule('strip-boilerplate', {
+    filter: [
+      'script', 'style', 'noscript', 'template', 'svg', 'canvas', 'iframe',
+      'nav', 'header', 'footer', 'aside', 'button', 'select', 'option',
+      'textarea', 'input', 'meta', 'link'
+    ],
+    replacement: function () {
+      return '';
     }
-    const label = escapeMarkdownText(text || resolvedHref);
-    return `[${label}](${resolvedHref})`;
   });
-
-  markdown = markdown.replace(/<img\b[^>]*alt=["']([^"']*)["'][^>]*src=["']([^"']+)["'][^>]*>/gi, (_match, alt, src) => {
-    const resolvedSrc = resolveHref(src, baseUrl);
-    const label = escapeMarkdownText(stripTagsToText(alt) || 'image');
-    return resolvedSrc ? `![${label}](${resolvedSrc})` : label;
+  turndownService.addRule('resolve-links', {
+    filter: 'a',
+    replacement: function (content, node) {
+      const href = node.getAttribute('href');
+      if (!href) {
+        return content;
+      }
+      const resolvedHref = resolveHref(href, baseUrl);
+      if (!resolvedHref) {
+        return content;
+      }
+      return `[${content}](${resolvedHref})`;
+    }
   });
-
-  markdown = markdown.replace(/<(strong|b)\b[^>]*>([\s\S]*?)<\/\1>/gi, (_match, _tag, content) => {
-    const text = stripTagsToText(content);
-    return text ? `**${escapeMarkdownText(text)}**` : '';
+  turndownService.addRule('resolve-images', {
+    filter: 'img',
+    replacement: function (content, node) {
+      const src = node.getAttribute('src');
+      if (!src) {
+        return '';
+      }
+      const alt = node.getAttribute('alt') || 'image';
+      const resolvedSrc = resolveHref(src, baseUrl);
+      if (!resolvedSrc) {
+        return alt;
+      }
+      return `![${alt}](${resolvedSrc})`;
+    }
   });
-
-  markdown = markdown.replace(/<(em|i)\b[^>]*>([\s\S]*?)<\/\1>/gi, (_match, _tag, content) => {
-    const text = stripTagsToText(content);
-    return text ? `*${escapeMarkdownText(text)}*` : '';
-  });
-
-  markdown = markdown.replace(/<code\b[^>]*>([\s\S]*?)<\/code>/gi, (_match, content) => {
-    const text = stripTagsToText(content);
-    return text ? `\`${escapeMarkdownText(text)}\`` : '';
-  });
-
-  markdown = decodeHtmlEntities(markdown);
-  markdown = markdown.replace(/<[^>]+>/g, ' ');
-  markdown = markdown.replace(/[ \t]+\n/g, '\n');
-  markdown = markdown.replace(/\n{3,}/g, '\n\n');
-  markdown = markdown.replace(/[ \t]{2,}/g, ' ');
-  markdown = markdown.trim();
-
+  let markdown = turndownService.turndown(html || '');
+  markdown = markdown
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
   return markdown;
 }
 
@@ -389,6 +289,9 @@ function extractReadableDocument(snapshot, options = {}) {
   const description = normalizeWhitespace(snapshot?.description || '');
   const readableHtml = selectReadableHtml(html);
   const markdown = htmlToMarkdown(readableHtml, url);
+  if (process.env.IS_DEBUG_LOG === 'true') {
+    log.info(`[Web Fetch Debug] HTML conversion metrics:\n  Initial HTML: ${html ? html.length : 0} chars\n  Cleaned HTML: ${readableHtml ? readableHtml.length : 0} chars\n  Converted Markdown: ${markdown ? markdown.length : 0} chars`);
+  }
   const fallbackMarkdown = markdown || stripTagsToText(readableHtml);
   const truncated = truncateMarkdown(fallbackMarkdown, options.maxMarkdownChars ?? MAX_MARKDOWN_CHARS);
 
@@ -723,6 +626,35 @@ function classifyPage(readable, rawUrl, finalUrl, options = {}) {
 }
 
 /**
+ * Save the captured HTML and resulting markdown to the log directory for debugging.
+ * Only runs if process.env.IS_DEBUG_LOG === 'true'.
+ * 
+ * @param {string} html - The raw snapshot HTML.
+ * @param {string} markdown - The extracted Markdown.
+ * @param {string} prefix - A label for the capture (e.g. 'hidden' or 'interactive').
+ */
+function saveDebugWebCapture(html, markdown, prefix) {
+  if (process.env.IS_DEBUG_LOG !== 'true') {
+    return;
+  }
+  try {
+    const logFilePath = log.transports.file.getFile().path;
+    const logDir = path.dirname(logFilePath);
+    const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const id = randomUUID().slice(0, 8);
+    const htmlFilename = `web-capture-${timestamp}-${id}-${prefix}-initial.html`;
+    const mdFilename = `web-capture-${timestamp}-${id}-${prefix}-extracted.md`;
+    const htmlPath = path.join(logDir, htmlFilename);
+    const mdPath = path.join(logDir, mdFilename);
+    fs.writeFileSync(htmlPath, html || '', 'utf-8');
+    fs.writeFileSync(mdPath, markdown || '', 'utf-8');
+    log.info(`[Web Fetch Debug] Saved debug page captures near logs:\n  HTML: ${htmlPath}\n  Markdown: ${mdPath}`);
+  } catch (error) {
+    log.error('[Web Fetch Debug] Failed to save debug capture files:', error?.message || error);
+  }
+}
+
+/**
  * Create one web-page extractor backed by a hidden Electron BrowserWindow.
  * @param {{BrowserWindow?: any, timeoutMs?: number, settleDelayMs?: number, maxMarkdownChars?: number}} deps
  * @returns {{extractPage: (url: string) => Promise<object>}}
@@ -851,6 +783,8 @@ function createWebPageExtractor(deps = {}) {
 
             const classification = classifyPage(readable, allowed.url.toString(), finalUrl);
 
+            saveDebugWebCapture(snapshot?.html || '', readable.markdown, 'hidden');
+
             resolve({
               status: classification.status,
               blockedReason: classification.blockedReason,
@@ -925,5 +859,6 @@ module.exports = {
   selectReadableHtml,
   truncateMarkdown,
   buildPageSnapshotScript,
-  classifyPage
+  classifyPage,
+  saveDebugWebCapture
 };
