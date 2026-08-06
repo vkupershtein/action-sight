@@ -24,11 +24,17 @@ const DEFAULT_TEMPLATE_HOTKEY_CANDIDATES = process.platform === 'darwin'
     ];
 
 class TemplateDatabase {
+  /**
+   * Initialize a new TemplateDatabase instance.
+   * @param {string} dbPath
+   */
   constructor(dbPath) {
     this.dbPath = dbPath;
     this.mutationListener = null;
     this.mutationEventsSuppressed = 0;
+    this.syncActive = false;
     this.db = new Database(dbPath);
+    this.db.function('is_sync_active', () => (this.syncActive ? 1 : 0));
     this.initializeDatabase();
   }
 
@@ -111,7 +117,7 @@ class TemplateDatabase {
     const settingsTriggerSQL = `
       CREATE TRIGGER update_settings_timestamp 
       AFTER UPDATE ON settings
-      WHEN NEW.updated_at = OLD.updated_at
+      WHEN NEW.updated_at = OLD.updated_at AND is_sync_active() = 0
       BEGIN
         UPDATE settings SET updated_at = ${SQLITE_ISO_UTC_NOW} WHERE key = NEW.key;
       END
@@ -133,7 +139,7 @@ class TemplateDatabase {
     const triggerSQL = `
       CREATE TRIGGER update_templates_timestamp 
       AFTER UPDATE ON templates
-      WHEN NEW.updated_at = OLD.updated_at
+      WHEN NEW.updated_at = OLD.updated_at AND is_sync_active() = 0
       BEGIN
         UPDATE templates SET updated_at = ${SQLITE_ISO_UTC_NOW} WHERE id = NEW.id;
       END
@@ -144,7 +150,6 @@ class TemplateDatabase {
     this.seedTemplatesFromBundledCatalogOnFirstLaunch();
     this.assignDefaultTemplateHotkeysOnStartup();
 
-    // Create interactions table if it doesn't exist
     const createInteractionsSQL = `
       CREATE TABLE IF NOT EXISTS interactions (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -188,7 +193,7 @@ class TemplateDatabase {
         deleted_at,
         last_modified_by
       ON interactions
-      WHEN NEW.updated_at = OLD.updated_at
+      WHEN NEW.updated_at = OLD.updated_at AND is_sync_active() = 0
       BEGIN
         UPDATE interactions SET updated_at = ${SQLITE_ISO_UTC_NOW} WHERE id = NEW.id;
       END
@@ -1976,75 +1981,80 @@ class TemplateDatabase {
     const templates = Array.isArray(snapshot?.templates) ? snapshot.templates : [];
     const interactions = Array.isArray(snapshot?.interactions) ? snapshot.interactions : [];
 
-    return this.withoutMutationEvents(() => this.executeTransaction(() => {
-      const templateMap = this.buildTemplateSyncMap();
-      const templateNameMap = this.buildTemplateSyncNameMap();
-      const activeRemoteTemplateNameMap = this.buildActiveRemoteTemplateNameMap(templates);
-      const interactionMap = this.buildInteractionSyncMap();
-      let templateChanged = false;
-      let interactionChanged = false;
+    this.syncActive = true;
+    try {
+      return this.withoutMutationEvents(() => this.executeTransaction(() => {
+        const templateMap = this.buildTemplateSyncMap();
+        const templateNameMap = this.buildTemplateSyncNameMap();
+        const activeRemoteTemplateNameMap = this.buildActiveRemoteTemplateNameMap(templates);
+        const interactionMap = this.buildInteractionSyncMap();
+        let templateChanged = false;
+        let interactionChanged = false;
 
-      templates.forEach((template) => {
-        const normalized = this.normalizeSyncTemplate(template);
-        if (!normalized.sync_id) return;
-        const normalizedName = this.normalizeTemplateNameKey(normalized.name);
-        if (normalized.deleted_at && normalizedName && activeRemoteTemplateNameMap.has(normalizedName)) {
-          return;
-        }
-        let existing = templateMap.get(normalized.sync_id);
-        let matchedByName = false;
-        if (!existing && normalizedName) {
-          existing = templateNameMap.get(normalizedName);
-          matchedByName = Boolean(existing);
-        }
-        if (existing && matchedByName && normalized.deleted_at) return;
-        const shouldApply = !existing || this.shouldApplyRemoteRecord(existing, normalized);
-        if (!shouldApply) return;
-        const resolvedTemplate = existing && matchedByName
-          ? this.mergeSyncedTemplateConflict(existing, normalized)
-          : normalized;
-        if (existing) {
-          this.updateSyncedTemplate(existing.id, resolvedTemplate);
-          templateMap.set(normalized.sync_id, { ...existing, ...resolvedTemplate });
-          const resolvedName = this.normalizeTemplateNameKey(resolvedTemplate.name);
-          if (resolvedName) {
-            templateNameMap.set(resolvedName, { ...existing, ...resolvedTemplate });
+        templates.forEach((template) => {
+          const normalized = this.normalizeSyncTemplate(template);
+          if (!normalized.sync_id) return;
+          const normalizedName = this.normalizeTemplateNameKey(normalized.name);
+          if (normalized.deleted_at && normalizedName && activeRemoteTemplateNameMap.has(normalizedName)) {
+            return;
           }
-        } else {
-          const newId = this.insertSyncedTemplate(resolvedTemplate);
-          const newRow = { id: newId, ...resolvedTemplate };
-          templateMap.set(normalized.sync_id, newRow);
-          const resolvedName = this.normalizeTemplateNameKey(resolvedTemplate.name);
-          if (resolvedName) {
-            templateNameMap.set(resolvedName, newRow);
+          let existing = templateMap.get(normalized.sync_id);
+          let matchedByName = false;
+          if (!existing && normalizedName) {
+            existing = templateNameMap.get(normalizedName);
+            matchedByName = Boolean(existing);
           }
+          if (existing && matchedByName && normalized.deleted_at) return;
+          const shouldApply = !existing || this.shouldApplyRemoteRecord(existing, normalized);
+          if (!shouldApply) return;
+          const resolvedTemplate = existing && matchedByName
+            ? this.mergeSyncedTemplateConflict(existing, normalized)
+            : normalized;
+          if (existing) {
+            this.updateSyncedTemplate(existing.id, resolvedTemplate);
+            templateMap.set(normalized.sync_id, { ...existing, ...resolvedTemplate });
+            const resolvedName = this.normalizeTemplateNameKey(resolvedTemplate.name);
+            if (resolvedName) {
+              templateNameMap.set(resolvedName, { ...existing, ...resolvedTemplate });
+            }
+          } else {
+            const newId = this.insertSyncedTemplate(resolvedTemplate);
+            const newRow = { id: newId, ...resolvedTemplate };
+            templateMap.set(normalized.sync_id, newRow);
+            const resolvedName = this.normalizeTemplateNameKey(resolvedTemplate.name);
+            if (resolvedName) {
+              templateNameMap.set(resolvedName, newRow);
+            }
+          }
+          templateChanged = true;
+        });
+
+        interactions.forEach((interaction) => {
+          const normalized = this.normalizeSyncInteraction(interaction);
+          const key = this.buildInteractionSyncKey(normalized.conversation_id, normalized.turn_index);
+          if (!key) return;
+          const existing = interactionMap.get(key);
+          const shouldApply = !existing || this.shouldApplyRemoteRecord(existing, normalized);
+          if (!shouldApply) return;
+          if (existing) {
+            this.updateSyncedInteraction(existing.id, normalized);
+            interactionMap.set(key, { ...existing, ...normalized });
+          } else {
+            const newId = this.insertSyncedInteraction(normalized);
+            interactionMap.set(key, { id: newId, ...normalized });
+          }
+          interactionChanged = true;
+        });
+
+        if (metadata?.remoteRevision != null) {
+          this.setSyncSetting('sync_last_remote_revision', metadata.remoteRevision);
         }
-        templateChanged = true;
-      });
 
-      interactions.forEach((interaction) => {
-        const normalized = this.normalizeSyncInteraction(interaction);
-        const key = this.buildInteractionSyncKey(normalized.conversation_id, normalized.turn_index);
-        if (!key) return;
-        const existing = interactionMap.get(key);
-        const shouldApply = !existing || this.shouldApplyRemoteRecord(existing, normalized);
-        if (!shouldApply) return;
-        if (existing) {
-          this.updateSyncedInteraction(existing.id, normalized);
-          interactionMap.set(key, { ...existing, ...normalized });
-        } else {
-          const newId = this.insertSyncedInteraction(normalized);
-          interactionMap.set(key, { id: newId, ...normalized });
-        }
-        interactionChanged = true;
-      });
-
-      if (metadata?.remoteRevision != null) {
-        this.setSyncSetting('sync_last_remote_revision', metadata.remoteRevision);
-      }
-
-      return { templateChanged, interactionChanged };
-    }));
+        return { templateChanged, interactionChanged };
+      }));
+    } finally {
+      this.syncActive = false;
+    }
   }
 
   /**
@@ -2526,35 +2536,40 @@ class TemplateDatabase {
       return { appliedCount: 0 };
     }
 
-    return this.withoutMutationEvents(() => this.executeTransaction(() => {
-      const interactionMap = this.buildInteractionSyncMap();
-      let appliedCount = 0;
+    this.syncActive = true;
+    try {
+      return this.withoutMutationEvents(() => this.executeTransaction(() => {
+        const interactionMap = this.buildInteractionSyncMap();
+        let appliedCount = 0;
 
-      events.forEach((event) => {
-        if (event.type !== 'upsert') return;
-        const merged = event.data
-          ? { ...event.data, conversation_id: event.conversation_id, turn_index: event.turn_index }
-          : event;
-        const normalized = this.normalizeSyncInteraction(merged);
-        const key = this.buildInteractionSyncKey(normalized.conversation_id, normalized.turn_index);
-        if (!key) return;
+        events.forEach((event) => {
+          if (event.type !== 'upsert') return;
+          const merged = event.data
+            ? { ...event.data, conversation_id: event.conversation_id, turn_index: event.turn_index }
+            : event;
+          const normalized = this.normalizeSyncInteraction(merged);
+          const key = this.buildInteractionSyncKey(normalized.conversation_id, normalized.turn_index);
+          if (!key) return;
 
-        const existing = interactionMap.get(key);
-        const shouldApply = !existing || this.shouldApplyRemoteRecord(existing, normalized);
-        if (!shouldApply) return;
+          const existing = interactionMap.get(key);
+          const shouldApply = !existing || this.shouldApplyRemoteRecord(existing, normalized);
+          if (!shouldApply) return;
 
-        if (existing) {
-          this.updateSyncedInteraction(existing.id, normalized);
-          interactionMap.set(key, { ...existing, ...normalized });
-        } else {
-          const newId = this.insertSyncedInteraction(normalized);
-          interactionMap.set(key, { id: newId, ...normalized });
-        }
-        appliedCount++;
-      });
+          if (existing) {
+            this.updateSyncedInteraction(existing.id, normalized);
+            interactionMap.set(key, { ...existing, ...normalized });
+          } else {
+            const newId = this.insertSyncedInteraction(normalized);
+            interactionMap.set(key, { id: newId, ...normalized });
+          }
+          appliedCount++;
+        });
 
-      return { appliedCount };
-    }));
+        return { appliedCount };
+      }));
+    } finally {
+      this.syncActive = false;
+    }
   }
 
   /**
