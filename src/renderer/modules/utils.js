@@ -22,9 +22,9 @@ export function formatHotkeyForDisplay(hotkey) {
   let formatted = hotkey;
   if (isMac) {
     formatted = formatted
-      .replace('CommandOrControl', 'Cmd')
+      .replace('CommandOrControl', 'Control')
       .replace('Command', 'Cmd')
-      .replace('Control', 'Ctrl');
+      .replace('Control', 'Control');
   } else {
     formatted = formatted
       .replace('CommandOrControl', 'Ctrl')
