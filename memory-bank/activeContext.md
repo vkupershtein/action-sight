@@ -6,6 +6,7 @@
 - Verifying packaged macOS application functionality, including Keychain secure storage permissions and Accessibility assistive automation permissions.
 - Capturing AI SDK request-step traces for mixed web-search and web-fetch runs so tool-chain behavior can be diagnosed before changing stream/final-answer orchestration.
 - Keeping reasoning/tool activity visible while preventing provisional first-pass assistant text from masquerading as final output during mixed web-search and web-fetch runs.
+- Retrying transient provider-side stream terminations on the same model before falling through to broader candidate fallback.
 
 **Last Updated**: August 6, 2026
 
@@ -26,6 +27,7 @@
 - [x] Prevent database triggers from updating chat and template timestamps during sync by adding a connection-level `is_sync_active` bypass.
 - [x] Save initial snapshot HTML and extracted markdown near log files when running in debug log mode.
 - [x] Integrate the `turndown` HTML-to-Markdown library and GFM plugin to replace the custom regex-based parser.
+- [x] Mark transient `provider_unavailable` stream termination failures as same-candidate retryable and clear partial streamed output before replay.
 - [ ] Verify packaged macOS builds run successfully with the new permissions workflow.
 
 ## Current Product State
@@ -39,6 +41,7 @@
 2. **Tool Loop Stability**: Preserve direct-answer fast paths while allowing a provisional first pass to expose both search planning and `fetch_web_page`.
 3. **Maintain Sync Reliability**: Ensure the new template capability flag replicates cleanly across import/export and Google Drive sync flows.
 4. **Trace Signal Quality**: Verbose AI request and sync traces are now limited to explicit debug runs so normal diagnostics stay focused on warnings and errors.
+5. **Streaming Resilience**: Mid-stream provider disconnects can still happen, but the workflow now retries the same candidate once before switching models so short-lived upstream interruptions surface less often.
 
 ## Next Steps
 1. Monitor live mixed-tool traces for providers that emit text before a later search-tool call in the same provisional pass.
