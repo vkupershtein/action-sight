@@ -111,6 +111,9 @@ class PromptTemplateConfigManager {
       enableWebSearch: Boolean(template.enableWebSearch ?? template.enable_web_search),
       enableWebFetch: Boolean(template.enableWebFetch ?? template.enable_web_fetch),
       seedOnFirstLaunch: Boolean(template.seedOnFirstLaunch),
+      reasoningEffort: typeof template.reasoningEffort === 'string' && template.reasoningEffort.trim()
+        ? template.reasoningEffort.trim()
+        : (typeof template.reasoning_effort === 'string' && template.reasoning_effort.trim() ? template.reasoning_effort.trim() : null),
       templateHotkey: typeof template.templateHotkey === 'string'
         ? template.templateHotkey.trim()
         : (typeof template.template_hotkey === 'string' ? template.template_hotkey.trim() : '')
