@@ -12,7 +12,7 @@
 - [x] Make "Chat" action special: protect from deletion and renaming in UI and DB layer.
 - [x] Enforce sidebar action ordering: Pinned Action (if any, unless it's Chat) → Chat Action → All Other Actions.
 - [x] Ensure Chat action is selected by default on app launch unless another action is pinned.
-- [x] Add targeted unit test suite `chat-action.test.js` covering Chat action protection, ordering, and default selection.
+- [x] Enable web fetch by default on catalog templates with web search enabled, and assign medium reasoning effort to Chat and research/analysis actions.
 - [x] Run full test suite and ESLint pass (100% pass, zero errors).
 
 ## Current Product State

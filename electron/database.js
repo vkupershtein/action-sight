@@ -1276,6 +1276,11 @@ class TemplateDatabase {
       .filter((item) => typeof item.name === 'string' && item.name.trim() && typeof item.prompt === 'string' && item.prompt.trim());
   }
 
+  /**
+   * Map one catalog template payload into a database template object.
+   * @param {object} item
+   * @returns {object}
+   */
   mapCatalogTemplateToDbTemplate(item) {
     return {
       sync_id: item.id || item.sync_id || item.syncId || null,
@@ -1287,7 +1292,8 @@ class TemplateDatabase {
       allowImageInput: item.allowImageInput ?? item.allow_image_input ?? false,
       allowPdfInput: item.allowPdfInput ?? item.allow_pdf_input ?? false,
       enableWebSearch: item.enableWebSearch ?? item.enable_web_search ?? false,
-      enableWebFetch: item.enableWebFetch ?? item.enable_web_fetch ?? false
+      enableWebFetch: item.enableWebFetch ?? item.enable_web_fetch ?? false,
+      reasoningEffort: item.reasoningEffort ?? item.reasoning_effort ?? null
     };
   }
 

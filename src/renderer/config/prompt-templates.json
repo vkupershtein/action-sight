@@ -20,7 +20,9 @@
       "description": "General-purpose assistant chat for any task.",
       "prompt": "Role: You are a practical assistant for everyday and professional tasks.\n\nUser request:\n{{input}}\n\nReply with direct answer and if helpful add short bullets for steps or options\n\nConstraints: Be concise, preserve factual accuracy, and clearly mark uncertainty. If an image or PDF is attached, treat it as primary evidence and only ask for missing context if needed.",
       "allowPreSendInput": true,
-      "enableWebSearch": false,
+      "enableWebSearch": true,
+      "enableWebFetch": true,
+      "reasoningEffort": "medium",
       "seedOnFirstLaunch": true,
       "allowScreenshotInput": false
     },
@@ -219,6 +221,8 @@
       "prompt": "Role: You are a research analyst.\n\nTask: Build a concise research brief on the topic.\n\nTopic/request:\n{{input}}\n\nReply with Executive summary, Key findings (bullet list), Open questions, and Sources (short list)\n\nConstraints: Use web findings for current facts, separate verified facts from assumptions, and keep conclusions evidence-based.",
       "allowPreSendInput": false,
       "enableWebSearch": true,
+      "enableWebFetch": true,
+      "reasoningEffort": "medium",
       "seedOnFirstLaunch": true,
       "allowScreenshotInput": false
     },
@@ -230,6 +234,8 @@
       "prompt": "Role: You are a fact-check assistant.\n\nTask: Verify each claim in the input using web sources.\n\nClaims:\n{{input}}\n\nReply with Table: Claim | Verdict (Supported/Unclear/Refuted) | Evidence summary | Confidence | Source\n\nConstraints: Use current web evidence, mark uncertainty explicitly, and do not infer unsupported facts.",
       "allowPreSendInput": false,
       "enableWebSearch": true,
+      "enableWebFetch": true,
+      "reasoningEffort": "medium",
       "seedOnFirstLaunch": true,
       "allowScreenshotInput": false
     },
@@ -241,6 +247,8 @@
       "prompt": "Role: You are a market intelligence assistant.\n\nTask: Create a competitor snapshot based on the input scope.\n\nScope:\n{{input}}\n\nReply with Competitor matrix (Name | Positioning | Strengths | Weaknesses), Key strategic takeaways, Potential opportunities, and Sources\n\nConstraints: Use web findings, distinguish confirmed facts from interpretation, and avoid speculative claims without caveats.",
       "allowPreSendInput": false,
       "enableWebSearch": true,
+      "enableWebFetch": true,
+      "reasoningEffort": "medium",
       "seedOnFirstLaunch": false,
       "allowScreenshotInput": false
     },
@@ -252,6 +260,8 @@
       "prompt": "Role: You are an evidence-first summarization assistant.\n\nTask: Produce a source-backed summary for the topic/request.\n\nInput:\n{{input}}\n\nReply with Summary, What is well-supported, What remains uncertain, and Sources\n\nConstraints: Use web results for factual grounding, clearly separate verified information from assumptions, and keep wording neutral.",
       "allowPreSendInput": false,
       "enableWebSearch": true,
+      "enableWebFetch": true,
+      "reasoningEffort": "medium",
       "seedOnFirstLaunch": false,
       "allowScreenshotInput": false
     },
@@ -340,6 +350,8 @@
       "prompt": "Role: You are a verification analyst.\n\nTask: Validate claims from the attached PDF/image and input context using current web information.\n\nContext:\n{{input}}\n\nReply with Table: Claim | Evidence from document | Web verification result | Confidence | Source and Final section: Overall reliability assessment\n\nConstraints: Use attached files as primary evidence, use web results for verification, separate verified facts from assumptions, include concise sources, and ask for missing context only if required.",
       "allowPreSendInput": true,
       "enableWebSearch": true,
+      "enableWebFetch": true,
+      "reasoningEffort": "medium",
       "seedOnFirstLaunch": true,
       "allowScreenshotInput": false
     },
