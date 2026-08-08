@@ -3,7 +3,7 @@
 ## Current Status
 - **Current Version**: 3.2.0
 - **Build Quality**: Stable and functional cross-platform build (macOS and Windows) with robust automated test coverage.
-- **Last Updated**: August 2, 2026
+- **Last Updated**: August 8, 2026
 
 ## Milestones Completed
 
@@ -37,14 +37,7 @@
 - Refactored mixed web-search/web-fetch orchestration so a provisional first pass can expose both search planning and `fetch_web_page`, preserve direct-answer fast paths, and keep reasoning/tool activity on a dedicated transient status channel instead of folding it into assistant text.
 - Marked transient OpenRouter/Vercel AI SDK stream termination failures such as `provider_unavailable` + "Stream ended before a terminal response event" as retryable on the same model once before falling through to the next candidate. The workflow now clears partial streamed output before replay so users do not see duplicated partial text after a retry.
 - Added a floating toolbar in the interactive browser window with a manual "Capture Page" override button (implemented via an isolated Shadow DOM and CSP-safe inline styling to prevent React reconciliation crashes and stylesheet blocks on modern SPAs like Sentry), and relaxed the page classification heuristics (ignoring password/consent/auth keywords and lowering length limits) to support fetching private pages without getting stuck.
-- Supported saving raw initial snapshot HTML and resulting extracted markdown (`web-capture-[timestamp]-[id]-[prefix]`) in the log directory when running in debug log mode (`IS_DEBUG_LOG` enabled).
-- Integrated the `turndown` HTML-to-Markdown library and `turndown-plugin-gfm` (GitHub Flavored Markdown) to replace the custom regex-based parser, providing robust conversion of nested lists, inline formatting, code blocks, and tables (including table content inside forms/dialogs).
-
-
-### 4. Database, Search & History
-- Threaded interaction history (by `conversation_id` and `turn_index`).
-- Added full-text history search via SQLite FTS5 with fuzzy score fallback.
-- Implemented bulk conversation deletion and import/export utilities.
+- Made "Chat" action special: protected it from deletion and renaming across UI modals, context menus, and `TemplateDatabase`, placed it right below any pinned action in the sidebar, and set it as default selection on startup unless another action is pinned.
 - Refactored FTS5 triggers into a `BEFORE/AFTER` update pattern to prevent recursive index corruption.
 - Standardized ISO UTC timestamps with `Z` suffix to avoid timezone drift across devices.
 - Refactored history sidebar list retrieval to fetch lightweight metadata headers (avoiding reading large message text fields into memory) and implemented infinite scroll pagination (loading 50 chats at a time) for both main browsing and search results.

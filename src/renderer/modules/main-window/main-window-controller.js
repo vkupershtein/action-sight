@@ -45,7 +45,9 @@ import {
   toRequestMessages,
   createConversationId,
   formatTimeLabel,
-  getOrderedToolsForSidebar
+  getOrderedToolsForSidebar,
+  isChatTool,
+  getDefaultOrChatToolId
 } from './pure-utils.js';
 
 const MODAL_PARTIAL_NAMES = ['onboarding', 'settings-modal', 'template-modal', 'catalog-modal'];
@@ -597,6 +599,7 @@ export class MainWindowController {
         name: String(tool.name || ''),
         isPinned: Number(this.state.defaultTemplateId) === toolId,
         isActive: Number(this.state.selectedToolId) === toolId,
+        isChat: isChatTool(tool),
         shortcutLabel: getToolShortcutLabel(tool)
       };
     });
@@ -1185,7 +1188,7 @@ export class MainWindowController {
       }
     }
 
-    return toTemplateId(this.state.selectedToolId) || toTemplateId(this.state.templates[0]?.id);
+    return toTemplateId(this.state.selectedToolId) || getDefaultOrChatToolId(this.state.templates, this.state.defaultTemplateId);
   }
 
   /**
@@ -1242,7 +1245,7 @@ export class MainWindowController {
     }
 
     if (deletedActiveConversation) {
-      const fallbackToolId = toTemplateId(this.state.selectedToolId) || toTemplateId(this.state.templates[0]?.id);
+      const fallbackToolId = toTemplateId(this.state.selectedToolId) || getDefaultOrChatToolId(this.state.templates, this.state.defaultTemplateId);
       if (fallbackToolId) {
         this.openToolAsNewChat(fallbackToolId);
       }
@@ -1263,6 +1266,11 @@ export class MainWindowController {
 
     const tool = this.state.templates.find((item) => Number(item.id) === numericToolId);
     if (!tool) return;
+
+    if (isChatTool(tool)) {
+      showNotification('The Chat action is built-in and cannot be deleted.', 'warning');
+      return;
+    }
 
     const confirmResult = await window.electronAPI.showConfirmDialog({
       title: 'Delete Action',
@@ -1322,7 +1330,7 @@ export class MainWindowController {
 
     const currentStillExists = this.state.selectedToolId && this.state.templates.some((tool) => Number(tool.id) === Number(this.state.selectedToolId));
     if (!currentStillExists) {
-      this.state.selectedToolId = toTemplateId(this.state.templates[0]?.id);
+      this.state.selectedToolId = getDefaultOrChatToolId(this.state.templates, this.state.defaultTemplateId);
     }
 
     if (!currentStillExists && this.state.selectedToolId) {
@@ -1907,7 +1915,7 @@ export class MainWindowController {
       if (byName) return Number(byName.id);
     }
 
-    return toTemplateId(this.state.selectedToolId) || toTemplateId(this.state.templates[0]?.id);
+    return toTemplateId(this.state.selectedToolId) || getDefaultOrChatToolId(this.state.templates, this.state.defaultTemplateId);
   }
 
   /**

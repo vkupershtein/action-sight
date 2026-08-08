@@ -4,6 +4,7 @@ import { getDomElements } from '../dom.js';
 import { saveTemplate } from '../templates.js';
 import { getEditingTemplateId, setEditingTemplateId } from '../state.js';
 import { buildAcceleratorFromKeyboardEvent } from '../accelerators.js';
+import { isChatTool } from '../main-window/pure-utils.js';
 
 let isRecordingTemplateHotkey = false;
 let recordedTemplateHotkey = null;
@@ -17,6 +18,10 @@ export function openAddModal() {
   const dom = getDomElements();
   dom.templateModalTitle.textContent = 'Add Action';
   dom.templateForm.reset();
+  if (dom.templateNameInput) {
+    dom.templateNameInput.disabled = false;
+    dom.templateNameInput.title = '';
+  }
   if (dom.templateAllowPreSendInputCheckbox) dom.templateAllowPreSendInputCheckbox.checked = false;
   if (dom.templateAllowScreenshotInputCheckbox) dom.templateAllowScreenshotInputCheckbox.checked = false;
   if (dom.templateEnableWebSearchCheckbox) dom.templateEnableWebSearchCheckbox.checked = false;
@@ -40,6 +45,11 @@ export function openEditModal(template) {
   const dom = getDomElements();
   dom.templateModalTitle.textContent = 'Edit Action';
   dom.templateNameInput.value = template.name;
+  const isChat = isChatTool(template);
+  if (dom.templateNameInput) {
+    dom.templateNameInput.disabled = isChat;
+    dom.templateNameInput.title = isChat ? 'The built-in Chat action cannot be renamed.' : '';
+  }
   dom.templatePromptInput.value = template.prompt;
   if (dom.templateAllowPreSendInputCheckbox) {
     dom.templateAllowPreSendInputCheckbox.checked = !!(
@@ -82,6 +92,10 @@ export function closeModal() {
   const dom = getDomElements();
   dom.templateModal.classList.remove('active');
   dom.templateForm.reset();
+  if (dom.templateNameInput) {
+    dom.templateNameInput.disabled = false;
+    dom.templateNameInput.title = '';
+  }
   if (dom.templateAllowPreSendInputCheckbox) dom.templateAllowPreSendInputCheckbox.checked = false;
   if (dom.templateAllowScreenshotInputCheckbox) dom.templateAllowScreenshotInputCheckbox.checked = false;
   if (dom.templateEnableWebSearchCheckbox) dom.templateEnableWebSearchCheckbox.checked = false;
@@ -177,11 +191,6 @@ function stopTemplateHotkeyRecording() {
     dom.recordTemplateHotkeyBtn.classList.remove('recording');
   }
 }
-
-/**
- * Handle key capture while recording a template hotkey.
- * @param {KeyboardEvent} event - Keydown event from template hotkey input
- */
 async function handleTemplateHotkeyInput(event) {
   if (!isRecordingTemplateHotkey) return;
 

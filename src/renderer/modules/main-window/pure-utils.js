@@ -170,15 +170,53 @@ export function formatTimeLabel(iso) {
 }
 
 /**
- * Build sidebar tool order with pinned tools first.
+ * Check if template/tool represents the built-in Chat action.
+ * @param {object} tool
+ * @returns {boolean}
+ */
+export function isChatTool(tool) {
+  if (!tool || typeof tool !== 'object') return false;
+  const nameMatch = String(tool.name || '').trim().toLowerCase() === 'chat';
+  const syncIdMatch = String(tool.sync_id || '').trim().toLowerCase() === 'chat-basic';
+  return nameMatch || syncIdMatch;
+}
+
+/**
+ * Get default tool id (if pinned) or Chat action id or first template id as fallback.
+ * @param {Array<object>} templates
+ * @param {number|null} defaultTemplateId
+ * @returns {number|null}
+ */
+export function getDefaultOrChatToolId(templates, defaultTemplateId) {
+  if (!Array.isArray(templates) || templates.length === 0) return null;
+  const pinnedId = Number(defaultTemplateId);
+  if (Number.isFinite(pinnedId) && pinnedId > 0 && templates.some((t) => Number(t.id) === pinnedId)) {
+    return pinnedId;
+  }
+  const chatTool = templates.find((t) => isChatTool(t));
+  if (chatTool && Number.isFinite(Number(chatTool.id)) && Number(chatTool.id) > 0) {
+    return Number(chatTool.id);
+  }
+  const firstId = Number(templates[0]?.id);
+  return Number.isFinite(firstId) && firstId > 0 ? firstId : null;
+}
+
+/**
+ * Build sidebar tool order with pinned tools first, followed by Chat action, then remaining actions.
  * @param {Array<object>} templates
  * @param {number|null} defaultTemplateId
  * @returns {Array<object>}
  */
 export function getOrderedToolsForSidebar(templates, defaultTemplateId) {
+  if (!Array.isArray(templates) || templates.length === 0) return [];
   const pinnedId = Number(defaultTemplateId);
-  if (!Number.isFinite(pinnedId) || pinnedId <= 0) return [...templates];
-  const pinnedTools = templates.filter((tool) => Number(tool.id) === pinnedId);
-  const unpinnedTools = templates.filter((tool) => Number(tool.id) !== pinnedId);
-  return [...pinnedTools, ...unpinnedTools];
+  const hasPinned = Number.isFinite(pinnedId) && pinnedId > 0;
+
+  const pinnedTools = hasPinned ? templates.filter((tool) => Number(tool.id) === pinnedId) : [];
+  const unpinnedTools = hasPinned ? templates.filter((tool) => Number(tool.id) !== pinnedId) : [...templates];
+
+  const chatTools = unpinnedTools.filter((tool) => isChatTool(tool));
+  const otherTools = unpinnedTools.filter((tool) => !isChatTool(tool));
+
+  return [...pinnedTools, ...chatTools, ...otherTools];
 }

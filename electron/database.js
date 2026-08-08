@@ -288,8 +288,28 @@ class TemplateDatabase {
     return created;
   }
 
+  /**
+   * Check if template row represents the built-in Chat action.
+   * @param {object|number} templateOrId
+   * @returns {boolean}
+   */
+  isChatTemplate(templateOrId) {
+    const row = typeof templateOrId === 'object' && templateOrId !== null
+      ? templateOrId
+      : this.getTemplate(templateOrId, { includeDeleted: true });
+    if (!row) return false;
+    const nameMatch = String(row.name || '').trim().toLowerCase() === 'chat';
+    const syncIdMatch = String(row.sync_id || '').trim().toLowerCase() === 'chat-basic';
+    return nameMatch || syncIdMatch;
+  }
+
   updateTemplate(id, template) {
-    this.assertTemplateNameAvailable(template?.name, id);
+    const existing = this.getTemplate(id, { includeDeleted: true });
+    let nameToSave = template?.name;
+    if (existing && this.isChatTemplate(existing)) {
+      nameToSave = 'Chat';
+    }
+    this.assertTemplateNameAvailable(nameToSave, id);
     const nextUpdatedAt = this.normalizeOptionalTimestamp(template?.updated_at ?? template?.updatedAt) || this.getCurrentTimestampIso();
     const stmt = this.db.prepare(`
       UPDATE templates 
@@ -298,7 +318,7 @@ class TemplateDatabase {
     `);
     
     const normalized = this.normalizeTemplateInput(template);
-    const normalizedName = this.normalizeTemplateName(template?.name);
+    const normalizedName = this.normalizeTemplateName(nameToSave);
     stmt.run(
       normalizedName,
       template.prompt,
@@ -321,6 +341,9 @@ class TemplateDatabase {
   }
 
   deleteTemplate(id) {
+    if (this.isChatTemplate(id)) {
+      throw new Error('The Chat action is built-in and cannot be deleted.');
+    }
     if (this.isSyncEnabled()) {
       return this.markTemplateDeleted(id, this.getSyncClientId(), this.getCurrentTimestampIso());
     }
@@ -2065,6 +2088,9 @@ class TemplateDatabase {
    * @returns {boolean}
    */
   markTemplateDeleted(id, clientId, timestamp) {
+    if (this.isChatTemplate(id)) {
+      return false;
+    }
     const stmt = this.db.prepare(`
       UPDATE templates
       SET deleted_at = ?, last_modified_by = ?, updated_at = ?

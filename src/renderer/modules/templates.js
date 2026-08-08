@@ -12,6 +12,7 @@ import {
   setTemplateParams
 } from './state.js';
 import { extractParameters } from './utils.js';
+import { isChatTool } from './main-window/pure-utils.js';
 
 /**
  * Run a template directly from the main window in deferred pre-send mode.
@@ -208,18 +209,23 @@ function createTemplateElement(template, selectedTemplate) {
   });
   
   // Delete button
-  div.querySelector('.delete-btn').addEventListener('click', async (e) => {
-    e.stopPropagation();
-    const confirmResult = await window.electronAPI.showConfirmDialog({
-      title: 'Delete Action',
-      message: `Delete action "${template.name}"?`,
-      detail: 'This action will be permanently removed from your library.',
-      confirmLabel: 'Delete',
-      cancelLabel: 'Cancel'
+  const deleteBtn = div.querySelector('.delete-btn');
+  if (isChatTool(template)) {
+    if (deleteBtn) deleteBtn.remove();
+  } else if (deleteBtn) {
+    deleteBtn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const confirmResult = await window.electronAPI.showConfirmDialog({
+        title: 'Delete Action',
+        message: `Delete action "${template.name}"?`,
+        detail: 'This action will be permanently removed from your library.',
+        confirmLabel: 'Delete',
+        cancelLabel: 'Cancel'
+      });
+      if (!confirmResult?.confirmed) return;
+      await deleteTemplate(template.id);
     });
-    if (!confirmResult?.confirmed) return;
-    await deleteTemplate(template.id);
-  });
+  }
   
   return div;
 }

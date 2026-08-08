@@ -187,7 +187,9 @@ export class MainWindowRenderer {
 
       actionsEl.appendChild(pinBtn);
       actionsEl.appendChild(editBtn);
-      actionsEl.appendChild(deleteBtn);
+      if (!itemModel?.isChat) {
+        actionsEl.appendChild(deleteBtn);
+      }
       right.appendChild(actionsEl);
 
       const shortcutLabel = String(itemModel?.shortcutLabel || '').trim();
