@@ -1336,7 +1336,7 @@ class WorkflowManager {
       return false;
     }
 
-    if (Boolean(error?.retryable)) {
+    if (error?.retryable) {
       return true;
     }
 
