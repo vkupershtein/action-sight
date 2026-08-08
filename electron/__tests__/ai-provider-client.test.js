@@ -4,6 +4,8 @@ const assert = require('node:assert/strict');
 const {
   consumeFullStream,
   normalizeMessages,
+  normalizeProviderError,
+  isRetryableProviderError,
   buildCurrentDateSystemMessage,
   prependDateSystemMessage,
   maybePrependDateSystemMessage,
@@ -85,6 +87,29 @@ test('buildOpenRouterHttpErrorMessage prefers structured error message', () => {
 test('buildOpenRouterHttpErrorMessage falls back to status only', () => {
   const message = buildOpenRouterHttpErrorMessage(429, '');
   assert.equal(message, 'OpenRouter error 429');
+});
+
+test('isRetryableProviderError returns true for provider_unavailable stream failures', () => {
+  const retryable = isRetryableProviderError({
+    code: 502,
+    message: 'Stream ended before a terminal response event',
+    metadata: { error_type: 'provider_unavailable' }
+  });
+
+  assert.equal(retryable, true);
+});
+
+test('normalizeProviderError preserves retryable provider metadata', () => {
+  const error = normalizeProviderError({
+    code: 502,
+    message: 'Stream ended before a terminal response event',
+    metadata: { error_type: 'provider_unavailable' }
+  });
+
+  assert.equal(error.message, 'Stream ended before a terminal response event');
+  assert.equal(error.code, 502);
+  assert.deepEqual(error.metadata, { error_type: 'provider_unavailable' });
+  assert.equal(error.retryable, true);
 });
 
 test('buildPlugins includes auto-router and web plugin when requested', () => {

@@ -410,6 +410,108 @@ function normalizeErrorMessage(error) {
 }
 
 /**
+ * Extract provider metadata from one unknown error payload.
+ * @param {unknown} error
+ * @returns {Record<string, unknown>|null}
+ */
+function extractProviderErrorMetadata(error) {
+  const candidates = [
+    error?.metadata,
+    error?.data?.metadata,
+    error?.error?.metadata
+  ];
+
+  for (const candidate of candidates) {
+    if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) {
+      continue;
+    }
+    return candidate;
+  }
+
+  return null;
+}
+
+/**
+ * Extract one provider or HTTP status code from an unknown error payload.
+ * @param {unknown} error
+ * @returns {number|null}
+ */
+function extractProviderErrorCode(error) {
+  const candidates = [
+    error?.code,
+    error?.statusCode,
+    error?.status,
+    error?.data?.code,
+    error?.error?.code
+  ];
+
+  for (const candidate of candidates) {
+    const numeric = Number(candidate);
+    if (Number.isInteger(numeric) && numeric > 0) {
+      return numeric;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Determine whether one provider failure should be retried by the caller.
+ * @param {unknown} error
+ * @returns {boolean}
+ */
+function isRetryableProviderError(error) {
+  if (!error || error?.name === 'AbortError') {
+    return false;
+  }
+
+  const metadata = extractProviderErrorMetadata(error);
+  const errorType = typeof metadata?.error_type === 'string'
+    ? metadata.error_type.trim().toLowerCase()
+    : '';
+  const retryableTypes = new Set([
+    'provider_unavailable',
+    'provider_overloaded',
+    'timeout'
+  ]);
+  if (retryableTypes.has(errorType)) {
+    return true;
+  }
+
+  const code = extractProviderErrorCode(error);
+  const message = normalizeErrorMessage(error).toLowerCase();
+  if (code === 502 && message.includes('stream ended before a terminal response event')) {
+    return true;
+  }
+
+  return code === 503 || code === 504;
+}
+
+/**
+ * Build one normalized provider error while preserving retry metadata.
+ * @param {unknown} error
+ * @returns {Error & {code?: number, metadata?: Record<string, unknown>, retryable?: boolean, cause?: unknown}}
+ */
+function normalizeProviderError(error) {
+  const normalized = new Error(normalizeErrorMessage(error));
+  const code = extractProviderErrorCode(error);
+  const metadata = extractProviderErrorMetadata(error);
+
+  if (typeof error?.name === 'string' && error.name.trim().length > 0) {
+    normalized.name = error.name;
+  }
+  if (code != null) {
+    normalized.code = code;
+  }
+  if (metadata) {
+    normalized.metadata = metadata;
+  }
+  normalized.retryable = isRetryableProviderError(error);
+  normalized.cause = error;
+  return normalized;
+}
+
+/**
  * Resolve maybe-promise values safely.
  * @template T
  * @param {T|Promise<T>} value
@@ -960,7 +1062,7 @@ async function streamChatCompletion({
       responseMessages
     };
   } catch (error) {
-    throw new Error(normalizeErrorMessage(error));
+    throw normalizeProviderError(error);
   }
 }
 
@@ -1058,7 +1160,7 @@ async function generateChatCompletion({
       responseMessages: Array.isArray(result?.response?.messages) ? result.response.messages : []
     };
   } catch (error) {
-    throw new Error(normalizeErrorMessage(error));
+    throw normalizeProviderError(error);
   }
 }
 
@@ -1068,6 +1170,8 @@ module.exports = {
   consumeFullStream,
   normalizeMessages,
   normalizeErrorMessage,
+  normalizeProviderError,
+  isRetryableProviderError,
   buildCurrentDateSystemMessage,
   prependDateSystemMessage,
   maybePrependDateSystemMessage,

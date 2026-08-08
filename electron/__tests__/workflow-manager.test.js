@@ -448,6 +448,54 @@ test('startLlmRequest retries the next candidate after a failed attempt', async 
   assert.equal(mainUpdates.at(-1).payload.responseText, 'Recovered answer');
 });
 
+test('startLlmRequest retries the same candidate after a transient stream failure', async () => {
+  const { manager, db, mainWindow } = createManagerHarness();
+  const streamCalls = [];
+  let primaryAttempts = 0;
+
+  streamChatCompletionImpl = async (params) => {
+    streamCalls.push(params);
+
+    if (params.model === 'openai/gpt-4o-mini') {
+      primaryAttempts += 1;
+      if (primaryAttempts === 1) {
+        params.onDelta({ fullText: 'Partial answer', model: 'openai/gpt-4o-mini' });
+        const error = new Error('Stream ended before a terminal response event');
+        error.code = 502;
+        error.metadata = { error_type: 'provider_unavailable' };
+        error.retryable = true;
+        throw error;
+      }
+
+      params.onDelta({ fullText: 'Recovered answer', model: 'openai/gpt-4o-mini' });
+      return {
+        text: 'Recovered answer',
+        model: 'openai/gpt-4o-mini'
+      };
+    }
+
+    throw new Error('fallback should not run');
+  };
+
+  await manager.startLlmRequest(buildRequest({
+    modelCandidates: ['openai/gpt-4o-mini', 'openai/gpt-4o'],
+    model: 'openai/gpt-4o-mini'
+  }));
+
+  assert.equal(streamCalls.length, 2);
+  assert.equal(streamCalls[0].model, 'openai/gpt-4o-mini');
+  assert.equal(streamCalls[1].model, 'openai/gpt-4o-mini');
+  assert.ok(
+    db.updateCalls.some((entry) => (
+      entry.updates.response_text === '' && entry.updates.status === 'streaming'
+    ))
+  );
+
+  const mainUpdates = findEvents(mainWindow.sentEvents, 'main-response-update');
+  assert.ok(mainUpdates.some((event) => event.payload.responseText === ''));
+  assert.equal(mainUpdates.at(-1).payload.responseText, 'Recovered answer');
+});
+
 test('startLlmRequest emits transient status updates for reasoning and tool activity', async () => {
   const { manager, mainWindow } = createManagerHarness();
 

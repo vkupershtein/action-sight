@@ -1040,185 +1040,191 @@ class WorkflowManager {
       }) : null,
       provisionalResponseMessages: []
     };
+    const maxSameCandidateRetries = 1;
 
     for (let i = 0; i < candidates.length; i++) {
       const candidate = candidates[i];
       if (!candidate) continue;
+      let sameCandidateRetryCount = 0;
 
-      if (this.currentAbortController?.signal?.aborted) {
-        this.updateInteraction({ status: 'cancelled' });
-        this.currentAbortController = null;
-        return;
-      }
-
-      if (i > 0) {
-        this.currentResponse = '';
-        this.currentStatusText = '';
-        if (this.currentStreamTarget === 'main') {
-          this.emitMainStreamUpdate('');
-          this.emitMainStreamUpdate({ statusText: '' });
-        } else {
-          this.emitReviewStreamUpdate('');
-          this.emitReviewStreamUpdate({ statusText: '' });
-        }
-      }
-
-      this.updateInteraction({ model: candidate, status: 'streaming', error: null });
-
-      try {
-        let currentMessages = executionMessages;
-        let step = 1;
-        const maxSteps = 5;
-        let stepSucceeded = false;
-
-        while (step <= maxSteps) {
-          if (this.currentAbortController?.signal?.aborted) {
-            throw new Error('AbortError');
-          }
-
-          let currentModel = candidate;
-          let currentTools = undefined;
-          let currentToolChoice = undefined;
-          let currentActiveTools = undefined;
-          let currentStopWhen = undefined;
-          let currentEnableWebSearch = false;
-          let currentWebPluginOptions = null;
-          let currentFallbackModels = fallbackModels;
-          const runningSearchPlanningPass = Boolean(enableWebSearch)
-            && Boolean(this.webSearchOrchestrator)
-            && !requestState.searchPlan;
-
-          if (runningSearchPlanningPass && this.webSearchOrchestrator) {
-            currentFallbackModels = null;
-            currentModel = this.webSearchOrchestrator.resolveEvaluationModel({
-              selectedModel: candidate
-            });
-            const toolConfig = this.webSearchOrchestrator.buildToolCallConfig();
-            currentTools = toolConfig.tools;
-            currentToolChoice = toolConfig.toolChoice;
-          } else if (requestState.searchPlan?.shouldSearch && this.webSearchOrchestrator) {
-            currentEnableWebSearch = true;
-            currentMessages = this.webSearchOrchestrator.buildSearchAugmentedMessages(
-              [
-                ...executionMessages,
-                ...(Array.isArray(requestState.provisionalResponseMessages) ? requestState.provisionalResponseMessages : [])
-              ],
-              requestState.searchPlan.generatedQuery
-            );
-            currentWebPluginOptions = requestState.searchPlan.generatedQuery
-              ? { search_prompt: requestState.searchPlan.generatedQuery }
-              : null;
-          }
-
-          if (runningSearchPlanningPass && requestState.webFetchTools) {
-            currentTools = {
-              ...(currentTools || {}),
-              ...requestState.webFetchTools
-            };
-            currentActiveTools = ['prepare_web_search_context', 'fetch_web_page'];
-            currentStopWhen = [hasToolCall('prepare_web_search_context'), stepCountIs(4)];
-          } else if (!runningSearchPlanningPass && requestState.webFetchTools) {
-            currentTools = {
-              ...(currentTools || {}),
-              ...requestState.webFetchTools
-            };
-            currentActiveTools = ['fetch_web_page'];
-            currentStopWhen = stepCountIs(4);
-          }
-
-          const result = await streamChatCompletion({
-            apiKey,
-            model: currentModel,
-            fallbackModels: currentFallbackModels,
-            promptText: effectivePromptText,
-            messages: currentMessages,
-            attachments,
-            enableWebSearch: currentEnableWebSearch,
-            temperature,
-            maxTokens,
-            allowedModels,
-            webPluginOptions: currentWebPluginOptions,
-            tools: currentTools,
-            toolChoice: currentToolChoice,
-            activeTools: currentActiveTools,
-            stopWhen: currentStopWhen,
-            signal: this.currentAbortController.signal,
-            injectDateSystemMessage: true,
-            costQualityTradeoff,
-            reasoningEffort,
-            traceLabel: this.buildLlmTraceLabel({
-              candidate: currentModel,
-              loopStep: step,
-              enableWebSearch: currentEnableWebSearch || runningSearchPlanningPass,
-              enableWebFetch: Boolean(requestState.webFetchTools)
-            }),
-            onEvent: (event) => {
-              this.handleLlmStreamEvent(event);
-            },
-            onDelta: ({ fullText, model: resolvedModel }) => {
-              this.currentResponse = fullText;
-              if (resolvedModel) {
-                this.updateInteraction({ model: resolvedModel });
-              }
-              if (this.currentStatusText) {
-                this.onStatusUpdate('');
-              }
-              this.onResponseUpdate(fullText);
-            }
-          });
-
-          const hasToolCalls = this.checkToolCalls(result);
-          if (hasToolCalls) {
-            const processed = await this.handleToolCalls(result, {
-              enableWebSearch,
-              candidate
-            });
-
-            if (processed.searchPlan) {
-              requestState.searchPlan = processed.searchPlan;
-              requestState.provisionalResponseMessages = processed.responseMessages;
-            }
-
-            if (requestState.searchPlan?.shouldSearch) {
-              this.onStatusUpdate('Running web search...');
-              if (this.currentResponse) {
-                this.currentResponse = '';
-                if (this.currentStreamTarget === 'main') {
-                  this.emitMainStreamUpdate('');
-                } else {
-                  this.emitReviewStreamUpdate('');
-                }
-              }
-              step++;
-              continue;
-            }
-          }
-
-          if (typeof result?.text === 'string') {
-            this.currentResponse = result.text;
-          }
-
-          if (result?.model) {
-            this.updateInteraction({ model: result.model });
-          }
-          succeeded = true;
-          stepSucceeded = true;
-          break;
-        }
-
-        if (stepSucceeded) {
-          break;
-        }
-      } catch (error) {
+      while (sameCandidateRetryCount <= maxSameCandidateRetries) {
         if (this.currentAbortController?.signal?.aborted) {
           this.updateInteraction({ status: 'cancelled' });
           this.currentAbortController = null;
           return;
         }
 
-        lastError = error;
-        console.warn('[Workflow] LLM attempt failed:', candidate, error?.message || error);
-        await new Promise((resolve) => setTimeout(resolve, 500));
+        if (i > 0 || sameCandidateRetryCount > 0) {
+          this.resetActiveStreamOutput();
+        }
+
+        this.updateInteraction({ model: candidate, status: 'streaming', error: null });
+
+        try {
+          let currentMessages = executionMessages;
+          let step = 1;
+          const maxSteps = 5;
+          let stepSucceeded = false;
+
+          while (step <= maxSteps) {
+            if (this.currentAbortController?.signal?.aborted) {
+              throw new Error('AbortError');
+            }
+
+            let currentModel = candidate;
+            let currentTools = undefined;
+            let currentToolChoice = undefined;
+            let currentActiveTools = undefined;
+            let currentStopWhen = undefined;
+            let currentEnableWebSearch = false;
+            let currentWebPluginOptions = null;
+            let currentFallbackModels = fallbackModels;
+            const runningSearchPlanningPass = Boolean(enableWebSearch)
+              && Boolean(this.webSearchOrchestrator)
+              && !requestState.searchPlan;
+
+            if (runningSearchPlanningPass && this.webSearchOrchestrator) {
+              currentFallbackModels = null;
+              currentModel = this.webSearchOrchestrator.resolveEvaluationModel({
+                selectedModel: candidate
+              });
+              const toolConfig = this.webSearchOrchestrator.buildToolCallConfig();
+              currentTools = toolConfig.tools;
+              currentToolChoice = toolConfig.toolChoice;
+            } else if (requestState.searchPlan?.shouldSearch && this.webSearchOrchestrator) {
+              currentEnableWebSearch = true;
+              currentMessages = this.webSearchOrchestrator.buildSearchAugmentedMessages(
+                [
+                  ...executionMessages,
+                  ...(Array.isArray(requestState.provisionalResponseMessages) ? requestState.provisionalResponseMessages : [])
+                ],
+                requestState.searchPlan.generatedQuery
+              );
+              currentWebPluginOptions = requestState.searchPlan.generatedQuery
+                ? { search_prompt: requestState.searchPlan.generatedQuery }
+                : null;
+            }
+
+            if (runningSearchPlanningPass && requestState.webFetchTools) {
+              currentTools = {
+                ...(currentTools || {}),
+                ...requestState.webFetchTools
+              };
+              currentActiveTools = ['prepare_web_search_context', 'fetch_web_page'];
+              currentStopWhen = [hasToolCall('prepare_web_search_context'), stepCountIs(4)];
+            } else if (!runningSearchPlanningPass && requestState.webFetchTools) {
+              currentTools = {
+                ...(currentTools || {}),
+                ...requestState.webFetchTools
+              };
+              currentActiveTools = ['fetch_web_page'];
+              currentStopWhen = stepCountIs(4);
+            }
+
+            const result = await streamChatCompletion({
+              apiKey,
+              model: currentModel,
+              fallbackModels: currentFallbackModels,
+              promptText: effectivePromptText,
+              messages: currentMessages,
+              attachments,
+              enableWebSearch: currentEnableWebSearch,
+              temperature,
+              maxTokens,
+              allowedModels,
+              webPluginOptions: currentWebPluginOptions,
+              tools: currentTools,
+              toolChoice: currentToolChoice,
+              activeTools: currentActiveTools,
+              stopWhen: currentStopWhen,
+              signal: this.currentAbortController.signal,
+              injectDateSystemMessage: true,
+              costQualityTradeoff,
+              reasoningEffort,
+              traceLabel: this.buildLlmTraceLabel({
+                candidate: currentModel,
+                loopStep: step,
+                enableWebSearch: currentEnableWebSearch || runningSearchPlanningPass,
+                enableWebFetch: Boolean(requestState.webFetchTools)
+              }),
+              onEvent: (event) => {
+                this.handleLlmStreamEvent(event);
+              },
+              onDelta: ({ fullText, model: resolvedModel }) => {
+                this.currentResponse = fullText;
+                if (resolvedModel) {
+                  this.updateInteraction({ model: resolvedModel });
+                }
+                if (this.currentStatusText) {
+                  this.onStatusUpdate('');
+                }
+                this.onResponseUpdate(fullText);
+              }
+            });
+
+            const hasToolCalls = this.checkToolCalls(result);
+            if (hasToolCalls) {
+              const processed = await this.handleToolCalls(result, {
+                enableWebSearch,
+                candidate
+              });
+
+              if (processed.searchPlan) {
+                requestState.searchPlan = processed.searchPlan;
+                requestState.provisionalResponseMessages = processed.responseMessages;
+              }
+
+              if (requestState.searchPlan?.shouldSearch) {
+                this.onStatusUpdate('Running web search...');
+                if (this.currentResponse) {
+                  this.currentResponse = '';
+                  if (this.currentStreamTarget === 'main') {
+                    this.emitMainStreamUpdate('');
+                  } else {
+                    this.emitReviewStreamUpdate('');
+                  }
+                }
+                step++;
+                continue;
+              }
+            }
+
+            if (typeof result?.text === 'string') {
+              this.currentResponse = result.text;
+            }
+
+            if (result?.model) {
+              this.updateInteraction({ model: result.model });
+            }
+            succeeded = true;
+            stepSucceeded = true;
+            break;
+          }
+
+          if (stepSucceeded) {
+            break;
+          }
+        } catch (error) {
+          if (this.currentAbortController?.signal?.aborted) {
+            this.updateInteraction({ status: 'cancelled' });
+            this.currentAbortController = null;
+            return;
+          }
+
+          lastError = error;
+          console.warn('[Workflow] LLM attempt failed:', candidate, error?.message || error);
+          if (this.shouldRetrySameCandidate(error, sameCandidateRetryCount, maxSameCandidateRetries)) {
+            sameCandidateRetryCount += 1;
+            await this.delay(500 * (sameCandidateRetryCount + 1));
+            continue;
+          }
+          await this.delay(500);
+        }
+        break;
+      }
+
+      if (succeeded) {
+        break;
       }
     }
 
@@ -1316,6 +1322,66 @@ class WorkflowManager {
     if (event.type === 'status') {
       this.onStatusUpdate(typeof event.statusText === 'string' ? event.statusText : '');
     }
+  }
+
+  /**
+   * Determine whether one failed candidate attempt should be replayed before fallback.
+   * @param {unknown} error
+   * @param {number} retryCount
+   * @param {number} maxRetries
+   * @returns {boolean}
+   */
+  shouldRetrySameCandidate(error, retryCount, maxRetries) {
+    if (retryCount >= maxRetries) {
+      return false;
+    }
+
+    if (Boolean(error?.retryable)) {
+      return true;
+    }
+
+    const metadata = error?.metadata;
+    const errorType = typeof metadata?.error_type === 'string'
+      ? metadata.error_type.trim().toLowerCase()
+      : '';
+    if (['provider_unavailable', 'provider_overloaded', 'timeout'].includes(errorType)) {
+      return true;
+    }
+
+    const code = Number(error?.code);
+    const normalizedCode = Number.isInteger(code) ? code : null;
+    const message = typeof error?.message === 'string' ? error.message.trim().toLowerCase() : '';
+    return normalizedCode === 502 && message.includes('stream ended before a terminal response event');
+  }
+
+  /**
+   * Clear the active streamed output before replaying one request attempt.
+   * @returns {void}
+   */
+  resetActiveStreamOutput() {
+    this.currentResponse = '';
+    this.currentStatusText = '';
+    this.lastInteractionFlush = 0;
+    this.lastInteractionLength = 0;
+    this.updateInteraction({ response_text: '', status: 'streaming', error: null });
+
+    if (this.currentStreamTarget === 'main') {
+      this.emitMainStreamUpdate('');
+      this.emitMainStreamUpdate({ statusText: '' });
+      return;
+    }
+
+    this.emitReviewStreamUpdate('');
+    this.emitReviewStreamUpdate({ statusText: '' });
+  }
+
+  /**
+   * Wait for a fixed delay between retry attempts.
+   * @param {number} ms
+   * @returns {Promise<void>}
+   */
+  async delay(ms) {
+    await new Promise((resolve) => setTimeout(resolve, ms));
   }
 
   abortCurrentRequest(reason = 'cancelled') {
