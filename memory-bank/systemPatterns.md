@@ -58,8 +58,9 @@ PromptCatcher uses a standard Electron separation between main (Node.js/native) 
 - Manages adaptive search gating for web-enabled templates.
 - Evaluates search relevance via a first-pass model call. If a search query is generated, executes a second-pass query with the OpenRouter `web` plugin.
 
-### 8. Web Fetch Stack (`electron/web-fetch-tool.js`, `electron/web-page-extractor.js`, `electron/interactive-web-capture-manager.js`)
+### 8. Web Fetch Stack (`electron/web-fetch-tool.js`, `electron/web-fetch-cache.js`, `electron/web-page-extractor.js`, `electron/interactive-web-capture-manager.js`)
 - Exposes an AI SDK tool named `fetch_web_page` with a strict `{ url }` input contract and returns a rich structured result payload (`status`, `blockedReason`, `markdown`, etc.).
+- Integrated with `WebFetchCache` to store extracted Markdown content locally under `userData/web-fetch-cache` with SHA-256 URL hashing. Subsequent requests for previously fetched URLs serve cached Markdown directly (`fromCache: true`), bypassing network requests. Features automatic LRU eviction based on file modification timestamp (`mtime`) when cache exceeds the max capacity (configurable via `WEB_FETCH_CACHE_SIZE` env var, defaulting to 50 files).
 - The model-facing tool description must explicitly state that authentication/authorization, captcha, consent, and similar gates are handled by the host app through an embedded interactive browser rather than being treated as a hard stop.
 - Implements an **Auto-Escalating Fetch State Machine** managed by the host app rather than the model:
   1. **Media Pre-Check**: Checks if the target URL resolves to a non-HTML media resource (PDF document or image via file extension or HTTP `Content-Type`). If detected, downloads the binary payload (capped at 20MB) and processes it directly via OpenRouter multimodal vision (`generateChatCompletion` with `type: 'file'` or `type: 'image'` attachment) into clean Markdown without spawning a browser window.

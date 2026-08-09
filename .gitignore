@@ -39,3 +39,4 @@ desktop.ini
 .*rules
 
 .artifacts/
+.tmp_web_fetch_cache
