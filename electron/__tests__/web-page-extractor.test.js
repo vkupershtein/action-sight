@@ -9,9 +9,18 @@ const {
   isNonHtmlContentType,
   fetchMediaResource,
   extractMediaContentWithAi,
+  getProviderWildcard,
   classifyPage,
   TRUNCATION_MARKER
 } = require('../web-page-extractor');
+
+test('getProviderWildcard extracts provider wildcard correctly', () => {
+  assert.equal(getProviderWildcard('google/gemini-2.5-pro'), 'google/*');
+  assert.equal(getProviderWildcard('openai/gpt-4o'), 'openai/*');
+  assert.equal(getProviderWildcard('anthropic/claude-3-5-sonnet'), 'anthropic/*');
+  assert.equal(getProviderWildcard('openrouter/auto'), null);
+  assert.equal(getProviderWildcard('invalid-model'), null);
+});
 
 test('isUrlAllowedForWebFetch blocks localhost and private network URLs', () => {
   assert.equal(isUrlAllowedForWebFetch('http://localhost/test').ok, false);
@@ -54,7 +63,7 @@ test('fetchMediaResource downloads PDF or image bytes safely', async () => {
   assert.equal(res.buffer.toString(), 'PDF-1.4 header sample bytes');
 });
 
-test('extractMediaContentWithAi invokes OpenRouter generateChatCompletion with attachment', async () => {
+test('extractMediaContentWithAi invokes OpenRouter generateChatCompletion with auto router and provider wildcard', async () => {
   let passedParams = null;
   const mockAiClient = {
     generateChatCompletion: async (params) => {
@@ -81,7 +90,9 @@ test('extractMediaContentWithAi invokes OpenRouter generateChatCompletion with a
   assert.equal(result.title, 'report.pdf');
   assert.match(result.markdown, /Summary of Document/);
   assert.equal(passedParams.apiKey, 'test-api-key');
-  assert.equal(passedParams.model, 'google/gemini-2.5-flash');
+  assert.equal(passedParams.model, 'openrouter/auto');
+  assert.equal(passedParams.costQualityTradeoff, 10);
+  assert.deepEqual(passedParams.allowedModels, ['google/*']);
   assert.equal(passedParams.attachments.length, 1);
   assert.equal(passedParams.attachments[0].type, 'file');
   assert.equal(passedParams.attachments[0].mimeType, 'application/pdf');
