@@ -211,6 +211,19 @@ async function fetchMediaResource(targetUrl, options = {}) {
 }
 
 /**
+ * Extract provider wildcard from a model string (e.g., 'google/gemini-2.5-pro' -> 'google/*').
+ * @param {string} modelName
+ * @returns {string|null}
+ */
+function getProviderWildcard(modelName) {
+  if (typeof modelName !== 'string' || !modelName.includes('/')) return null;
+  const parts = modelName.trim().split('/');
+  const provider = parts[0].trim().toLowerCase();
+  if (!provider || provider === 'openrouter') return null;
+  return `${provider}/*`;
+}
+
+/**
  * Extract text and content from a media file using OpenRouter multimodal vision capabilities.
  * @param {object} params
  * @param {string} params.url
@@ -288,10 +301,15 @@ async function extractMediaContentWithAi({
     : 'You are an image text and detail extractor. Carefully inspect the attached image and extract all readable text, visual details, diagrams, tables, and key information into clean Markdown format.';
 
   try {
-    const selectedModel = typeof model === 'string' && model.trim().length > 0 ? model.trim() : 'openrouter/auto';
+    const rawModel = typeof model === 'string' ? model.trim() : '';
+    const providerWildcard = getProviderWildcard(rawModel);
+    const allowedModels = providerWildcard ? [providerWildcard] : null;
+
     const response = await client.generateChatCompletion({
       apiKey,
-      model: selectedModel,
+      model: 'openrouter/auto',
+      costQualityTradeoff: 10,
+      allowedModels,
       promptText: extractionPrompt,
       attachments: [attachment],
       enableWebSearch: false,
@@ -383,17 +401,6 @@ function stripTagsToText(value) {
         .replace(/<[^>]+>/g, ' ')
     )
   );
-}
-
-/**
- * Escape Markdown-sensitive characters in plain text.
- * @param {string} value
- * @returns {string}
- */
-function escapeMarkdownText(value) {
-  return String(value || '')
-    .replace(/\\/g, '\\\\')
-    .replace(/[[\]`*_{}()#+!|>-]/g, '\\$&');
 }
 
 /**
@@ -1127,6 +1134,7 @@ module.exports = {
   isNonHtmlContentType,
   fetchMediaResource,
   extractMediaContentWithAi,
+  getProviderWildcard,
   htmlToMarkdown,
   selectReadableHtml,
   truncateMarkdown,

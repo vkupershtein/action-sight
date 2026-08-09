@@ -776,6 +776,7 @@ async function consumeFullStream({ result, onDelta, enableWebSearch, onEvent, tr
  * @param {Object} params
  * @param {string[]|null} params.allowedModels
  * @param {boolean} params.enableWebSearch
+ * @param {Object|null} params.webPluginOptions
  * @returns {Array<Object>|undefined}
  */
 function buildPlugins({ allowedModels, enableWebSearch, webPluginOptions }) {
@@ -807,6 +808,7 @@ function buildPlugins({ allowedModels, enableWebSearch, webPluginOptions }) {
  * @param {boolean} params.enableWebSearch
  * @param {Object|null} params.webPluginOptions
  * @param {number|null} [params.costQualityTradeoff]
+ * @param {string|null} [params.reasoningEffort]
  * @returns {Object}
  */
 function buildProviderExtraBody({
