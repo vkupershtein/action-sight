@@ -29,7 +29,7 @@ function buildToolErrorResult(url, message, blockedReason = 'navigation_error') 
 
 /**
  * Create one request-scoped AI SDK web fetch tool set.
- * @param {{extractor?: {extractPage: Function}, interactiveCaptureManager?: object, onEscalationStart?: Function, maxUses?: number}} deps
+ * @param {{extractor?: {extractPage: Function}, interactiveCaptureManager?: object, onEscalationStart?: Function, maxUses?: number, getOpenRouterKey?: Function, model?: string, aiProviderClient?: object}} deps
  * @returns {{fetch_web_page: object}}
  */
 function createWebFetchTools(deps = {}) {
@@ -41,9 +41,9 @@ function createWebFetchTools(deps = {}) {
 
   return {
     fetch_web_page: tool({
-      description: 'Open one specific http or https webpage, render it in a browser, and return readable Markdown from the final page. Use this when you need the contents of a specific URL. If the page needs sign-in, consent, captcha, or extra interaction, the host app can open an embedded browser so the user can authenticate or complete the required steps, then the tool will continue and capture the page after access is granted. This tool is limited to normal web pages and blocks localhost, private-network hosts, and non-web schemes.',
+      description: 'Open one specific http or https webpage or media file (HTML page, PDF document, or image file), render or inspect it, and return readable Markdown from the final resource. Use this when you need the contents of a specific URL. If the page needs sign-in, consent, captcha, or extra interaction, the host app can open an embedded browser so the user can authenticate or complete the required steps, then the tool will continue and capture the page after access is granted. This tool is limited to public web URLs and blocks localhost, private-network hosts, and non-web schemes.',
       inputSchema: z.object({
-        url: z.string().url().describe('The http or https webpage URL to inspect. Pages on allowed public hosts may still require login, and the user can complete that flow in the embedded browser if needed.')
+        url: z.string().url().describe('The http or https webpage or media URL to inspect. Pages or files on allowed public hosts may still require login, and the user can complete that flow in the embedded browser if needed.')
       }),
       execute: async ({ url }) => {
         if (useCount >= maxUses) {
@@ -53,7 +53,11 @@ function createWebFetchTools(deps = {}) {
         useCount += 1;
 
         try {
-          const result = await extractor.extractPage(url);
+          const result = await extractor.extractPage(url, {
+            getOpenRouterKey: deps.getOpenRouterKey,
+            model: deps.model,
+            aiProviderClient: deps.aiProviderClient
+          });
           
           if (result.status === 'success') {
             return {

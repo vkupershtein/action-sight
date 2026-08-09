@@ -81,6 +81,254 @@ function isUrlAllowedForWebFetch(value) {
   }
 }
 
+const MAX_MEDIA_BYTES = 20 * 1024 * 1024;
+
+/**
+ * Determine whether a given URL points to a non-HTML media file based on its extension.
+ * @param {string} value
+ * @returns {{isMedia: boolean, mimeType: string|null, isPdf: boolean, isImage: boolean}}
+ */
+function isNonHtmlMediaUrl(value) {
+  try {
+    const parsed = new URL(String(value || '').trim());
+    const pathname = parsed.pathname.toLowerCase();
+
+    if (pathname.endsWith('.pdf')) {
+      return { isMedia: true, mimeType: 'application/pdf', isPdf: true, isImage: false };
+    }
+    if (pathname.endsWith('.png')) {
+      return { isMedia: true, mimeType: 'image/png', isPdf: false, isImage: true };
+    }
+    if (pathname.endsWith('.jpg') || pathname.endsWith('.jpeg')) {
+      return { isMedia: true, mimeType: 'image/jpeg', isPdf: false, isImage: true };
+    }
+    if (pathname.endsWith('.webp')) {
+      return { isMedia: true, mimeType: 'image/webp', isPdf: false, isImage: true };
+    }
+    if (pathname.endsWith('.gif')) {
+      return { isMedia: true, mimeType: 'image/gif', isPdf: false, isImage: true };
+    }
+    if (pathname.endsWith('.bmp')) {
+      return { isMedia: true, mimeType: 'image/bmp', isPdf: false, isImage: true };
+    }
+    if (pathname.endsWith('.svg')) {
+      return { isMedia: true, mimeType: 'image/svg+xml', isPdf: false, isImage: true };
+    }
+    return { isMedia: false, mimeType: null, isPdf: false, isImage: false };
+  } catch {
+    return { isMedia: false, mimeType: null, isPdf: false, isImage: false };
+  }
+}
+
+/**
+ * Determine whether a Content-Type header string represents a non-HTML media resource.
+ * @param {string} contentTypeHeader
+ * @returns {{isMedia: boolean, mimeType: string|null, isPdf: boolean, isImage: boolean}}
+ */
+function isNonHtmlContentType(contentTypeHeader) {
+  const mimeType = String(contentTypeHeader || '').split(';')[0].trim().toLowerCase();
+  if (mimeType === 'application/pdf') {
+    return { isMedia: true, mimeType: 'application/pdf', isPdf: true, isImage: false };
+  }
+  if (mimeType.startsWith('image/')) {
+    return { isMedia: true, mimeType, isPdf: false, isImage: true };
+  }
+  return { isMedia: false, mimeType: null, isPdf: false, isImage: false };
+}
+
+/**
+ * Attempt downloading a media resource safely via Node fetch.
+ * @param {string} targetUrl
+ * @param {object} [options]
+ * @returns {Promise<{ok: boolean, buffer?: Buffer, mimeType?: string, isPdf?: boolean, isImage?: boolean, finalUrl?: string, error?: string}>}
+ */
+async function fetchMediaResource(targetUrl, options = {}) {
+  const allowed = isUrlAllowedForWebFetch(targetUrl);
+  if (!allowed.ok || !allowed.url) {
+    return { ok: false, error: allowed.error || 'Invalid URL.' };
+  }
+
+  const fetchImpl = options.fetch || globalThis.fetch;
+  if (typeof fetchImpl !== 'function') {
+    return { ok: false, error: 'Fetch implementation is unavailable.' };
+  }
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), PAGE_LOAD_TIMEOUT_MS);
+
+  try {
+    const response = await fetchImpl(allowed.url.toString(), {
+      method: 'GET',
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36'
+      },
+      redirect: 'follow',
+      signal: controller.signal
+    });
+
+    if (!response.ok) {
+      return { ok: false, error: `HTTP ${response.status} ${response.statusText}` };
+    }
+
+    const finalUrl = response.url || allowed.url.toString();
+    const contentType = response.headers.get('content-type') || '';
+    const headerCheck = isNonHtmlContentType(contentType);
+    const urlCheck = isNonHtmlMediaUrl(finalUrl);
+
+    const isPdf = headerCheck.isPdf || urlCheck.isPdf;
+    const isImage = headerCheck.isImage || urlCheck.isImage;
+    const mimeType = headerCheck.mimeType || urlCheck.mimeType || (isPdf ? 'application/pdf' : 'image/png');
+
+    if (!isPdf && !isImage) {
+      return { ok: false, error: 'Resource is not a PDF or image media file.' };
+    }
+
+    const contentLength = Number(response.headers.get('content-length'));
+    if (Number.isFinite(contentLength) && contentLength > MAX_MEDIA_BYTES) {
+      return { ok: false, error: `Media file exceeds maximum size limit of ${MAX_MEDIA_BYTES / (1024 * 1024)}MB.` };
+    }
+
+    const arrayBuffer = await response.arrayBuffer();
+    const buffer = Buffer.from(arrayBuffer);
+
+    if (buffer.length > MAX_MEDIA_BYTES) {
+      return { ok: false, error: `Media file exceeds maximum size limit of ${MAX_MEDIA_BYTES / (1024 * 1024)}MB.` };
+    }
+
+    return {
+      ok: true,
+      buffer,
+      mimeType,
+      isPdf,
+      isImage,
+      finalUrl
+    };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+/**
+ * Extract text and content from a media file using OpenRouter multimodal vision capabilities.
+ * @param {object} params
+ * @param {string} params.url
+ * @param {string} params.finalUrl
+ * @param {Buffer} params.buffer
+ * @param {string} params.mimeType
+ * @param {boolean} params.isPdf
+ * @param {boolean} params.isImage
+ * @param {Function} [params.getOpenRouterKey]
+ * @param {string} [params.model]
+ * @param {object} [params.aiProviderClient]
+ * @returns {Promise<object>}
+ */
+async function extractMediaContentWithAi({
+  url,
+  finalUrl,
+  buffer,
+  mimeType,
+  isPdf,
+  _isImage,
+  getOpenRouterKey,
+  model,
+  aiProviderClient
+}) {
+  const apiKey = typeof getOpenRouterKey === 'function' ? await getOpenRouterKey() : null;
+  const client = aiProviderClient || require('./ai-provider-client');
+
+  if (!apiKey) {
+    return {
+      status: 'failed',
+      blockedReason: 'navigation_error',
+      url,
+      finalUrl,
+      title: '',
+      description: '',
+      markdown: '',
+      truncated: false,
+      contentScore: 0,
+      error: 'OpenRouter API key is required to extract PDF or image content.'
+    };
+  }
+
+  const base64Data = buffer.toString('base64');
+  const dataUrl = `data:${mimeType};base64,${base64Data}`;
+
+  let parsedFileName = 'file';
+  try {
+    const pathname = new URL(finalUrl).pathname;
+    const base = path.basename(pathname);
+    if (base && base.trim().length > 0) {
+      parsedFileName = base.trim();
+    }
+  } catch {
+    parsedFileName = isPdf ? 'document.pdf' : 'image.png';
+  }
+
+  let attachment = null;
+  if (isPdf) {
+    attachment = {
+      type: 'file',
+      data: dataUrl,
+      mimeType,
+      mediaType: mimeType,
+      filename: parsedFileName
+    };
+  } else {
+    attachment = {
+      type: 'image',
+      image: dataUrl
+    };
+  }
+
+  const extractionPrompt = isPdf
+    ? 'You are a document text extractor. Carefully read the attached PDF document and extract all readable text, headings, structure, tables, and key information into clean Markdown format.'
+    : 'You are an image text and detail extractor. Carefully inspect the attached image and extract all readable text, visual details, diagrams, tables, and key information into clean Markdown format.';
+
+  try {
+    const selectedModel = typeof model === 'string' && model.trim().length > 0 ? model.trim() : 'openrouter/auto';
+    const response = await client.generateChatCompletion({
+      apiKey,
+      model: selectedModel,
+      promptText: extractionPrompt,
+      attachments: [attachment],
+      enableWebSearch: false,
+      injectDateSystemMessage: false
+    });
+
+    const markdown = typeof response?.text === 'string' ? response.text.trim() : '';
+
+    return {
+      status: 'success',
+      blockedReason: null,
+      url,
+      finalUrl,
+      title: parsedFileName,
+      description: `Extracted content from ${isPdf ? 'PDF document' : 'image'} via OpenRouter vision`,
+      markdown: markdown || `[No readable text extracted from ${parsedFileName}]`,
+      truncated: false,
+      contentScore: 100,
+      error: null
+    };
+  } catch (err) {
+    const errMsg = err instanceof Error ? err.message : String(err);
+    return {
+      status: 'failed',
+      blockedReason: 'navigation_error',
+      url,
+      finalUrl,
+      title: parsedFileName,
+      description: '',
+      markdown: '',
+      truncated: false,
+      contentScore: 0,
+      error: `Failed to extract media content via OpenRouter: ${errMsg}`
+    };
+  }
+}
+
 /**
  * Decode a small safe subset of HTML entities.
  * @param {string} value
@@ -666,11 +914,12 @@ function createWebPageExtractor(deps = {}) {
   const maxMarkdownChars = Number(deps.maxMarkdownChars) > 0 ? Number(deps.maxMarkdownChars) : MAX_MARKDOWN_CHARS;
 
   /**
-   * Extract readable Markdown content from one public webpage.
+   * Extract readable Markdown content from one public webpage or media file URL.
    * @param {string} rawUrl
+   * @param {object} [options]
    * @returns {Promise<object>}
    */
-  async function extractPage(rawUrl) {
+  async function extractPage(rawUrl, options = {}) {
     const allowed = isUrlAllowedForWebFetch(rawUrl);
     if (!allowed.ok || !allowed.url) {
       return {
@@ -685,6 +934,25 @@ function createWebPageExtractor(deps = {}) {
         contentScore: 0,
         error: allowed.error || 'Invalid URL.'
       };
+    }
+
+    const getOpenRouterKey = options.getOpenRouterKey || deps.getOpenRouterKey;
+    const model = options.model || deps.model;
+    const aiProviderClient = options.aiProviderClient || deps.aiProviderClient;
+
+    const mediaRes = await fetchMediaResource(allowed.url.toString(), { fetch: options.fetch || deps.fetch });
+    if (mediaRes.ok && mediaRes.buffer && (mediaRes.isPdf || mediaRes.isImage)) {
+      return await extractMediaContentWithAi({
+        url: allowed.url.toString(),
+        finalUrl: mediaRes.finalUrl || allowed.url.toString(),
+        buffer: mediaRes.buffer,
+        mimeType: mediaRes.mimeType,
+        isPdf: mediaRes.isPdf,
+        isImage: mediaRes.isImage,
+        getOpenRouterKey,
+        model,
+        aiProviderClient
+      });
     }
 
     let windowRef = null;
@@ -855,6 +1123,10 @@ module.exports = {
   createWebPageExtractor,
   extractReadableDocument,
   isUrlAllowedForWebFetch,
+  isNonHtmlMediaUrl,
+  isNonHtmlContentType,
+  fetchMediaResource,
+  extractMediaContentWithAi,
   htmlToMarkdown,
   selectReadableHtml,
   truncateMarkdown,
