@@ -4,9 +4,10 @@
 - Special "Chat" action protection, fixed sidebar list ordering, and default startup selection.
 - Auto-escalating web fetch flow with interactive Electron fallback browser when captchas, consent forms, login panels, or low content are encountered.
 - Keeping captcha/login/consent escalation inside embedded Electron windows by exempting web-fetch BrowserWindows from the app-wide external navigation guard.
+- Aligning model-facing web fetch capability wording with the actual embedded authentication/authorization flow so models do not incorrectly avoid authenticated pages.
 - Verifying packaged macOS application functionality, including Keychain secure storage permissions and Accessibility assistive automation permissions.
 
-**Last Updated**: August 8, 2026
+**Last Updated**: August 9, 2026
 
 ## Active Task
 - [x] Make "Chat" action special: protect from deletion and renaming in UI and DB layer.
@@ -17,7 +18,7 @@
 
 ## Current Product State
 - **Stable Core**: Fully cross-platform on Windows and macOS. Direct streaming via OpenRouter and Vercel AI SDK.
-- **Unified Review Workspace**: Single-window chat/review surface with support for attachments, reasoning efforts, pre-send inputs, screenshot mode, web search, and public-page web fetch.
+- **Unified Review Workspace**: Single-window chat/review surface with support for attachments, reasoning efforts, pre-send inputs, screenshot mode, web search, and safe web-page fetch with embedded auth/consent fallback on allowed public hosts.
 - **Special Chat Action**: Protected built-in Chat action positioned right below pinned actions and auto-selected on app startup.
 - **Google Drive Sync (V2)**: Bidirectional row-level template and history synchronization using a local SQLite JSON snapshot engine and appDataFolder event logs.
 - **Resilient Storage**: Normalized SQLite timestamps, FTS5 virtual table indexing for history search, and tombstones for synced deletions.

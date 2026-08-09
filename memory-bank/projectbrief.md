@@ -13,7 +13,7 @@ PromptCatcher acts as a fast bridge between a user's current workflow and LLMs:
 ## Key Features
 1. **Cross-Platform Automation**: C++ `win-automation` addon on Windows; AppleScript-based keystroke/focus simulation on macOS.
 2. **Template System**: Supports `{{input}}` and parameter placeholders (e.g., tone selection, reasoning effort).
-3. **Advanced Inputs**: Unified pre-send input mode (typed text + selected text + optional image/PDF/screenshot attachments), adaptive web search, and AI-callable public-page web fetch per template.
+3. **Advanced Inputs**: Unified pre-send input mode (typed text + selected text + optional image/PDF/screenshot attachments), adaptive web search, and AI-callable web-page fetch per template with embedded interactive sign-in/consent handling for allowed public hosts.
 4. **OpenRouter Direct Streaming**: Native Vercel AI SDK integration for fast, reliable LLM responses with provider fallbacks.
 5. **Unified Review Workspace**: Embedded review surfaces within the main window for quick response edits, follow-ups, and text replacement.
 6. **Threaded History**: SQLite-backed interaction history organized by conversations, supporting search (FTS5) and resume.

@@ -46,7 +46,7 @@ PromptCatcher removes this friction with a global hotkey and an embedded modal w
 - Optional pre-send input mode to customize text and attachments before sending.
 - Optional screenshot capture mode.
 - Optional web search orchestration.
-- Optional AI-callable web fetch for one explicit public URL at a time.
+- Optional AI-callable web fetch for one explicit `http`/`https` URL at a time, including embedded user authentication/consent flows for allowed public hosts when a page is not immediately readable.
 
 ## Key User Experience Goals
 - **Seamlessness**: Minimal context switching.
