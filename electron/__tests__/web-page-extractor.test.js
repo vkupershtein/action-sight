@@ -5,9 +5,125 @@ const {
   createWebPageExtractor,
   extractReadableDocument,
   isUrlAllowedForWebFetch,
+  isNonHtmlMediaUrl,
+  isNonHtmlContentType,
+  fetchMediaResource,
+  extractMediaContentWithAi,
   classifyPage,
   TRUNCATION_MARKER
 } = require('../web-page-extractor');
+
+test('isUrlAllowedForWebFetch blocks localhost and private network URLs', () => {
+  assert.equal(isUrlAllowedForWebFetch('http://localhost/test').ok, false);
+  assert.equal(isUrlAllowedForWebFetch('https://127.0.0.1/test').ok, false);
+  assert.equal(isUrlAllowedForWebFetch('https://192.168.1.10/test').ok, false);
+  assert.equal(isUrlAllowedForWebFetch('file:///tmp/test.html').ok, false);
+  assert.equal(isUrlAllowedForWebFetch('javascript:alert(1)').ok, false);
+  assert.equal(isUrlAllowedForWebFetch('https://example.com/page').ok, true);
+});
+
+test('isNonHtmlMediaUrl identifies PDF and image extensions', () => {
+  assert.equal(isNonHtmlMediaUrl('https://example.com/doc.pdf').isPdf, true);
+  assert.equal(isNonHtmlMediaUrl('https://example.com/photo.png').isImage, true);
+  assert.equal(isNonHtmlMediaUrl('https://example.com/graphic.JPEG').isImage, true);
+  assert.equal(isNonHtmlMediaUrl('https://example.com/page.html').isMedia, false);
+});
+
+test('isNonHtmlContentType identifies PDF and image MIME types', () => {
+  assert.equal(isNonHtmlContentType('application/pdf; charset=utf-8').isPdf, true);
+  assert.equal(isNonHtmlContentType('image/png').isImage, true);
+  assert.equal(isNonHtmlContentType('image/jpeg').isImage, true);
+  assert.equal(isNonHtmlContentType('text/html').isMedia, false);
+});
+
+test('fetchMediaResource downloads PDF or image bytes safely', async () => {
+  const mockFetch = async () => ({
+    ok: true,
+    url: 'https://example.com/document.pdf',
+    headers: new Map([
+      ['content-type', 'application/pdf'],
+      ['content-length', '100']
+    ]),
+    arrayBuffer: async () => Buffer.from('PDF-1.4 header sample bytes')
+  });
+
+  const res = await fetchMediaResource('https://example.com/document.pdf', { fetch: mockFetch });
+  assert.equal(res.ok, true);
+  assert.equal(res.isPdf, true);
+  assert.equal(res.mimeType, 'application/pdf');
+  assert.equal(res.buffer.toString(), 'PDF-1.4 header sample bytes');
+});
+
+test('extractMediaContentWithAi invokes OpenRouter generateChatCompletion with attachment', async () => {
+  let passedParams = null;
+  const mockAiClient = {
+    generateChatCompletion: async (params) => {
+      passedParams = params;
+      return {
+        text: '# Summary of Document\n\nThis is the extracted text from the PDF.'
+      };
+    }
+  };
+
+  const result = await extractMediaContentWithAi({
+    url: 'https://example.com/report.pdf',
+    finalUrl: 'https://example.com/report.pdf',
+    buffer: Buffer.from('PDF data'),
+    mimeType: 'application/pdf',
+    isPdf: true,
+    isImage: false,
+    getOpenRouterKey: async () => 'test-api-key',
+    model: 'google/gemini-2.5-flash',
+    aiProviderClient: mockAiClient
+  });
+
+  assert.equal(result.status, 'success');
+  assert.equal(result.title, 'report.pdf');
+  assert.match(result.markdown, /Summary of Document/);
+  assert.equal(passedParams.apiKey, 'test-api-key');
+  assert.equal(passedParams.model, 'google/gemini-2.5-flash');
+  assert.equal(passedParams.attachments.length, 1);
+  assert.equal(passedParams.attachments[0].type, 'file');
+  assert.equal(passedParams.attachments[0].mimeType, 'application/pdf');
+});
+
+test('createWebPageExtractor automatically extracts PDF links without opening BrowserWindow', async () => {
+  let browserWindowCreated = false;
+  const browserWindowStub = class BrowserWindowStub {
+    constructor() {
+      browserWindowCreated = true;
+    }
+  };
+
+  const mockFetch = async () => ({
+    ok: true,
+    url: 'https://example.com/annual_report.pdf',
+    headers: new Map([
+      ['content-type', 'application/pdf']
+    ]),
+    arrayBuffer: async () => Buffer.from('PDF mock content')
+  });
+
+  const mockAiClient = {
+    generateChatCompletion: async () => ({
+      text: '# Annual Financial Report\n\nRevenue grew by 20% in Q4.'
+    })
+  };
+
+  const extractor = createWebPageExtractor({
+    BrowserWindow: browserWindowStub,
+    fetch: mockFetch,
+    getOpenRouterKey: async () => 'sk-key',
+    model: 'openai/gpt-4o',
+    aiProviderClient: mockAiClient
+  });
+
+  const result = await extractor.extractPage('https://example.com/annual_report.pdf');
+  assert.equal(browserWindowCreated, false);
+  assert.equal(result.status, 'success');
+  assert.equal(result.title, 'annual_report.pdf');
+  assert.match(result.markdown, /Revenue grew by 20%/);
+});
 
 test('isUrlAllowedForWebFetch blocks localhost and private network URLs', () => {
   assert.equal(isUrlAllowedForWebFetch('http://localhost/test').ok, false);

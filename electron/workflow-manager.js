@@ -14,6 +14,7 @@ const { streamChatCompletion } = require('./ai-provider-client');
 const { createWebPageExtractor } = require('./web-page-extractor');
 const { createWebFetchTools } = require('./web-fetch-tool');
 const { InteractiveWebCaptureManager } = require('./interactive-web-capture-manager');
+const { getOpenRouterApiKey } = require('./openrouter-settings');
 
 class WorkflowManager {
   constructor(mainWindow, db, clipboardManager, screenshotCaptureService = null) {
@@ -69,6 +70,14 @@ class WorkflowManager {
    */  
   setSourceWindowHandler(capturedSourceHnwd) {
     this.currentSourceHwnd = capturedSourceHnwd;
+  }
+
+  /**
+   * Retrieve decrypted OpenRouter API key using attached database.
+   * @returns {string|null}
+   */
+  getOpenRouterKey() {
+    return getOpenRouterApiKey(this.db);
   }
   
   /**
@@ -1034,6 +1043,9 @@ class WorkflowManager {
       webFetchTools: enableWebFetch ? createWebFetchTools({
         extractor: this.webPageExtractor,
         interactiveCaptureManager: this.interactiveWebCaptureManager,
+        getOpenRouterKey: () => apiKey || this.getOpenRouterKey(),
+        model: candidates[0] || null,
+        aiProviderClient: this.aiProviderClient,
         onEscalationStart: (reason) => {
           this.onStatusUpdate(`Waiting for page interaction in browser window (${reason || 'consent'})...`);
         }

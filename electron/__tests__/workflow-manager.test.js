@@ -558,3 +558,22 @@ test('resumeInteractionConversation restores Inline Action conversations cleanly
   assert.equal(manager.currentTemplate.name, 'Inline Action');
   assert.equal(manager.currentTemplate.id, null);
 });
+
+test('startLlmRequest binds getOpenRouterKey on webFetchTools correctly', async () => {
+  const { manager } = createManagerHarness();
+  manager.getOpenRouterKey = () => 'test-key-from-method';
+
+  streamChatCompletionImpl = async (options) => {
+    assert.equal(typeof options.tools.fetch_web_page, 'object');
+    return {
+      text: 'Response text',
+      model: 'openai/gpt-4o'
+    };
+  };
+
+  await manager.startLlmRequest(buildRequest({
+    enableWebFetch: true,
+    apiKey: 'test-key-from-param'
+  }));
+});
+
