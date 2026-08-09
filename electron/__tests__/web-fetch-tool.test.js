@@ -135,9 +135,63 @@ test('webFetchTool: cancelled interactive flow returns structured tool error', a
     maxUses: 1
   });
 
-  const result = await tools.fetch_web_page.execute({ url: 'https://example.com/captcha' });
+  const result = await tools.fetch_web_page.execute({ url: 'https://example.com/captcha-cancel' });
   assert.equal(result.ok, false);
   assert.equal(result.status, 'failed');
   assert.equal(result.blockedReason, 'cancelled');
   assert.equal(result.error, 'User closed the window.');
 });
+
+test('webFetchTool: subsequent request for same URL hits disk cache', async () => {
+  let extractCount = 0;
+  const mockExtractor = {
+    extractPage: async (url) => {
+      extractCount += 1;
+      return {
+        status: 'success',
+        blockedReason: null,
+        url,
+        finalUrl: url,
+        title: 'Title',
+        description: 'Desc',
+        markdown: 'Sample page markdown.',
+        truncated: false,
+        contentScore: 90,
+        error: null
+      };
+    }
+  };
+
+  const fs = require('fs');
+  const path = require('path');
+  const os = require('os');
+  const { WebFetchCache } = require('../web-fetch-cache');
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pc-cache-tool-test-'));
+
+  try {
+    const cache = new WebFetchCache({ cacheDir: tempDir, maxCacheSize: 5 });
+    const tools = createWebFetchTools({
+      extractor: mockExtractor,
+      cache,
+      maxUses: 5
+    });
+
+    const targetUrl = 'https://example.com/cached-page';
+
+    // First call: cache miss, extracts page
+    const res1 = await tools.fetch_web_page.execute({ url: targetUrl });
+    assert.equal(res1.ok, true);
+    assert.equal(res1.fromCache, undefined);
+    assert.equal(extractCount, 1);
+
+    // Second call: cache hit, reads from disk without re-extracting
+    const res2 = await tools.fetch_web_page.execute({ url: targetUrl });
+    assert.equal(res2.ok, true);
+    assert.equal(res2.fromCache, true);
+    assert.equal(res2.markdown, 'Sample page markdown.');
+    assert.equal(extractCount, 1);
+  } finally {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+

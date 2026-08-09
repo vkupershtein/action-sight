@@ -13,6 +13,7 @@ const { createWebSearchOrchestrator } = require('./web-search-orchestrator');
 const { streamChatCompletion } = require('./ai-provider-client');
 const { createWebPageExtractor } = require('./web-page-extractor');
 const { createWebFetchTools } = require('./web-fetch-tool');
+const { WebFetchCache } = require('./web-fetch-cache');
 const { InteractiveWebCaptureManager } = require('./interactive-web-capture-manager');
 const { getOpenRouterApiKey } = require('./openrouter-settings');
 
@@ -62,6 +63,7 @@ class WorkflowManager {
     });
     this.webPageExtractor = createWebPageExtractor();
     this.interactiveWebCaptureManager = new InteractiveWebCaptureManager(this.mainWindow);
+    this.webFetchCache = new WebFetchCache();
   }
 
   /**
@@ -1043,6 +1045,7 @@ class WorkflowManager {
       webFetchTools: enableWebFetch ? createWebFetchTools({
         extractor: this.webPageExtractor,
         interactiveCaptureManager: this.interactiveWebCaptureManager,
+        cache: this.webFetchCache,
         getOpenRouterKey: () => apiKey || this.getOpenRouterKey(),
         model: candidates[0] || null,
         aiProviderClient: this.aiProviderClient,

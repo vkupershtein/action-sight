@@ -29,7 +29,7 @@ function buildToolErrorResult(url, message, blockedReason = 'navigation_error') 
 
 /**
  * Create one request-scoped AI SDK web fetch tool set.
- * @param {{extractor?: {extractPage: Function}, interactiveCaptureManager?: object, onEscalationStart?: Function, maxUses?: number, getOpenRouterKey?: Function, model?: string, aiProviderClient?: object}} deps
+ * @param {{extractor?: {extractPage: Function}, interactiveCaptureManager?: object, onEscalationStart?: Function, maxUses?: number, getOpenRouterKey?: Function, model?: string, aiProviderClient?: object, cache?: object, cacheOptions?: object}} deps
  * @returns {{fetch_web_page: object}}
  */
 function createWebFetchTools(deps = {}) {
@@ -37,6 +37,7 @@ function createWebFetchTools(deps = {}) {
   const interactiveCaptureManager = deps.interactiveCaptureManager || null;
   const onEscalationStart = deps.onEscalationStart || null;
   const maxUses = Number(deps.maxUses) > 0 ? Number(deps.maxUses) : DEFAULT_MAX_FETCH_USES;
+  const cache = deps.cache !== undefined ? deps.cache : null;
   let useCount = 0;
 
   return {
@@ -50,6 +51,18 @@ function createWebFetchTools(deps = {}) {
           return buildToolErrorResult(url, `Web fetch limit reached for this request (${maxUses} pages).`, 'navigation_error');
         }
 
+        if (cache) {
+          const cachedData = cache.get(url);
+          if (cachedData) {
+            useCount += 1;
+            return {
+              ok: true,
+              fromCache: true,
+              ...cachedData
+            };
+          }
+        }
+
         useCount += 1;
 
         try {
@@ -60,10 +73,14 @@ function createWebFetchTools(deps = {}) {
           });
           
           if (result.status === 'success') {
-            return {
+            const successResult = {
               ok: true,
               ...result
             };
+            if (cache) {
+              cache.set(url, successResult);
+            }
+            return successResult;
           }
 
           if (result.status === 'interactive_required') {
@@ -79,8 +96,20 @@ function createWebFetchTools(deps = {}) {
                   }
                 }
               );
+
+              if (interactiveResult.status === 'success') {
+                const successInteractive = {
+                  ok: true,
+                  ...interactiveResult
+                };
+                if (cache) {
+                  cache.set(url, successInteractive);
+                }
+                return successInteractive;
+              }
+
               return {
-                ok: true,
+                ok: interactiveResult.status === 'success',
                 ...interactiveResult
               };
             } else {
@@ -115,3 +144,4 @@ module.exports = {
   createWebFetchTools,
   buildToolErrorResult
 };
+

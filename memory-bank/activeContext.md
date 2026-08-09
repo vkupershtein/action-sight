@@ -17,8 +17,8 @@
 - [x] Enable web fetch by default on catalog templates with web search enabled, and assign medium reasoning effort to Chat and research/analysis actions.
 - [x] Support PDF document and image URL extraction in web fetch tool via OpenRouter multimodal vision.
 - [x] Optimize PDF/image extraction costs by routing through `openrouter/auto` with `costQualityTradeoff: 10` and provider wildcard restriction (`<provider>/*`), routing to the cheapest model under the user's selected provider.
-- [x] Fix `getOpenRouterKey` method binding on `WorkflowManager` so PDF and image document vision extraction resolves the OpenRouter API key.
-- [x] Run full test suite (100% pass, zero errors).
+- [x] Implement local disk caching for `fetch_web_page` tool with SHA-256 URL hashing and LRU file eviction, configurable via `WEB_FETCH_CACHE_SIZE` environment variable (default 50 files).
+- [x] Run full test suite (100% pass, 112/112 tests).
 
 ## Current Product State
 - **Stable Core**: Fully cross-platform on Windows and macOS. Direct streaming via OpenRouter and Vercel AI SDK.
