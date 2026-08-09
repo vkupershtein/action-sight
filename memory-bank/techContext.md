@@ -5,7 +5,7 @@
 - **Language**: JavaScript (ES6 modules, no TypeScript compiler)
 - **Database**: SQLite via `better-sqlite3`
 - **AI/LLM Client**: Vercel AI SDK v6 (`ai`) and OpenRouter provider (`@openrouter/ai-sdk-provider`)
-- **Rendered Web Extraction**: Hidden Electron `BrowserWindow` rendering plus in-process HTML-to-Markdown cleanup for public page fetches
+- **Rendered Web Extraction**: Hidden Electron `BrowserWindow` rendering plus in-process HTML-to-Markdown cleanup for safe web-page fetches, with embedded interactive auth/consent fallback on allowed public hosts
 - **Cloud Sync**: Google Drive API (via direct Node `fetch` calls, no heavy Google Client SDK) and Google OAuth 2.0 PKCE
 - **System Automation**: Native C++ addon (`win-automation`) on Windows; AppleScript execution on macOS
 - **Logging**: `electron-log`
@@ -115,5 +115,5 @@ CREATE TABLE interactions (
 - **Network Isolation**: Preload script enforces context isolation; renderer is sandboxed.
 - **Web Fetch Stack & Fallback**: The web fetch tool has a dual hidden/visible structure:
   - Ephemeral hidden `BrowserWindow` for initial extraction.
-  - Visible `BrowserWindow` with persistent session partition `persist:web-fetch-interactive` for user interaction when captcha, logins, or consent walls are hit.
+  - Visible `BrowserWindow` with persistent session partition `persist:web-fetch-interactive` for user interaction when captcha, logins, consent walls, or other gated-access flows are hit.
 - **Safety Policies**: Allowed only public `http` and `https` URLs. Restricts and blocks `localhost`, `.localhost`, private/loopback IP literal hosts. Revalidates every single top-level navigation and redirect against safety rules. Masks the User-Agent to prevent bot/automation blocking. Allows secure popup windows (as child windows sharing the session partition) dynamically guarded by safety checks. Caps extracted Markdown at 40,000 characters.

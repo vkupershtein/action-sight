@@ -60,6 +60,7 @@ PromptCatcher uses a standard Electron separation between main (Node.js/native) 
 
 ### 8. Web Fetch Stack (`electron/web-fetch-tool.js`, `electron/web-page-extractor.js`, `electron/interactive-web-capture-manager.js`)
 - Exposes an AI SDK tool named `fetch_web_page` with a strict `{ url }` input contract and returns a rich structured result payload (`status`, `blockedReason`, `markdown`, etc.).
+- The model-facing tool description must explicitly state that authentication/authorization, captcha, consent, and similar gates are handled by the host app through an embedded interactive browser rather than being treated as a hard stop.
 - Implements an **Auto-Escalating Fetch State Machine** managed by the host app rather than the model:
   1. **Hidden Pass**: Attempts fetching via a hidden, ephemeral `BrowserWindow` (`web-page-extractor.js`).
   2. **Page Classification**: Evaluates the rendered snapshot. If challenge signals (captcha, logins, cookie consent) or extremely low content (<400 chars) are detected, it classifies the page as `interactive_required`.
@@ -111,4 +112,4 @@ Select Text -> Hotkey -> (Bypass to Pinned Default OR Open Template Selector)
 - **Direct API Streaming**: Moved from WebView automation in early 2026 to ensure low latency and native attachment support.
 - **Embedded Modal Design**: Moved from separate windows to a unified main-window workspace to simplify focus handling.
 - **Event-Log Replication**: History sync uses event replays instead of copying the SQLite database file to avoid cross-device data loss.
-- **Rendered-Page Extraction over Raw Fetch**: Public webpage fetching happens through a hidden BrowserWindow so JS-rendered pages can settle before extraction, while output remains sanitized Markdown instead of raw DOM.
+- **Rendered-Page Extraction over Raw Fetch**: Webpage fetching happens through a hidden BrowserWindow so JS-rendered pages can settle before extraction; when access requires user interaction, the host app escalates into an embedded authenticated browser flow before returning sanitized Markdown instead of raw DOM.
