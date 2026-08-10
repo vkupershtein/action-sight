@@ -97,6 +97,9 @@ export class MainWindowController {
         this.renderReviewReplaceBar();
       }
     });
+    this.mediaRecorder = null;
+    this.audioChunks = [];
+    this.isRecordingVoice = false;
   }
 
   /**
@@ -2282,6 +2285,7 @@ export class MainWindowController {
       setComposerDragState: (isActive) => this.setComposerDragState(isActive),
       renderWebSearchToggle: () => this.renderWebSearchToggle(),
       toggleParamsPopover: () => this.toggleParamsPopover(),
+      toggleVoiceRecording: () => this.toggleVoiceRecording(),
       handleParamSelectChange: (paramName, value) => {
         void this.handleParamPopoverSelectChange(paramName, value);
       },
@@ -2470,6 +2474,116 @@ export class MainWindowController {
     }
 
     this.setupRuntimeEvents();
+  }
+
+  /**
+   * Toggle voice input recording state.
+   * @returns {Promise<void>}
+   */
+  async toggleVoiceRecording() {
+    if (this.isRecordingVoice) {
+      await this.stopVoiceRecording();
+    } else {
+      await this.startVoiceRecording();
+    }
+  }
+
+  /**
+   * Start recording audio from the user's microphone.
+   * @returns {Promise<void>}
+   */
+  async startVoiceRecording() {
+    try {
+      window.electronAPI.logToMain('info', 'Microphone capture starting. Requesting user permission...');
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      window.electronAPI.logToMain('info', 'Microphone permission granted. Initializing MediaRecorder.');
+      this.audioChunks = [];
+      this.mediaRecorder = new MediaRecorder(stream, { mimeType: 'audio/webm' });
+      this.mediaRecorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) {
+          this.audioChunks.push(event.data);
+        }
+      };
+      this.mediaRecorder.onstop = async () => {
+        window.electronAPI.logToMain('info', 'Voice recording stopped. Stopping audio tracks.');
+        const tracks = stream.getTracks();
+        for (const track of tracks) {
+          track.stop();
+        }
+        await this.processVoiceRecording();
+      };
+      this.mediaRecorder.start();
+      this.isRecordingVoice = true;
+      this.mainWindowRenderer.renderMicButton({ recording: true });
+    } catch (error) {
+      window.electronAPI.logToMain('error', 'Failed to start voice recording:', { error: error?.message || 'Unknown error' });
+      showNotification(`Could not start voice recording: ${error?.message || 'Unknown error'}`, 'error');
+    }
+  }
+
+  /**
+   * Stop recording audio.
+   * @returns {Promise<void>}
+   */
+  async stopVoiceRecording() {
+    if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
+      this.mediaRecorder.stop();
+    }
+    this.isRecordingVoice = false;
+    this.mainWindowRenderer.renderMicButton({ recording: false });
+  }
+
+  /**
+   * Send the recorded audio chunks to the main process for transcription.
+   * @returns {Promise<void>}
+   */
+  async processVoiceRecording() {
+    if (this.audioChunks.length === 0) {
+      window.electronAPI.logToMain('warn', 'Voice recording finished but no audio chunks were collected.');
+      return;
+    }
+
+    const audioBlob = new Blob(this.audioChunks, { type: 'audio/webm' });
+    this.audioChunks = [];
+    window.electronAPI.logToMain('info', `Audio blob finalized. Size: ${audioBlob.size} bytes. Converting to ArrayBuffer...`);
+
+    const micBtn = document.getElementById('detailMicBtn');
+    const originalHtml = micBtn ? micBtn.innerHTML : '';
+    if (micBtn) {
+      micBtn.disabled = true;
+      micBtn.innerHTML = '&#8987;';
+    }
+
+    try {
+      const arrayBuffer = await audioBlob.arrayBuffer();
+      window.electronAPI.logToMain('info', 'Invoking main process transcribe-audio IPC handler.');
+      const response = await window.electronAPI.transcribeAudio(arrayBuffer);
+      if (response && response.success && response.text) {
+        window.electronAPI.logToMain('info', `Audio transcription returned successfully. Text length: ${response.text.length} characters.`);
+        const inputEl = document.getElementById('detailComposerInput');
+        if (inputEl) {
+          const currentText = inputEl.value;
+          const space = currentText && !currentText.endsWith(' ') ? ' ' : '';
+          inputEl.value = currentText + space + response.text.trim();
+          this.autoResizeTextarea(inputEl);
+          inputEl.focus();
+        }
+      } else if (response && !response.success) {
+        window.electronAPI.logToMain('error', `Audio transcription returned failure: ${response.error || 'Unknown error'}`);
+        showNotification(`Transcription failed: ${response.error || 'Unknown error'}`, 'error');
+      } else {
+        window.electronAPI.logToMain('error', 'Audio transcription response is in an unexpected format.');
+        showNotification('Transcription failed: Unexpected response format', 'error');
+      }
+    } catch (error) {
+      window.electronAPI.logToMain('error', 'Transcription process failed with exception:', { error: error?.message || 'Unknown error' });
+      showNotification(`Transcription process failed: ${error?.message || 'Unknown error'}`, 'error');
+    } finally {
+      if (micBtn) {
+        micBtn.disabled = false;
+        micBtn.innerHTML = originalHtml;
+      }
+    }
   }
 
   /**

@@ -32,6 +32,7 @@ const {
 } = require('./openrouter-settings');
 const { startOpenRouterOAuthFlow } = require('./openrouter-oauth');
 const { getSharedOpenRouterApiKey } = require('./openrouter-shared-key');
+const { transcribeAudio } = require('./ai-provider-client');
 const {
   normalizeProvider,
   prewarmProviderSelections
@@ -2157,6 +2158,27 @@ ipcMain.handle('resolve-attachment-file', async (_event, payload) => {
 
 ipcMain.handle('capture-screenshot-attachment', async () => {
   return captureScreenshotAttachmentPayload();
+});
+
+/**
+ * Handle audio transcription request from the renderer process.
+ * @param {Object} _event - The IPC event object.
+ * @param {ArrayBuffer} arrayBuffer - The raw audio buffer.
+ * @returns {Promise<Object>} Object containing success and transcribed text or error.
+ */
+ipcMain.handle('transcribe-audio', async (_event, arrayBuffer) => {
+  try {
+    const { apiKey } = resolveOpenRouterApiKeyWithSource();
+    if (!apiKey) {
+      log.error('Audio transcription IPC failed: OpenRouter API key is not configured.');
+      return { success: false, error: 'OpenRouter API key is not configured. Please set it in Settings.' };
+    }
+    const text = await transcribeAudio(apiKey, arrayBuffer);
+    return { success: true, text };
+  } catch (error) {
+    log.error('Audio transcription IPC failed with exception:', error);
+    return { success: false, error: error?.message || 'Unknown transcription error' };
+  }
 });
 
 // LLM request (renderer -> main)

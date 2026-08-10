@@ -1,9 +1,9 @@
 # Progress: PromptCatcher
 
 ## Current Status
-- **Current Version**: 3.2.0
+- **Current Version**: 3.5.0
 - **Build Quality**: Stable and functional cross-platform build (macOS and Windows) with robust automated test coverage.
-- **Last Updated**: August 9, 2026
+- **Last Updated**: August 10, 2026
 
 ## Milestones Completed
 
@@ -56,6 +56,11 @@
 - Added standalone sync inspection/cleanup scripts.
 - Added a dynamic Cloud Sync status chip button to the main menubar header that reflects current sync states (Sync Off, Syncing..., Synced, Sync Error) and links directly to the Cloud Sync settings section.
 - Fixed trigger-based timestamp updates during sync by introducing connection-level `is_sync_active` checks in SQLite triggers, preserving original timestamps for synced templates and interactions.
+
+### 6. Voice Input & Speech-to-Text
+- Integrated OpenRouter voice transcription (Whisper-1) with the chat composer.
+- Built active voice recording visualizer with a modern pulsing-red status visual indicator.
+- Exposed secure ArrayBuffer transcription bridging between HTML5 MediaRecorder in renderer and API requests in Electron main.
 
 
 ## Known Gaps

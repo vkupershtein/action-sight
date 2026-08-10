@@ -8,20 +8,16 @@
 - Expanding web fetch capabilities to automatically detect and extract PDF and image file URLs using OpenRouter multimodal vision.
 - Verifying packaged macOS application functionality, including Keychain secure storage permissions and Accessibility assistive automation permissions.
 
-**Last Updated**: August 9, 2026
+**Last Updated**: August 10, 2026
 
 ## Active Task
-- [x] Make "Chat" action special: protect from deletion and renaming in UI and DB layer.
-- [x] Enforce sidebar action ordering: Pinned Action (if any, unless it's Chat) → Chat Action → All Other Actions.
-- [x] Ensure Chat action is selected by default on app launch unless another action is pinned.
-- [x] Enable web fetch by default on catalog templates with web search enabled, and assign medium reasoning effort to Chat and research/analysis actions.
-- [x] Support PDF document and image URL extraction in web fetch tool via OpenRouter multimodal vision.
-- [x] Optimize PDF/image extraction costs by routing through `openrouter/auto` with `costQualityTradeoff: 10` and provider wildcard restriction (`<provider>/*`), routing to the cheapest model under the user's selected provider.
-- [x] Implement local disk caching for `fetch_web_page` tool with SHA-256 URL hashing and LRU file eviction, configurable via `WEB_FETCH_CACHE_SIZE` environment variable (default 50 files).
+- [x] Integrate OpenRouter Whisper voice transcription input into the chat composer toolbar.
+- [x] Enable user voice recording via standard HTML5 MediaRecorder and IPC buffer bridging.
 - [x] Run full test suite (100% pass, 112/112 tests).
 
 ## Current Product State
 - **Stable Core**: Fully cross-platform on Windows and macOS. Direct streaming via OpenRouter and Vercel AI SDK.
+- **Voice Input Subsystem**: Integration of OpenRouter voice transcription (Whisper-1) with native pulsing-red recording visualizer and inline text insertion.
 - **Unified Review Workspace**: Single-window chat/review surface with support for attachments, reasoning efforts, pre-send inputs, screenshot mode, web search, and safe web-page fetch (supporting HTML pages, PDFs, and images via OpenRouter vision) with embedded auth/consent fallback on allowed public hosts.
 - **Special Chat Action**: Protected built-in Chat action positioned right below pinned actions and auto-selected on app startup.
 - **Google Drive Sync (V2)**: Bidirectional row-level template and history synchronization using a local SQLite JSON snapshot engine and appDataFolder event logs.
