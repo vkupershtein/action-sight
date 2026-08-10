@@ -302,7 +302,8 @@ test('startLlmRequest enables fetch_web_page tool and stopWhen when web fetch is
 
   assert.equal(streamCalls.length, 1);
   assert.ok(streamCalls[0].tools?.fetch_web_page);
-  assert.deepEqual(streamCalls[0].activeTools, ['fetch_web_page']);
+  assert.ok(streamCalls[0].tools?.fetch_youtube_transcript);
+  assert.deepEqual(streamCalls[0].activeTools, ['fetch_web_page', 'fetch_youtube_transcript']);
   assert.equal(typeof streamCalls[0].stopWhen, 'function');
 });
 
@@ -338,10 +339,12 @@ test('startLlmRequest supports web search and web fetch in the same request path
   assert.equal(streamCalls.length, 2);
   assert.ok(streamCalls[0].tools?.prepare_web_search_context);
   assert.ok(streamCalls[0].tools?.fetch_web_page);
-  assert.deepEqual(streamCalls[0].activeTools, ['prepare_web_search_context', 'fetch_web_page']);
+  assert.ok(streamCalls[0].tools?.fetch_youtube_transcript);
+  assert.deepEqual(streamCalls[0].activeTools, ['prepare_web_search_context', 'fetch_web_page', 'fetch_youtube_transcript']);
   assert.equal(streamCalls[1].enableWebSearch, true);
   assert.ok(streamCalls[1].tools?.fetch_web_page);
-  assert.deepEqual(streamCalls[1].activeTools, ['fetch_web_page']);
+  assert.ok(streamCalls[1].tools?.fetch_youtube_transcript);
+  assert.deepEqual(streamCalls[1].activeTools, ['fetch_web_page', 'fetch_youtube_transcript']);
 });
 
 test('startLlmRequest completes in one pass when web search is enabled but no tool is needed', async () => {

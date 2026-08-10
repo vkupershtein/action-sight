@@ -1,6 +1,7 @@
 const { tool } = require('ai');
 const { z } = require('zod');
 const { createWebPageExtractor } = require('./web-page-extractor');
+const { YoutubeTranscriptHelper } = require('./youtube-transcript-helper');
 
 const DEFAULT_MAX_FETCH_USES = 3;
 
@@ -133,6 +134,56 @@ function createWebFetchTools(deps = {}) {
           }
           const msg = error instanceof Error ? error.message : String(error);
           return buildToolErrorResult(url, msg, 'navigation_error');
+        }
+      }
+    }),
+    fetch_youtube_transcript: tool({
+      description: 'Fetch the transcript of a specific YouTube video (short or normal video) given its URL or 11-character video ID. Returns a structured JSON containing the formatted transcript with timestamps. Use this when the user references a YouTube video or asks for its transcript, summary, or details.',
+      inputSchema: z.object({
+        urlOrId: z.string().describe('The YouTube video URL or 11-character video ID to fetch the transcript for.')
+      }),
+      execute: async ({ urlOrId }) => {
+        if (useCount >= maxUses) {
+          return {
+            ok: false,
+            status: 'failed',
+            error: `Web fetch limit reached for this request (${maxUses} pages).`
+          };
+        }
+        try {
+          const videoId = YoutubeTranscriptHelper.retrieveVideoId(urlOrId);
+          const canonicalUrl = `https://www.youtube.com/watch?v=${videoId}`;
+          if (cache) {
+            const cachedData = cache.get(canonicalUrl);
+            if (cachedData) {
+              useCount += 1;
+              return {
+                ok: true,
+                fromCache: true,
+                ...cachedData
+              };
+            }
+          }
+          useCount += 1;
+          const segments = await YoutubeTranscriptHelper.fetchTranscript(videoId);
+          const markdown = YoutubeTranscriptHelper.formatAsMarkdown(videoId, segments);
+          const successResult = {
+            ok: true,
+            status: 'success',
+            videoId,
+            markdown
+          };
+          if (cache) {
+            cache.set(canonicalUrl, successResult);
+          }
+          return successResult;
+        } catch (error) {
+          const msg = error instanceof Error ? error.message : String(error);
+          return {
+            ok: false,
+            status: 'failed',
+            error: msg
+          };
         }
       }
     })

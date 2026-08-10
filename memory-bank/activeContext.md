@@ -3,8 +3,8 @@
 ## Current Focus
 - Special "Chat" action protection, fixed sidebar list ordering, and default startup selection.
 - Auto-escalating web fetch flow with interactive Electron fallback browser when captchas, consent forms, login panels, or low content are encountered.
+- Dedicated YouTube transcript fetch tool (`fetch_youtube_transcript`) automatically enabled whenever Web Fetch is activated.
 - Keeping captcha/login/consent escalation inside embedded Electron windows by exempting web-fetch BrowserWindows from the app-wide external navigation guard.
-- Aligning model-facing web fetch capability wording with the actual embedded authentication/authorization flow so models do not incorrectly avoid authenticated pages.
 - Expanding web fetch capabilities to automatically detect and extract PDF and image file URLs using OpenRouter multimodal vision.
 - Verifying packaged macOS application functionality, including Keychain secure storage permissions and Accessibility assistive automation permissions.
 
@@ -13,12 +13,14 @@
 ## Active Task
 - [x] Integrate OpenRouter Whisper voice transcription input into the chat composer toolbar.
 - [x] Enable user voice recording via standard HTML5 MediaRecorder and IPC buffer bridging.
-- [x] Run full test suite (100% pass, 112/112 tests).
+- [x] Add dedicated YouTube transcript fetch tool (`fetch_youtube_transcript`) with support for Shorts and normal videos.
+- [x] Run full test suite (100% pass, 119/119 tests).
 
 ## Current Product State
 - **Stable Core**: Fully cross-platform on Windows and macOS. Direct streaming via OpenRouter and Vercel AI SDK.
 - **Voice Input Subsystem**: Integration of OpenRouter voice transcription (Whisper-1) with native pulsing-red recording visualizer and inline text insertion.
 - **Unified Review Workspace**: Single-window chat/review surface with support for attachments, reasoning efforts, pre-send inputs, screenshot mode, web search, and safe web-page fetch (supporting HTML pages, PDFs, and images via OpenRouter vision) with embedded auth/consent fallback on allowed public hosts.
+- **YouTube Transcript Tool**: Model-facing `fetch_youtube_transcript` tool to download timing-normalized, clean Markdown transcripts for normal videos and Shorts.
 - **Special Chat Action**: Protected built-in Chat action positioned right below pinned actions and auto-selected on app startup.
 - **Google Drive Sync (V2)**: Bidirectional row-level template and history synchronization using a local SQLite JSON snapshot engine and appDataFolder event logs.
 - **Resilient Storage**: Normalized SQLite timestamps, FTS5 virtual table indexing for history search, and tombstones for synced deletions.
