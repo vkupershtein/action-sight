@@ -279,6 +279,21 @@ export class MainWindowRenderer {
   }
 
   /**
+   * Render voice input button state.
+   * @param {{recording: boolean}} viewModel
+   * @returns {void}
+   */
+  renderMicButton(viewModel) {
+    const micBtn = this.documentRef.getElementById('detailMicBtn');
+    if (!micBtn) return;
+
+    const recording = Boolean(viewModel?.recording);
+    micBtn.classList.toggle('is-recording', recording);
+    micBtn.title = recording ? 'Stop recording voice' : 'Record voice';
+    micBtn.innerHTML = recording ? '&#128308;' : '&#127897;';
+  }
+
+  /**
    * Render footer status counters.
    * @param {{toolsCount: number, chatsCount: number}} viewModel
    * @returns {void}

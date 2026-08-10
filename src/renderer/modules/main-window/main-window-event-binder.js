@@ -33,6 +33,7 @@ export class MainWindowEventBinder {
       const paramsPopover = this.documentRef.getElementById('paramsPopover');
       const replaceBtn = this.documentRef.getElementById('reviewReplaceBtn');
       const composer = this.documentRef.querySelector('.panel-composer');
+      const detailMicBtn = this.documentRef.getElementById('detailMicBtn');
 
       this._listen(sendBtn, 'click', () => {
         void deps.sendDetailMessage();
@@ -119,6 +120,10 @@ export class MainWindowEventBinder {
       this._listen(fetchBtn, 'click', () => {
         deps.state.chatWebFetchEnabled = !deps.state.chatWebFetchEnabled;
         deps.renderWebSearchToggle();
+      });
+
+      this._listen(detailMicBtn, 'click', () => {
+        void deps.toggleVoiceRecording();
       });
 
       this._listen(paramsBtn, 'click', () => {

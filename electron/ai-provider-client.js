@@ -1,5 +1,6 @@
 const { streamText, generateText } = require('ai');
 const { createOpenRouter } = require('@openrouter/ai-sdk-provider');
+const log = require('electron-log');
 
 /**
  * Determine whether verbose AI trace logging is enabled for this process.
@@ -1166,6 +1167,60 @@ async function generateChatCompletion({
   }
 }
 
+/**
+ * Transcribe an audio ArrayBuffer using OpenRouter transcription API.
+ * @param {string} apiKey - The OpenRouter API key.
+ * @param {ArrayBuffer} arrayBuffer - The raw audio buffer.
+ * @returns {Promise<string>} The transcribed text.
+ */
+async function transcribeAudio(apiKey, arrayBuffer) {
+  if (!apiKey) {
+    log.error('Audio transcription requested but OpenRouter API key is missing.');
+    throw new Error('Missing OpenRouter API key');
+  }
+
+  log.info(`Initiating audio transcription. Buffer size: ${arrayBuffer.byteLength} bytes.`);
+  const base64Audio = Buffer.from(arrayBuffer).toString('base64');
+  log.info(`Audio converted to base64. Base64 length: ${base64Audio.length} characters.`);
+
+  try {
+    const response = await fetch('https://openrouter.ai/api/v1/audio/transcriptions', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        'HTTP-Referer': 'https://promptcatcher.local',
+        'X-Title': 'PromptCatcher'
+      },
+      body: JSON.stringify({
+        model: 'openai/whisper-1',
+        input_audio: {
+          data: base64Audio,
+          format: 'webm'
+        }
+      })
+    });
+
+    if (!response.ok) {
+      const rawBody = await response.text();
+      log.error(`OpenRouter transcription request failed. HTTP status: ${response.status}. Body: ${rawBody}`);
+      throw new Error(buildOpenRouterHttpErrorMessage(response.status, rawBody));
+    }
+
+    const result = await response.json();
+    if (typeof result?.text !== 'string') {
+      log.error('OpenRouter transcription response did not return a valid text string:', result);
+      throw new Error('Invalid transcription response format from provider');
+    }
+
+    log.info(`Audio transcription completed successfully. Result length: ${result.text.length} characters.`);
+    return result.text;
+  } catch (error) {
+    log.error('Error during OpenRouter transcription request:', error);
+    throw error;
+  }
+}
+
 module.exports = {
   streamChatCompletion,
   generateChatCompletion,
@@ -1181,5 +1236,7 @@ module.exports = {
   buildRequestPayload,
   buildOpenRouterHttpErrorMessage,
   buildPlugins,
-  buildProviderExtraBody
+  buildProviderExtraBody,
+  transcribeAudio
 };
+
