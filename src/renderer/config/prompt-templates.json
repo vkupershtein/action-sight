@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updatedAt": "2026-03-16T13:30:00.000Z",
+  "updatedAt": "2026-08-10T00:00:00.000Z",
   "categories": [
     "General Chat",
     "Writing & Editing",
@@ -236,7 +236,7 @@
       "enableWebSearch": true,
       "enableWebFetch": true,
       "reasoningEffort": "medium",
-      "seedOnFirstLaunch": true,
+      "seedOnFirstLaunch": false,
       "allowScreenshotInput": false
     },
     {
@@ -263,6 +263,32 @@
       "enableWebFetch": true,
       "reasoningEffort": "medium",
       "seedOnFirstLaunch": false,
+      "allowScreenshotInput": false
+    },
+    {
+      "id": "research-web-page-summary",
+      "name": "Web Page Summary",
+      "category": "Research & Analysis",
+      "description": "Summarize a specific web page and explain its purpose and key points.",
+      "prompt": "Role: You are a web content analyst.\n\nTask: Read the specific web page provided in the input and explain what it is about.\n\nInput:\n{{input}}\n\nReply with Page purpose, Concise summary, Key points, and Notable claims or calls to action\n\nConstraints: Use the fetched page as primary evidence, stay focused on the provided URL, distinguish page content from your interpretation, and clearly note if the page is inaccessible or incomplete.",
+      "allowPreSendInput": false,
+      "enableWebSearch": false,
+      "enableWebFetch": true,
+      "reasoningEffort": "medium",
+      "seedOnFirstLaunch": true,
+      "allowScreenshotInput": false
+    },
+    {
+      "id": "research-youtube-transcript-summary",
+      "name": "YouTube Transcript + Summary",
+      "category": "Research & Analysis",
+      "description": "Extract a YouTube transcript and explain the video's main message and topics.",
+      "prompt": "Role: You are a video transcript and content analysis assistant.\n\nTask: Extract the transcript from the provided YouTube video and explain what the video is about.\n\nInput:\n{{input}}\n\nReply with concise summary, main topics or arguments.\n\nConstraints: Use the YouTube transcript tool for the provided video when available, keep the transcript faithful to the source, do not invent missing lines, and clearly note if parts of the transcript are unavailable or auto-generated.",
+      "allowPreSendInput": false,
+      "enableWebSearch": false,
+      "enableWebFetch": true,
+      "reasoningEffort": "medium",
+      "seedOnFirstLaunch": true,
       "allowScreenshotInput": false
     },
     {
@@ -343,6 +369,28 @@
       "allowScreenshotInput": true
     },
     {
+      "id": "vision-image-explanation-ocr",
+      "name": "Image Explanation + OCR",
+      "category": "Document & Vision",
+      "description": "Explain what an attached image shows and extract visible text from it.",
+      "prompt": "Role: You are a vision analysis assistant.\n\nTask: Analyze the attached image and explain what it shows.\n\nContext:\n{{input}}\n\nReply with What is shown, Extracted text, Important visual details, and Unclear or unreadable areas\n\nConstraints: Use the attached image as primary evidence, transcribe visible text as accurately as possible, preserve line breaks when they matter, and clearly mark anything partially obscured or uncertain.",
+      "allowPreSendInput": false,
+      "enableWebSearch": false,
+      "seedOnFirstLaunch": false,
+      "allowScreenshotInput": false
+    },
+    {
+      "id": "vision-screenshot-explanation-ocr",
+      "name": "Screenshot Explanation + OCR",
+      "category": "Document & Vision",
+      "description": "Explain what a screenshot shows and extract all visible text with useful structure.",
+      "prompt": "Role: You are a screenshot analysis assistant.\n\nTask: Analyze the attached screenshot and explain what is visible on the screen.\n\nContext:\n{{input}}\n\nReply with Screen overview, Extracted text, Key UI elements or sections, and Anything unclear or cut off\n\nConstraints: Use the screenshot as primary evidence, keep visible text faithful to the image, preserve structure when useful, and clearly mark anything too small, truncated, or ambiguous to read reliably.",
+      "allowPreSendInput": false,
+      "enableWebSearch": false,
+      "seedOnFirstLaunch": true,
+      "allowScreenshotInput": true
+    },
+    {
       "id": "doc-verify-with-web",
       "name": "Document Fact Check with Web",
       "category": "Document & Vision",
@@ -352,7 +400,7 @@
       "enableWebSearch": true,
       "enableWebFetch": true,
       "reasoningEffort": "medium",
-      "seedOnFirstLaunch": true,
+      "seedOnFirstLaunch": false,
       "allowScreenshotInput": false
     },
     {
