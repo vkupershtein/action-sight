@@ -1125,14 +1125,14 @@ class WorkflowManager {
                 ...(currentTools || {}),
                 ...requestState.webFetchTools
               };
-              currentActiveTools = ['prepare_web_search_context', 'fetch_web_page'];
+              currentActiveTools = ['prepare_web_search_context', 'fetch_web_page', 'fetch_youtube_transcript'];
               currentStopWhen = [hasToolCall('prepare_web_search_context'), stepCountIs(4)];
             } else if (!runningSearchPlanningPass && requestState.webFetchTools) {
               currentTools = {
                 ...(currentTools || {}),
                 ...requestState.webFetchTools
               };
-              currentActiveTools = ['fetch_web_page'];
+              currentActiveTools = ['fetch_web_page', 'fetch_youtube_transcript'];
               currentStopWhen = stepCountIs(4);
             }
 
@@ -1320,6 +1320,9 @@ class WorkflowManager {
       if (event.toolName === 'fetch_web_page') {
         this.onStatusUpdate('Fetching webpage...');
       }
+      if (event.toolName === 'fetch_youtube_transcript') {
+        this.onStatusUpdate('Fetching YouTube transcript...');
+      }
       return;
     }
 
@@ -1330,6 +1333,9 @@ class WorkflowManager {
       }
       if (event.toolName === 'fetch_web_page') {
         this.onStatusUpdate('Webpage fetched. Preparing answer...');
+      }
+      if (event.toolName === 'fetch_youtube_transcript') {
+        this.onStatusUpdate('YouTube transcript fetched. Preparing answer...');
       }
       return;
     }
