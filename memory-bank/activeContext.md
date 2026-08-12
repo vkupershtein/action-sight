@@ -8,17 +8,17 @@
 - Expanding web fetch capabilities to automatically detect and extract PDF and image file URLs using OpenRouter multimodal vision.
 - Verifying packaged macOS application functionality, including Keychain secure storage permissions and Accessibility assistive automation permissions.
 
-**Last Updated**: August 10, 2026
+**Last Updated**: August 12, 2026
 
 ## Active Task
 - [x] Integrate OpenRouter Whisper voice transcription input into the chat composer toolbar.
-- [x] Enable user voice recording via standard HTML5 MediaRecorder and IPC buffer bridging.
-- [x] Add dedicated YouTube transcript fetch tool (`fetch_youtube_transcript`) with support for Shorts and normal videos.
-- [x] Run full test suite (100% pass, 119/119 tests).
+- [x] Expand global settings JSON schema (`default_models` and `task_models`).
+- [x] Make audio transcription model configurable via `task_models.audio_transcription` in global settings rather than hardcoded.
+- [x] Run full test suite (100% pass, 121/121 tests).
 
 ## Current Product State
 - **Stable Core**: Fully cross-platform on Windows and macOS. Direct streaming via OpenRouter and Vercel AI SDK.
-- **Voice Input Subsystem**: Integration of OpenRouter voice transcription (Whisper-1) with native pulsing-red recording visualizer and inline text insertion.
+- **Voice Input Subsystem**: Integration of OpenRouter voice transcription with native pulsing-red recording visualizer and inline text insertion. Dynamic task model resolution via global settings (`task_models.audio_transcription`).
 - **Unified Review Workspace**: Single-window chat/review surface with support for attachments, reasoning efforts, pre-send inputs, screenshot mode, web search, and safe web-page fetch (supporting HTML pages, PDFs, and images via OpenRouter vision) with embedded auth/consent fallback on allowed public hosts.
 - **YouTube Transcript Tool**: Model-facing `fetch_youtube_transcript` tool to download timing-normalized, clean Markdown transcripts for normal videos and Shorts.
 - **Special Chat Action**: Protected built-in Chat action positioned right below pinned actions and auto-selected on app startup.

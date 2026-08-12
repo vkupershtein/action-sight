@@ -5,6 +5,7 @@ const path = require('path');
 const {
   downloadGlobalSettings,
   getGlobalDefaultModel,
+  getGlobalTaskModel,
   SETTINGS_FILE_NAME
 } = require('../global-settings-manager');
 
@@ -35,6 +36,10 @@ test('downloadGlobalSettings fetches JSON and saves it', async () => {
     default_models: {
       google: 'google/gemini-2.5-flash',
       free: 'google/gemini-2.5-flash-free'
+    },
+    task_models: {
+      audio_transcription: 'openai/whisper-1',
+      title_generation: 'google/gemini-2.5-flash-lite'
     }
   };
 
@@ -66,8 +71,39 @@ test('downloadGlobalSettings fetches JSON and saves it', async () => {
 
     const resolvedMissing = getGlobalDefaultModel(tempDir, 'missing');
     assert.equal(resolvedMissing, null);
+
+    const resolvedAudio = getGlobalTaskModel(tempDir, 'audio_transcription');
+    assert.equal(resolvedAudio, 'openai/whisper-1');
+
+    const resolvedTitle = getGlobalTaskModel(tempDir, 'title_generation');
+    assert.equal(resolvedTitle, 'google/gemini-2.5-flash-lite');
+
+    const resolvedMissingTask = getGlobalTaskModel(tempDir, 'non_existent_task');
+    assert.equal(resolvedMissingTask, null);
   } finally {
     globalThis.fetch = originalFetch;
+    if (fs.existsSync(path.join(tempDir, SETTINGS_FILE_NAME))) {
+      fs.unlinkSync(path.join(tempDir, SETTINGS_FILE_NAME));
+    }
+    fs.rmdirSync(tempDir);
+  }
+});
+
+test('getGlobalTaskModel returns null when settings file is missing or lacks task_models', () => {
+  const tempDir = path.join(__dirname, 'temp_userData_task_' + Date.now());
+  fs.mkdirSync(tempDir);
+
+  try {
+    assert.equal(getGlobalTaskModel(tempDir, 'audio_transcription'), null);
+
+    const legacyData = {
+      free: 'google/gemini-2.5-flash-free',
+      openai: 'openai/gpt-4o-mini'
+    };
+    fs.writeFileSync(path.join(tempDir, SETTINGS_FILE_NAME), JSON.stringify(legacyData), 'utf-8');
+
+    assert.equal(getGlobalTaskModel(tempDir, 'audio_transcription'), null);
+  } finally {
     if (fs.existsSync(path.join(tempDir, SETTINGS_FILE_NAME))) {
       fs.unlinkSync(path.join(tempDir, SETTINGS_FILE_NAME));
     }
@@ -137,3 +173,4 @@ test('downloadGlobalSettings skips when no URL is configured', async () => {
     fs.rmdirSync(tempDir);
   }
 });
+

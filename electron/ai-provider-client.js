@@ -1171,15 +1171,18 @@ async function generateChatCompletion({
  * Transcribe an audio ArrayBuffer using OpenRouter transcription API.
  * @param {string} apiKey - The OpenRouter API key.
  * @param {ArrayBuffer} arrayBuffer - The raw audio buffer.
+ * @param {string} [model='openai/whisper-1'] - The model identifier for transcription.
  * @returns {Promise<string>} The transcribed text.
  */
-async function transcribeAudio(apiKey, arrayBuffer) {
+async function transcribeAudio(apiKey, arrayBuffer, model = 'openai/whisper-1') {
   if (!apiKey) {
     log.error('Audio transcription requested but OpenRouter API key is missing.');
     throw new Error('Missing OpenRouter API key');
   }
 
-  log.info(`Initiating audio transcription. Buffer size: ${arrayBuffer.byteLength} bytes.`);
+  const modelToUse = (typeof model === 'string' && model.trim().length > 0) ? model.trim() : 'openai/whisper-1';
+
+  log.info(`Initiating audio transcription with model '${modelToUse}'. Buffer size: ${arrayBuffer.byteLength} bytes.`);
   const base64Audio = Buffer.from(arrayBuffer).toString('base64');
   log.info(`Audio converted to base64. Base64 length: ${base64Audio.length} characters.`);
 
@@ -1193,7 +1196,7 @@ async function transcribeAudio(apiKey, arrayBuffer) {
         'X-Title': 'PromptCatcher'
       },
       body: JSON.stringify({
-        model: 'openai/whisper-1',
+        model: modelToUse,
         input_audio: {
           data: base64Audio,
           format: 'webm'

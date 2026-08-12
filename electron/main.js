@@ -37,7 +37,7 @@ const {
   normalizeProvider,
   prewarmProviderSelections
 } = require('./openrouter-dynamic-routing');
-const { downloadGlobalSettings, getGlobalDefaultModel } = require('./global-settings-manager');
+const { downloadGlobalSettings, getGlobalDefaultModel, getGlobalTaskModel } = require('./global-settings-manager');
 const {
   normalizeTrustedExternalUrl,
   openUrlInDefaultBrowser,
@@ -2173,7 +2173,9 @@ ipcMain.handle('transcribe-audio', async (_event, arrayBuffer) => {
       log.error('Audio transcription IPC failed: OpenRouter API key is not configured.');
       return { success: false, error: 'OpenRouter API key is not configured. Please set it in Settings.' };
     }
-    const text = await transcribeAudio(apiKey, arrayBuffer);
+    const userDataPath = app.getPath('userData');
+    const audioModel = getGlobalTaskModel(userDataPath, 'audio_transcription') || 'openai/whisper-1';
+    const text = await transcribeAudio(apiKey, arrayBuffer, audioModel);
     return { success: true, text };
   } catch (error) {
     log.error('Audio transcription IPC failed with exception:', error);
