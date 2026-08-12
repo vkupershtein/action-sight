@@ -807,9 +807,29 @@ function buildPlugins({ allowedModels, enableWebSearch, webPluginOptions }) {
  * @param {string[]|null} params.fallbackModels
  * @param {string[]|null} params.allowedModels
  * @param {boolean} params.enableWebSearch
- * @param {Object|null} params.webPluginOptions
+/**
+ * Determine whether a model is hosted or provided by Google/Gemini.
+ * @param {string|null} model
+ * @returns {boolean}
+ */
+function isGoogleOrGeminiModel(model) {
+  if (typeof model !== 'string' || !model.trim()) {
+    return false;
+  }
+  const lower = model.trim().toLowerCase();
+  return lower.startsWith('google/') || lower.includes('gemini') || lower.includes('google');
+}
+
+/**
+ * Build OpenRouter provider extraBody payload for request customization.
+ * @param {Object} params
+ * @param {string[]|null} [params.fallbackModels]
+ * @param {string[]|null} [params.allowedModels]
+ * @param {boolean} [params.enableWebSearch]
+ * @param {Object|null} [params.webPluginOptions]
  * @param {number|null} [params.costQualityTradeoff]
  * @param {string|null} [params.reasoningEffort]
+ * @param {string|null} [params.model]
  * @returns {Object}
  */
 function buildProviderExtraBody({
@@ -818,7 +838,8 @@ function buildProviderExtraBody({
   enableWebSearch,
   webPluginOptions = null,
   costQualityTradeoff,
-  reasoningEffort
+  reasoningEffort,
+  model = null
 }) {
   const extraBody = {};
   if (Array.isArray(fallbackModels) && fallbackModels.length > 0) {
@@ -837,11 +858,12 @@ function buildProviderExtraBody({
 
   if (typeof reasoningEffort === 'string' && reasoningEffort.trim().length > 0) {
     const effort = reasoningEffort.trim().toLowerCase();
-    const enableReasoning = effort === 'none' || effort === '' ? false : true;
-    extraBody.reasoning = {
-      effort: reasoningEffort.trim(),
-      enabled: enableReasoning
-    };
+    if (effort !== 'none' && effort !== '') {
+      extraBody.reasoning = {
+        effort: reasoningEffort.trim(),
+        enabled: true
+      };
+    }
   }
 
   return extraBody;
@@ -1001,7 +1023,8 @@ async function streamChatCompletion({
     enableWebSearch,
     webPluginOptions,
     costQualityTradeoff,
-    reasoningEffort
+    reasoningEffort,
+    model
   });
 
   try {
@@ -1131,7 +1154,8 @@ async function generateChatCompletion({
     enableWebSearch,
     webPluginOptions,
     costQualityTradeoff,
-    reasoningEffort
+    reasoningEffort,
+    model
   });
 
   try {
@@ -1239,6 +1263,7 @@ module.exports = {
   buildRequestPayload,
   buildOpenRouterHttpErrorMessage,
   buildPlugins,
+  isGoogleOrGeminiModel,
   buildProviderExtraBody,
   transcribeAudio
 };

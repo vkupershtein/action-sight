@@ -15,7 +15,8 @@
 - [x] Expand global settings JSON schema (`default_models` and `task_models`).
 - [x] Make audio transcription model configurable via `task_models.audio_transcription` in global settings.
 - [x] Implement automatic background chat title generation for Chat action turn 1 using `task_models.title_generation`.
-- [x] Run full test suite (100% pass, 127/127 tests).
+- [x] Omit `reasoning` request parameter when `reasoningEffort` is `'none'` to prevent API request failures on Gemini and Google provider models.
+- [x] Run full test suite (100% pass, 128/128 tests).
 
 ## Current Product State
 - **Stable Core**: Fully cross-platform on Windows and macOS. Direct streaming via OpenRouter and Vercel AI SDK.
