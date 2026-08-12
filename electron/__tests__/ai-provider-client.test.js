@@ -13,6 +13,7 @@ const {
   buildRequestPayload,
   buildOpenRouterHttpErrorMessage,
   buildPlugins,
+  isGoogleOrGeminiModel,
   buildProviderExtraBody,
   transcribeAudio
 } = require('../ai-provider-client');
@@ -374,7 +375,15 @@ test('buildProviderExtraBody appends cost_quality_tradeoff when it is valid', ()
   assert.equal('cost_quality_tradeoff' in extraWithInvalidTradeoff, false);
 });
 
-test('buildProviderExtraBody appends reasoning effort when valid', () => {
+test('isGoogleOrGeminiModel detects Google and Gemini providers', () => {
+  assert.equal(isGoogleOrGeminiModel('google/gemini-2.5-flash'), true);
+  assert.equal(isGoogleOrGeminiModel('google/gemini-2.5-pro'), true);
+  assert.equal(isGoogleOrGeminiModel('google/palm-2'), true);
+  assert.equal(isGoogleOrGeminiModel('openai/gpt-4o'), false);
+  assert.equal(isGoogleOrGeminiModel(null), false);
+});
+
+test('buildProviderExtraBody appends reasoning effort when valid and omits when none', () => {
   const extraWithReasoning = buildProviderExtraBody({
     fallbackModels: null,
     allowedModels: null,
@@ -390,6 +399,15 @@ test('buildProviderExtraBody appends reasoning effort when valid', () => {
     reasoningEffort: null
   });
   assert.equal('reasoning' in extraWithoutReasoning, false);
+
+  const extraWithNoneReasoning = buildProviderExtraBody({
+    fallbackModels: null,
+    allowedModels: null,
+    enableWebSearch: false,
+    reasoningEffort: 'none',
+    model: 'google/gemini-2.5-flash'
+  });
+  assert.equal('reasoning' in extraWithNoneReasoning, false);
 });
 
 /**

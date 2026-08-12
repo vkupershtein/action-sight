@@ -19,7 +19,7 @@
 ### 2. Vercel AI SDK Migration & Routing
 - Migrated LLM API integration from direct HTTP client to Vercel AI SDK v6 (`ai`) and `@openrouter/ai-sdk-provider`.
 - Supported streaming chat completions, token usage, and structured error responses.
-- Implemented action-level reasoning effort parameter routing and overrides.
+- Implemented action-level reasoning effort parameter routing and overrides. Fixed request payload logic so the `reasoning` parameter is omitted completely when `reasoningEffort` is set to `'none'`, resolving HTTP 400 failures on Google and Gemini provider models.
 - Configured dynamic provider prewarm settings, free-model health probing, and automatic failover routing.
 - Resolved attachment encoding compatibility from OpenRouter-style formats to standard AI SDK CoreMessage payloads. Added both mimeType and mediaType mapping to prevent validation failures on file/PDF uploads under AI SDK v6.
 
