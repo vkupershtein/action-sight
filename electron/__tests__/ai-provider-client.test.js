@@ -13,7 +13,8 @@ const {
   buildRequestPayload,
   buildOpenRouterHttpErrorMessage,
   buildPlugins,
-  buildProviderExtraBody
+  buildProviderExtraBody,
+  transcribeAudio
 } = require('../ai-provider-client');
 
 test('normalizeMessages keeps valid roles and trims content', () => {
@@ -413,4 +414,31 @@ test('consumeFullStream throttles reasoning-delta updates to at least 250ms apar
     'first',
     'third'
   ]);
+});
+
+test('transcribeAudio sends requested model to OpenRouter API', async () => {
+  const originalFetch = globalThis.fetch;
+  let capturedBody = null;
+
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url, 'https://openrouter.ai/api/v1/audio/transcriptions');
+    capturedBody = JSON.parse(options.body);
+    return {
+      ok: true,
+      json: async () => ({ text: 'transcribed text' })
+    };
+  };
+
+  try {
+    const dummyBuffer = new ArrayBuffer(8);
+    const resultDefault = await transcribeAudio('test-api-key', dummyBuffer);
+    assert.equal(resultDefault, 'transcribed text');
+    assert.equal(capturedBody.model, 'openai/whisper-1');
+
+    const resultCustom = await transcribeAudio('test-api-key', dummyBuffer, 'custom/whisper-v2');
+    assert.equal(resultCustom, 'transcribed text');
+    assert.equal(capturedBody.model, 'custom/whisper-v2');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

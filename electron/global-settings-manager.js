@@ -118,10 +118,42 @@ function getGlobalDefaultModel(userDataPath, providerKey) {
   return null;
 }
 
+/**
+ * Resolves a task-specific model identifier from the cached global settings.
+ * 
+ * @param {string} userDataPath - Absolute path to Electron userData directory.
+ * @param {string} taskKey - Key of the task (e.g. 'audio_transcription', 'title_generation', 'embeddings').
+ * @returns {string|null} The resolved model ID, or null if not found.
+ */
+function getGlobalTaskModel(userDataPath, taskKey) {
+  const filePath = path.join(userDataPath, SETTINGS_FILE_NAME);
+  if (!fs.existsSync(filePath)) {
+    return null;
+  }
+
+  try {
+    const content = fs.readFileSync(filePath, 'utf-8');
+    const data = JSON.parse(content);
+    const taskModels = data?.task_models;
+    if (taskModels && typeof taskModels === 'object') {
+      const modelId = taskModels[taskKey];
+      if (typeof modelId === 'string' && modelId.trim().length > 0) {
+        return modelId.trim();
+      }
+    }
+  } catch (error) {
+    log.error('[GlobalSettings] Error reading/parsing global settings:', error?.message || error);
+  }
+
+  return null;
+}
+
 module.exports = {
   downloadGlobalSettings,
   getGlobalDefaultModel,
+  getGlobalTaskModel,
   getPackagedGlobalSettingsUrl,
   SETTINGS_FILE_NAME,
   CONFIG_FILE_NAME
 };
+

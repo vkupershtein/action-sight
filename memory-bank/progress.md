@@ -59,9 +59,10 @@
 - Fixed trigger-based timestamp updates during sync by introducing connection-level `is_sync_active` checks in SQLite triggers, preserving original timestamps for synced templates and interactions.
 
 ### 6. Voice Input & Speech-to-Text
-- Integrated OpenRouter voice transcription (Whisper-1) with the chat composer.
+- Integrated OpenRouter voice transcription with the chat composer.
 - Built active voice recording visualizer with a modern pulsing-red status visual indicator.
 - Exposed secure ArrayBuffer transcription bridging between HTML5 MediaRecorder in renderer and API requests in Electron main.
+- Expanded global settings JSON format (`default_models` and `task_models`) and added `getGlobalTaskModel` helper to dynamically resolve task-specific models (e.g. `audio_transcription`) instead of hardcoding.
 
 
 ## Known Gaps
