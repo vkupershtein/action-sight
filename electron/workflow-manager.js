@@ -10,7 +10,8 @@
 const { randomUUID } = require('crypto');
 const { hasToolCall, stepCountIs } = require('ai');
 const { createWebSearchOrchestrator } = require('./web-search-orchestrator');
-const { streamChatCompletion } = require('./ai-provider-client');
+const { streamChatCompletion, generateChatCompletion } = require('./ai-provider-client');
+const { getGlobalTaskModel } = require('./global-settings-manager');
 const { createWebPageExtractor } = require('./web-page-extractor');
 const { createWebFetchTools } = require('./web-fetch-tool');
 const { WebFetchCache } = require('./web-fetch-cache');
@@ -1034,8 +1035,19 @@ class WorkflowManager {
 
     this.currentInteractionId = interaction?.id || null;
     this.broadcastInteraction('interaction-created', interaction);
+
+    const isChatAction = (templateId && this.db?.isChatTemplate?.(templateId)) ||
+      (templateName && String(templateName).trim().toLowerCase() === 'chat');
+    if (isChatAction && effectiveTurnIndex === 1) {
+      this.maybeGenerateChatTitle({
+        conversationId: effectiveConversationId,
+        promptText: effectivePromptText,
+        apiKey
+      });
+    }
+
     if (this.currentStreamTarget === 'review' && !this.reviewModeActive) {
-      this.showResponseReview('', templateName || this.currentTemplate?.name || 'Unknown Template');
+      this.showResponseReview('', interaction?.template_name || templateName || this.currentTemplate?.name || 'Unknown Template');
     }
 
     let lastError = null;
@@ -1784,6 +1796,95 @@ class WorkflowManager {
     this.mainWindow.show();
     this.mainWindow.setSkipTaskbar(false);
     this.mainWindow.focus();
+  }
+
+  /**
+   * Resolve electron app userData directory path.
+   * @returns {string}
+   */
+  getUserDataPath() {
+    try {
+      const { app } = require('electron');
+      if (app && typeof app.getPath === 'function') {
+        return app.getPath('userData');
+      }
+    } catch {
+      // Fallback for non-electron environment
+    }
+    return process.cwd();
+  }
+
+  /**
+   * Sanitize a raw generated chat title into clean plain text.
+   * @param {string} rawTitle
+   * @returns {string}
+   */
+  sanitizeGeneratedTitle(rawTitle) {
+    if (!rawTitle || typeof rawTitle !== 'string') return '';
+    let text = rawTitle.trim();
+    text = text.replace(/^["'`“”«»]+|["'`“”«»]+$/g, '').trim();
+    text = text.replace(/^(title\s*:\s*)/i, '').trim();
+    text = text.replace(/^["'`“”«»]+|["'`“”«»]+$/g, '').trim();
+    text = text.replace(/[\*\_~`]/g, '');
+    text = text.replace(/\s+/g, ' ').trim();
+    return text;
+  }
+
+  /**
+   * Asynchronously generate a chat title for turn 1 of a Chat conversation.
+   * @param {{conversationId: string, promptText: string, apiKey?: string}} params
+   * @returns {Promise<void>}
+   */
+  async maybeGenerateChatTitle({ conversationId, promptText, apiKey }) {
+    if (!conversationId || !promptText || typeof promptText !== 'string' || !promptText.trim()) {
+      return;
+    }
+
+    const userDataPath = this.getUserDataPath();
+    const titleModel = getGlobalTaskModel(userDataPath, 'title_generation');
+    if (!titleModel || typeof titleModel !== 'string' || !titleModel.trim()) {
+      return;
+    }
+
+    const effectiveApiKey = apiKey || this.getOpenRouterKey();
+    if (!effectiveApiKey) {
+      return;
+    }
+
+    const generateFn = this.aiProviderClient?.generateChatCompletion || generateChatCompletion;
+
+    Promise.resolve().then(async () => {
+      try {
+        const result = await generateFn({
+          apiKey: effectiveApiKey,
+          model: titleModel,
+          messages: [
+            {
+              role: 'system',
+              content: 'You are a chat title generator. Generate a concise, clear title (3 to 6 words) for the user conversation based on their prompt. Respond ONLY with the title text, with no quotation marks, markdown, or prefixes like "Title:".'
+            },
+            {
+              role: 'user',
+              content: promptText.trim()
+            }
+          ]
+        });
+
+        const rawTitle = typeof result?.text === 'string' ? result.text.trim() : '';
+        const cleanTitle = this.sanitizeGeneratedTitle(rawTitle);
+
+        if (cleanTitle && cleanTitle.length > 0) {
+          const updatedInteractions = this.db?.updateConversationTitle?.(conversationId, cleanTitle);
+          if (Array.isArray(updatedInteractions) && updatedInteractions.length > 0) {
+            for (const updated of updatedInteractions) {
+              this.broadcastInteraction('interaction-updated', updated);
+            }
+          }
+        }
+      } catch (error) {
+        // Keep default 'Chat' title on error per specifications
+      }
+    });
   }
 }
 

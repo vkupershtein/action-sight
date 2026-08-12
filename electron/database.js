@@ -381,8 +381,35 @@ class TemplateDatabase {
     return stmt.all();
   }
 
+  /**
+   * Resolve existing template_name (title) for a conversation.
+   * @param {string} conversationId
+   * @returns {string|null}
+   */
+  getConversationTitle(conversationId) {
+    if (!conversationId || typeof conversationId !== 'string') return null;
+    const stmt = this.db.prepare(`
+      SELECT template_name
+      FROM interactions
+      WHERE conversation_id = ? AND deleted_at IS NULL
+      ORDER BY turn_index ASC, id ASC
+      LIMIT 1
+    `);
+    const row = stmt.get(conversationId);
+    return row?.template_name ? String(row.template_name).trim() : null;
+  }
+
   addInteraction(interaction) {
     const timestamp = this.getCurrentTimestampIso();
+    const turnIndex = Number.isInteger(interaction.turn_index) && interaction.turn_index > 0 ? interaction.turn_index : 1;
+    let templateName = interaction.template_name ?? null;
+    if (interaction.conversation_id && turnIndex > 1) {
+      const existingTitle = this.getConversationTitle(interaction.conversation_id);
+      if (existingTitle && existingTitle.length > 0) {
+        templateName = existingTitle;
+      }
+    }
+
     const stmt = this.db.prepare(`
       INSERT INTO interactions (
         conversation_id,
@@ -405,9 +432,9 @@ class TemplateDatabase {
 
     const info = stmt.run(
       interaction.conversation_id ?? null,
-      Number.isInteger(interaction.turn_index) && interaction.turn_index > 0 ? interaction.turn_index : 1,
-      interaction.template_id ?? this.resolveTemplateIdForSync(interaction.template_name) ?? null,
-      interaction.template_name ?? null,
+      turnIndex,
+      interaction.template_id ?? this.resolveTemplateIdForSync(templateName) ?? null,
+      templateName,
       interaction.model,
       interaction.prompt_text,
       interaction.input_text ?? null,
@@ -463,6 +490,19 @@ class TemplateDatabase {
     const updated = this.getInteraction(id, { includeDeleted: true });
     this.emitMutationEvent('interaction', 'upsert', updated);
     return updated;
+  }
+
+  /**
+   * Update the template_name (conversation title) for all active turns in a conversation.
+   * @param {string} conversationId
+   * @param {string} title
+   * @returns {Array<object>}
+   */
+  updateConversationTitle(conversationId, title) {
+    if (!conversationId || typeof title !== 'string' || !title.trim()) return [];
+    const cleanTitle = title.trim();
+    const interactions = this.getInteractionsByConversationId(conversationId);
+    return interactions.map((item) => this.updateInteraction(item.id, { template_name: cleanTitle }));
   }
 
   getInteraction(id, options = {}) {
