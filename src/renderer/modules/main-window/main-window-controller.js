@@ -415,8 +415,13 @@ export class MainWindowController {
    */
   renderContextPanel() {
     const tool = this.getSelectedTool();
+    let displayName = tool ? String(tool.name || '') : 'Action';
+    if (this.state.detailTemplateName && typeof this.state.detailTemplateName === 'string' && this.state.detailTemplateName.trim().length > 0) {
+      displayName = this.state.detailTemplateName.trim();
+    }
+
     this.mainWindowRenderer.renderContextPanel({
-      name: tool ? String(tool.name || '') : 'Action',
+      name: displayName,
       prompt: tool ? String(tool.prompt || '').trim() : '',
       tags: tool ? this.buildToolFeatureTags(tool) : []
     });
@@ -1044,6 +1049,7 @@ export class MainWindowController {
     this.state.selectedHistoryConversationId = null;
     this.state.isInitialActionTurnPending = true;
     this.state.detailConversationId = '';
+    this.state.detailTemplateName = '';
     this.state.detailTurnIndex = 0;
     this.state.detailMessages = [];
     this.state.pendingRequestMessages = [];
@@ -1131,6 +1137,7 @@ export class MainWindowController {
     this.state.selectedHistoryConversationId = conversationId;
     this.state.isInitialActionTurnPending = false;
     this.state.detailConversationId = restored.state.detailConversationId;
+    this.state.detailTemplateName = restored.state.latest?.template_name || tool?.name || '';
     this.state.detailTurnIndex = restored.state.detailTurnIndex;
     this.state.detailMessages = restored.state.detailMessages;
     this.state.detailInitialInputSeed = restored.state.detailInitialInputSeed;
@@ -1497,6 +1504,10 @@ export class MainWindowController {
     }
 
     if (!this.upsertHistoryInteraction(interaction)) return;
+    if (interaction?.conversation_id && this.state.detailConversationId === interaction.conversation_id && interaction.template_name) {
+      this.state.detailTemplateName = interaction.template_name;
+      this.renderContextPanel();
+    }
     try {
       this.state.historyConversationsTotalCount = await window.electronAPI.getConversationsCount();
     } catch (error) {
@@ -1518,6 +1529,10 @@ export class MainWindowController {
     }
 
     if (!this.upsertHistoryInteraction(interaction)) return;
+    if (interaction?.conversation_id && this.state.detailConversationId === interaction.conversation_id && interaction.template_name) {
+      this.state.detailTemplateName = interaction.template_name;
+      this.renderContextPanel();
+    }
     try {
       this.state.historyConversationsTotalCount = await window.electronAPI.getConversationsCount();
     } catch (error) {
@@ -2023,6 +2038,10 @@ export class MainWindowController {
         this.state.detailTurnIndex = payload.turnIndex;
       }
       this.state.isInitialActionTurnPending = false;
+    }
+    if (payload?.templateName) {
+      this.state.detailTemplateName = String(payload.templateName);
+      this.renderContextPanel();
     }
     this.state.detailAttachments = (Array.isArray(payload?.initialSelectedAttachments) ? payload.initialSelectedAttachments : [])
       .map((item) => this.attachmentService.normalizeIncoming(item))

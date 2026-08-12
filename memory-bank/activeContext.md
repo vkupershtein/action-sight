@@ -13,11 +13,13 @@
 ## Active Task
 - [x] Integrate OpenRouter Whisper voice transcription input into the chat composer toolbar.
 - [x] Expand global settings JSON schema (`default_models` and `task_models`).
-- [x] Make audio transcription model configurable via `task_models.audio_transcription` in global settings rather than hardcoded.
-- [x] Run full test suite (100% pass, 121/121 tests).
+- [x] Make audio transcription model configurable via `task_models.audio_transcription` in global settings.
+- [x] Implement automatic background chat title generation for Chat action turn 1 using `task_models.title_generation`.
+- [x] Run full test suite (100% pass, 127/127 tests).
 
 ## Current Product State
 - **Stable Core**: Fully cross-platform on Windows and macOS. Direct streaming via OpenRouter and Vercel AI SDK.
+- **Automatic Chat Title Generation**: Background AI title generation for Chat action on turn 1 using `task_models.title_generation` from global settings with graceful fallback to `'Chat'` if missing or failed.
 - **Voice Input Subsystem**: Integration of OpenRouter voice transcription with native pulsing-red recording visualizer and inline text insertion. Dynamic task model resolution via global settings (`task_models.audio_transcription`).
 - **Unified Review Workspace**: Single-window chat/review surface with support for attachments, reasoning efforts, pre-send inputs, screenshot mode, web search, and safe web-page fetch (supporting HTML pages, PDFs, and images via OpenRouter vision) with embedded auth/consent fallback on allowed public hosts.
 - **YouTube Transcript Tool**: Model-facing `fetch_youtube_transcript` tool to download timing-normalized, clean Markdown transcripts for normal videos and Shorts.
