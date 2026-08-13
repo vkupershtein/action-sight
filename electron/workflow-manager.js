@@ -1825,7 +1825,7 @@ class WorkflowManager {
     text = text.replace(/^["'`“”«»]+|["'`“”«»]+$/g, '').trim();
     text = text.replace(/^(title\s*:\s*)/i, '').trim();
     text = text.replace(/^["'`“”«»]+|["'`“”«»]+$/g, '').trim();
-    text = text.replace(/[\*\_~`]/g, '');
+    text = text.replace(/[*_~`]/g, '');
     text = text.replace(/\s+/g, ' ').trim();
     return text;
   }
