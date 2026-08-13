@@ -17,7 +17,8 @@
 - [x] Implement automatic background chat title generation for Chat action turn 1 using `task_models.title_generation`.
 - [x] Separate generated conversation titles into dedicated `title` column on `interactions` table, preserving `template_name` as `'Chat'` to fix tool/capability loading and cloud sync.
 - [x] Omit `reasoning` request parameter when `reasoningEffort` is `'none'` to prevent API request failures on Gemini and Google provider models.
-- [x] Add package module manifest for renderer ES modules (`src/renderer/package.json`) and run full test suite (100% pass, 134/134 tests).
+- [x] Fix cross-device chat title synchronization by setting `last_modified_by` on local interaction updates, backfilling titles across turns during sync event replay, and adding fallback title resolution in conversation metadata queries.
+- [x] Add package module manifest for renderer ES modules (`src/renderer/package.json`) and run full test suite (100% pass, 135/135 tests).
 
 ## Current Product State
 - **Stable Core**: Fully cross-platform on Windows and macOS. Direct streaming via OpenRouter and Vercel AI SDK.

@@ -64,12 +64,14 @@
 - Exposed secure ArrayBuffer transcription bridging between HTML5 MediaRecorder in renderer and API requests in Electron main.
 - Expanded global settings JSON format (`default_models` and `task_models`) and added `getGlobalTaskModel` helper to dynamically resolve task-specific models (e.g. `audio_transcription`, `title_generation`) instead of hardcoding.
 
-### 7. Automatic Chat Title Generation
+### 7. Automatic Chat Title Generation & Sync
 - Added automatic background title generation strictly for the built-in Chat action on turn 1 (`turn_index === 1`).
 - Dynamically resolves model via `task_models.title_generation` in global settings downloaded from the settings repository.
 - Keeps default title as `'Chat'` gracefully if `task_models.title_generation` is missing or if the API call fails.
 - Sanitizes generated titles (3–6 words, stripping quotes, markdown formatting, and `"Title:"` prefixes).
-- Updates `template_name` for all interaction turns in SQLite (`interactions` table), refreshing FTS search indices and sync timestamps.
+- Updates `title` attribute for all interaction turns in SQLite (`interactions` table), preserving `template_name = 'Chat'`, refreshing FTS search indices, and setting `last_modified_by` to the local sync client ID to ensure local title modifications are exported during Google Drive cloud sync.
+- Enhanced `applyInteractionEvents` to backfill missing titles across turns of the same conversation during sync event replay.
+- Added fallback title resolution in `getConversationsMetadata` (`COALESCE` with earliest non-empty title) to ensure conversation titles display correctly in the history sidebar even if later turns were created prior to title sync.
 - Broadcasts real-time `interaction-updated` IPC events to update both sidebar history items and active conversation headers dynamically.
 
 
