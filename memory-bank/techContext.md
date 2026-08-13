@@ -93,7 +93,8 @@ CREATE TABLE interactions (
   conversation_id TEXT,                 -- Links turns in a thread
   turn_index INTEGER NOT NULL DEFAULT 1,
   template_id INTEGER,
-  template_name TEXT,
+  template_name TEXT,                   -- Reusable action name (e.g. 'Chat')
+  title TEXT DEFAULT NULL,              -- AI-generated conversation title
   model TEXT NOT NULL,
   prompt_text TEXT NOT NULL,
   input_text TEXT,

@@ -824,3 +824,40 @@ test('startup template-id backfill leaves unresolved Inline Action rows untouche
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('applyInteractionEvents preserves and syncs interaction title across devices', () => {
+  const { db, cleanup } = createTestDb();
+  try {
+    const timestamp = '2026-08-13T10:00:00.000Z';
+    db.insertSyncedInteraction({
+      conversation_id: 'conv-title-sync',
+      turn_index: 1,
+      template_name: 'Chat',
+      title: 'Synced Chat Title',
+      model: 'openrouter/auto',
+      prompt_text: 'hello world',
+      status: 'completed',
+      last_modified_by: 'client-1',
+      created_at: timestamp,
+      updated_at: timestamp
+    });
+
+    const exported = db.exportInteractionEventsSince(null);
+    assert.equal(exported.length, 1);
+    assert.equal(exported[0].data.template_name, 'Chat');
+    assert.equal(exported[0].data.title, 'Synced Chat Title');
+
+    const { db: db2, cleanup: cleanup2 } = createTestDb();
+    try {
+      db2.applyInteractionEvents(exported);
+      const turns = db2.getInteractionsByConversationId('conv-title-sync');
+      assert.equal(turns.length, 1);
+      assert.equal(turns[0].template_name, 'Chat');
+      assert.equal(turns[0].title, 'Synced Chat Title');
+    } finally {
+      cleanup2();
+    }
+  } finally {
+    cleanup();
+  }
+});

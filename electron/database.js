@@ -157,6 +157,7 @@ class TemplateDatabase {
         turn_index INTEGER NOT NULL DEFAULT 1,
         template_id INTEGER,
         template_name TEXT,
+        title TEXT DEFAULT NULL,
         model TEXT NOT NULL,
         prompt_text TEXT NOT NULL,
         input_text TEXT,
@@ -173,7 +174,9 @@ class TemplateDatabase {
     this.db.exec(createInteractionsSQL);
     this.ensureInteractionConversationColumns();
     this.ensureInteractionSyncColumns();
+    this.ensureInteractionTitleColumn();
     this.backfillLegacyInteractionConversations();
+    this.backfillLegacyInteractionTitles();
     this.ensureInteractionConversationIndex();
     this.ensureInteractionSearchSupport();
 
@@ -184,6 +187,7 @@ class TemplateDatabase {
         conversation_id,
         turn_index,
         template_name,
+        title,
         model,
         prompt_text,
         input_text,
@@ -382,31 +386,35 @@ class TemplateDatabase {
   }
 
   /**
-   * Resolve existing template_name (title) for a conversation.
+   * Resolve existing title for a conversation.
    * @param {string} conversationId
    * @returns {string|null}
    */
   getConversationTitle(conversationId) {
     if (!conversationId || typeof conversationId !== 'string') return null;
     const stmt = this.db.prepare(`
-      SELECT template_name
+      SELECT title, template_name
       FROM interactions
       WHERE conversation_id = ? AND deleted_at IS NULL
       ORDER BY turn_index ASC, id ASC
       LIMIT 1
     `);
     const row = stmt.get(conversationId);
-    return row?.template_name ? String(row.template_name).trim() : null;
+    if (row?.title && String(row.title).trim().length > 0) {
+      return String(row.title).trim();
+    }
+    return null;
   }
 
   addInteraction(interaction) {
     const timestamp = this.getCurrentTimestampIso();
     const turnIndex = Number.isInteger(interaction.turn_index) && interaction.turn_index > 0 ? interaction.turn_index : 1;
-    let templateName = interaction.template_name ?? null;
-    if (interaction.conversation_id && turnIndex > 1) {
+    const templateName = interaction.template_name ?? null;
+    let title = interaction.title ?? null;
+    if (interaction.conversation_id && turnIndex > 1 && (!title || !title.trim())) {
       const existingTitle = this.getConversationTitle(interaction.conversation_id);
       if (existingTitle && existingTitle.length > 0) {
-        templateName = existingTitle;
+        title = existingTitle;
       }
     }
 
@@ -416,6 +424,7 @@ class TemplateDatabase {
         turn_index,
         template_id,
         template_name,
+        title,
         model,
         prompt_text,
         input_text,
@@ -427,7 +436,7 @@ class TemplateDatabase {
         created_at,
         updated_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     const info = stmt.run(
@@ -435,6 +444,7 @@ class TemplateDatabase {
       turnIndex,
       interaction.template_id ?? this.resolveTemplateIdForSync(templateName) ?? null,
       templateName,
+      title,
       interaction.model,
       interaction.prompt_text,
       interaction.input_text ?? null,
@@ -463,6 +473,7 @@ class TemplateDatabase {
     const allowed = {
       template_id: 'template_id',
       template_name: 'template_name',
+      title: 'title',
       conversation_id: 'conversation_id',
       turn_index: 'turn_index',
       model: 'model',
@@ -493,7 +504,7 @@ class TemplateDatabase {
   }
 
   /**
-   * Update the template_name (conversation title) for all active turns in a conversation.
+   * Update the title for all active turns in a conversation.
    * @param {string} conversationId
    * @param {string} title
    * @returns {Array<object>}
@@ -502,7 +513,7 @@ class TemplateDatabase {
     if (!conversationId || typeof title !== 'string' || !title.trim()) return [];
     const cleanTitle = title.trim();
     const interactions = this.getInteractionsByConversationId(conversationId);
-    return interactions.map((item) => this.updateInteraction(item.id, { template_name: cleanTitle }));
+    return interactions.map((item) => this.updateInteraction(item.id, { title: cleanTitle }));
   }
 
   getInteraction(id, options = {}) {
@@ -563,6 +574,7 @@ class TemplateDatabase {
         turn_index,
         template_id,
         template_name,
+        title,
         model,
         prompt_text,
         input_text,
@@ -770,7 +782,8 @@ class TemplateDatabase {
     const stmt = this.db.prepare(`
       SELECT 
         i.conversation_id AS id,
-        i.template_name AS title,
+        i.title AS title,
+        i.template_name AS template_name,
         i.model AS model,
         COALESCE(i.updated_at, i.created_at) AS latest_time
       FROM interactions i
@@ -1740,6 +1753,41 @@ class TemplateDatabase {
     });
   }
 
+  /**
+   * Ensure title column exists on interactions.
+   * @returns {void}
+   */
+  ensureInteractionTitleColumn() {
+    const columns = this.db.prepare('PRAGMA table_info(interactions)').all();
+    const existing = new Set(columns.map((column) => column.name));
+
+    if (!existing.has('title')) {
+      this.db.exec('ALTER TABLE interactions ADD COLUMN title TEXT DEFAULT NULL');
+      console.log('[Database] Migration completed: added interactions.title');
+    }
+  }
+
+  backfillLegacyInteractionTitles() {
+    const templates = this.getAllTemplates();
+    const chatTemplate = templates.find((t) => this.isChatTemplate(t));
+    if (!chatTemplate) return;
+
+    const chatName = chatTemplate.name || 'Chat';
+    const chatId = chatTemplate.id;
+
+    // Only backfill legacy rows that specifically belong to the Chat action template,
+    // where title is NULL and template_name was previously mutated by title generation.
+    this.db.prepare(`
+      UPDATE interactions
+      SET title = template_name,
+          template_name = ?
+      WHERE title IS NULL
+        AND template_id = ?
+        AND template_name IS NOT NULL
+        AND LOWER(TRIM(template_name)) != LOWER(TRIM(?))
+    `).run(chatName, chatId, chatName);
+  }
+
   backfillLegacyInteractionConversations() {
     this.db.exec(`
       UPDATE interactions
@@ -1784,12 +1832,31 @@ class TemplateDatabase {
         prompt_text,
         response_text,
         template_name UNINDEXED,
+        title UNINDEXED,
         model UNINDEXED,
         content='interactions',
         content_rowid='id',
         tokenize='unicode61'
       )
     `);
+
+    const info = this.db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='interactions_fts'").get();
+    if (info && info.sql && !info.sql.includes('title')) {
+      this.db.exec('DROP TABLE IF EXISTS interactions_fts');
+      this.db.exec(`
+        CREATE VIRTUAL TABLE interactions_fts
+        USING fts5(
+          prompt_text,
+          response_text,
+          template_name UNINDEXED,
+          title UNINDEXED,
+          model UNINDEXED,
+          content='interactions',
+          content_rowid='id',
+          tokenize='unicode61'
+        )
+      `);
+    }
   }
 
   /**
@@ -1797,12 +1864,13 @@ class TemplateDatabase {
    * @returns {void}
    */
   ensureInteractionSearchInsertTrigger() {
+    this.db.exec('DROP TRIGGER IF EXISTS interactions_fts_ai');
     this.db.exec(`
-      CREATE TRIGGER IF NOT EXISTS interactions_fts_ai
+      CREATE TRIGGER interactions_fts_ai
       AFTER INSERT ON interactions
       BEGIN
-        INSERT INTO interactions_fts(rowid, prompt_text, response_text, template_name, model)
-        VALUES (NEW.id, COALESCE(NEW.prompt_text, ''), COALESCE(NEW.response_text, ''), COALESCE(NEW.template_name, ''), COALESCE(NEW.model, ''));
+        INSERT INTO interactions_fts(rowid, prompt_text, response_text, template_name, title, model)
+        VALUES (NEW.id, COALESCE(NEW.prompt_text, ''), COALESCE(NEW.response_text, ''), COALESCE(NEW.template_name, ''), COALESCE(NEW.title, ''), COALESCE(NEW.model, ''));
       END
     `);
   }
@@ -1812,12 +1880,13 @@ class TemplateDatabase {
    * @returns {void}
    */
   ensureInteractionSearchDeleteTrigger() {
+    this.db.exec('DROP TRIGGER IF EXISTS interactions_fts_ad');
     this.db.exec(`
-      CREATE TRIGGER IF NOT EXISTS interactions_fts_ad
+      CREATE TRIGGER interactions_fts_ad
       AFTER DELETE ON interactions
       BEGIN
-        INSERT INTO interactions_fts(interactions_fts, rowid, prompt_text, response_text, template_name, model)
-        VALUES('delete', OLD.id, COALESCE(OLD.prompt_text, ''), COALESCE(OLD.response_text, ''), COALESCE(OLD.template_name, ''), COALESCE(OLD.model, ''));
+        INSERT INTO interactions_fts(interactions_fts, rowid, prompt_text, response_text, template_name, title, model)
+        VALUES('delete', OLD.id, COALESCE(OLD.prompt_text, ''), COALESCE(OLD.response_text, ''), COALESCE(OLD.template_name, ''), COALESCE(OLD.title, ''), COALESCE(OLD.model, ''));
       END
     `);
   }
@@ -1833,21 +1902,21 @@ class TemplateDatabase {
 
     // Create BEFORE UPDATE trigger to remove the old index entries
     this.db.exec(`
-      CREATE TRIGGER IF NOT EXISTS interactions_fts_bu
-      BEFORE UPDATE OF prompt_text, response_text, template_name, model ON interactions
+      CREATE TRIGGER interactions_fts_bu
+      BEFORE UPDATE OF prompt_text, response_text, template_name, title, model ON interactions
       BEGIN
-        INSERT INTO interactions_fts(interactions_fts, rowid, prompt_text, response_text, template_name, model)
-        VALUES('delete', OLD.id, COALESCE(OLD.prompt_text, ''), COALESCE(OLD.response_text, ''), COALESCE(OLD.template_name, ''), COALESCE(OLD.model, ''));
+        INSERT INTO interactions_fts(interactions_fts, rowid, prompt_text, response_text, template_name, title, model)
+        VALUES('delete', OLD.id, COALESCE(OLD.prompt_text, ''), COALESCE(OLD.response_text, ''), COALESCE(OLD.template_name, ''), COALESCE(OLD.title, ''), COALESCE(OLD.model, ''));
       END
     `);
 
     // Create AFTER UPDATE trigger to insert the new index entries
     this.db.exec(`
-      CREATE TRIGGER IF NOT EXISTS interactions_fts_au
-      AFTER UPDATE OF prompt_text, response_text, template_name, model ON interactions
+      CREATE TRIGGER interactions_fts_au
+      AFTER UPDATE OF prompt_text, response_text, template_name, title, model ON interactions
       BEGIN
-        INSERT INTO interactions_fts(rowid, prompt_text, response_text, template_name, model)
-        VALUES (NEW.id, COALESCE(NEW.prompt_text, ''), COALESCE(NEW.response_text, ''), COALESCE(NEW.template_name, ''), COALESCE(NEW.model, ''));
+        INSERT INTO interactions_fts(rowid, prompt_text, response_text, template_name, title, model)
+        VALUES (NEW.id, COALESCE(NEW.prompt_text, ''), COALESCE(NEW.response_text, ''), COALESCE(NEW.template_name, ''), COALESCE(NEW.title, ''), COALESCE(NEW.model, ''));
       END
     `);
   }
@@ -2330,6 +2399,7 @@ class TemplateDatabase {
       conversation_id: this.normalizeOptionalString(row?.conversation_id),
       turn_index: Number(row?.turn_index),
       template_name: this.normalizeOptionalString(row?.template_name),
+      title: this.normalizeOptionalString(row?.title),
       model: typeof row?.model === 'string' ? row.model : '',
       prompt_text: typeof row?.prompt_text === 'string' ? row.prompt_text : '',
       input_text: this.normalizeOptionalString(row?.input_text),
@@ -2365,19 +2435,18 @@ class TemplateDatabase {
    * @returns {boolean}
    */
   shouldApplyRemoteRecord(localRow, remoteRow) {
-    const localUpdatedAt = this.parseTimestampToMillis(localRow?.updated_at);
-    const remoteUpdatedAt = this.parseTimestampToMillis(remoteRow?.updated_at);
-    const safeLocal = Number.isNaN(localUpdatedAt) ? 0 : localUpdatedAt;
-    const safeRemote = Number.isNaN(remoteUpdatedAt) ? 0 : remoteUpdatedAt;
-    if (safeRemote > safeLocal) return true;
-    if (safeRemote < safeLocal) return false;
+    const localMillis = this.parseTimestampToMillis(localRow?.updated_at);
+    const remoteMillis = this.parseTimestampToMillis(remoteRow?.updated_at);
 
-    const localDeleted = Boolean(localRow?.deleted_at);
-    const remoteDeleted = Boolean(remoteRow?.deleted_at);
-    if (remoteDeleted !== localDeleted) {
-      return remoteDeleted;
-    }
-    return true;
+    if (Number.isNaN(remoteMillis)) return false;
+    if (Number.isNaN(localMillis)) return true;
+
+    if (remoteMillis > localMillis) return true;
+    if (remoteMillis < localMillis) return false;
+
+    const localClient = String(localRow?.last_modified_by || '');
+    const remoteClient = String(remoteRow?.last_modified_by || '');
+    return remoteClient.localeCompare(localClient) > 0;
   }
 
   /**
@@ -2469,6 +2538,7 @@ class TemplateDatabase {
         turn_index,
         template_id,
         template_name,
+        title,
         model,
         prompt_text,
         input_text,
@@ -2480,13 +2550,14 @@ class TemplateDatabase {
         created_at,
         updated_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     const info = stmt.run(
       row.conversation_id,
       row.turn_index,
       templateId,
       row.template_name,
+      row.title ?? null,
       row.model,
       row.prompt_text,
       row.input_text,
@@ -2511,7 +2582,7 @@ class TemplateDatabase {
     const templateId = this.resolveTemplateIdForSync(row.template_name);
     const stmt = this.db.prepare(`
       UPDATE interactions
-      SET conversation_id = ?, turn_index = ?, template_id = ?, template_name = ?, model = ?, prompt_text = ?, input_text = ?, response_text = ?, status = ?, error = ?, deleted_at = ?, last_modified_by = ?, created_at = ?, updated_at = ?
+      SET conversation_id = ?, turn_index = ?, template_id = ?, template_name = ?, title = ?, model = ?, prompt_text = ?, input_text = ?, response_text = ?, status = ?, error = ?, deleted_at = ?, last_modified_by = ?, created_at = ?, updated_at = ?
       WHERE id = ?
     `);
     stmt.run(
@@ -2519,6 +2590,7 @@ class TemplateDatabase {
       row.turn_index,
       templateId,
       row.template_name,
+      row.title ?? null,
       row.model,
       row.prompt_text,
       row.input_text,
@@ -2584,6 +2656,7 @@ class TemplateDatabase {
       timestamp: this.normalizeOptionalTimestamp(row.updated_at) || this.getCurrentTimestampIso(),
       data: {
         template_name: row.template_name ?? null,
+        title: row.title ?? null,
         model: row.model,
         prompt_text: row.prompt_text,
         input_text: row.input_text ?? null,
