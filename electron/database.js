@@ -395,7 +395,10 @@ class TemplateDatabase {
     const stmt = this.db.prepare(`
       SELECT title, template_name
       FROM interactions
-      WHERE conversation_id = ? AND deleted_at IS NULL
+      WHERE conversation_id = ?
+        AND deleted_at IS NULL
+        AND title IS NOT NULL
+        AND TRIM(title) != ''
       ORDER BY turn_index ASC, id ASC
       LIMIT 1
     `);
@@ -462,6 +465,12 @@ class TemplateDatabase {
     return created;
   }
 
+  /**
+   * Update one existing interaction row by ID.
+   * @param {number} id
+   * @param {object} updates
+   * @returns {object}
+   */
   updateInteraction(id, updates) {
     const fields = [];
     const values = [];
@@ -469,6 +478,10 @@ class TemplateDatabase {
       ...updates,
       updated_at: this.normalizeOptionalTimestamp(updates?.updated_at) || this.getCurrentTimestampIso()
     };
+
+    if (!('last_modified_by' in updates) && !this.syncActive) {
+      nextUpdates.last_modified_by = this.getSyncClientId();
+    }
 
     const allowed = {
       template_id: 'template_id',
@@ -782,7 +795,19 @@ class TemplateDatabase {
     const stmt = this.db.prepare(`
       SELECT 
         i.conversation_id AS id,
-        i.title AS title,
+        COALESCE(
+          i.title,
+          (
+            SELECT title 
+            FROM interactions 
+            WHERE conversation_id = i.conversation_id 
+              AND deleted_at IS NULL
+              AND title IS NOT NULL 
+              AND TRIM(title) != ''
+            ORDER BY turn_index ASC, id ASC
+            LIMIT 1
+          )
+        ) AS title,
         i.template_name AS template_name,
         i.model AS model,
         COALESCE(i.updated_at, i.created_at) AS latest_time
@@ -2706,6 +2731,15 @@ class TemplateDatabase {
           } else {
             const newId = this.insertSyncedInteraction(normalized);
             interactionMap.set(key, { id: newId, ...normalized });
+          }
+
+          if (normalized.title && normalized.conversation_id) {
+            this.db.prepare(`
+              UPDATE interactions
+              SET title = ?
+              WHERE conversation_id = ?
+                AND (title IS NULL OR TRIM(title) = '')
+            `).run(normalized.title, normalized.conversation_id);
           }
           appliedCount++;
         });

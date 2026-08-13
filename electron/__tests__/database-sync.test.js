@@ -861,3 +861,61 @@ test('applyInteractionEvents preserves and syncs interaction title across device
     cleanup();
   }
 });
+
+test('local title update on synced interaction updates last_modified_by and exports to other devices', () => {
+  const { db: db1, cleanup: cleanup1 } = createTestDb();
+  const { db: db2, cleanup: cleanup2 } = createTestDb();
+  try {
+    db1.setSyncClientId('client-1');
+    db2.setSyncClientId('client-2');
+
+    db1.addInteraction({
+      conversation_id: 'conv-cross-title',
+      turn_index: 1,
+      template_name: 'Chat',
+      model: 'openrouter/auto',
+      prompt_text: 'What is relativity?',
+      status: 'completed'
+    });
+
+    const eventsFromDevice1 = db1.exportInteractionEventsSince(null, 'client-1');
+    assert.equal(eventsFromDevice1.length, 1);
+    assert.equal(eventsFromDevice1[0].data.title, null);
+
+    db2.applyInteractionEvents(eventsFromDevice1);
+
+    db2.addInteraction({
+      conversation_id: 'conv-cross-title',
+      turn_index: 2,
+      template_name: 'Chat',
+      model: 'openrouter/auto',
+      prompt_text: 'Tell me more',
+      status: 'completed'
+    });
+
+    db2.updateConversationTitle('conv-cross-title', 'Physics Discussion');
+
+    const metaDevice2 = db2.getConversationsMetadata(10, 0);
+    assert.equal(metaDevice2.length, 1);
+    assert.equal(metaDevice2[0].title, 'Physics Discussion');
+
+    const eventsFromDevice2 = db2.exportInteractionEventsSince(null, 'client-2');
+    assert.equal(eventsFromDevice2.length >= 1, true);
+
+    const titleEvent = eventsFromDevice2.find((evt) => evt.turn_index === 1 && evt.data.title === 'Physics Discussion');
+    assert.notEqual(titleEvent, undefined);
+    assert.equal(titleEvent.data.last_modified_by, 'client-2');
+
+    db1.applyInteractionEvents(eventsFromDevice2);
+
+    const turnsOnDevice1 = db1.getInteractionsByConversationId('conv-cross-title');
+    assert.equal(turnsOnDevice1[0].title, 'Physics Discussion');
+
+    const metaDevice1 = db1.getConversationsMetadata(10, 0);
+    assert.equal(metaDevice1.length, 1);
+    assert.equal(metaDevice1[0].title, 'Physics Discussion');
+  } finally {
+    cleanup1();
+    cleanup2();
+  }
+});
