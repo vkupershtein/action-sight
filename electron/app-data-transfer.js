@@ -315,6 +315,7 @@ class AppDataTransferService {
       turn_index: turnIndex,
       template_id: this.normalizeOptionalInteger(item.template_id),
       template_name: this.normalizeOptionalString(item.template_name),
+      title: this.normalizeOptionalString(item.title),
       model,
       prompt_text: promptText,
       input_text: this.normalizeOptionalString(item.input_text),
@@ -354,6 +355,7 @@ class AppDataTransferService {
   buildInteractionContentSignature(interaction) {
     return [
       this.normalizeComparableText(interaction?.template_name),
+      this.normalizeComparableText(interaction?.title),
       this.normalizeComparableText(interaction?.model),
       this.normalizeComparableText(interaction?.prompt_text),
       this.normalizeComparableText(interaction?.input_text),

@@ -15,12 +15,13 @@
 - [x] Expand global settings JSON schema (`default_models` and `task_models`).
 - [x] Make audio transcription model configurable via `task_models.audio_transcription` in global settings.
 - [x] Implement automatic background chat title generation for Chat action turn 1 using `task_models.title_generation`.
+- [x] Separate generated conversation titles into dedicated `title` column on `interactions` table, preserving `template_name` as `'Chat'` to fix tool/capability loading and cloud sync.
 - [x] Omit `reasoning` request parameter when `reasoningEffort` is `'none'` to prevent API request failures on Gemini and Google provider models.
-- [x] Add package module manifest for renderer ES modules (`src/renderer/package.json`) and fix test suite execution (100% pass, 132/132 tests, 0 lint errors).
+- [x] Add package module manifest for renderer ES modules (`src/renderer/package.json`) and run full test suite (100% pass, 134/134 tests).
 
 ## Current Product State
 - **Stable Core**: Fully cross-platform on Windows and macOS. Direct streaming via OpenRouter and Vercel AI SDK.
-- **Automatic Chat Title Generation**: Background AI title generation for Chat action on turn 1 using `task_models.title_generation` from global settings with graceful fallback to `'Chat'` if missing or failed.
+- **Automatic Chat Title Generation**: Background AI title generation for Chat action on turn 1 using `task_models.title_generation` from global settings with dedicated `title` attribute storage, preserving `template_name = 'Chat'` for capability loading and fallback UI rendering.
 - **Voice Input Subsystem**: Integration of OpenRouter voice transcription with native pulsing-red recording visualizer and inline text insertion. Dynamic task model resolution via global settings (`task_models.audio_transcription`).
 - **Unified Review Workspace**: Single-window chat/review surface with support for attachments, reasoning efforts, pre-send inputs, screenshot mode, web search, and safe web-page fetch (supporting HTML pages, PDFs, and images via OpenRouter vision) with embedded auth/consent fallback on allowed public hosts.
 - **YouTube Transcript Tool**: Model-facing `fetch_youtube_transcript` tool to download timing-normalized, clean Markdown transcripts for normal videos and Shorts.

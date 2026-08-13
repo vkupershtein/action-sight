@@ -623,7 +623,7 @@ export class MainWindowController {
    */
   renderHistoryRail() {
     const items = this.state.historyConversations.map((conversation) => {
-      const title = String(conversation?.latest?.template_name || '').trim() || 'Untitled Chat';
+      const title = String(conversation?.latest?.title || conversation?.latest?.template_name || '').trim() || 'Untitled Chat';
       const date = conversation?.latest?.updated_at || conversation?.latest?.created_at || '';
       const dateText = this.formatHistoryRailTimestamp(date);
       const modelText = String(conversation?.latest?.model || '').trim() || 'Unknown model';
@@ -1408,7 +1408,8 @@ export class MainWindowController {
           id: m.id,
           turns: [],
           latest: {
-            template_name: m.title,
+            title: m.title,
+            template_name: m.template_name,
             model: m.model,
             created_at: m.latest_time,
             updated_at: m.latest_time
@@ -1463,7 +1464,8 @@ export class MainWindowController {
             id: m.id,
             turns: [],
             latest: {
-              template_name: m.title,
+              title: m.title,
+              template_name: m.template_name,
               model: m.model,
               created_at: m.latest_time,
               updated_at: m.latest_time
@@ -1504,8 +1506,8 @@ export class MainWindowController {
     }
 
     if (!this.upsertHistoryInteraction(interaction)) return;
-    if (interaction?.conversation_id && this.state.detailConversationId === interaction.conversation_id && interaction.template_name) {
-      this.state.detailTemplateName = interaction.template_name;
+    if (interaction?.conversation_id && this.state.detailConversationId === interaction.conversation_id && (interaction.title || interaction.template_name)) {
+      this.state.detailTemplateName = interaction.title || interaction.template_name;
       this.renderContextPanel();
     }
     try {
@@ -1529,8 +1531,8 @@ export class MainWindowController {
     }
 
     if (!this.upsertHistoryInteraction(interaction)) return;
-    if (interaction?.conversation_id && this.state.detailConversationId === interaction.conversation_id && interaction.template_name) {
-      this.state.detailTemplateName = interaction.template_name;
+    if (interaction?.conversation_id && this.state.detailConversationId === interaction.conversation_id && (interaction.title || interaction.template_name)) {
+      this.state.detailTemplateName = interaction.title || interaction.template_name;
       this.renderContextPanel();
     }
     try {
