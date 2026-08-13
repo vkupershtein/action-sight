@@ -8,7 +8,7 @@
 - Expanding web fetch capabilities to automatically detect and extract PDF and image file URLs using OpenRouter multimodal vision.
 - Verifying packaged macOS application functionality, including Keychain secure storage permissions and Accessibility assistive automation permissions.
 
-**Last Updated**: August 12, 2026
+**Last Updated**: August 13, 2026
 
 ## Active Task
 - [x] Integrate OpenRouter Whisper voice transcription input into the chat composer toolbar.
@@ -16,7 +16,7 @@
 - [x] Make audio transcription model configurable via `task_models.audio_transcription` in global settings.
 - [x] Implement automatic background chat title generation for Chat action turn 1 using `task_models.title_generation`.
 - [x] Omit `reasoning` request parameter when `reasoningEffort` is `'none'` to prevent API request failures on Gemini and Google provider models.
-- [x] Run full test suite (100% pass, 128/128 tests).
+- [x] Add package module manifest for renderer ES modules (`src/renderer/package.json`) and fix test suite execution (100% pass, 132/132 tests, 0 lint errors).
 
 ## Current Product State
 - **Stable Core**: Fully cross-platform on Windows and macOS. Direct streaming via OpenRouter and Vercel AI SDK.

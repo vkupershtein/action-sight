@@ -28,7 +28,7 @@ function escapeCustomXmlTagsOutsideCode(markdownText) {
     return `__PROTECTED_MARKDOWN_CODE_${protectedCodeBlocks.length - 1}__`;
   });
 
-  const escapedText = textWithPlaceholders.replace(/<\/?([a-zA-Z0-9_\-]+)(?:\s+[^>]*)?\/?>/g, (match, tagName) => {
+  const escapedText = textWithPlaceholders.replace(/<\/?([a-zA-Z0-9_-]+)(?:\s+[^>]*)?\/?>/g, (match, tagName) => {
     if (STANDARD_HTML_TAGS.has(tagName.toLowerCase())) {
       return match;
     }
