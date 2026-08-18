@@ -206,12 +206,18 @@ export class MainWindowEventBinder {
         void deps.openSettingsModal();
       });
 
+      const licenseStatusPill = this.documentRef.getElementById('licenseStatusPill');
+
       this._listen(syncStatusPill, 'click', () => {
         void deps.openSettingsModal({ section: 'cloud-sync' });
       });
 
       this._listen(connectStatusPill, 'click', () => {
         void deps.openSettingsModal({ section: 'openrouter' });
+      });
+
+      this._listen(licenseStatusPill, 'click', () => {
+        void deps.openSettingsModal({ section: 'licensing' });
       });
 
       this._listen(themeToggleBtn, 'click', () => {

@@ -1,4 +1,4 @@
-﻿// Settings modal management
+// Settings modal management
 
 import { getDomElements } from '../dom.js';
 import {
@@ -236,6 +236,7 @@ export function closeSettingsModal() {
   resetSettingsHistoryCleanupConfirmationState();
   setSettingsHistoryCleanupStatus('', 'info');
   setSyncOverlayVisible(false);
+  window.dispatchEvent(new CustomEvent('licensing-status-changed'));
 }
 
 /**
@@ -274,7 +275,126 @@ async function loadLlmSettings() {
   await refreshAppThemeSetting();
   await refreshOpenRouterAuthStatus();
   await refreshSyncStatus();
+  await refreshLicensingStatus();
   await refreshProviderModelOverridesSection();
+}
+
+/**
+ * Refresh licensing status UI from main process.
+ * @returns {Promise<void>}
+ */
+async function refreshLicensingStatus() {
+  const dom = getDomElements();
+  if (!dom.licensingBadge) return;
+
+  try {
+    const status = await window.electronAPI.getLicensingStatus();
+    applyLicensingStatusToUi(status);
+  } catch (error) {
+    applyLicensingStatusToUi({
+      isLicensed: false,
+      isMajorVersionMatch: false,
+      trialStatus: { isTrial: false, daysRemaining: 0, expired: true }
+    });
+  }
+}
+
+/**
+ * Apply licensing status payload to settings UI.
+ * @param {object} status 
+ * @returns {void}
+ */
+function applyLicensingStatusToUi(status) {
+  const dom = getDomElements();
+  if (!dom.licensingBadge) return;
+
+  const isLicensed = Boolean(status?.isLicensed);
+  const isMatch = Boolean(status?.isMajorVersionMatch);
+  const licenseData = status?.licenseData;
+  const trial = status?.trialStatus || {};
+  const appMajor = status?.appMajorVersion || 1;
+
+  if (isLicensed) {
+    if (isMatch) {
+      dom.licensingBadge.textContent = `Licensed for PromptCatcher v${appMajor} (Active on 2 devices limit).`;
+      dom.licensingBadge.className = 'settings-status settings-status-success';
+      if (dom.deactivateLicenseBtn) dom.deactivateLicenseBtn.style.display = 'inline-flex';
+      if (dom.buyLicenseLink) dom.buyLicenseLink.style.display = 'none';
+      if (dom.licenseKeyInput) dom.licenseKeyInput.value = licenseData?.key || '';
+    } else {
+      dom.licensingBadge.textContent = `Licensed for PromptCatcher v${licenseData?.majorVersion || 1}. Upgrade to v${appMajor} for 50% off.`;
+      dom.licensingBadge.className = 'settings-status settings-status-info';
+      if (dom.deactivateLicenseBtn) dom.deactivateLicenseBtn.style.display = 'inline-flex';
+      if (dom.buyLicenseLink) {
+        dom.buyLicenseLink.href = status?.upgradeDiscountUrl || 'https://polar.sh';
+        dom.buyLicenseLink.textContent = `Upgrade to v${appMajor} (50% Off)`;
+        dom.buyLicenseLink.style.display = 'inline-flex';
+      }
+    }
+  } else {
+    if (dom.deactivateLicenseBtn) dom.deactivateLicenseBtn.style.display = 'none';
+    if (dom.buyLicenseLink) {
+      dom.buyLicenseLink.href = status?.buyCheckoutUrl || 'https://polar.sh';
+      dom.buyLicenseLink.textContent = 'Get License';
+      dom.buyLicenseLink.style.display = 'inline-flex';
+    }
+
+    if (trial.isTrial) {
+      dom.licensingBadge.textContent = `Free Trial Active: ${trial.daysRemaining} ${trial.daysRemaining === 1 ? 'day' : 'days'} remaining.`;
+      dom.licensingBadge.className = 'settings-status settings-status-info';
+    } else {
+      dom.licensingBadge.textContent = 'Free Trial Expired. Please enter a license key to continue.';
+      dom.licensingBadge.className = 'settings-status settings-status-error';
+    }
+  }
+}
+
+/**
+ * Handle license key activation button click.
+ * @returns {Promise<void>}
+ */
+async function handleActivateLicense() {
+  const dom = getDomElements();
+  if (!dom.licenseKeyInput || !dom.activateLicenseBtn) return;
+
+  const key = String(dom.licenseKeyInput.value || '').trim();
+  if (!key) {
+    showNotification('Please enter a license key.', 'error');
+    return;
+  }
+
+  dom.activateLicenseBtn.disabled = true;
+  dom.activateLicenseBtn.textContent = 'Activating...';
+
+  try {
+    const result = await window.electronAPI.activateLicenseKey(key);
+    if (!result?.success) {
+      showNotification(result?.error || 'License key activation failed.', 'error');
+    } else {
+      showNotification('License key activated successfully!', 'success');
+    }
+  } finally {
+    dom.activateLicenseBtn.disabled = false;
+    dom.activateLicenseBtn.textContent = 'Activate';
+    await refreshLicensingStatus();
+    window.dispatchEvent(new CustomEvent('licensing-status-changed'));
+  }
+}
+
+/**
+ * Handle license deactivation.
+ * @returns {Promise<void>}
+ */
+async function handleDeactivateLicense() {
+  const dom = getDomElements();
+  try {
+    await window.electronAPI.deactivateLicenseKey();
+    if (dom.licenseKeyInput) dom.licenseKeyInput.value = '';
+    showNotification('License key deactivated.', 'info');
+  } finally {
+    await refreshLicensingStatus();
+    window.dispatchEvent(new CustomEvent('licensing-status-changed'));
+  }
 }
 
 /**
@@ -1551,6 +1671,12 @@ export function setupSettingsModalListeners() {
   });
   dom.runGoogleSyncNowBtn?.addEventListener('click', () => {
     void handleRunGoogleSyncNow();
+  });
+  dom.activateLicenseBtn?.addEventListener('click', () => {
+    void handleActivateLicense();
+  });
+  dom.deactivateLicenseBtn?.addEventListener('click', () => {
+    void handleDeactivateLicense();
   });
 
   if (!authStatusListenerAttached) {

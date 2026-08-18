@@ -11,6 +11,7 @@
         <button class="settings-nav-item" type="button" data-settings-nav-target="appearance">Appearance</button>
         <button class="settings-nav-item" type="button" data-settings-nav-target="openrouter">OpenRouter</button>
         <button class="settings-nav-item" type="button" data-settings-nav-target="cloud-sync">Cloud Sync</button>
+        <button class="settings-nav-item" type="button" data-settings-nav-target="licensing">License & Trial</button>
         <button class="settings-nav-item" type="button" data-settings-nav-target="llm">LLM Parameters</button>
         <button class="settings-nav-item" type="button" data-settings-nav-target="provider-models">Provider Models</button>
         <button class="settings-nav-item" type="button" data-settings-nav-target="data-transfer">Import / Export</button>
@@ -81,6 +82,25 @@
           </div>
           <div id="googleSyncStatus" class="settings-status settings-status-info">Checking sync status...</div>
           <pre id="googleSyncDetails" class="settings-data-transfer-result" style="display:none;"></pre>
+        </div>
+        <div class="settings-section" data-settings-section="licensing">
+          <h4>License & Trial</h4>
+          <p class="settings-description">Manage your perpetual license key and trial status.</p>
+          <div id="licensingStatusContainer" class="licensing-status-container">
+            <div id="licensingBadge" class="settings-status settings-status-info">Checking license status...</div>
+          </div>
+          <div class="form-group" style="margin-top: 12px;">
+            <label for="licenseKeyInput">License Key:</label>
+            <div class="hotkey-input-container">
+              <input type="text" id="licenseKeyInput" placeholder="PC1-XXXX-XXXX-XXXX">
+              <button id="activateLicenseBtn" class="btn btn-primary" type="button">Activate</button>
+            </div>
+            <small id="licenseKeyHint" class="hotkey-hint">Enter the license key issued by Polar.sh.</small>
+          </div>
+          <div id="licensingActionsRow" class="form-actions" style="margin-top: 12px;">
+            <button id="deactivateLicenseBtn" class="btn btn-secondary" type="button" style="display: none;">Deactivate Key</button>
+            <a id="buyLicenseLink" href="https://polar.sh" target="_blank" class="btn btn-secondary" style="text-decoration: none; display: inline-flex; align-items: center; justify-content: center;">Get License</a>
+          </div>
         </div>
         <div class="settings-section" data-settings-section="llm">
           <h4>LLM Parameters</h4>

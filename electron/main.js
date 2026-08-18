@@ -48,6 +48,11 @@ const {
   setAppTheme,
   initializeAppThemeSetting
 } = require('./ui-theme-settings');
+const {
+  getLicensingState,
+  activatePolarLicense,
+  deactivatePolarLicense
+} = require('./license-manager');
 
 if (require('electron-squirrel-startup')) app.quit();
 
@@ -1761,6 +1766,28 @@ ipcMain.handle('sync-run-now', async () => {
   } catch (error) {
     return { success: false, error: error?.message || 'Sync failed.' };
   }
+});
+
+ipcMain.handle('get-licensing-status', async () => {
+  if (!db) {
+    return { isLicensed: false, isMajorVersionMatch: false, trialStatus: { isTrial: true, daysRemaining: 14, expired: false } };
+  }
+  return getLicensingState(db);
+});
+
+ipcMain.handle('activate-license-key', async (_event, key) => {
+  if (!db) {
+    return { success: false, error: 'Database is not initialized.' };
+  }
+  return await activatePolarLicense(db, key);
+});
+
+ipcMain.handle('deactivate-license-key', async () => {
+  if (!db) {
+    return { success: false, error: 'Database is not initialized.' };
+  }
+  deactivatePolarLicense(db);
+  return { success: true };
 });
 
 ipcMain.handle('get-launch-at-login', async () => {

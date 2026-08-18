@@ -19,6 +19,9 @@
 - [x] Omit `reasoning` request parameter when `reasoningEffort` is `'none'` to prevent API request failures on Gemini and Google provider models.
 - [x] Fix cross-device chat title synchronization by setting `last_modified_by` on local interaction updates, backfilling titles across turns during sync event replay, and adding fallback title resolution in conversation metadata queries.
 - [x] Add package module manifest for renderer ES modules (`src/renderer/package.json`) and run full test suite (100% pass, 135/135 tests).
+- [x] Designed Polar.sh Merchant of Record licensing architecture & implementation roadmap (`memory-bank/licensingSpec.md`).
+- [x] Implemented Polar.sh licensing & local 14-day trial subsystem (`electron/license-config.js`, `electron/machine-id.js`, `electron/trial-manager.js`, `electron/license-manager.js`, settings UI, 100% test pass).
+- [x] Fixed startup freeze by adding 3s `AbortSignal.timeout` to startup network requests (`downloadGlobalSettings` & `fetchModels`) and adding a main menubar `licenseStatusPill` header chip that reflects live trial/license status.
 
 ## Current Product State
 - **Stable Core**: Fully cross-platform on Windows and macOS. Direct streaming via OpenRouter and Vercel AI SDK.
