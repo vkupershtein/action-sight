@@ -19,6 +19,11 @@ if (fs.existsSync(globalSettingsConfigPath)) {
   extraResources.push(globalSettingsConfigPath);
 }
 
+const polarConfigPath = path.join(process.cwd(), 'build', 'polar-config.json');
+if (fs.existsSync(polarConfigPath)) {
+  extraResources.push(polarConfigPath);
+}
+
 module.exports = {
   packagerConfig: {
     asar: true,

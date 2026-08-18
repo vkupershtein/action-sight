@@ -81,6 +81,7 @@ async function fetchModels(apiKey) {
 
   const response = await fetch(MODELS_URL, {
     method: 'GET',
+    signal: AbortSignal.timeout(3000),
     headers: {
       Authorization: `Bearer ${apiKey}`,
       'Content-Type': 'application/json'

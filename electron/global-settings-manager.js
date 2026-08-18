@@ -63,6 +63,7 @@ async function downloadGlobalSettings(db, userDataPath) {
   try {
     const response = await fetch(url, {
       method: 'GET',
+      signal: AbortSignal.timeout(3000),
       headers: {
         'Accept': 'application/json',
         'Cache-Control': 'no-cache'
