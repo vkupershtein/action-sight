@@ -22,6 +22,7 @@
 - [x] Designed Polar.sh Merchant of Record licensing architecture & implementation roadmap (`memory-bank/licensingSpec.md`).
 - [x] Implemented Polar.sh licensing & local 14-day trial subsystem (`electron/license-config.js`, `electron/machine-id.js`, `electron/trial-manager.js`, `electron/license-manager.js`, settings UI, 100% test pass).
 - [x] Unified "Web Access" tool in UI: Consolidated separate "Web Search" and "Web Fetch" controls into a single "Web Access" toggle across composer toolbar, action creation/edit modal, and action context chips. Internal flags (`enable_web_search` and `enable_web_fetch`) are synchronized simultaneously while preserving internal tool execution separation.
+- [x] Reset application public versioning to 1.0.1 across package.json, package-lock.json, and memory-bank documentation to align frontend UI display, OS installer metadata, Polar licensing checks, and auto-updater.
 
 ## Current Product State
 - **Stable Core**: Fully cross-platform on Windows and macOS. Direct streaming via OpenRouter and Vercel AI SDK.
