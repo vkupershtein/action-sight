@@ -63,7 +63,9 @@ const POLAR_CONFIG = {
   apiBase: process.env.POLAR_API_BASE || (IS_SANDBOX ? 'https://sandbox-api.polar.sh/v1' : 'https://api.polar.sh/v1'),
   checkoutBase: process.env.POLAR_CHECKOUT_BASE || (IS_SANDBOX ? 'https://sandbox.polar.sh' : 'https://polar.sh'),
   checkoutUrl: process.env.POLAR_CHECKOUT_URL || embedded.checkoutUrl || (IS_SANDBOX ? 'https://sandbox.polar.sh' : 'https://polar.sh'),
-  organizationId: process.env.POLAR_ORGANIZATION_ID || embedded.organizationId || (IS_SANDBOX ? 'sandbox-org' : 'prod-org')
+  organizationId: process.env.POLAR_ORGANIZATION_ID || embedded.organizationId || (IS_SANDBOX ? 'sandbox-org' : 'prod-org'),
+  validationIntervalMs: 24 * 60 * 60 * 1000,
+  offlineGracePeriodDays: 3
 };
 
 module.exports = {

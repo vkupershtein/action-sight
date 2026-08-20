@@ -102,14 +102,12 @@ async function activatePolarLicense(db, licenseKey) {
       return { success: false, error: `HTTP ${response.status}: ${detailStr}` };
     }
 
-    const keyPrefix = cleanKey.substring(0, 3).toUpperCase();
-    const majorVersion = keyPrefix.includes('PC2') ? 2 : getAppMajorVersion();
-
     const licensePayload = {
       key: cleanKey,
       activationId: data.id || data.activation_id || null,
-      majorVersion,
       validatedAt: new Date().toISOString(),
+      expiresAt: data.expires_at || data.license_key?.expires_at || null,
+      status: data.status || 'active',
       customerEmail: data.customer?.email || data.user_email || null
     };
 
@@ -123,12 +121,86 @@ async function activatePolarLicense(db, licenseKey) {
 }
 
 /**
+ * Validates saved license key against Polar.sh validation API.
+ * @param {object} db Database instance
+ * @returns {Promise<{ valid: boolean, status?: string, licenseData?: object, error?: string }>}
+ */
+async function validatePolarLicense(db) {
+  const currentLicense = getActiveLicense(db);
+  if (!currentLicense || !currentLicense.key) {
+    return { valid: false, error: 'No active license found.' };
+  }
+
+  if (!POLAR_CONFIG.organizationId || POLAR_CONFIG.organizationId === 'sandbox-org' || POLAR_CONFIG.organizationId === 'prod-org') {
+    return { valid: false, error: 'Polar Organization ID missing.' };
+  }
+
+  const url = `${POLAR_CONFIG.apiBase}/customer-portal/license-keys/validate`;
+  const requestBody = {
+    key: currentLicense.key,
+    organization_id: POLAR_CONFIG.organizationId,
+    activation_id: currentLicense.activationId || undefined
+  };
+
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      signal: AbortSignal.timeout(5000),
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(requestBody)
+    });
+
+    const responseText = await response.text();
+    let data = {};
+    try {
+      data = JSON.parse(responseText);
+    } catch {
+      data = { raw: responseText };
+    }
+
+    if (!response.ok) {
+      currentLicense.status = 'expired';
+      db.setSetting('polar_license_data', encryptText(JSON.stringify(currentLicense)));
+      return { valid: false, status: 'expired', error: `HTTP ${response.status}` };
+    }
+
+    const isGranted = data.status === 'active' || data.granted === true || !data.status;
+    const newStatus = isGranted ? 'active' : (data.status || 'expired');
+
+    const updatedPayload = {
+      ...currentLicense,
+      validatedAt: new Date().toISOString(),
+      expiresAt: data.expires_at !== undefined ? data.expires_at : currentLicense.expiresAt,
+      status: newStatus,
+      customerEmail: data.customer?.email || currentLicense.customerEmail
+    };
+
+    db.setSetting('polar_license_data', encryptText(JSON.stringify(updatedPayload)));
+    return { valid: isGranted, status: newStatus, licenseData: updatedPayload };
+  } catch (err) {
+    return { valid: true, networkError: true, licenseData: currentLicense };
+  }
+}
+
+/**
+ * Schedules non-blocking background license validation.
+ * @param {object} db Database instance
+ * @returns {Promise<void>}
+ */
+async function schedulePeriodicLicenseValidation(db) {
+  try {
+    await validatePolarLicense(db);
+  } catch {
+    // Non-blocking background check failure ignored
+  }
+}
+
+/**
  * Deactivates and removes the saved local license data.
  * @param {object} db Database instance
  * @returns {boolean}
  */
 function deactivatePolarLicense(db) {
-  const active = getActiveLicense(db);
   db.setSetting('polar_license_data', '');
   return true;
 }
@@ -144,21 +216,37 @@ function getLicensingState(db) {
   const trialStatus = getTrialStatus(db);
 
   let isLicensed = false;
-  let isMajorVersionMatch = false;
+  let licenseStatus = trialStatus.expired ? 'expired' : 'trial';
 
   if (licenseData && licenseData.key) {
-    isLicensed = true;
-    isMajorVersionMatch = licenseData.majorVersion === appMajor;
+    if (licenseData.status === 'expired' || licenseData.status === 'revoked') {
+      isLicensed = false;
+      licenseStatus = 'subscription_expired';
+    } else if (licenseData.expiresAt) {
+      const expiresMs = new Date(licenseData.expiresAt).getTime();
+      const graceMs = (POLAR_CONFIG.offlineGracePeriodDays || 3) * 24 * 60 * 60 * 1000;
+      const nowMs = Date.now();
+
+      if (!Number.isNaN(expiresMs) && nowMs > expiresMs + graceMs) {
+        isLicensed = false;
+        licenseStatus = 'subscription_expired';
+      } else {
+        isLicensed = true;
+        licenseStatus = 'active';
+      }
+    } else {
+      isLicensed = true;
+      licenseStatus = 'active';
+    }
   }
 
   return {
     appMajorVersion: appMajor,
     isLicensed,
-    isMajorVersionMatch,
+    licenseStatus,
     licenseData,
     trialStatus,
-    buyCheckoutUrl: POLAR_CONFIG.checkoutUrl,
-    upgradeDiscountUrl: `${POLAR_CONFIG.checkoutBase}/checkout/promptcatcher-v2?discount=V1UPGRADE50`
+    buyCheckoutUrl: POLAR_CONFIG.checkoutUrl
   };
 }
 
@@ -166,6 +254,8 @@ module.exports = {
   getAppMajorVersion,
   getActiveLicense,
   activatePolarLicense,
+  validatePolarLicense,
+  schedulePeriodicLicenseValidation,
   deactivatePolarLicense,
   getLicensingState
 };

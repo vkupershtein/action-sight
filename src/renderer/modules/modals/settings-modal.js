@@ -309,28 +309,16 @@ function applyLicensingStatusToUi(status) {
   if (!dom.licensingBadge) return;
 
   const isLicensed = Boolean(status?.isLicensed);
-  const isMatch = Boolean(status?.isMajorVersionMatch);
   const licenseData = status?.licenseData;
   const trial = status?.trialStatus || {};
-  const appMajor = status?.appMajorVersion || 1;
+  const licenseStatus = status?.licenseStatus;
 
   if (isLicensed) {
-    if (isMatch) {
-      dom.licensingBadge.textContent = `Licensed for PromptCatcher v${appMajor} (Active on 2 devices limit).`;
-      dom.licensingBadge.className = 'settings-status settings-status-success';
-      if (dom.deactivateLicenseBtn) dom.deactivateLicenseBtn.style.display = 'inline-flex';
-      if (dom.buyLicenseLink) dom.buyLicenseLink.style.display = 'none';
-      if (dom.licenseKeyInput) dom.licenseKeyInput.value = licenseData?.key || '';
-    } else {
-      dom.licensingBadge.textContent = `Licensed for PromptCatcher v${licenseData?.majorVersion || 1}. Upgrade to v${appMajor} for 50% off.`;
-      dom.licensingBadge.className = 'settings-status settings-status-info';
-      if (dom.deactivateLicenseBtn) dom.deactivateLicenseBtn.style.display = 'inline-flex';
-      if (dom.buyLicenseLink) {
-        dom.buyLicenseLink.href = status?.upgradeDiscountUrl || 'https://polar.sh';
-        dom.buyLicenseLink.textContent = `Upgrade to v${appMajor} (50% Off)`;
-        dom.buyLicenseLink.style.display = 'inline-flex';
-      }
-    }
+    dom.licensingBadge.textContent = 'Active License (Activated on this device).';
+    dom.licensingBadge.className = 'settings-status settings-status-success';
+    if (dom.deactivateLicenseBtn) dom.deactivateLicenseBtn.style.display = 'inline-flex';
+    if (dom.buyLicenseLink) dom.buyLicenseLink.style.display = 'none';
+    if (dom.licenseKeyInput) dom.licenseKeyInput.value = licenseData?.key || '';
   } else {
     if (dom.deactivateLicenseBtn) dom.deactivateLicenseBtn.style.display = 'none';
     if (dom.buyLicenseLink) {
@@ -339,7 +327,10 @@ function applyLicensingStatusToUi(status) {
       dom.buyLicenseLink.style.display = 'inline-flex';
     }
 
-    if (trial.isTrial) {
+    if (licenseStatus === 'subscription_expired') {
+      dom.licensingBadge.textContent = 'Subscription Expired. Please renew your subscription to continue using PromptCatcher.';
+      dom.licensingBadge.className = 'settings-status settings-status-error';
+    } else if (trial.isTrial) {
       dom.licensingBadge.textContent = `Free Trial Active: ${trial.daysRemaining} ${trial.daysRemaining === 1 ? 'day' : 'days'} remaining.`;
       dom.licensingBadge.className = 'settings-status settings-status-info';
     } else {

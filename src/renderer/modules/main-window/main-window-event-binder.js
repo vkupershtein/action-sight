@@ -500,6 +500,13 @@ export class MainWindowEventBinder {
         deps.handleLlmError(payload);
       });
 
+      this._bindIpcListener(() => this.electronAPI.onLicensingExpiredNotice, (payload) => {
+        if (payload?.message) {
+          deps.showNotification(payload.message, 'error');
+        }
+        void deps.openSettingsModal({ section: 'licensing' });
+      });
+
       this._bindIpcListener(() => this.electronAPI.onOpenRouterAuthChanged, () => {
         void deps.refreshConnectStatus();
       });

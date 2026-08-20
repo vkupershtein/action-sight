@@ -53,6 +53,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getLicensingStatus: () => ipcRenderer.invoke('get-licensing-status'),
   activateLicenseKey: (key) => ipcRenderer.invoke('activate-license-key', key),
   deactivateLicenseKey: () => ipcRenderer.invoke('deactivate-license-key'),
+  onLicensingExpiredNotice: (callback) => {
+    ipcRenderer.on('show-licensing-expired-notice', (_event, payload) => callback(payload));
+  },
   showConfirmDialog: (payload) => ipcRenderer.invoke('show-confirm-dialog', payload),
   onAppThemeChanged: (callback) => {
     ipcRenderer.on('app-theme-changed', (_event, theme) => callback(theme));
