@@ -262,9 +262,9 @@ export class MainWindowRenderer {
    * @returns {void}
    */
   renderWebSearchToggle(viewModel) {
-    const webBtn = this.documentRef.getElementById('webSearchToggleBtn');
-    if (!webBtn) return;
-    webBtn.classList.toggle('is-active', Boolean(viewModel?.enabled));
+    const webAccessBtn = this.documentRef.getElementById('webAccessToggleBtn') || this.documentRef.getElementById('webSearchToggleBtn');
+    if (!webAccessBtn) return;
+    webAccessBtn.classList.toggle('is-active', Boolean(viewModel?.enabled));
   }
 
   /**
@@ -273,9 +273,7 @@ export class MainWindowRenderer {
    * @returns {void}
    */
   renderWebFetchToggle(viewModel) {
-    const fetchBtn = this.documentRef.getElementById('webFetchToggleBtn');
-    if (!fetchBtn) return;
-    fetchBtn.classList.toggle('is-active', Boolean(viewModel?.enabled));
+    this.renderWebSearchToggle(viewModel);
   }
 
   /**

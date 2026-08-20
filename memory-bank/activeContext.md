@@ -21,10 +21,11 @@
 - [x] Add package module manifest for renderer ES modules (`src/renderer/package.json`) and run full test suite (100% pass, 135/135 tests).
 - [x] Designed Polar.sh Merchant of Record licensing architecture & implementation roadmap (`memory-bank/licensingSpec.md`).
 - [x] Implemented Polar.sh licensing & local 14-day trial subsystem (`electron/license-config.js`, `electron/machine-id.js`, `electron/trial-manager.js`, `electron/license-manager.js`, settings UI, 100% test pass).
-- [x] Fixed startup freeze by adding 3s `AbortSignal.timeout` to startup network requests (`downloadGlobalSettings` & `fetchModels`) and adding a main menubar `licenseStatusPill` header chip that reflects live trial/license status.
+- [x] Unified "Web Access" tool in UI: Consolidated separate "Web Search" and "Web Fetch" controls into a single "Web Access" toggle across composer toolbar, action creation/edit modal, and action context chips. Internal flags (`enable_web_search` and `enable_web_fetch`) are synchronized simultaneously while preserving internal tool execution separation.
 
 ## Current Product State
 - **Stable Core**: Fully cross-platform on Windows and macOS. Direct streaming via OpenRouter and Vercel AI SDK.
+- **Unified Web Access Tool**: Consolidated user-facing tool for internet access ("Web Access") in composer toolbar, action creation/edit modal, and catalog context chips that simultaneously enables/disables both web search and page fetching while preserving internal tool execution separation and database backward compatibility.
 - **Automatic Chat Title Generation**: Background AI title generation for Chat action on turn 1 using `task_models.title_generation` from global settings with dedicated `title` attribute storage, preserving `template_name = 'Chat'` for capability loading and fallback UI rendering.
 - **Voice Input Subsystem**: Integration of OpenRouter voice transcription with native pulsing-red recording visualizer and inline text insertion. Dynamic task model resolution via global settings (`task_models.audio_transcription`).
 - **Unified Review Workspace**: Single-window chat/review surface with support for attachments, reasoning efforts, pre-send inputs, screenshot mode, web search, and safe web-page fetch (supporting HTML pages, PDFs, and images via OpenRouter vision) with embedded auth/consent fallback on allowed public hosts.

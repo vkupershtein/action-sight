@@ -42,6 +42,7 @@
 - Added a dedicated YouTube transcript fetch tool (`fetch_youtube_transcript`) supporting timing-normalized Markdown subtitle extraction for both standard videos and Shorts, fully integrated with local caching and enabled by default alongside web fetch.
 - Made "Chat" action special: protected it from deletion and renaming across UI modals, context menus, and `TemplateDatabase`, placed it right below any pinned action in the sidebar, and set it as default selection on startup unless another action is pinned.
 - Enabled web fetch by default for all catalog templates where web search is enabled, assigned `medium` reasoning effort to Chat and research/analysis actions, and updated catalog parsing/database seeding to map `reasoningEffort`.
+- Unified user-facing internet tools into a single "Web Access" toggle across the composer toolbar, action creation/edit modal, and action context chips while synchronizing both `enable_web_search` and `enable_web_fetch` internal flags and preserving detailed execution status indicators during AI execution.
 - Refactored FTS5 triggers into a `BEFORE/AFTER` update pattern to prevent recursive index corruption.
 - Standardized ISO UTC timestamps with `Z` suffix to avoid timezone drift across devices.
 - Refactored history sidebar list retrieval to fetch lightweight metadata headers (avoiding reading large message text fields into memory) and implemented infinite scroll pagination (loading 50 chats at a time) for both main browsing and search results.

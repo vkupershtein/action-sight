@@ -213,13 +213,11 @@ function buildCatalogChips(item, groupName) {
     item.allow_pdf_input
   );
   const allowScreenshot = !!(item.allowScreenshotInput ?? item.allow_screenshot_input);
-  const allowWebSearch = !!(item.enableWebSearch ?? item.enable_web_search);
-  const allowWebFetch = !!(item.enableWebFetch ?? item.enable_web_fetch);
+  const allowWebAccess = !!(item.enableWebSearch ?? item.enable_web_search ?? item.enableWebFetch ?? item.enable_web_fetch);
 
   if (allowChat) chips.push({ label: 'Chat', active: true });
   if (allowScreenshot) chips.push({ label: 'Screenshot', active: true });
-  if (allowWebSearch) chips.push({ label: 'Web Search', active: true });
-  if (allowWebFetch) chips.push({ label: 'Web Fetch', active: true });
+  if (allowWebAccess) chips.push({ label: 'Web Access', active: true });
   if (groupName) chips.push({ label: groupName, active: false });
 
   return chips;
@@ -253,8 +251,8 @@ function normalizeCatalogTemplateForAdd(item) {
       item.allow_pdf_input
     ),
     allowScreenshotInput: !!(item.allowScreenshotInput ?? item.allow_screenshot_input),
-    enableWebSearch: !!(item.enableWebSearch ?? item.enable_web_search),
-    enableWebFetch: !!(item.enableWebFetch ?? item.enable_web_fetch),
+    enableWebSearch: !!(item.enableWebSearch ?? item.enable_web_search ?? item.enableWebFetch ?? item.enable_web_fetch),
+    enableWebFetch: !!(item.enableWebSearch ?? item.enable_web_search ?? item.enableWebFetch ?? item.enable_web_fetch),
     reasoningEffort: item.reasoningEffort ?? item.reasoning_effort ?? null
   };
 }

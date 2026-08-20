@@ -24,8 +24,7 @@ export function openAddModal() {
   }
   if (dom.templateAllowPreSendInputCheckbox) dom.templateAllowPreSendInputCheckbox.checked = false;
   if (dom.templateAllowScreenshotInputCheckbox) dom.templateAllowScreenshotInputCheckbox.checked = false;
-  if (dom.templateEnableWebSearchCheckbox) dom.templateEnableWebSearchCheckbox.checked = false;
-  if (dom.templateEnableWebFetchCheckbox) dom.templateEnableWebFetchCheckbox.checked = false;
+  if (dom.templateEnableWebAccessCheckbox) dom.templateEnableWebAccessCheckbox.checked = false;
   if (dom.templateReasoningEffortSelect) dom.templateReasoningEffortSelect.value = '';
   setTemplateHotkeyValue(null);
   if (isRecordingTemplateHotkey) {
@@ -67,11 +66,13 @@ export function openEditModal(template) {
       template.allow_screenshot_input
     );
   }
-  if (dom.templateEnableWebSearchCheckbox) {
-    dom.templateEnableWebSearchCheckbox.checked = !!(template.enableWebSearch ?? template.enable_web_search);
-  }
-  if (dom.templateEnableWebFetchCheckbox) {
-    dom.templateEnableWebFetchCheckbox.checked = !!(template.enableWebFetch ?? template.enable_web_fetch);
+  if (dom.templateEnableWebAccessCheckbox) {
+    dom.templateEnableWebAccessCheckbox.checked = !!(
+      template.enableWebSearch ??
+      template.enable_web_search ??
+      template.enableWebFetch ??
+      template.enable_web_fetch
+    );
   }
   if (dom.templateReasoningEffortSelect) {
     dom.templateReasoningEffortSelect.value = template.reasoningEffort ?? template.reasoning_effort ?? '';
@@ -98,8 +99,7 @@ export function closeModal() {
   }
   if (dom.templateAllowPreSendInputCheckbox) dom.templateAllowPreSendInputCheckbox.checked = false;
   if (dom.templateAllowScreenshotInputCheckbox) dom.templateAllowScreenshotInputCheckbox.checked = false;
-  if (dom.templateEnableWebSearchCheckbox) dom.templateEnableWebSearchCheckbox.checked = false;
-  if (dom.templateEnableWebFetchCheckbox) dom.templateEnableWebFetchCheckbox.checked = false;
+  if (dom.templateEnableWebAccessCheckbox) dom.templateEnableWebAccessCheckbox.checked = false;
   if (dom.templateReasoningEffortSelect) dom.templateReasoningEffortSelect.value = '';
   setTemplateHotkeyValue(null);
   if (isRecordingTemplateHotkey) {
@@ -233,8 +233,8 @@ export async function handleTemplateFormSubmit(e) {
     templateHotkey: recordedTemplateHotkey,
     allowPreSendInput: !!dom.templateAllowPreSendInputCheckbox?.checked,
     allowScreenshotInput: !!dom.templateAllowScreenshotInputCheckbox?.checked,
-    enableWebSearch: !!dom.templateEnableWebSearchCheckbox?.checked,
-    enableWebFetch: !!dom.templateEnableWebFetchCheckbox?.checked,
+    enableWebSearch: !!(dom.templateEnableWebAccessCheckbox?.checked ?? dom.templateEnableWebSearchCheckbox?.checked),
+    enableWebFetch: !!(dom.templateEnableWebAccessCheckbox?.checked ?? dom.templateEnableWebFetchCheckbox?.checked),
     reasoningEffort: dom.templateReasoningEffortSelect ? dom.templateReasoningEffortSelect.value : null
   };  
   
