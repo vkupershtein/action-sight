@@ -51,6 +51,7 @@ const {
 const {
   getLicensingState,
   activatePolarLicense,
+  schedulePeriodicLicenseValidation,
   deactivatePolarLicense
 } = require('./license-manager');
 
@@ -1170,7 +1171,33 @@ async function captureHotkeyInvocationContext() {
 }
 
 /**
- * Execute shared capture flow for global or template hotkeys.
+ * Verifies whether the application has an active license or unexpired free trial.
+ * @returns {{ allowed: boolean, error?: string }}
+ */
+function checkLicensingExecutionGate() {
+  if (!db) return { allowed: true };
+  const state = getLicensingState(db);
+  if (state.isLicensed) return { allowed: true };
+
+  if (state.licenseStatus === 'subscription_expired') {
+    return {
+      allowed: false,
+      error: 'Subscription Expired. Please renew your subscription in Settings to continue using PromptCatcher.'
+    };
+  }  
+
+  if (state.trialStatus?.isTrial && !state.trialStatus?.expired) {
+    return { allowed: true };
+  }
+  
+  return {
+    allowed: false,
+    error: 'Free Trial Expired. Please enter a valid license key in Settings to continue using PromptCatcher.'
+  };
+}
+
+/**
+ * Executes global or template hotkey trigger.
  * @param {Object} options
  * @param {number|null} options.templateId - Explicit template id for template hotkeys
  * @returns {Promise<void>}
@@ -1178,6 +1205,17 @@ async function captureHotkeyInvocationContext() {
 async function handleHotkeyAsync(options = {}) {
   try {
     if (!workflowManager) return;
+
+    const gate = checkLicensingExecutionGate();
+    if (!gate.allowed) {
+      if (mainWindow) {
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        mainWindow.show();
+        mainWindow.focus();
+        mainWindow.webContents.send('show-licensing-expired-notice', { message: gate.error });
+      }
+      return;
+    }
 
     const { capturedText, sourceHwnd } = await captureHotkeyInvocationContext();
     const wasMainWindowVisible = Boolean(mainWindow && mainWindow.isVisible() && !mainWindow.isMinimized());
@@ -1308,6 +1346,7 @@ app.whenReady().then(() => {
   appDataTransfer = new AppDataTransferService({ db });
   historySearch = new HistorySearchService({ db });
   syncProvider = new GoogleDriveSyncProvider({ db });
+  void schedulePeriodicLicenseValidation(db).catch(() => {});
   void downloadGlobalSettings(db, app.getPath('userData')).catch((err) => {
     log.error('[Main] Failed to download global settings on startup:', err);
   });
@@ -2195,6 +2234,10 @@ ipcMain.handle('capture-screenshot-attachment', async () => {
  */
 ipcMain.handle('transcribe-audio', async (_event, arrayBuffer) => {
   try {
+    const gate = checkLicensingExecutionGate();
+    if (!gate.allowed) {
+      return { success: false, error: gate.error };
+    }
     const { apiKey } = resolveOpenRouterApiKeyWithSource();
     if (!apiKey) {
       log.error('Audio transcription IPC failed: OpenRouter API key is not configured.');
@@ -2212,6 +2255,13 @@ ipcMain.handle('transcribe-audio', async (_event, arrayBuffer) => {
 
 // LLM request (renderer -> main)
 ipcMain.handle('llm-request', async (_event, payload) => {
+  const gate = checkLicensingExecutionGate();
+  if (!gate.allowed) {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('llm-request-error', { message: gate.error });
+    }
+    return { success: false, error: gate.error };
+  }
   const { apiKey, source: apiKeySource } = resolveOpenRouterApiKeyWithSource();
   const correlationId = createCorrelationId();
   const normalizedAttachments = normalizeRendererAttachmentParts(payload?.attachments);

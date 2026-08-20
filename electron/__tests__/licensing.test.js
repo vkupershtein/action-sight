@@ -70,7 +70,7 @@ async function testLicensingStateResolution() {
   try {
     const initialState = getLicensingState(db);
     assert.strictEqual(initialState.isLicensed, false);
-    assert.strictEqual(initialState.isMajorVersionMatch, false);
+    assert.strictEqual(initialState.licenseStatus, 'trial');
     assert.strictEqual(initialState.trialStatus.isTrial, true);
 
     const emptyPayload = getActiveLicense(db);
@@ -89,10 +89,61 @@ async function testLicensingStateResolution() {
   }
 }
 
+/**
+ * Test license status resolution for active subscriptions, expired subscriptions, and lifetime keys.
+ */
+function testSubscriptionAndLifetimeStateResolution() {
+  const { db, cleanup } = createTestDatabase();
+  try {
+    // 1. Lifetime perpetual key (no expiresAt)
+    const lifetimePayload = JSON.stringify({
+      key: 'PC-LIFETIME-KEY',
+      validatedAt: new Date().toISOString(),
+      expiresAt: null,
+      status: 'active'
+    });
+    db.setSetting('polar_license_data', lifetimePayload);
+    let state = getLicensingState(db);
+    assert.strictEqual(state.isLicensed, true);
+    assert.strictEqual(state.licenseStatus, 'active');
+
+    // 2. Active subscription key (expires in 10 days)
+    const futureDate = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString();
+    const activeSubPayload = JSON.stringify({
+      key: 'PC-SUB-ACTIVE-KEY',
+      validatedAt: new Date().toISOString(),
+      expiresAt: futureDate,
+      status: 'active'
+    });
+    db.setSetting('polar_license_data', activeSubPayload);
+    state = getLicensingState(db);
+    assert.strictEqual(state.isLicensed, true);
+    assert.strictEqual(state.licenseStatus, 'active');
+
+    // 3. Expired subscription key (expired 10 days ago, past 3-day grace period)
+    const pastDate = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString();
+    const expiredSubPayload = JSON.stringify({
+      key: 'PC-SUB-EXPIRED-KEY',
+      validatedAt: new Date().toISOString(),
+      expiresAt: pastDate,
+      status: 'active'
+    });
+    db.setSetting('polar_license_data', expiredSubPayload);
+    state = getLicensingState(db);
+    assert.strictEqual(state.isLicensed, false);
+    assert.strictEqual(state.licenseStatus, 'subscription_expired');
+
+    console.log('✓ testSubscriptionAndLifetimeStateResolution passed');
+  } finally {
+    cleanup();
+  }
+}
+
 async function runAllTests() {
   testMachineFingerprint();
   testTrialStatus();
   await testLicensingStateResolution();
+  testSubscriptionAndLifetimeStateResolution();
   console.log('All licensing unit tests passed successfully!');
 }
 

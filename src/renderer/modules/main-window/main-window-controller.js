@@ -1646,21 +1646,19 @@ export class MainWindowController {
       const trial = status?.trialStatus || {};
 
       if (isLicensed) {
-        if (isMatch) {
-          statusDot.style.background = 'var(--green)';
-          statusText.textContent = 'Licensed';
-          statusPill.style.background = 'var(--green-soft)';
-          statusPill.style.color = 'var(--green)';
-          statusPill.title = `Licensed for PromptCatcher v${status?.appMajorVersion || 1}. Click to open License settings.`;
-        } else {
-          statusDot.style.background = 'var(--yellow)';
-          statusText.textContent = `Upgrade v${status?.appMajorVersion || 2}`;
-          statusPill.style.background = 'var(--yellow-soft)';
-          statusPill.style.color = 'var(--yellow)';
-          statusPill.title = `Licensed for v${status?.licenseData?.majorVersion || 1}. Click to upgrade to v${status?.appMajorVersion || 2} for 50% off.`;
-        }
+        statusDot.style.background = 'var(--green)';
+        statusText.textContent = 'Licensed';
+        statusPill.style.background = 'var(--green-soft)';
+        statusPill.style.color = 'var(--green)';
+        statusPill.title = 'Active License. Click to open License & Trial settings.';
       } else {
-        if (trial.isTrial) {
+        if (status?.licenseStatus === 'subscription_expired') {
+          statusDot.style.background = 'var(--red)';
+          statusText.textContent = 'Expired';
+          statusPill.style.background = 'var(--red-soft)';
+          statusPill.style.color = 'var(--red)';
+          statusPill.title = 'Subscription Expired. Click to renew subscription or enter key.';
+        } else if (trial.isTrial) {
           statusDot.style.background = 'var(--accent)';
           statusText.textContent = `Trial: ${trial.daysRemaining}d`;
           statusPill.style.background = 'var(--accent-soft)';
