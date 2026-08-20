@@ -27,8 +27,7 @@ export class MainWindowEventBinder {
       const attachmentInput = this.documentRef.getElementById('detailAttachmentInput');
       const attachmentList = this.documentRef.getElementById('detailAttachmentList');
       const attachOptionsPopover = this.documentRef.getElementById('attachOptionsPopover');
-      const webBtn = this.documentRef.getElementById('webSearchToggleBtn');
-      const fetchBtn = this.documentRef.getElementById('webFetchToggleBtn');
+      const webAccessBtn = this.documentRef.getElementById('webAccessToggleBtn') || this.documentRef.getElementById('webSearchToggleBtn');
       const paramsBtn = this.documentRef.getElementById('paramsBtn');
       const paramsPopover = this.documentRef.getElementById('paramsPopover');
       const replaceBtn = this.documentRef.getElementById('reviewReplaceBtn');
@@ -112,13 +111,10 @@ export class MainWindowEventBinder {
         deps.renderAttachmentList();
       });
 
-      this._listen(webBtn, 'click', () => {
-        deps.state.chatWebSearchEnabled = !deps.state.chatWebSearchEnabled;
-        deps.renderWebSearchToggle();
-      });
-
-      this._listen(fetchBtn, 'click', () => {
-        deps.state.chatWebFetchEnabled = !deps.state.chatWebFetchEnabled;
+      this._listen(webAccessBtn, 'click', () => {
+        const nextState = !(deps.state.chatWebSearchEnabled || deps.state.chatWebFetchEnabled);
+        deps.state.chatWebSearchEnabled = nextState;
+        deps.state.chatWebFetchEnabled = nextState;
         deps.renderWebSearchToggle();
       });
 

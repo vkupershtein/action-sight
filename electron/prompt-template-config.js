@@ -108,8 +108,8 @@ class PromptTemplateConfigManager {
       prompt,
       allowPreSendInput: Boolean(template.allowPreSendInput ?? template.allow_pre_send_input),
       allowScreenshotInput: Boolean(template.allowScreenshotInput ?? template.allow_screenshot_input),
-      enableWebSearch: Boolean(template.enableWebSearch ?? template.enable_web_search),
-      enableWebFetch: Boolean(template.enableWebFetch ?? template.enable_web_fetch),
+      enableWebSearch: Boolean(template.enableWebSearch ?? template.enable_web_search ?? template.enableWebFetch ?? template.enable_web_fetch),
+      enableWebFetch: Boolean(template.enableWebSearch ?? template.enable_web_search ?? template.enableWebFetch ?? template.enable_web_fetch),
       seedOnFirstLaunch: Boolean(template.seedOnFirstLaunch),
       reasoningEffort: typeof template.reasoningEffort === 'string' && template.reasoningEffort.trim()
         ? template.reasoningEffort.trim()

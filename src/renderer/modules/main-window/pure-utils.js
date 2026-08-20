@@ -81,8 +81,7 @@ export function normalizeToolFeatureId(value) {
   if (!raw) return '';
   if (raw === 'chat' || raw === 'allowpresendinput' || raw === 'allow_pre_send_input') return 'chat';
   if (raw === 'screenshot' || raw === 'allowscreenshotinput' || raw === 'allow_screenshot_input') return 'screenshot';
-  if (raw === 'websearch' || raw === 'web_search' || raw === 'enablewebsearch' || raw === 'enable_web_search') return 'web_search';
-  if (raw === 'webfetch' || raw === 'web_fetch' || raw === 'enablewebfetch' || raw === 'enable_web_fetch') return 'web_fetch';
+  if (raw === 'webaccess' || raw === 'web_access' || raw === 'websearch' || raw === 'web_search' || raw === 'enablewebsearch' || raw === 'enable_web_search' || raw === 'webfetch' || raw === 'web_fetch' || raw === 'enablewebfetch' || raw === 'enable_web_fetch') return 'web_access';
   if (raw === 'shortcut' || raw === 'hotkey' || raw === 'templatehotkey' || raw === 'template_hotkey') return 'shortcut';
   return '';
 }
@@ -120,8 +119,7 @@ export function getSupportedToolFeatures(tool) {
 
   if (tool.allowPreSendInput ?? tool.allow_pre_send_input) features.add('chat');
   if (tool.allowScreenshotInput ?? tool.allow_screenshot_input) features.add('screenshot');
-  if (tool.enableWebSearch ?? tool.enable_web_search) features.add('web_search');
-  if (tool.enableWebFetch ?? tool.enable_web_fetch) features.add('web_fetch');
+  if ((tool.enableWebSearch ?? tool.enable_web_search) || (tool.enableWebFetch ?? tool.enable_web_fetch)) features.add('web_access');
   if (getToolShortcutLabel(tool)) features.add('shortcut');
 
   return features;

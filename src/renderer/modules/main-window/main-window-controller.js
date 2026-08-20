@@ -57,7 +57,7 @@ const SESSION_KEYS = {
   contextManual: 'main.contextManual'
 };
 const SIDEBAR_SCROLLABLE_IDS = ['toolsList', 'railHistoryList'];
-const TOOL_FEATURE_IDS = ['chat', 'screenshot', 'web_search', 'web_fetch', 'shortcut'];
+const TOOL_FEATURE_IDS = ['chat', 'screenshot', 'web_access', 'shortcut'];
 const MODEL_PARAM_NAME = '__model__';
 const REASONING_EFFORT_PARAM_NAME = '__reasoning_effort__';
 
@@ -167,7 +167,7 @@ export class MainWindowController {
   buildToolFeatureTags(tool) {
     const supportedFeatures = getSupportedToolFeatures(tool);
     const shortcutLabel = getToolShortcutLabel(tool);
-    const supportsCoreFeature = ['chat', 'screenshot', 'web_search', 'web_fetch']
+    const supportsCoreFeature = ['chat', 'screenshot', 'web_access']
       .some((featureId) => supportedFeatures.has(featureId));
 
     if (!supportsCoreFeature) {
@@ -180,8 +180,7 @@ export class MainWindowController {
     return TOOL_FEATURE_IDS.map((id) => {
       if (id === 'chat') return { label: 'Chat', active: supportedFeatures.has('chat') };
       if (id === 'screenshot') return { label: 'Screenshot', active: supportedFeatures.has('screenshot') };
-      if (id === 'web_search') return { label: 'Web Search', active: supportedFeatures.has('web_search') };
-      if (id === 'web_fetch') return { label: 'Web Fetch', active: supportedFeatures.has('web_fetch') };
+      if (id === 'web_access') return { label: 'Web Access', active: supportedFeatures.has('web_access') };
       return { label: shortcutLabel || 'Shortcut', active: supportedFeatures.has('shortcut') };
     });
   }
