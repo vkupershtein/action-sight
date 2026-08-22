@@ -717,7 +717,8 @@ function createCorrelationId() {
  * Build routing parameters for an LLM request.
  * @param {string} selectedModel - UI-selected model identifier.
  * @param {Object} options - Additional routing options.
- * @param {string|null} options.correlationId - Correlation id for logging.
+ * @param {string|null} [options.correlationId] - Correlation id for logging.
+ * @param {string} [options.reasoningEffort] - Reasoning effort level (e.g. 'none', 'low', 'medium', 'high').
  * @returns {{model: string, fallbackModels: string[]|null, allowedModels: string[]|null, selectedModel: string, routingMode: string, localFallbackCandidates: string[]}}
  */
 function resolveRequestRouting(selectedModel, options = {}) {
@@ -745,7 +746,7 @@ function resolveRequestRouting(selectedModel, options = {}) {
       };
     }
 
-    const globalDefault = getGlobalDefaultModel(userDataPath, 'free');
+    const globalDefault = getGlobalDefaultModel(userDataPath, 'free', options);
     if (globalDefault) {
       console.log('[Routing] free selection: global settings default', {
         event: 'routing.free.selected',
@@ -802,7 +803,7 @@ function resolveRequestRouting(selectedModel, options = {}) {
         };
       }
 
-      const globalDefault = getGlobalDefaultModel(userDataPath, provider);
+      const globalDefault = getGlobalDefaultModel(userDataPath, provider, options);
       if (globalDefault) {
         console.log('[Routing] provider selection: global settings default', {
           event: 'routing.provider.selected',
@@ -2269,7 +2270,10 @@ ipcMain.handle('llm-request', async (_event, payload) => {
     ...(payload && typeof payload === 'object' ? payload : {}),
     attachments: normalizedAttachments
   };
-  const routing = resolveRequestRouting(normalizedPayload?.model, { correlationId });
+  const routing = resolveRequestRouting(normalizedPayload?.model, {
+    correlationId,
+    reasoningEffort: normalizedPayload?.reasoning_effort || normalizedPayload?.reasoningEffort
+  });
   const resolvedModel = routing.model;
   const modelCandidates = [
     resolvedModel,
