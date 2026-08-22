@@ -866,12 +866,11 @@ class TemplateDatabase {
   }
 
   /**
-   * Return all turns for one conversation in deterministic order.
+   * Fetch raw interaction turns for one conversation from SQLite.
    * @param {string} conversationId
    * @returns {Array<object>}
    */
-  getInteractionsByConversationId(conversationId) {
-    if (!conversationId || typeof conversationId !== 'string') return [];
+  fetchRawInteractionsByConversationId(conversationId) {
     const stmt = this.db.prepare(`
       SELECT *
       FROM interactions
@@ -883,6 +882,77 @@ class TemplateDatabase {
         id ASC
     `);
     return stmt.all(conversationId).map((row) => this.normalizeInteractionRow(row));
+  }
+
+  /**
+   * Determine if an action associated with a conversation turn is orphaned.
+   * @param {number|null} templateId
+   * @param {string|null} templateName
+   * @returns {boolean}
+   */
+  isActionOrphaned(templateId, templateName) {
+    const normName = String(templateName || '').trim().toLowerCase();
+    if (normName === 'inline action' || normName === 'chat' || normName === 'resumed chat') {
+      return false;
+    }
+    const numericId = Number(templateId);
+    if (Number.isFinite(numericId) && numericId > 0) {
+      const activeTemplate = this.getTemplate(numericId);
+      if (activeTemplate) {
+        return false;
+      }
+    }
+    if (templateName) {
+      const namedTemplate = this.getTemplateByName(templateName);
+      if (namedTemplate) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /**
+   * Lazily convert orphaned conversation turns to the built-in Chat action.
+   * @param {string} conversationId
+   * @param {Array<object>} turns
+   * @returns {Array<object>}
+   */
+  convertOrphanedConversationToChat(conversationId, turns) {
+    if (!Array.isArray(turns) || turns.length === 0) {
+      return turns;
+    }
+    const latestTurn = turns[turns.length - 1];
+    if (!this.isActionOrphaned(latestTurn?.template_id, latestTurn?.template_name)) {
+      return turns;
+    }
+    const chatTemplate = this.getTemplateByName('Chat');
+    if (!chatTemplate) {
+      return turns;
+    }
+    turns.forEach((turn) => {
+      const existingTitle = String(turn.title || '').trim();
+      const preservedTitle = existingTitle.length > 0
+        ? existingTitle
+        : (String(turn.template_name || '').trim() || 'Chat');
+      this.updateInteraction(turn.id, {
+        template_id: chatTemplate.id,
+        template_name: 'Chat',
+        title: preservedTitle
+      });
+    });
+    return this.fetchRawInteractionsByConversationId(conversationId);
+  }
+
+  /**
+   * Return all turns for one conversation in deterministic order.
+   * Converts orphaned turns to the built-in Chat action lazily if needed.
+   * @param {string} conversationId
+   * @returns {Array<object>}
+   */
+  getInteractionsByConversationId(conversationId) {
+    if (!conversationId || typeof conversationId !== 'string') return [];
+    const turns = this.fetchRawInteractionsByConversationId(conversationId);
+    return this.convertOrphanedConversationToChat(conversationId, turns);
   }
 
   deleteInteraction(id) {

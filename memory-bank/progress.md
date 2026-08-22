@@ -75,6 +75,14 @@
 - Added fallback title resolution in `getConversationsMetadata` (`COALESCE` with earliest non-empty title) to ensure conversation titles display correctly in the history sidebar even if later turns were created prior to title sync.
 - Broadcasts real-time `interaction-updated` IPC events to update both sidebar history items and active conversation headers dynamically.
 
+### 8. Lazy Conversion of Orphaned Conversations
+- Implemented automatic lazy conversion for history conversations whose original action/template was deleted.
+- When opening or resuming an orphaned conversation from history, `getInteractionsByConversationId` in `database.js` detects that neither `template_id` nor `template_name` resolves to an active template.
+- Converts all turns in `interactions` to `template_id = chatTemplate.id` and `template_name = 'Chat'`.
+- Preserves the original action name in the `title` column if `title` was empty/NULL, ensuring the sidebar title remains intact.
+- Automatically assigns `last_modified_by` and emits mutation events so Google Drive Cloud Sync replicates converted turns to other devices.
+- Seamless, silent UI transition without blocking errors or toasts. Added unit test coverage (100% test pass).
+
 
 ## Known Gaps
 - Automated test coverage is still partial for complex multi-mode workflows.

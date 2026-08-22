@@ -125,3 +125,60 @@ test('TemplateDatabase prevents deleting and renaming Chat action', () => {
     fs.rmSync(path.dirname(dbPath), { recursive: true, force: true });
   }
 });
+
+test('TemplateDatabase lazily converts orphaned conversation turns to Chat action and preserves original title', () => {
+  const dbPath = createTempDbPath();
+  const db = new TemplateDatabase(dbPath);
+
+  try {
+    const chatTemplate = db.getTemplateByName('Chat');
+    assert.ok(chatTemplate);
+
+    const customTemplate = db.addTemplate({
+      name: 'Translate to Spanish',
+      prompt: 'Translate {{input}} to Spanish'
+    });
+
+    const turn1 = db.addInteraction({
+      conversation_id: 'conv-orphaned-1',
+      turn_index: 1,
+      template_id: customTemplate.id,
+      template_name: 'Translate to Spanish',
+      model: 'openrouter/auto',
+      prompt_text: 'Hello world',
+      response_text: 'Hola mundo',
+      status: 'completed'
+    });
+
+    const turn2 = db.addInteraction({
+      conversation_id: 'conv-orphaned-1',
+      turn_index: 2,
+      template_id: customTemplate.id,
+      template_name: 'Translate to Spanish',
+      model: 'openrouter/auto',
+      prompt_text: 'How are you?',
+      response_text: '¿Cómo estás?',
+      status: 'completed'
+    });
+
+    assert.equal(turn1.template_name, 'Translate to Spanish');
+    assert.equal(turn2.template_name, 'Translate to Spanish');
+
+    db.deleteTemplate(customTemplate.id);
+
+    const turnsBeforeFetch = db.fetchRawInteractionsByConversationId('conv-orphaned-1');
+    assert.equal(turnsBeforeFetch[0].template_name, 'Translate to Spanish');
+
+    const turnsAfterFetch = db.getInteractionsByConversationId('conv-orphaned-1');
+    assert.equal(turnsAfterFetch.length, 2);
+    assert.equal(turnsAfterFetch[0].template_id, chatTemplate.id);
+    assert.equal(turnsAfterFetch[0].template_name, 'Chat');
+    assert.equal(turnsAfterFetch[0].title, 'Translate to Spanish');
+    assert.equal(turnsAfterFetch[1].template_id, chatTemplate.id);
+    assert.equal(turnsAfterFetch[1].template_name, 'Chat');
+    assert.equal(turnsAfterFetch[1].title, 'Translate to Spanish');
+  } finally {
+    db.close();
+    fs.rmSync(path.dirname(dbPath), { recursive: true, force: true });
+  }
+});
