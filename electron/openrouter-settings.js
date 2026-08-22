@@ -22,7 +22,9 @@ const DEFAULTS = {
   MAX_TOKENS: 5120
 };
 
-const PROVIDER_OVERRIDE_KEYS = ['free', 'openai', 'anthropic', 'google', 'mistralai', 'x-ai', 'qwen'];
+const PROVIDER_OVERRIDE_KEYS = ['free', 'openai', 'anthropic', 'google', 
+                                'mistralai', 'x-ai', 'qwen', 'xiaomi', 
+                                'moonshotai'];
 const PROVIDER_SELECTION_KEYS = new Set(
   PROVIDER_OVERRIDE_KEYS
     .filter((key) => key !== 'free')
