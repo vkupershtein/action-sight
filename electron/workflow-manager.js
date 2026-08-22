@@ -316,6 +316,9 @@ class WorkflowManager {
         enable_web_search: false
       };
     }
+    if (!restoredTemplate) {
+      restoredTemplate = this.db.getTemplateByName('Chat');
+    }
 
     this.currentConversationId = conversationId;
     this.currentTurnIndex = Number.isInteger(latestTurn?.turn_index) && latestTurn.turn_index > 0
@@ -331,7 +334,12 @@ class WorkflowManager {
     this.keepMainWindowVisibleOnClose = false;
     this.deferInitialLlmStart = false;
 
-    const templateName = restoredTemplate?.name || latestTurn?.template_name || 'Resumed Chat';
+    const resolvedTitle = turns.find((t) => t.title && String(t.title).trim())?.title
+      || latestTurn?.title
+      || restoredTemplate?.name
+      || latestTurn?.template_name
+      || 'Resumed Chat';
+    const templateName = resolvedTitle;
     if (this.mainWindow && !this.mainWindow.isDestroyed()) {
       this.mainWindow.hide();
     }

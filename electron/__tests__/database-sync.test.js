@@ -349,6 +349,8 @@ test('exportInteractionEventsSince and applyInteractionEvents support version 2 
     const timestamp1 = '2026-07-26T12:00:00.000Z';
     const timestamp2 = '2026-07-26T12:05:00.000Z';
 
+    db.addTemplate({ name: 'Action 1', prompt: 'Prompt 1' });
+
     db.insertSyncedInteraction({
       conversation_id: 'conv-test-1',
       turn_index: 1,
@@ -485,6 +487,7 @@ test('exportInteractionEventsSince and applyInteractionEvents support version 2 
 test('applyInteractionEvents preserves timestamp during sync for existing interactions', () => {
   const { db, cleanup } = createTestDb();
   try {
+    db.addTemplate({ name: 'Action 1', prompt: 'Prompt 1' });
     const timestamp = '2026-07-26T12:00:00.000Z';
     db.insertSyncedInteraction({
       conversation_id: 'timestamp-preserve-test',
@@ -578,6 +581,7 @@ test('local template writes persist ISO UTC timestamps with Z suffix', () => {
 test('interaction getters normalize bare SQLite timestamps back to UTC ISO', () => {
   const { db, cleanup } = createTestDb();
   try {
+    db.addTemplate({ name: 'Timestamp Action', prompt: 'Timestamp Prompt' });
     db.db.prepare(`
       INSERT INTO interactions (
         conversation_id,

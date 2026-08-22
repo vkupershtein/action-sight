@@ -280,10 +280,11 @@ test('database backfills legacy Chat interactions where template_name was mutate
   `).run(chatTemplate.id);
 
   // 2. Insert non-chat action record (e.g. 'Summarize Document' or custom action)
+  const summarizeTemplate = db.addTemplate({ name: 'Summarize Document', prompt: 'Summarize' });
   db.db.prepare(`
     INSERT INTO interactions (conversation_id, turn_index, template_id, template_name, title, model, prompt_text, status)
-    VALUES ('action-summarize-1', 1, 999, 'Summarize Document', NULL, 'openrouter/auto', 'Summarize this', 'completed')
-  `).run();
+    VALUES ('action-summarize-1', 1, ?, 'Summarize Document', NULL, 'openrouter/auto', 'Summarize this', 'completed')
+  `).run(summarizeTemplate.id);
 
   // Run backfill
   db.backfillLegacyInteractionTitles();

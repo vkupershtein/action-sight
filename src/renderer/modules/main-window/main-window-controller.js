@@ -1125,6 +1125,9 @@ export class MainWindowController {
       };
     }
     if (!tool) {
+      tool = this.state.templates.find((item) => String(item.name || '').trim().toLowerCase() === 'chat') || null;
+    }
+    if (!tool) {
       if (notifyOnError) {
         showNotification('The original action no longer exists for this chat.', 'error');
       }
@@ -1136,7 +1139,12 @@ export class MainWindowController {
     this.state.selectedHistoryConversationId = conversationId;
     this.state.isInitialActionTurnPending = false;
     this.state.detailConversationId = restored.state.detailConversationId;
-    this.state.detailTemplateName = restored.state.latest?.template_name || tool?.name || '';
+    const conversationTitle = restored.state.turns?.find((t) => t.title && String(t.title).trim())?.title
+      || restored.state.latest?.title
+      || restored.state.latest?.template_name
+      || tool?.name
+      || '';
+    this.state.detailTemplateName = conversationTitle;
     this.state.detailTurnIndex = restored.state.detailTurnIndex;
     this.state.detailMessages = restored.state.detailMessages;
     this.state.detailInitialInputSeed = restored.state.detailInitialInputSeed;
@@ -2026,6 +2034,9 @@ export class MainWindowController {
         enable_web_fetch: false,
         reasoningEffort: null
       };
+    }
+    if (!matchedTool) {
+      matchedTool = this.state.templates.find((tool) => String(tool.name || '').trim().toLowerCase() === 'chat') || null;
     }
     if (matchedTool) {
       this.state.selectedToolId = matchedTool.id ? Number(matchedTool.id) : null;

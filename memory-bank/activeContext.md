@@ -8,7 +8,7 @@
 - Expanding web fetch capabilities to automatically detect and extract PDF and image file URLs using OpenRouter multimodal vision.
 - Verifying packaged macOS application functionality, including Keychain secure storage permissions and Accessibility assistive automation permissions.
 
-**Last Updated**: August 13, 2026
+**Last Updated**: August 22, 2026
 
 ## Active Task
 - [x] Integrate OpenRouter Whisper voice transcription input into the chat composer toolbar.
@@ -25,6 +25,7 @@
 - [x] Unified "Web Access" tool in UI: Consolidated separate "Web Search" and "Web Fetch" controls into a single "Web Access" toggle across composer toolbar, action creation/edit modal, and action context chips. Internal flags (`enable_web_search` and `enable_web_fetch`) are synchronized simultaneously while preserving internal tool execution separation.
 - [x] Reset application public versioning to 1.0.1 across package.json, package-lock.json, and memory-bank documentation to align frontend UI display, OS installer metadata, Polar licensing checks, and auto-updater.
 - [x] Transitioned monetization model from major-version perpetual upgrade pricing to Subscription (Annual/Monthly) & Lifetime Perpetual licensing with Polar.sh API validation, background expiration checks, and offline grace periods (`electron/license-config.js`, `electron/license-manager.js`, settings UI, 100% test pass).
+- [x] Implemented lazy conversion of orphaned conversation turns (started with deleted actions) to the built-in "Chat" action upon opening from history, preserving original action names in the `title` column when empty and emitting mutation events for Google Drive cloud sync.
 
 ## Current Product State
 - **Stable Core**: Fully cross-platform on Windows and macOS. Direct streaming via OpenRouter and Vercel AI SDK.
