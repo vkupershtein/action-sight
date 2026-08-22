@@ -8,8 +8,8 @@ export const PROVIDER_CATALOG = [
   {
     key: 'openai',
     modelOptionId: 'provider:openai',
-    modelOptionLabel: 'OpenAI',
-    overrideLabel: 'OpenAI'
+    modelOptionLabel: 'GPT',
+    overrideLabel: 'GPT'
   },
   {
     key: 'anthropic',
