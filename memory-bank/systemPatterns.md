@@ -75,7 +75,7 @@ PromptCatcher uses a standard Electron separation between main (Node.js/native) 
 ### 9. Model Routing (`electron/global-settings-manager.js`)
 - Resolves models through a 3-tier fallback chain:
   1. User settings/overrides.
-  2. Downloaded/cached global configuration JSON (`default_models` for provider defaults, `task_models` for task-specific models like `audio_transcription`, `title_generation`, `embeddings`).
+  2. Downloaded/cached global configuration JSON (`reasoning_models` when reasoning is activated, falling back to `default_models` for provider defaults; `task_models` for task-specific models like `audio_transcription`, `title_generation`, `embeddings`).
   3. Hardcoded defaults (`openrouter/free` and `openrouter/auto`, `openai/whisper-1` for audio transcription).
 
 ### 10. Sync Engine (`electron/sync-engine.js`)

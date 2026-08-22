@@ -13,6 +13,7 @@
 ## Active Task
 - [x] Integrate OpenRouter Whisper voice transcription input into the chat composer toolbar.
 - [x] Expand global settings JSON schema (`default_models` and `task_models`).
+- [x] Support `reasoning_models` dynamic model selection in `global-settings.json` when reasoning effort is activated (`low`, `medium`, `high`), falling back to `default_models`.
 - [x] Make audio transcription model configurable via `task_models.audio_transcription` in global settings.
 - [x] Implement automatic background chat title generation for Chat action turn 1 using `task_models.title_generation`.
 - [x] Separate generated conversation titles into dedicated `title` column on `interactions` table, preserving `template_name` as `'Chat'` to fix tool/capability loading and cloud sync.

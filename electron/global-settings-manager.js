@@ -91,23 +91,39 @@ async function downloadGlobalSettings(db, userDataPath) {
 
 /**
  * Resolves the default model identifier for a provider from the cached settings.
+ * Selects from reasoning_models when reasoning effort is active, falling back to default_models.
  * 
  * @param {string} userDataPath - Absolute path to Electron userData directory.
  * @param {string} providerKey - Key of the provider (e.g. 'google', 'openai', 'free').
+ * @param {Object|string} [options] - Optional options object or reasoning effort string.
+ * @param {string} [options.reasoningEffort] - Reasoning effort level (e.g. 'none', 'low', 'medium', 'high').
  * @returns {string|null} The resolved model ID, or null if not found.
  */
-function getGlobalDefaultModel(userDataPath, providerKey) {
+function getGlobalDefaultModel(userDataPath, providerKey, options = {}) {
   const filePath = path.join(userDataPath, SETTINGS_FILE_NAME);
   if (!fs.existsSync(filePath)) {
     return null;
   }
 
+  const effortStr = typeof options === 'string'
+    ? options
+    : (options?.reasoningEffort || options?.reasoning_effort || '');
+  const isReasoningActive = typeof effortStr === 'string'
+    && effortStr.trim().length > 0
+    && effortStr.trim().toLowerCase() !== 'none';
+
   try {
     const content = fs.readFileSync(filePath, 'utf-8');
     const data = JSON.parse(content);
-    const models = data?.default_models || data;
-    if (models && typeof models === 'object') {
-      const modelId = models[providerKey];
+    if (isReasoningActive && data?.reasoning_models && typeof data.reasoning_models === 'object') {
+      const reasoningModelId = data.reasoning_models[providerKey];
+      if (typeof reasoningModelId === 'string' && reasoningModelId.trim().length > 0) {
+        return reasoningModelId.trim();
+      }
+    }
+    const defaultModels = data?.default_models || data;
+    if (defaultModels && typeof defaultModels === 'object') {
+      const modelId = defaultModels[providerKey];
       if (typeof modelId === 'string' && modelId.trim().length > 0) {
         return modelId.trim();
       }

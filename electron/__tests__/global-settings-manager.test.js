@@ -174,3 +174,36 @@ test('downloadGlobalSettings skips when no URL is configured', async () => {
   }
 });
 
+test('getGlobalDefaultModel selects reasoning_models when reasoning is activated', () => {
+  const tempDir = path.join(__dirname, 'temp_userData_reasoning_' + Date.now());
+  fs.mkdirSync(tempDir);
+
+  const testData = {
+    default_models: {
+      free: 'poolside/laguna-s-2.1:free',
+      openai: 'openai/gpt-5.6-terra',
+      anthropic: 'anthropic/claude-sonnet-5'
+    },
+    reasoning_models: {
+      free: 'nvidia/nemotron-3-super-120b-a12b:free',
+      openai: 'openai/gpt-5.6-sol'
+    }
+  };
+
+  fs.writeFileSync(path.join(tempDir, SETTINGS_FILE_NAME), JSON.stringify(testData), 'utf-8');
+
+  try {
+    assert.equal(getGlobalDefaultModel(tempDir, 'openai', { reasoningEffort: 'none' }), 'openai/gpt-5.6-terra');
+    assert.equal(getGlobalDefaultModel(tempDir, 'openai'), 'openai/gpt-5.6-terra');
+    assert.equal(getGlobalDefaultModel(tempDir, 'openai', { reasoningEffort: 'high' }), 'openai/gpt-5.6-sol');
+    assert.equal(getGlobalDefaultModel(tempDir, 'openai', { reasoningEffort: 'medium' }), 'openai/gpt-5.6-sol');
+    assert.equal(getGlobalDefaultModel(tempDir, 'openai', { reasoningEffort: 'low' }), 'openai/gpt-5.6-sol');
+    assert.equal(getGlobalDefaultModel(tempDir, 'anthropic', { reasoningEffort: 'high' }), 'anthropic/claude-sonnet-5');
+  } finally {
+    if (fs.existsSync(path.join(tempDir, SETTINGS_FILE_NAME))) {
+      fs.unlinkSync(path.join(tempDir, SETTINGS_FILE_NAME));
+    }
+    fs.rmdirSync(tempDir);
+  }
+});
+

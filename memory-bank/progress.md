@@ -63,7 +63,7 @@
 - Integrated OpenRouter voice transcription with the chat composer.
 - Built active voice recording visualizer with a modern pulsing-red status visual indicator.
 - Exposed secure ArrayBuffer transcription bridging between HTML5 MediaRecorder in renderer and API requests in Electron main.
-- Expanded global settings JSON format (`default_models` and `task_models`) and added `getGlobalTaskModel` helper to dynamically resolve task-specific models (e.g. `audio_transcription`, `title_generation`) instead of hardcoding.
+- Expanded global settings JSON format (`default_models`, `reasoning_models`, and `task_models`) and updated `getGlobalDefaultModel` helper to dynamically resolve provider models from `reasoning_models` when reasoning is activated (`low`, `medium`, `high`), falling back to `default_models`.
 
 ### 7. Automatic Chat Title Generation & Sync
 - Added automatic background title generation strictly for the built-in Chat action on turn 1 (`turn_index === 1`).
