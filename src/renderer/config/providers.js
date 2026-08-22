@@ -40,6 +40,18 @@ export const PROVIDER_CATALOG = [
     modelOptionId: 'provider:qwen',
     modelOptionLabel: 'Qwen',
     overrideLabel: 'Qwen'
-  }
+  },
+  {
+    key: 'xiaomi',
+    modelOptionId: 'provider:xiaomi',
+    modelOptionLabel: 'MiMo',
+    overrideLabel: 'MiMo'
+  },
+  {
+    key: 'moonshotai',
+    modelOptionId: 'provider:moonshotai',
+    modelOptionLabel: 'Kimi',
+    overrideLabel: 'Kimi'
+  }   
 ];
 
