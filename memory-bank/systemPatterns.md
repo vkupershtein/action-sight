@@ -28,7 +28,7 @@ PromptCatcher uses a standard Electron separation between main (Node.js/native) 
 
 ### 1. Main Process (`electron/main.js`)
 - Manages app lifecycle, tray, and window creation (main, template selector, snipping overlay).
-- Orchestrates IPC routing and security guards (external-link blocking, context isolation).
+- Orchestrates IPC routing, custom Windows titlebar frame handlers (`window-minimize`, `window-maximize`, `window-close`), and security guards (external-link blocking, context isolation).
 
 ### 2. Hotkey Manager (`electron/hotkey-manager.js`)
 - Handles `globalShortcut` registration and conflict checking.

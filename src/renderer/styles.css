@@ -37,6 +37,7 @@
   --bg: #f3f5f9;
   --bg-sidebar: #eaf0f7;
   --bg-surface: #ffffff;
+  --bg-titlebar: #ffffff;
   --bg-hover: #e4ebf5;
   --bg-active: rgba(37, 99, 235, 0.08);
   --text: #111827;
@@ -61,6 +62,7 @@
   --bg: #1e1e2e;
   --bg-sidebar: #181825;
   --bg-surface: #252536;
+  --bg-titlebar: #181825;
   --bg-hover: #2a2a3d;
   --bg-active: rgba(137, 180, 250, 0.1);
   --text: #cdd6f4;
@@ -90,14 +92,120 @@ body {
   line-height: 1.5;
 }
 
-.main-root,
-.shell,
-.main-split {
+/* Custom Windows Titlebar Styles */
+.custom-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 32px;
+  background-color: var(--bg-titlebar);
+  color: var(--text);
+  user-select: none;
+  -webkit-app-region: drag;
+  padding: 0 0 0 12px;
+  border-bottom: 1px solid var(--border);
+  font-family: inherit;
+  font-size: 12px;
+  z-index: 100;
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+
+.titlebar-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  -webkit-app-region: drag;
+}
+
+.titlebar-app-icon {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+
+.titlebar-title {
+  font-weight: 600;
+  font-size: 12px;
+  opacity: 0.85;
+  letter-spacing: 0.2px;
+}
+
+.titlebar-drag-region {
+  flex: 1;
   height: 100%;
+  -webkit-app-region: drag;
+}
+
+.titlebar-right {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  -webkit-app-region: no-drag;
+}
+
+.titlebar-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 100%;
+  background: transparent;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+  padding: 0;
+}
+
+.titlebar-btn:hover {
+  background-color: var(--bg-hover);
+}
+
+.titlebar-btn-close:hover {
+  background-color: #e81123;
+}
+
+.titlebar-btn-close:hover .titlebar-icon {
+  filter: brightness(0) invert(1);
+}
+
+.titlebar-icon {
+  width: 12px;
+  height: 12px;
+  object-fit: contain;
+  opacity: 0.85;
+}
+
+:root[data-theme="dark"] .titlebar-app-icon {
+  content: url("../../assets/top_left_blue.png");
+}
+
+:root[data-theme="dark"] .titlebar-icon {
+  filter: brightness(0) invert(1);
+}
+
+/* Hide custom titlebar on non-Windows platforms */
+body:not(.platform-win32) .custom-titlebar {
+  display: none !important;
 }
 
 .main-root {
   position: relative;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.shell {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+}
+
+.main-split {
+  height: 100%;
 }
 
 .sync-activity-overlay {

@@ -26,6 +26,7 @@
 - [x] Reset application public versioning to 1.0.1 across package.json, package-lock.json, and memory-bank documentation to align frontend UI display, OS installer metadata, Polar licensing checks, and auto-updater.
 - [x] Transitioned monetization model from major-version perpetual upgrade pricing to Subscription (Annual/Monthly) & Lifetime Perpetual licensing with Polar.sh API validation, background expiration checks, and offline grace periods (`electron/license-config.js`, `electron/license-manager.js`, settings UI, 100% test pass).
 - [x] Implemented lazy conversion of orphaned conversation turns (started with deleted actions) to the built-in "Chat" action upon opening from history, preserving original action names in the `title` column when empty and emitting mutation events for Google Drive cloud sync.
+- [x] Implemented platform-scoped custom Windows titlebar featuring new icons (`dash.png`, `quad.png`, `cross.png`, and `top_left.png`) with custom IPC window control handlers (`window-minimize`, `window-maximize`, `window-close`), while preserving native macOS title bar framing and traffic light controls (`electron/main.js`, `electron/preload.js`, `src/renderer/index.html`, `src/renderer/styles.css`, `main-window-controller.js`, 100% test pass).
 
 ## Current Product State
 - **Stable Core**: Fully cross-platform on Windows and macOS. Direct streaming via OpenRouter and Vercel AI SDK.

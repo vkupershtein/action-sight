@@ -1053,6 +1053,7 @@ function setupMacApplicationMenu() {
 
 function createWindow(options = {}) {
   const { show = true } = options;
+  const isWindows = process.platform === 'win32';
 
   mainWindow = new BrowserWindow({
     width: 1280,
@@ -1060,6 +1061,8 @@ function createWindow(options = {}) {
     show,
     icon: getAppIconPath(),
     minimizable: true,
+    frame: !isWindows,
+    titleBarStyle: isWindows ? 'hidden' : 'default',
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
@@ -1071,6 +1074,18 @@ function createWindow(options = {}) {
   mainWindow.setMenu(null);
 
   mainWindow.loadFile('src/renderer/index.html');
+
+  mainWindow.on('maximize', () => {
+    if (mainWindow && !mainWindow.webContents.isDestroyed()) {
+      mainWindow.webContents.send('window-maximize-state-changed', true);
+    }
+  });
+
+  mainWindow.on('unmaximize', () => {
+    if (mainWindow && !mainWindow.webContents.isDestroyed()) {
+      mainWindow.webContents.send('window-maximize-state-changed', false);
+    }
+  });
 
   // Don't show automatically - will be shown via tray or "Continue in Chatbot" action
   // mainWindow.once('ready-to-show', () => {
@@ -1732,6 +1747,57 @@ ipcMain.handle('delete-template', async (event, id) => {
   }
   return deleted;
 });
+
+/**
+ * Minimize the main application window.
+ * @returns {void}
+ */
+function handleWindowMinimize() {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.minimize();
+  }
+}
+
+/**
+ * Toggle maximize and unmaximize state for the main application window.
+ * @returns {void}
+ */
+function handleWindowMaximize() {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMaximized()) {
+      mainWindow.unmaximize();
+    } else {
+      mainWindow.maximize();
+    }
+  }
+}
+
+/**
+ * Hide or close the main application window.
+ * @returns {void}
+ */
+function handleWindowClose() {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (!app.isQuitting) {
+      mainWindow.hide();
+    } else {
+      mainWindow.close();
+    }
+  }
+}
+
+/**
+ * Determine if the main application window is currently maximized.
+ * @returns {boolean}
+ */
+function handleIsWindowMaximized() {
+  return Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isMaximized());
+}
+
+ipcMain.on('window-minimize', handleWindowMinimize);
+ipcMain.on('window-maximize', handleWindowMaximize);
+ipcMain.on('window-close', handleWindowClose);
+ipcMain.handle('is-window-maximized', handleIsWindowMaximized);
 
 // Settings handlers
 ipcMain.handle('get-app-version', async () => {

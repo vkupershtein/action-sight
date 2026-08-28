@@ -15,6 +15,7 @@
 - Created macOS `.icns` and dynamic DMG build setup.
 - Configured ad-hoc signing (osxSign) in forge.config.js to enable secure storage (safeStorage) functionality in packaged macOS builds.
 - Integrated startup check and onboarding-aware redirect to macOS Accessibility System Settings to prevent global shortcut automation failures.
+- Implemented platform-scoped custom Windows title bar using assets (`top_left.png`, `dash.png`, `quad.png`, `cross.png`) and dedicated IPC window control handlers, while preserving authentic native macOS window framing and traffic lights.
 
 ### 2. Vercel AI SDK Migration & Routing
 - Migrated LLM API integration from direct HTTP client to Vercel AI SDK v6 (`ai`) and `@openrouter/ai-sdk-provider`.

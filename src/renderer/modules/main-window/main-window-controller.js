@@ -2510,6 +2510,7 @@ export class MainWindowController {
     setupDebugLogging({ label: 'MainWindow' });
     await loadAndApplyTheme();
     subscribeToThemeChanges();
+    await this.initCustomTitlebar();
     await this.loadModalPartials();
 
     setupTemplateModalListeners();
@@ -2670,6 +2671,56 @@ export class MainWindowController {
         micBtn.disabled = false;
         micBtn.innerHTML = originalHtml;
       }
+    }
+  }
+
+  /**
+   * Initialize custom window titlebar for Windows platform.
+   * @returns {Promise<void>}
+   */
+  async initCustomTitlebar() {
+    const platform = window.electronAPI?.platform;
+    if (platform === 'win32') {
+      document.body.classList.add('platform-win32');
+
+      const minimizeBtn = document.getElementById('titlebarMinimizeBtn');
+      const maximizeBtn = document.getElementById('titlebarMaximizeBtn');
+      const closeBtn = document.getElementById('titlebarCloseBtn');
+
+      if (minimizeBtn) {
+        minimizeBtn.addEventListener('click', () => {
+          window.electronAPI?.minimizeWindow?.();
+        });
+      }
+
+      if (maximizeBtn) {
+        maximizeBtn.addEventListener('click', () => {
+          window.electronAPI?.maximizeWindow?.();
+        });
+      }
+
+      if (closeBtn) {
+        closeBtn.addEventListener('click', () => {
+          window.electronAPI?.closeWindow?.();
+        });
+      }
+
+      if (window.electronAPI?.onWindowMaximizeStateChanged) {
+        window.electronAPI.onWindowMaximizeStateChanged((isMaximized) => {
+          if (maximizeBtn) {
+            maximizeBtn.title = isMaximized ? 'Restore' : 'Maximize';
+            maximizeBtn.setAttribute('aria-label', isMaximized ? 'Restore' : 'Maximize');
+          }
+        });
+      }
+
+      try {
+        const isMaximized = await window.electronAPI?.isWindowMaximized?.();
+        if (maximizeBtn && typeof isMaximized === 'boolean') {
+          maximizeBtn.title = isMaximized ? 'Restore' : 'Maximize';
+          maximizeBtn.setAttribute('aria-label', isMaximized ? 'Restore' : 'Maximize');
+        }
+      } catch { /* empty */ }
     }
   }
 

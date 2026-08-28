@@ -36,6 +36,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('text-capture-failed', () => callback());
   },
   
+  // Platform & Window Control
+  platform: process.platform,
+  minimizeWindow: () => ipcRenderer.send('window-minimize'),
+  maximizeWindow: () => ipcRenderer.send('window-maximize'),
+  closeWindow: () => ipcRenderer.send('window-close'),
+  isWindowMaximized: () => ipcRenderer.invoke('is-window-maximized'),
+  onWindowMaximizeStateChanged: (callback) => {
+    ipcRenderer.on('window-maximize-state-changed', (_event, isMaximized) => callback(isMaximized));
+  },
+
   // Settings management
   getAppVersion: () => ipcRenderer.invoke('get-app-version'),
   getHotkey: () => ipcRenderer.invoke('get-hotkey'),
