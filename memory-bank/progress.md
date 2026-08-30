@@ -84,6 +84,15 @@
 - Automatically assigns `last_modified_by` and emits mutation events so Google Drive Cloud Sync replicates converted turns to other devices.
 - Seamless, silent UI transition without blocking errors or toasts. Added unit test coverage (100% test pass).
 
+### 9. Multi-Step Onboarding Wizard & Guided UI Tour
+- Re-architected app onboarding from a static informational card into a 4-step interactive Setup Wizard (`src/renderer/modals/onboarding.html`, `src/renderer/modals.css`, `src/renderer/modules/main-window/main-window-event-binder.js`).
+- **Step 1 (OpenRouter Baseline)**: Highlights OpenRouter connection (via OAuth or inline API Key input with live status validation) as the essential baseline setup for fast, reliable models and uninterrupted rate limits.
+- **Step 2 (Google Drive Cloud Sync)**: Integrates 1-click Google Drive cloud sync setup with live connection status.
+- **Step 3 (App Capabilities & Guided UI Tour)**: Showcases built-in special "Chat" action, global hotkey workflow, screenshot capture mode, Web Access capabilities (including live web search and deep page reading with embedded browser fallback for logins/captchas), and Audio Voice input transcription. Features a **"Start Guided UI Tour"** button that dynamically launches an interactive spotlight overlay (`.tour-spotlight-overlay`, `.tour-spotlight-box`, `.tour-tooltip-card`) pointing to real app UI components step-by-step.
+- **Step 4 (Trial & Licensing)**: Placed at the end of onboarding after full feature guide. Displays 14-day trial status countdown badge (`X days remaining`), subscription/lifetime licensing details, direct "Get License" link (Polar checkout), and inline license key activation.
+- **Settings Integration**: Added a **"Revisit Onboarding Setup & UI Tour"** button under Startup settings (`src/renderer/modals/settings-modal.html`, `settings-modal.js`, `dom.js`) allowing users to re-run the wizard or UI tour anytime.
+
+
 
 ## Known Gaps
 - Automated test coverage is still partial for complex multi-mode workflows.

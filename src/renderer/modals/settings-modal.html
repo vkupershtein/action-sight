@@ -36,12 +36,17 @@
           </div>
         </div>
         <div class="settings-section" data-settings-section="startup">
-          <h4>Startup</h4>
-          <p class="settings-description">Launch PromptCatcher automatically when you sign in to Windows/macOS.</p>
+          <h4>Startup &amp; Guide</h4>
+          <p class="settings-description">Launch PromptCatcher automatically or re-run the setup guide.</p>
           <label class="checkbox-label">
             <input type="checkbox" id="launchAtLoginCheckbox"> Launch at login (start hidden in tray)
           </label>
           <div id="launchAtLoginStatus" class="settings-status settings-status-info">Checking startup setting...</div>
+          <div style="margin-top: 16px;">
+            <button id="revisitOnboardingBtn" class="btn btn-secondary" type="button">
+              ✨ Revisit Onboarding Setup &amp; UI Tour
+            </button>
+          </div>
         </div>
         <div class="settings-section" data-settings-section="appearance">
           <h4>Appearance</h4>

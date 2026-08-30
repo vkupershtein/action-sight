@@ -379,16 +379,129 @@ export class MainWindowEventBinder {
    * @param {object} deps
    * @returns {void}
    */
+  /**
+   * Register one onboarding listener group once.
+   * @param {object} deps
+   * @returns {void}
+   */
   bindOnboardingListeners(deps) {
     this._bindOnce('onboarding', () => {
-      const gotItBtn = this.documentRef.getElementById('onboardingGotItBtn');
-      const closeBtn = this.documentRef.getElementById('closeOnboardingBtn');
-      const openSettingsBtn = this.documentRef.getElementById('onboardingOpenSettingsBtn');
-      const connectBtn = this.documentRef.getElementById('onboardingConnectOpenRouterBtn');
       const overlay = this.documentRef.getElementById('onboardingOverlay');
+      const closeBtn = this.documentRef.getElementById('closeOnboardingBtn');
+      const backBtn = this.documentRef.getElementById('onboardingBackBtn');
+      const nextBtn = this.documentRef.getElementById('onboardingNextBtn');
+      const gotItBtn = this.documentRef.getElementById('onboardingGotItBtn');
+      const dontShow = this.documentRef.getElementById('dontShowOnboardingAgain');
+
+      const stepNavs = Array.from(this.documentRef.querySelectorAll('.step-nav-item'));
+      const stepPanes = Array.from(this.documentRef.querySelectorAll('.onboarding-step-pane'));
+
+      // Step 1 Controls (OpenRouter)
+      const connectOpenRouterBtn = this.documentRef.getElementById('onboardingConnectOpenRouterBtn');
+      const saveApiKeyBtn = this.documentRef.getElementById('onboardingSaveApiKeyBtn');
+      const apiKeyInput = this.documentRef.getElementById('onboardingApiKeyInput');
+      const openRouterBadge = this.documentRef.getElementById('onboardingOpenRouterStatusBadge');
+
+      // Step 2 Controls (Cloud Sync)
+      const connectSyncBtn = this.documentRef.getElementById('onboardingConnectSyncBtn');
+      const syncBadge = this.documentRef.getElementById('onboardingSyncStatusBadge');
+
+      // Step 3 Controls (Guided Tour)
+      const startTourBtn = this.documentRef.getElementById('onboardingStartTourBtn');
+
+      // Step 4 Controls (Licensing)
+      const getLicenseBtn = this.documentRef.getElementById('onboardingGetLicenseBtn');
+      const activateLicenseBtn = this.documentRef.getElementById('onboardingActivateLicenseBtn');
+      const licenseKeyInput = this.documentRef.getElementById('onboardingLicenseKeyInput');
+      const licenseBadge = this.documentRef.getElementById('onboardingLicenseStatusBadge');
+
+      let currentStepIndex = 0;
+      let buyCheckoutUrl = 'https://polar.sh';
+
+      const updateOpenRouterStatus = async () => {
+        if (!openRouterBadge) return;
+        try {
+          const status = await this.electronAPI.getOpenRouterKeyStatus?.();
+          if (status?.hasKey) {
+            openRouterBadge.textContent = 'Connected (Key Saved)';
+            openRouterBadge.className = 'status-badge connected';
+          } else {
+            openRouterBadge.textContent = 'Not Connected (Required for best speed)';
+            openRouterBadge.className = 'status-badge disconnected';
+          }
+        } catch {
+          openRouterBadge.textContent = 'Not Connected';
+          openRouterBadge.className = 'status-badge disconnected';
+        }
+      };
+
+      const updateSyncStatus = async () => {
+        if (!syncBadge) return;
+        try {
+          const status = await this.electronAPI.getSyncStatus?.();
+          if (status?.connected) {
+            syncBadge.textContent = `Connected (${status?.userEmail || 'Google Drive'})`;
+            syncBadge.className = 'status-badge connected';
+          } else {
+            syncBadge.textContent = 'Not Connected';
+            syncBadge.className = 'status-badge disconnected';
+          }
+        } catch {
+          syncBadge.textContent = 'Not Connected';
+          syncBadge.className = 'status-badge disconnected';
+        }
+      };
+
+      const updateLicenseStatus = async () => {
+        if (!licenseBadge) return;
+        try {
+          const status = await this.electronAPI.getLicensingStatus?.();
+          if (status?.buyCheckoutUrl) buyCheckoutUrl = status.buyCheckoutUrl;
+          if (status?.isLicensed) {
+            licenseBadge.textContent = 'Active License (Activated)';
+            licenseBadge.className = 'status-badge connected';
+          } else if (status?.trialStatus?.isTrial && !status?.trialStatus?.expired) {
+            const days = status.trialStatus.daysRemaining ?? 14;
+            licenseBadge.textContent = `${days} Day${days === 1 ? '' : 's'} Remaining (Free Trial)`;
+            licenseBadge.className = 'status-badge trial';
+          } else {
+            licenseBadge.textContent = 'Trial Expired (License Required)';
+            licenseBadge.className = 'status-badge disconnected';
+          }
+        } catch {
+          licenseBadge.textContent = 'Free Trial';
+          licenseBadge.className = 'status-badge trial';
+        }
+      };
+
+      const goToStep = (index) => {
+        currentStepIndex = Math.max(0, Math.min(3, index));
+
+        stepNavs.forEach((nav, i) => {
+          nav.classList.toggle('active', i === currentStepIndex);
+          nav.classList.toggle('completed', i < currentStepIndex);
+        });
+
+        stepPanes.forEach((pane, i) => {
+          pane.classList.toggle('active', i === currentStepIndex);
+        });
+
+        if (backBtn) backBtn.disabled = currentStepIndex === 0;
+
+        if (currentStepIndex === 3) {
+          if (nextBtn) nextBtn.style.display = 'none';
+          if (gotItBtn) gotItBtn.style.display = 'inline-flex';
+        } else {
+          if (nextBtn) nextBtn.style.display = 'inline-flex';
+          if (gotItBtn) gotItBtn.style.display = 'none';
+        }
+
+        if (currentStepIndex === 0) void updateOpenRouterStatus();
+        else if (currentStepIndex === 1) void updateSyncStatus();
+        else if (currentStepIndex === 3) void updateLicenseStatus();
+      };
 
       const hideOnboardingOverlay = async () => {
-        const dontShow = this.documentRef.getElementById('dontShowOnboardingAgain');
         if (dontShow instanceof HTMLInputElement && dontShow.checked) {
           await this.electronAPI.setOnboardingSeen(true);
         }
@@ -400,29 +513,80 @@ export class MainWindowEventBinder {
       const showOnboardingOverlay = (hotkey) => {
         const hotkeyEl = this.documentRef.getElementById('onboardingHotkey');
         if (hotkeyEl) hotkeyEl.textContent = hotkey ? deps.formatHotkeyForDisplay(hotkey) : 'your hotkey';
+        goToStep(0);
         overlay?.classList.add('active');
         overlay?.setAttribute('aria-hidden', 'false');
       };
 
-      this._listen(gotItBtn, 'click', () => {
-        void hideOnboardingOverlay();
+      // Navigation listeners
+      this._listen(backBtn, 'click', () => goToStep(currentStepIndex - 1));
+      this._listen(nextBtn, 'click', () => goToStep(currentStepIndex + 1));
+
+      stepNavs.forEach((nav, i) => {
+        this._listen(nav, 'click', () => goToStep(i));
       });
 
-      this._listen(closeBtn, 'click', () => {
-        void hideOnboardingOverlay();
-      });
+      this._listen(gotItBtn, 'click', () => void hideOnboardingOverlay());
+      this._listen(closeBtn, 'click', () => void hideOnboardingOverlay());
 
-      this._listen(openSettingsBtn, 'click', () => {
-        void hideOnboardingOverlay();
-        void deps.openSettingsModal({ section: 'openrouter' });
-      });
-
-      this._listen(connectBtn, 'click', async () => {
-        await hideOnboardingOverlay();
+      // OpenRouter Actions
+      this._listen(connectOpenRouterBtn, 'click', async () => {
         const result = await this.electronAPI.startOpenRouterOAuth();
         if (!result?.success) deps.showNotification(result?.error || 'OpenRouter login failed.', 'error');
         else deps.showNotification('OpenRouter connected.', 'success');
-        await deps.refreshConnectStatus();
+        await updateOpenRouterStatus();
+      });
+
+      this._listen(saveApiKeyBtn, 'click', async () => {
+        const key = apiKeyInput?.value?.trim();
+        if (!key) {
+          deps.showNotification('Please enter an OpenRouter API key.', 'error');
+          return;
+        }
+        await this.electronAPI.setOpenRouterApiKey(key);
+        if (apiKeyInput) apiKeyInput.value = '';
+        deps.showNotification('OpenRouter API Key saved.', 'success');
+        await updateOpenRouterStatus();
+      });
+
+      // Sync Action
+      this._listen(connectSyncBtn, 'click', async () => {
+        const result = await this.electronAPI.connectGoogleSync();
+        if (!result?.success) deps.showNotification(result?.error || 'Google Sync connection failed.', 'error');
+        else deps.showNotification('Google Drive Sync connected.', 'success');
+        await updateSyncStatus();
+      });
+
+      // Licensing Actions
+      this._listen(getLicenseBtn, 'click', () => {
+        if (buyCheckoutUrl) this.windowRef.open(buyCheckoutUrl, '_blank');
+      });
+
+      this._listen(activateLicenseBtn, 'click', async () => {
+        const key = licenseKeyInput?.value?.trim();
+        if (!key) {
+          deps.showNotification('Please enter a license key.', 'error');
+          return;
+        }
+        const result = await this.electronAPI.activateLicenseKey(key);
+        if (!result?.success) {
+          deps.showNotification(result?.error || 'License key activation failed.', 'error');
+        } else {
+          if (licenseKeyInput) licenseKeyInput.value = '';
+          deps.showNotification('License key activated successfully!', 'success');
+          await updateLicenseStatus();
+        }
+      });
+
+      // Guided UI Tour Engine
+      this._listen(startTourBtn, 'click', () => {
+        this.runGuidedUITour({
+          onComplete: () => {
+            if (overlay) overlay.style.display = '';
+            goToStep(3);
+          }
+        });
+        if (overlay) overlay.style.display = 'none';
       });
 
       this._listen(overlay, 'click', (event) => {
@@ -434,6 +598,116 @@ export class MainWindowEventBinder {
         showOnboardingOverlay(payload?.hotkey || fallbackHotkey);
       });
     });
+  }
+
+  /**
+   * Launch interactive guided UI tour with glowing spotlight highlights and popover tooltips.
+   * @param {{onComplete?: function}} options
+   */
+  runGuidedUITour(options = {}) {
+    const doc = this.documentRef;
+    const tourSteps = [
+      {
+        targetSelector: '#globalHotkeyBadge, #onboardingHotkey',
+        title: '⚡ Global Hotkey & Individual Action Keys',
+        body: 'Select text in ANY application and press your global hotkey to run actions or open review mode. You can also assign dedicated custom hotkeys to individual actions in settings!'
+      },
+      {
+        targetSelector: '.sidebar-section, #sidebarTemplateList',
+        title: '💬 Special Chat Action',
+        body: 'Located right below your pinned actions in the sidebar. "Chat" is a built-in action that lets you start freeform conversations on any topic anytime without needing templates or hotkeys.'
+      },
+      {
+        targetSelector: '.panel-composer, #detailComposerInput',
+        title: '⚡ Rich Composer Workspace',
+        body: 'Type follow-ups, attach files/images/PDFs, use screenshot capture, toggle Web Access (with embedded browser fallback for private/gated pages), or record voice instructions.'
+      },
+      {
+        targetSelector: '#syncStatusChip, .titlebar-left',
+        title: '☁️ Cloud Sync & Status Indicator',
+        body: 'Check your Google Drive cloud sync status at a glance. Green indicates your prompt actions and chat history are synced across all your devices.'
+      }
+    ];
+
+    let currentStep = 0;
+
+    const overlayEl = doc.createElement('div');
+    overlayEl.className = 'tour-spotlight-overlay';
+
+    const boxEl = doc.createElement('div');
+    boxEl.className = 'tour-spotlight-box';
+
+    const tooltipEl = doc.createElement('div');
+    tooltipEl.className = 'tour-tooltip-card';
+
+    doc.body.appendChild(overlayEl);
+    doc.body.appendChild(boxEl);
+    doc.body.appendChild(tooltipEl);
+
+    const cleanup = () => {
+      overlayEl.remove();
+      boxEl.remove();
+      tooltipEl.remove();
+    };
+
+    const renderTourStep = (index) => {
+      if (index < 0 || index >= tourSteps.length) {
+        cleanup();
+        options.onComplete?.();
+        return;
+      }
+      currentStep = index;
+      const step = tourSteps[index];
+      const target = doc.querySelector(step.targetSelector) || doc.body;
+      const rect = target.getBoundingClientRect();
+
+      const padding = 6;
+      boxEl.style.top = `${Math.max(0, rect.top - padding)}px`;
+      boxEl.style.left = `${Math.max(0, rect.left - padding)}px`;
+      boxEl.style.width = `${Math.min(window.innerWidth, rect.width + padding * 2)}px`;
+      boxEl.style.height = `${Math.min(window.innerHeight, rect.height + padding * 2)}px`;
+
+      tooltipEl.innerHTML = `
+        <div class="tour-tooltip-title">${step.title}</div>
+        <div class="tour-tooltip-body">${step.body}</div>
+        <div class="tour-tooltip-footer">
+          <span class="tour-step-counter">Step ${index + 1} of ${tourSteps.length}</span>
+          <div class="tour-nav-btns">
+            ${index > 0 ? '<button type="button" id="tourPrevBtn" class="btn btn-secondary btn-small">Back</button>' : ''}
+            <button type="button" id="tourNextBtn" class="btn btn-primary btn-small">${index === tourSteps.length - 1 ? 'Finish Tour' : 'Next'}</button>
+          </div>
+        </div>
+      `;
+
+      let topPos = rect.bottom + 12;
+      if (topPos + 180 > window.innerHeight) {
+        topPos = Math.max(12, rect.top - 190);
+      }
+      let leftPos = Math.max(16, rect.left);
+      if (leftPos + 330 > window.innerWidth) {
+        leftPos = Math.max(16, window.innerWidth - 340);
+      }
+
+      tooltipEl.style.top = `${topPos}px`;
+      tooltipEl.style.left = `${leftPos}px`;
+
+      const prevBtn = doc.getElementById('tourPrevBtn');
+      const nextBtn = doc.getElementById('tourNextBtn');
+
+      if (prevBtn) {
+        prevBtn.onclick = () => renderTourStep(currentStep - 1);
+      }
+      if (nextBtn) {
+        nextBtn.onclick = () => renderTourStep(currentStep + 1);
+      }
+    };
+
+    overlayEl.onclick = () => {
+      cleanup();
+      options.onComplete?.();
+    };
+
+    renderTourStep(0);
   }
 
   /**

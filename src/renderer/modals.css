@@ -75,12 +75,15 @@
 }
 
 .modal-root .onboarding-card {
-  width: 92%;
-  max-width: 540px;
+  width: 94%;
+  max-width: 640px;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
   background-color: var(--pc-surface);
   border: 1px solid var(--pc-border);
   border-radius: 12px;
-  box-shadow: var(--pc-shadow);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
   overflow: hidden;
 }
 
@@ -88,7 +91,7 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 16px 20px;
+  padding: 14px 20px;
   border-bottom: 1px solid var(--pc-border);
   background-color: var(--pc-surface-2);
 }
@@ -100,56 +103,300 @@
   margin: 0;
 }
 
+/* Wizard Steps Bar */
+.modal-root .onboarding-steps-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 20px;
+  background-color: var(--pc-surface-2);
+  border-bottom: 1px solid var(--pc-border);
+  gap: 6px;
+}
+
+.modal-root .step-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: none;
+  border: none;
+  padding: 6px 10px;
+  border-radius: 6px;
+  color: var(--pc-muted);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 500;
+  transition: all 0.2s ease;
+}
+
+.modal-root .step-nav-item .step-num {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background-color: var(--pc-border);
+  color: var(--pc-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.modal-root .step-nav-item.active {
+  color: var(--pc-primary-text, #3b82f6);
+  background-color: var(--pc-surface-hover, rgba(59, 130, 246, 0.1));
+}
+
+.modal-root .step-nav-item.active .step-num {
+  background-color: #3b82f6;
+  color: #ffffff;
+}
+
+.modal-root .step-nav-item.completed .step-num {
+  background-color: #10b981;
+  color: #ffffff;
+}
+
+.modal-root .step-connector {
+  flex: 1;
+  height: 1px;
+  background-color: var(--pc-border);
+}
+
 .modal-root .onboarding-body {
   padding: 20px;
+  overflow-y: auto;
+  max-height: 60vh;
+  flex: 1;
 }
 
-.modal-root .onboarding-subtitle {
-  font-size: 13px;
-  color: var(--pc-muted-2);
-  margin-bottom: 16px;
-  font-weight: 600;
-}
-
-.modal-root .onboarding-steps {
-  margin-left: 0;
-  padding-left: 20px;
-  display: flex;
+/* Step Panes */
+.modal-root .onboarding-step-pane {
+  display: none;
   flex-direction: column;
+  gap: 16px;
+}
+
+.modal-root .onboarding-step-pane.active {
+  display: flex;
+}
+
+.modal-root .step-pane-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 12px;
 }
 
-.modal-root .onboarding-steps li {
+.modal-root .step-pane-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--pc-text);
+  margin: 0;
+}
+
+.modal-root .step-pane-desc {
   font-size: 13px;
   line-height: 1.5;
+  color: var(--pc-muted-2);
+  margin: 0;
+}
+
+/* Status Cards & Badges */
+.modal-root .onboarding-status-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  background-color: var(--pc-surface-2);
+  border: 1px solid var(--pc-border);
+  border-radius: 8px;
+}
+
+.modal-root .status-label {
+  font-size: 13px;
+  font-weight: 500;
   color: var(--pc-text);
 }
 
-.modal-root .onboarding-note {
+.modal-root .status-badge {
+  padding: 4px 10px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.modal-root .status-badge.connected {
+  background-color: rgba(16, 185, 129, 0.15);
+  color: #10b981;
+  border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+.modal-root .status-badge.disconnected {
+  background-color: rgba(245, 158, 11, 0.15);
+  color: #f59e0b;
+  border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
+.modal-root .status-badge.trial {
+  background-color: rgba(59, 130, 246, 0.15);
+  color: #3b82f6;
+  border: 1px solid rgba(59, 130, 246, 0.3);
+}
+
+/* Options & Auth Controls */
+.modal-root .onboarding-auth-options,
+.modal-root .onboarding-license-actions,
+.modal-root .onboarding-action-center {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  align-items: stretch;
+}
+
+.modal-root .auth-option-block,
+.modal-root .license-buy-block,
+.modal-root .onboarding-action-center {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.modal-root .auth-option-block .btn,
+.modal-root .license-buy-block .btn,
+.modal-root .onboarding-action-center .btn {
+  width: auto;
+  max-width: 320px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.modal-root .auth-divider {
+  display: flex;
+  align-items: center;
+  text-align: center;
+  margin: 4px 0;
+  color: var(--pc-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+
+.modal-root .auth-divider::before,
+.modal-root .auth-divider::after {
+  content: '';
+  flex: 1;
+  border-bottom: 1px solid var(--pc-border);
+}
+
+.modal-root .auth-divider span {
+  padding: 0 10px;
+}
+
+.modal-root .onboarding-input-group {
+  display: flex;
+  gap: 8px;
+}
+
+.modal-root .onboarding-input-group .input-field {
+  flex: 1;
+  padding: 8px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--pc-border);
+  background-color: var(--pc-surface-2);
+  color: var(--pc-text);
+  font-size: 13px;
+}
+
+.modal-root .onboarding-subtext,
+.modal-root .license-note {
   font-size: 12px;
   color: var(--pc-muted);
-  margin-top: 6px;
+  margin-top: 4px;
   line-height: 1.4;
 }
 
-.modal-root .onboarding-auth-actions {
+/* Feature Grid for Step 3 */
+.modal-root .feature-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  margin: 4px 0;
+}
+
+.modal-root .feature-card {
+  padding: 10px 14px;
+  background-color: var(--pc-surface-2);
+  border: 1px solid var(--pc-border);
+  border-radius: 8px;
+}
+
+.modal-root .feature-header {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.modal-root .feature-icon {
+  font-size: 16px;
+}
+
+.modal-root .feature-title {
+  font-size: 13px;
+  color: var(--pc-text);
+}
+
+.modal-root .feature-text {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--pc-muted-2);
+  margin: 0;
+}
+
+.modal-root .onboarding-tour-launcher {
+  display: flex;
+  justify-content: center;
   margin-top: 8px;
-  flex-wrap: wrap;
+}
+
+.modal-root .btn-highlight {
+  background: linear-gradient(135deg, #3b82f6 0%, #8b5cf6 100%);
+  color: #ffffff !important;
+  border: none;
+  font-weight: 600;
+  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3);
+}
+
+.modal-root .btn-highlight:hover {
+  opacity: 0.95;
+}
+
+/* Footer Controls */
+.modal-root .onboarding-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 20px;
+  border-top: 1px solid var(--pc-border);
+  background-color: var(--pc-surface-2);
 }
 
 .modal-root .onboarding-checkbox {
-  margin-top: 20px;
-  font-size: 13px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--pc-muted);
 }
 
 .modal-root .onboarding-actions {
   display: flex;
-  justify-content: flex-end;
   gap: 10px;
-  margin-top: 20px;
 }
 
 .modal-root .modal-content {
@@ -2031,3 +2278,74 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* Guided UI Tour Spotlight Engine */
+.tour-spotlight-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 9990;
+  pointer-events: auto;
+  background-color: rgba(0, 0, 0, 0.65);
+  transition: opacity 0.3s ease;
+}
+
+.tour-spotlight-box {
+  position: absolute;
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.65), 0 0 15px rgba(59, 130, 246, 0.8);
+  border: 2px solid #3b82f6;
+  border-radius: 8px;
+  pointer-events: none;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  z-index: 9991;
+}
+
+.tour-tooltip-card {
+  position: absolute;
+  width: 320px;
+  background-color: var(--pc-surface);
+  border: 1px solid var(--pc-border);
+  border-radius: 10px;
+  padding: 16px;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+  z-index: 9995;
+  color: var(--pc-text);
+  font-size: 13px;
+  line-height: 1.4;
+  transition: all 0.3s ease;
+}
+
+.tour-tooltip-title {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 6px;
+  color: var(--pc-text);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tour-tooltip-body {
+  color: var(--pc-muted-2);
+  margin-bottom: 14px;
+}
+
+.tour-tooltip-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.tour-step-counter {
+  font-size: 11px;
+  color: var(--pc-muted);
+  font-weight: 600;
+}
+
+.tour-nav-btns {
+  display: flex;
+  gap: 6px;
+}
+
