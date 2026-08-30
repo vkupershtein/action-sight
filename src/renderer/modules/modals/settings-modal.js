@@ -1641,12 +1641,31 @@ export function setupSettingsModalListeners() {
     }
   });
 
+
+  dom.settingsBtn.addEventListener('click', openSettingsModal);
+  dom.closeSettingsModalBtn.addEventListener('click', closeSettingsModal);
+
+  dom.settingsModal.addEventListener('click', (e) => {
+    if (e.target === dom.settingsModal) {
+      closeSettingsModal();
+    }
+  });
+
   dom.recordHotkeyBtn.addEventListener('click', startRecordingHotkey);
   dom.saveHotkeyBtn.addEventListener('click', handleSaveHotkey);
   dom.resetHotkeyBtn.addEventListener('click', resetHotkey);
   dom.hotkeyInput.addEventListener('keydown', handleHotkeyInput);
 
   dom.launchAtLoginCheckbox?.addEventListener('change', handleLaunchAtLoginToggle);
+  dom.revisitOnboardingBtn?.addEventListener('click', async () => {
+    closeSettingsModal();
+    const fallbackHotkey = await window.electronAPI.getHotkey().catch(() => null);
+    const overlay = document.getElementById('onboardingOverlay');
+    const hotkeyEl = document.getElementById('onboardingHotkey');
+    if (hotkeyEl) hotkeyEl.textContent = fallbackHotkey || 'Control+Space';
+    overlay?.classList.add('active');
+    overlay?.setAttribute('aria-hidden', 'false');
+  });
   dom.appThemeSelect?.addEventListener('change', () => {
     void handleAppThemeChange();
   });

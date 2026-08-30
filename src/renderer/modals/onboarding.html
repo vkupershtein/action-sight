@@ -1,31 +1,190 @@
 <div id="onboardingOverlay" class="onboarding-overlay" aria-hidden="true">
-  <div class="onboarding-card" role="dialog" aria-modal="true" aria-labelledby="onboardingTitle">
+  <div class="onboarding-card wizard-card" role="dialog" aria-modal="true" aria-labelledby="onboardingTitle">
+    
+    <!-- Header with Step Progress Bar -->
     <div class="onboarding-header">
       <h3 id="onboardingTitle">Welcome to PromptCatcher</h3>
       <button class="close-btn" id="closeOnboardingBtn" title="Close">&times;</button>
     </div>
+
+    <div class="onboarding-steps-bar" role="tablist">
+      <button type="button" class="step-nav-item active" data-step-index="0" id="stepNav0">
+        <span class="step-num">1</span>
+        <span class="step-label">OpenRouter</span>
+      </button>
+      <div class="step-connector"></div>
+      <button type="button" class="step-nav-item" data-step-index="1" id="stepNav1">
+        <span class="step-num">2</span>
+        <span class="step-label">Cloud Sync</span>
+      </button>
+      <div class="step-connector"></div>
+      <button type="button" class="step-nav-item" data-step-index="2" id="stepNav2">
+        <span class="step-num">3</span>
+        <span class="step-label">App Guide</span>
+      </button>
+      <div class="step-connector"></div>
+      <button type="button" class="step-nav-item" data-step-index="3" id="stepNav3">
+        <span class="step-num">4</span>
+        <span class="step-label">Trial &amp; License</span>
+      </button>
+    </div>
+
     <div class="onboarding-body">
-      <p class="onboarding-subtitle">Quick start:</p>
-      <ol class="onboarding-steps">
-        <li><strong>Create or adjust actions</strong> (you already have a couple of defaults).</li>
-        <li>In any app: <strong>select text</strong> -> press <strong id="onboardingHotkey">your hotkey</strong>.</li>
-        <li>Closing the window keeps PromptCatcher running in the <strong>system tray</strong>.</li>
-        <li>
-          <strong>Optional: connect OpenRouter for more model choices</strong>.
-          <div class="onboarding-auth-actions">
-            <button id="onboardingConnectOpenRouterBtn" class="btn btn-primary btn-small">Connect OpenRouter (optional)</button>
+      <!-- STEP 1: OpenRouter Connection (Baseline) -->
+      <div class="onboarding-step-pane active" data-step-pane="0" id="stepPane0">
+        <h4 class="step-pane-title">1. Connect OpenRouter (Recommended Baseline)</h4>
+        <p class="step-pane-desc">
+          To use PromptCatcher at its full potential, connect your <strong>OpenRouter</strong> account or API key. OpenRouter provides direct access to a curated list of top providers and the most capable AI models. Free models without an API key are heavily rate-limited and often slow.
+        </p>
+
+        <div class="onboarding-status-card">
+          <span class="status-label">OpenRouter Status:</span>
+          <span id="onboardingOpenRouterStatusBadge" class="status-badge disconnected">Checking status...</span>
+        </div>
+
+        <div class="onboarding-auth-options">
+          <div class="auth-option-block">
+            <button type="button" id="onboardingConnectOpenRouterBtn" class="btn btn-primary">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
+              Connect via OpenRouter OAuth
+            </button>
           </div>
-          <div id="onboardingAuthHint" class="onboarding-note">You can start now with free models. OpenRouter connection lets you use additional paid models.</div>
-        </li>
-      </ol>
-      <label class="checkbox-label onboarding-checkbox">
-        <input type="checkbox" id="dontShowOnboardingAgain" />
-        Don't show again
-      </label>
-      <div class="onboarding-actions">
-        <button id="onboardingOpenSettingsBtn" class="btn btn-secondary">Open Settings</button>
-        <button id="onboardingGotItBtn" class="btn btn-primary">Got it</button>
+
+          <div class="auth-divider"><span>OR</span></div>
+
+          <div class="onboarding-input-group">
+            <input type="password" id="onboardingApiKeyInput" class="input-field" placeholder="sk-or-v1-..." autocomplete="off" />
+            <button type="button" id="onboardingSaveApiKeyBtn" class="btn btn-secondary">Save API Key</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 2: Google Drive Cloud Sync -->
+      <div class="onboarding-step-pane" data-step-pane="1" id="stepPane1">
+        <h4 class="step-pane-title">2. Google Drive Cloud Sync</h4>
+        <p class="step-pane-desc">
+          Keep your prompt templates, custom actions, and conversation history synchronized seamlessly across all your Windows and macOS devices using your own Google Drive account.
+        </p>
+
+        <div class="onboarding-status-card">
+          <span class="status-label">Cloud Sync Status:</span>
+          <span id="onboardingSyncStatusBadge" class="status-badge disconnected">Not Connected</span>
+        </div>
+
+        <div class="onboarding-action-center">
+          <button type="button" id="onboardingConnectSyncBtn" class="btn btn-primary">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 11D12 15 22 11 22 17 17 17 17 H6.5a4.5 4.5 0 0 1 0-9 5 5 0 0 1 9.9-1 4.5 4.5 0 0 1 2.6 3z"/></svg>
+            Connect Google Drive Sync
+          </button>
+          <p class="onboarding-subtext">Data is stored directly in your private Google Drive app folder using secure PKCE authentication.</p>
+        </div>
+      </div>
+
+      <!-- STEP 3: Interface & Capability Guide -->
+      <div class="onboarding-step-pane" data-step-pane="2" id="stepPane2">
+        <div class="step-pane-header">
+          <h4 class="step-pane-title">3. How PromptCatcher Works</h4>
+          <button type="button" id="onboardingStartTourBtn" class="btn btn-secondary btn-highlight btn-small">
+            ✨ Start Guided Interface Tour
+          </button>
+        </div>
+        
+        <div class="feature-grid">
+          <div class="feature-card">
+            <div class="feature-header">
+              <span class="feature-icon">⚡</span>
+              <strong class="feature-title">Global Hotkey Workflow</strong>
+            </div>
+            <p class="feature-text">
+              Select text in <em>any application</em> &rarr; Press <strong id="onboardingHotkey">Control+Space</strong> to run a prompt template or continue in review mode. You can also assign a specific global hotkey to any individual action in template settings.
+            </p>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-header">
+              <span class="feature-icon">💬</span>
+              <strong class="feature-title">Special "Chat" Action</strong>
+            </div>
+            <p class="feature-text">
+              Located right below your pinned actions in the sidebar. "Chat" is a built-in action that lets you start freeform multi-turn conversations on any topic anytime without needing templates or hotkeys.
+            </p>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-header">
+              <span class="feature-icon">📸</span>
+              <strong class="feature-title">Screenshot Capture Mode</strong>
+            </div>
+            <p class="feature-text">
+              Snip any region of your screen to attach visual context directly into your prompts for vision-enabled AI models.
+            </p>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-header">
+              <span class="feature-icon">🌐</span>
+              <strong class="feature-title">Web Access &amp; Embedded Browser</strong>
+            </div>
+            <p class="feature-text">
+              Performs live web searches AND inspects full web pages. If a page requires login, captcha, or cookie consent, PromptCatcher opens an embedded interactive browser window so you can log in and extract content safely.
+            </p>
+          </div>
+
+          <div class="feature-card">
+            <div class="feature-header">
+              <span class="feature-icon">🎙️</span>
+              <strong class="feature-title">Audio Voice Input</strong>
+            </div>
+            <p class="feature-text">
+              Click the microphone icon in the composer to record voice instructions with instant OpenRouter Whisper speech-to-text transcription.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 4: Trial & Licensing Information (At the end) -->
+      <div class="onboarding-step-pane" data-step-pane="3" id="stepPane3">
+        <h4 class="step-pane-title">4. Free Trial &amp; Licensing</h4>
+        <p class="step-pane-desc">
+          PromptCatcher includes a <strong>14-Day Free Trial</strong> with full, unrestricted access to all features. You can subscribe (Annual/Monthly) or purchase a Lifetime Perpetual License.
+        </p>
+
+        <div class="onboarding-status-card">
+          <span class="status-label">Current License Status:</span>
+          <span id="onboardingLicenseStatusBadge" class="status-badge trial">14 Days Remaining (Free Trial)</span>
+        </div>
+
+        <div class="onboarding-license-actions">
+          <div class="license-buy-block">
+            <button type="button" id="onboardingGetLicenseBtn" class="btn btn-primary">
+              🛒 Get License
+            </button>
+            <span class="license-note">1 license covers up to 2 desktop devices.</span>
+          </div>
+
+          <div class="auth-divider"><span>OR ACTIVATE KEY</span></div>
+
+          <div class="onboarding-input-group">
+            <input type="text" id="onboardingLicenseKeyInput" class="input-field" placeholder="Enter license key..." autocomplete="off" />
+            <button type="button" id="onboardingActivateLicenseBtn" class="btn btn-secondary">Activate License</button>
+          </div>
+        </div>
       </div>
     </div>
+
+    <!-- Wizard Footer Controls -->
+    <div class="onboarding-footer">
+      <label class="checkbox-label onboarding-checkbox">
+        <input type="checkbox" id="dontShowOnboardingAgain" />
+        Don't show on startup again
+      </label>
+
+      <div class="onboarding-actions">
+        <button type="button" id="onboardingBackBtn" class="btn btn-secondary" disabled>Back</button>
+        <button type="button" id="onboardingNextBtn" class="btn btn-primary">Next</button>
+        <button type="button" id="onboardingGotItBtn" class="btn btn-primary" style="display: none;">Finish Setup</button>
+      </div>
+    </div>
+
   </div>
 </div>
