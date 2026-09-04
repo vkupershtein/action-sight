@@ -1,6 +1,8 @@
 /**
  * Owns DOM and IPC listener registration for the main window lifecycle.
  */
+import { UITourRunner } from './ui-tour-runner.js';
+
 export class MainWindowEventBinder {
   /**
    * Create one event binder.
@@ -603,111 +605,11 @@ export class MainWindowEventBinder {
   /**
    * Launch interactive guided UI tour with glowing spotlight highlights and popover tooltips.
    * @param {{onComplete?: function}} options
+   * @returns {void}
    */
   runGuidedUITour(options = {}) {
-    const doc = this.documentRef;
-    const tourSteps = [
-      {
-        targetSelector: '#globalHotkeyBadge, #onboardingHotkey',
-        title: '⚡ Global Hotkey & Individual Action Keys',
-        body: 'Select text in ANY application and press your global hotkey to run actions or open review mode. You can also assign dedicated custom hotkeys to individual actions in settings!'
-      },
-      {
-        targetSelector: '.sidebar-section, #sidebarTemplateList',
-        title: '💬 Special Chat Action',
-        body: 'Located right below your pinned actions in the sidebar. "Chat" is a built-in action that lets you start freeform conversations on any topic anytime without needing templates or hotkeys.'
-      },
-      {
-        targetSelector: '.panel-composer, #detailComposerInput',
-        title: '⚡ Rich Composer Workspace',
-        body: 'Type follow-ups, attach files/images/PDFs, use screenshot capture, toggle Web Access (with embedded browser fallback for private/gated pages), or record voice instructions.'
-      },
-      {
-        targetSelector: '#syncStatusChip, .titlebar-left',
-        title: '☁️ Cloud Sync & Status Indicator',
-        body: 'Check your Google Drive cloud sync status at a glance. Green indicates your prompt actions and chat history are synced across all your devices.'
-      }
-    ];
-
-    let currentStep = 0;
-
-    const overlayEl = doc.createElement('div');
-    overlayEl.className = 'tour-spotlight-overlay';
-
-    const boxEl = doc.createElement('div');
-    boxEl.className = 'tour-spotlight-box';
-
-    const tooltipEl = doc.createElement('div');
-    tooltipEl.className = 'tour-tooltip-card';
-
-    doc.body.appendChild(overlayEl);
-    doc.body.appendChild(boxEl);
-    doc.body.appendChild(tooltipEl);
-
-    const cleanup = () => {
-      overlayEl.remove();
-      boxEl.remove();
-      tooltipEl.remove();
-    };
-
-    const renderTourStep = (index) => {
-      if (index < 0 || index >= tourSteps.length) {
-        cleanup();
-        options.onComplete?.();
-        return;
-      }
-      currentStep = index;
-      const step = tourSteps[index];
-      const target = doc.querySelector(step.targetSelector) || doc.body;
-      const rect = target.getBoundingClientRect();
-
-      const padding = 6;
-      boxEl.style.top = `${Math.max(0, rect.top - padding)}px`;
-      boxEl.style.left = `${Math.max(0, rect.left - padding)}px`;
-      boxEl.style.width = `${Math.min(window.innerWidth, rect.width + padding * 2)}px`;
-      boxEl.style.height = `${Math.min(window.innerHeight, rect.height + padding * 2)}px`;
-
-      tooltipEl.innerHTML = `
-        <div class="tour-tooltip-title">${step.title}</div>
-        <div class="tour-tooltip-body">${step.body}</div>
-        <div class="tour-tooltip-footer">
-          <span class="tour-step-counter">Step ${index + 1} of ${tourSteps.length}</span>
-          <div class="tour-nav-btns">
-            ${index > 0 ? '<button type="button" id="tourPrevBtn" class="btn btn-secondary btn-small">Back</button>' : ''}
-            <button type="button" id="tourNextBtn" class="btn btn-primary btn-small">${index === tourSteps.length - 1 ? 'Finish Tour' : 'Next'}</button>
-          </div>
-        </div>
-      `;
-
-      let topPos = rect.bottom + 12;
-      if (topPos + 180 > window.innerHeight) {
-        topPos = Math.max(12, rect.top - 190);
-      }
-      let leftPos = Math.max(16, rect.left);
-      if (leftPos + 330 > window.innerWidth) {
-        leftPos = Math.max(16, window.innerWidth - 340);
-      }
-
-      tooltipEl.style.top = `${topPos}px`;
-      tooltipEl.style.left = `${leftPos}px`;
-
-      const prevBtn = doc.getElementById('tourPrevBtn');
-      const nextBtn = doc.getElementById('tourNextBtn');
-
-      if (prevBtn) {
-        prevBtn.onclick = () => renderTourStep(currentStep - 1);
-      }
-      if (nextBtn) {
-        nextBtn.onclick = () => renderTourStep(currentStep + 1);
-      }
-    };
-
-    overlayEl.onclick = () => {
-      cleanup();
-      options.onComplete?.();
-    };
-
-    renderTourStep(0);
+    const runner = new UITourRunner(this.documentRef);
+    void runner.start(options);
   }
 
   /**
