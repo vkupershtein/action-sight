@@ -1,0 +1,69 @@
+[
+  {
+    "id": "sidebar-actions",
+    "targetSelector": "#toolsTabPanel",
+    "title": "⚡ Actions Rail",
+    "description": "Browse and run your prompt templates or the special built-in 'Chat' action. Click '+ New Action' to create custom workflows or open 'Library' to import pre-built prompts.",
+    "placement": "right",
+    "padding": 8,
+    "preHook": "switch-tab-tools"
+  },
+  {
+    "id": "sidebar-history",
+    "targetSelector": "#railHistoryBtn",
+    "title": "💬 History & Search",
+    "description": "Switch to the History tab to browse past AI conversations or use full-text search across all prior prompt runs and responses.",
+    "placement": "right",
+    "padding": 8,
+    "preHook": "switch-tab-history"
+  },
+  {
+    "id": "menubar-model",
+    "targetSelector": "#modelPill",
+    "title": "🧠 Model Selector",
+    "description": "Choose your active LLM provider and model. PromptCatcher supports free models, high-performance reasoning models, and custom OpenRouter endpoints.",
+    "placement": "bottom",
+    "padding": 6,
+    "preHook": "switch-tab-tools"
+  },
+  {
+    "id": "menubar-status",
+    "targetSelector": "#syncStatusPill, #connectStatusPill, #hotkeyChip",
+    "title": "☁️ Status & Global Shortcuts",
+    "description": "Monitor your OpenRouter API connection, check Google Drive cloud sync status, and view your global system hotkey indicator.",
+    "placement": "bottom",
+    "padding": 6
+  },
+  {
+    "id": "template-context",
+    "targetSelector": "#templateContextPanel",
+    "title": "📄 Action Context Panel",
+    "description": "View active action details, inspect system prompts, configure parameter placeholders, and manage action capabilities.",
+    "placement": "bottom",
+    "padding": 8
+  },
+  {
+    "id": "chat-workspace",
+    "targetSelector": "#chatContainer",
+    "title": "💬 Main Chat & Review Surface",
+    "description": "Review real-time streaming AI responses, edit outputs inline, copy results, or seamlessly paste text back into your active source app.",
+    "placement": "bottom",
+    "padding": 12
+  },
+  {
+    "id": "composer-inputs",
+    "targetSelector": ".panel-composer",
+    "title": "🎙️ Composer & Attachment Controls",
+    "description": "Type follow-up queries, attach files or screenshots (+ Attach), toggle Web Access with embedded browser fallback, or record hands-free voice notes.",
+    "placement": "top",
+    "padding": 10
+  },
+  {
+    "id": "settings-bottom",
+    "targetSelector": "#settingsBtn",
+    "title": "⚙️ Settings & Configuration",
+    "description": "Configure global hotkeys, manage API keys, customize themes, setup cloud sync, or revisit this setup guide anytime.",
+    "placement": "right",
+    "padding": 6
+  }
+]

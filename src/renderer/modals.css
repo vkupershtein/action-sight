@@ -366,15 +366,19 @@
   margin-top: 8px;
 }
 
+.modal-root #onboardingStartTourBtn,
 .modal-root .btn-highlight {
-  background: linear-gradient(135deg, #3b82f6 0%, #8b5cf6 100%);
+  background: linear-gradient(135deg, #2563eb 0%, #7c3aed 100%) !important;
   color: #ffffff !important;
-  border: none;
-  font-weight: 600;
-  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3);
+  border: none !important;
+  font-weight: 600 !important;
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.4) !important;
 }
 
+.modal-root #onboardingStartTourBtn:hover,
 .modal-root .btn-highlight:hover {
+  background: linear-gradient(135deg, #1d4ed8 0%, #6d28d9 100%) !important;
+  color: #ffffff !important;
   opacity: 0.95;
 }
 
@@ -2288,64 +2292,159 @@
   height: 100vh;
   z-index: 9990;
   pointer-events: auto;
-  background-color: rgba(0, 0, 0, 0.65);
-  transition: opacity 0.3s ease;
+  background-color: rgba(15, 23, 42, 0.28);
+  transition: opacity 0.3s ease, clip-path 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+:root[data-theme="dark"] .tour-spotlight-overlay {
+  background-color: rgba(0, 0, 0, 0.38);
 }
 
 .tour-spotlight-box {
-  position: absolute;
-  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.65), 0 0 15px rgba(59, 130, 246, 0.8);
-  border: 2px solid #3b82f6;
+  position: fixed;
+  box-shadow: 0 0 0 2px var(--accent, #2563eb), 0 0 20px rgba(37, 99, 235, 0.6);
+  border: 2px solid var(--accent, #2563eb);
   border-radius: 8px;
   pointer-events: none;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
   z-index: 9991;
+  background: transparent;
+}
+
+:root[data-theme="dark"] .tour-spotlight-box {
+  box-shadow: 0 0 0 2px var(--accent, #89b4fa), 0 0 20px rgba(137, 180, 250, 0.5);
+  border-color: var(--accent, #89b4fa);
 }
 
 .tour-tooltip-card {
-  position: absolute;
-  width: 320px;
-  background-color: var(--pc-surface);
-  border: 1px solid var(--pc-border);
-  border-radius: 10px;
-  padding: 16px;
-  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+  position: fixed;
+  width: 340px;
+  background-color: var(--bg-surface, #ffffff);
+  border: 1px solid var(--border, #d5deea);
+  border-radius: 12px;
+  padding: 18px;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.25);
   z-index: 9995;
-  color: var(--pc-text);
+  color: var(--text, #111827);
   font-size: 13px;
-  line-height: 1.4;
-  transition: all 0.3s ease;
+  line-height: 1.45;
+  transition: all 0.25s ease;
+}
+
+:root[data-theme="dark"] .tour-tooltip-card {
+  background-color: var(--bg-surface, #252536);
+  border-color: var(--border, #313244);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
+  color: var(--text, #cdd6f4);
 }
 
 .tour-tooltip-title {
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
-  margin-bottom: 6px;
-  color: var(--pc-text);
+  margin-bottom: 8px;
+  color: var(--text, #111827);
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
+:root[data-theme="dark"] .tour-tooltip-title {
+  color: var(--text, #cdd6f4);
+}
+
 .tour-tooltip-body {
-  color: var(--pc-muted-2);
-  margin-bottom: 14px;
+  color: var(--text-subtle, #5f6b7a);
+  margin-bottom: 16px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+:root[data-theme="dark"] .tour-tooltip-body {
+  color: var(--text-subtle, #7f849c);
 }
 
 .tour-tooltip-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  border-top: 1px solid var(--border, #d5deea);
+  padding-top: 12px;
+}
+
+:root[data-theme="dark"] .tour-tooltip-footer {
+  border-top-color: var(--border, #313244);
 }
 
 .tour-step-counter {
   font-size: 11px;
-  color: var(--pc-muted);
+  color: var(--text-muted, #7a8699);
   font-weight: 600;
+  letter-spacing: 0.5px;
+}
+
+:root[data-theme="dark"] .tour-step-counter {
+  color: var(--text-muted, #585b70);
 }
 
 .tour-nav-btns {
   display: flex;
-  gap: 6px;
+  gap: 8px;
+}
+
+.tour-btn {
+  padding: 6px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 6px;
+  cursor: pointer;
+  outline: none;
+  transition: all 0.15s ease;
+  line-height: 1.2;
+}
+
+.tour-btn-primary {
+  background-color: var(--accent, #2563eb);
+  color: #ffffff;
+  border: 1px solid var(--accent, #2563eb);
+}
+
+.tour-btn-primary:hover {
+  background-color: #1d4ed8;
+  border-color: #1d4ed8;
+  color: #ffffff;
+}
+
+:root[data-theme="dark"] .tour-btn-primary {
+  background-color: var(--accent, #89b4fa);
+  color: #111827;
+  border: 1px solid var(--accent, #89b4fa);
+}
+
+:root[data-theme="dark"] .tour-btn-primary:hover {
+  background-color: #b4befe;
+  border-color: #b4befe;
+  color: #111827;
+}
+
+.tour-btn-secondary {
+  background-color: var(--bg-hover, #e4ebf5);
+  color: var(--text, #111827);
+  border: 1px solid var(--border, #d5deea);
+}
+
+.tour-btn-secondary:hover {
+  background-color: var(--border, #d5deea);
+  color: var(--text, #111827);
+}
+
+:root[data-theme="dark"] .tour-btn-secondary {
+  background-color: var(--bg-hover, #2a2a3d);
+  color: var(--text, #cdd6f4);
+  border: 1px solid var(--border, #313244);
+}
+
+:root[data-theme="dark"] .tour-btn-secondary:hover {
+  background-color: var(--border, #313244);
+  color: var(--text, #cdd6f4);
 }
 
