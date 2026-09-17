@@ -1,7 +1,7 @@
 # Product Context: PromptCatcher
 
 ## Why This Project Exists
-Users often need to improve, rewrite, or translate text while working in other apps. The traditional workflow is slow and disruptive:
+Users often need to improve, rewrite, translate, analyze, or process text while working in other apps. The traditional workflow is slow and disruptive:
 1. Copy text from the active application.
 2. Switch to a web browser or chatbot app.
 3. Paste text and write a prompt.
@@ -9,52 +9,56 @@ Users often need to improve, rewrite, or translate text while working in other a
 5. Copy the output.
 6. Switch back to the original application and paste.
 
-PromptCatcher removes this friction with a global hotkey and an embedded modal workflow so users can query LLMs and replace selected text without leaving their active application.
+PromptCatcher removes this friction with a global hotkey, an embedded modal workspace, and instant action templates so users can query LLMs, transcribe voice, inspect web pages, and replace selected text without leaving their active application.
 
 ## Current Approach
-- Responses are generated via the OpenRouter API using direct streaming (no slower WebView browser automation).
-- Users configure their own OpenRouter API key, which is encrypted locally using the OS credential manager (via Electron `safeStorage`).
-- Streamed responses appear in an editable review panel.
-- Users can choose from a wide range of models (including a default "best-free" model option and provider shortcuts).
+- Direct API streaming via OpenRouter and Vercel AI SDK (no browser automation latency).
+- Encrypted local storage for user credentials (OpenRouter API key, Google Drive sync tokens, Polar.sh license data) using OS credential manager (`safeStorage`).
+- Dynamic provider and task model resolution (`reasoning_models`, `default_models`, `task_models` for title generation and voice transcription).
+- Unified review workspace for editing responses, managing attachments, toggling Web Access, and conducting multi-turn chats.
+- Commercial distribution via Polar.sh Merchant of Record supporting Subscription (Annual/Monthly) and Lifetime Perpetual licensing alongside an encrypted 14-day local time-based trial.
 
 ## Problems Being Solved
 1. Context-switching overhead and workflow disruption.
-2. Repetitive prompt writing for common editing tasks.
+2. Repetitive prompt writing for common editing and text manipulation tasks.
 3. Multi-step manual copy/paste workflows.
 4. Intrusive window management.
-5. Lack of control over the final output before replacing original text.
-6. Need for a fast, local-first utility supporting attachments, web search, and targeted webpage inspection without leaving the app.
+5. Lack of control over final output before replacing original text.
+6. Need for a fast, local-first utility supporting multimodal attachments, voice transcription, live web search, YouTube transcript extraction, and targeted webpage inspection without leaving the active context.
+7. Seamless onboarding and interface discovery for new users without overwhelming configuration.
 
 ## How It Works
 
-### Setup Phase (One-time)
-1. Open PromptCatcher settings from the system tray or menu.
-2. Add an OpenRouter API key.
-3. Choose a default model.
-4. Import or create custom prompt templates.
+### Setup & Onboarding Phase
+1. Launch PromptCatcher to enter the 4-step Setup Wizard.
+2. Connect OpenRouter API key (or validate inline connection).
+3. Optionally configure 1-click Google Drive cloud sync.
+4. Explore key app capabilities or launch the 8-step interactive Guided UI Tour (revisitable anytime via Settings).
+5. Review licensing status (14-day free trial, Subscription, or Lifetime Perpetual license key activation).
 
 ### Usage Phase
-1. Select text in any active application (e.g., text editor, browser, email client).
+1. Select text in any active application (e.g., text editor, browser, email client), or prepare a prompt via typing or voice input.
 2. Press the global hotkey (`Control+Space` / `Command+Space`).
-3. If a default template is pinned, it runs immediately. Otherwise, select a template from the list.
-4. The response streams into the review workspace. The user can review, edit, or type follow-up questions.
-5. Click "Replace" to paste the final text back into the source application, or "Continue" to open the full chat.
+3. If a default action is pinned, it runs immediately. Otherwise, select an action template from the rail or start an open-ended Chat.
+4. The response streams into the review workspace. The user can review, edit, toggle Web Access, attach files, or type/speak follow-up questions.
+5. Click "Replace" to paste the final text back into the source application, or "Continue" to keep working in the chat workspace.
 
-### Template Capabilities
-- `{{input}}` placeholder to dynamically inject the active selection.
+### Action & Input Capabilities
+- `{{input}}` placeholder to dynamically inject active text selection.
 - Custom parameter placeholders (e.g., `{{Tone: Formal, Casual}}`).
-- Optional pre-send input mode to customize text and attachments before sending.
-- Optional screenshot capture mode.
-- Optional web search orchestration.
-- Optional AI-callable web fetch for one explicit `http`/`https` URL at a time, including embedded user authentication/consent flows for allowed public hosts when a page is not immediately readable.
+- Built-in protected "Chat" action for general-purpose conversational queries with automatic turn 1 title generation.
+- Voice Input: OpenRouter Whisper speech-to-text with active visualizer.
+- Pre-send input mode to customize prompt text and attachments (images, PDFs, screenshots) before sending.
+- Unified "Web Access": Single toggle enabling adaptive web search, AI-callable web fetch (with embedded interactive login/captcha fallback for gated public hosts), YouTube transcript extraction tool, and PDF/image URL extraction.
 
 ## Key User Experience Goals
-- **Seamlessness**: Minimal context switching.
-- **Speed**: Hotkey to final result in seconds.
-- **Control**: Ability to review, modify, and refine the AI's response before pasting.
-- **Reliability**: Smooth streaming, clear error diagnostics, and robust clipboard restoration.
+- **Seamlessness**: Minimal context switching with global hotkey and active selection capture.
+- **Speed**: Hotkey to final result in seconds, powered by direct OpenRouter streaming and local disk caching.
+- **Control**: Ability to review, modify, inspect web tool outputs, and refine AI responses before pasting back into external apps.
+- **Reliability**: Smooth streaming, clear error diagnostics, offline grace periods for licensing, and robust clipboard restoration.
+- **Discoverability**: Guided onboarding wizard and interactive UI tour to introduce features without clutter.
 
 ## Success Criteria
-- Common editing/translation tasks become one-hotkey operations.
-- Responses stream reliably and are fully editable in place.
-- Deletions and additions propagate seamlessly across synced devices.
+- Common editing, translation, and text analysis tasks become one-hotkey operations.
+- Voice, screenshot, and web-assisted queries stream reliably and are fully editable in place.
+- Deletions, actions, titles, and conversation history propagate seamlessly across synced devices.
