@@ -5,7 +5,23 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>PromptCatcher - UI Redesign Interactive Showcase (Phase 0)</title>
   <style>
-    /* CSS RESET & VARIABLES */
+    /* LOCAL FONT FACES & RESET */
+    @font-face {
+      font-family: 'Inter';
+      src: url('../../assets/Inter.ttf') format('truetype-variations');
+      font-weight: 100 900;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    @font-face {
+      font-family: 'Inter-Bold';
+      src: url('../../assets/Inter_18pt-Bold.ttf') format('truetype');
+      font-weight: 700;
+      font-style: normal;
+      font-display: swap;
+    }
+
     *, *::before, *::after {
       box-sizing: border-box;
       margin: 0;
@@ -13,7 +29,7 @@
     }
 
     :root {
-      --font-main: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --font-main: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       --font-mono: "JetBrains Mono", Consolas, "Courier New", monospace;
       --accent: #ff822e;
       --accent-hover: #ff944d;
@@ -655,9 +671,9 @@
     }
 
     .section-title {
-      font-size: 11px;
-      font-weight: 800;
-      letter-spacing: 0.8px;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
       color: var(--text-main);
       text-transform: uppercase;
     }
@@ -679,6 +695,52 @@
       background: var(--bg-surface-hover);
     }
 
+    /* INLINE CHAT SEARCH BAR (Replaces "CHATS" header across sidebar width) */
+    .chat-search-bar-inline {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      width: 100%;
+      background: var(--bg-input);
+      border: 1px solid var(--accent);
+      border-radius: var(--radius-sm);
+      padding: 4px 8px;
+    }
+
+    .chat-search-bar-inline.hidden {
+      display: none !important;
+    }
+
+    .chat-search-input-inline {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--text-main);
+      font-family: var(--font-main);
+      font-size: 13px;
+      min-width: 0;
+    }
+
+    .chat-search-close-btn {
+      background: transparent;
+      border: none;
+      color: var(--icon-color);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2px;
+      font-size: 12px;
+      line-height: 1;
+      border-radius: 3px;
+    }
+
+    .chat-search-close-btn:hover {
+      color: var(--text-main);
+      background: var(--bg-surface-hover);
+    }
+
     .sidebar-list {
       display: flex;
       flex-direction: column;
@@ -692,7 +754,7 @@
       justify-content: space-between;
       padding: 7px 10px;
       border-radius: var(--radius-md);
-      font-size: 12px;
+      font-size: 13px;
       color: var(--text-main);
       cursor: pointer;
       position: relative;
@@ -790,7 +852,7 @@
     }
 
     .chat-item-title {
-      font-size: 12px;
+      font-size: 13px;
       font-weight: 600;
       color: var(--text-main);
       white-space: nowrap;
@@ -2206,7 +2268,8 @@
 
           <!-- CHATS SECTION -->
           <div class="sidebar-section">
-            <div class="sidebar-section-header">
+            <!-- CHATS SECTION HEADER / INLINE SEARCH (Replaces header across sidebar width) -->
+            <div class="sidebar-section-header" id="chatsHeaderRow">
               <div class="section-title-wrap">
                 <!-- Chat speech bubble SVG icon -->
                 <svg width="15" height="15" viewBox="0 0 17 16" fill="none">
@@ -2217,11 +2280,20 @@
                 </svg>
                 <span class="section-title">CHATS</span>
               </div>
-              <button class="section-search-trigger" onclick="openModal('quickAccess')" title="Search chats">
+              <button class="section-search-trigger" onclick="toggleSidebarChatSearch(true)" title="Search chats">
                 <svg width="13" height="13" viewBox="0 0 15 15" fill="none">
                   <path d="M9.85 5.87C9.85 3.51 7.94 1.6 5.73 1.6C3.51 1.6 1.6 3.51 1.6 5.87C1.6 8.23 3.51 10.13 5.73 10.13C7.94 10.13 9.85 8.23 9.85 5.87ZM11.45 5.87C11.45 7.39 10.83 8.78 9.82 9.78L13.86 13.83C14.18 14.15 14.18 14.67 13.86 14.98C13.54 15.30 13.03 15.30 12.71 14.98L8.67 10.94C7.81 11.44 6.81 11.73 5.73 11.73C2.56 11.73 0 9.17 0 5.87C0 2.56 2.56 0 5.73 0C8.89 0 11.45 2.56 11.45 5.87Z" fill="currentColor"/>
                 </svg>
               </button>
+            </div>
+
+            <!-- INLINE SEARCH BAR (Appears on width of sidebar instead of Chats header) -->
+            <div class="chat-search-bar-inline hidden" id="chatsSearchBarRow">
+              <svg width="13" height="13" viewBox="0 0 15 15" fill="none" style="flex-shrink: 0;">
+                <path d="M9.85 5.87C9.85 3.51 7.94 1.6 5.73 1.6C3.51 1.6 1.6 3.51 1.6 5.87C1.6 8.23 3.51 10.13 5.73 10.13C7.94 10.13 9.85 8.23 9.85 5.87ZM11.45 5.87C11.45 7.39 10.83 8.78 9.82 9.78L13.86 13.83C14.18 14.15 14.18 14.67 13.86 14.98C13.54 15.30 13.03 15.30 12.71 14.98L8.67 10.94C7.81 11.44 6.81 11.73 5.73 11.73C2.56 11.73 0 9.17 0 5.87C0 2.56 2.56 0 5.73 0C8.89 0 11.45 2.56 11.45 5.87Z" fill="var(--accent)"/>
+              </svg>
+              <input type="text" class="chat-search-input-inline" id="chatSearchInput" placeholder="Search chats..." oninput="filterSidebarChats(this.value)" onkeydown="if(event.key==='Escape') toggleSidebarChatSearch(false);" />
+              <button class="chat-search-close-btn" onclick="toggleSidebarChatSearch(false)" title="Close search">✕</button>
             </div>
 
             <div class="sidebar-list" id="chatsList">
@@ -3014,6 +3086,40 @@
       document.querySelectorAll('#chatsList .chat-item').forEach(item => item.classList.remove('active'));
       el.classList.add('active');
       triggerNewChat();
+    }
+
+    // 4b. SIDEBAR INLINE CHAT SEARCH (Replaces Chats header across sidebar width)
+    function toggleSidebarChatSearch(show) {
+      const headerRow = document.getElementById('chatsHeaderRow');
+      const searchRow = document.getElementById('chatsSearchBarRow');
+      const searchInput = document.getElementById('chatSearchInput');
+
+      if (show) {
+        headerRow.style.display = 'none';
+        searchRow.classList.remove('hidden');
+        searchInput.value = '';
+        filterSidebarChats('');
+        setTimeout(() => searchInput.focus(), 50);
+      } else {
+        searchRow.classList.add('hidden');
+        headerRow.style.display = 'flex';
+        searchInput.value = '';
+        filterSidebarChats('');
+      }
+    }
+
+    function filterSidebarChats(query) {
+      const normalized = (query || '').toLowerCase().trim();
+      const chatItems = document.querySelectorAll('#chatsList .chat-item');
+      chatItems.forEach(item => {
+        const title = item.querySelector('.chat-item-title')?.textContent.toLowerCase() || '';
+        const meta = item.querySelector('.chat-item-meta')?.textContent.toLowerCase() || '';
+        if (!normalized || title.includes(normalized) || meta.includes(normalized)) {
+          item.style.display = 'flex';
+        } else {
+          item.style.display = 'none';
+        }
+      });
     }
 
     function toggleStar(btn) {
