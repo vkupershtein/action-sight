@@ -105,6 +105,11 @@
   - Added dedicated uppercase section headers with SVG icons: `ACTIONS` (`actions.svg`) and `CHATS` (`chats.svg`, `search.svg`, `search_off.svg`).
   - Added top `[ New Action ]` and `[ Library ]` quick-access tabs wired to template creation and catalog modals, plus top toggle `<` / `>`.
   - Implemented strictly on-hover row tools for actions: Edit, New Chat, Pin/Star, and Delete (with shortcut keys displayed when not hovered). Maintained built-in "Chat" action protection by suppressing its delete button.
+  - Refined typography weights: Action item labels are semi-bold (`font-weight: 600`), while chat history titles are regular (`font-weight: 400`).
+  - Replaced redundant menubar "New Chat" button with the active chat name display and orange bracket SVG icon (`ic_action_title.svg`).
+  - Prevented sidebar horizontal scrollbar with `overflow-x: hidden` and text truncation with ellipsis (`...`).
+  - Redesigned delete button into a discrete 6x6 SVG icon (`ic_small-close.svg`) pinned to the bottom-right corner of both action items (on hover) and chat history cards.
+  - Fixed pagination behavior so "less..." is strictly hidden when compact and only appears after expanding, while "more..." disappears once the full list is loaded.
   - Implemented inline history search header swap: clicking the search icon swaps the `CHATS` header with an inline search box, complete with clear/close button and Escape-key dismiss.
   - Implemented dual inline pagination controls (`more... • less...`) with state-tracked limits (7 actions, 10 chats) allowing users to expand and collapse list views.
   - Implemented 44px slim rail collapsed state: hides inner action tabs and lists while keeping the top expand toggle (`>`) and bottom Settings gear button accessible.
