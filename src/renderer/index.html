@@ -37,40 +37,85 @@
     <div class="shell">
       <div class="main-split">
         <aside class="sidebar" id="leftRail" data-collapsed="false">
-          <div class="sidebar-tabs-row" id="sidebarTabs">
-            <div class="sidebar-tabs">
-              <button id="railToolsBtn" class="sidebar-tab is-active" data-tab="tools" type="button">Actions</button>
-              <button id="railHistoryBtn" class="sidebar-tab" data-tab="history" type="button">History</button>
+          <!-- Backwards-compatible hook elements for tour and test runners -->
+          <button id="railToolsBtn" style="display:none;" data-tab="tools" type="button"></button>
+          <button id="railHistoryBtn" style="display:none;" data-tab="history" type="button"></button>
+
+          <div class="sidebar-header-tabs" id="sidebarHeaderTabs">
+            <div class="sidebar-header-tabs-content">
+              <button id="addTemplateBtn" class="tab-btn-new-action" type="button">New Action</button>
+              <button id="catalogTemplateBtn" class="tab-btn-library" type="button" title="Browse action library">Library</button>
             </div>
-            <button class="sidebar-collapse-toggle" id="sidebarCollapseToggle" type="button" title="Collapse sidebar" aria-label="Collapse sidebar">
-              <div class="grip">
-                <div class="grip-line"></div>
-                <div class="grip-line"></div>
-              </div>
-            </button>
+            <button class="sidebar-collapse-toggle" id="sidebarCollapseToggle" type="button" title="Collapse sidebar" aria-label="Collapse sidebar">&lt;</button>
           </div>
 
-          <div class="sidebar-content" id="sidebarContent">
-            <div id="toolsTabPanel" class="sidebar-panel is-active" data-tab-panel="tools">
+          <div class="sidebar-scroll-area" id="sidebarScrollArea">
+            <!-- ACTIONS SECTION -->
+            <section class="sidebar-section" id="toolsTabPanel">
+              <div class="sidebar-section-header">
+                <div class="section-title-wrap">
+                  <span class="section-icon">
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                      <path d="M4.25537 0.802533H2.46879C2.02662 0.802544 1.60244 0.981854 1.28957 1.30122C0.976679 1.62061 0.800768 2.05397 0.800768 2.50595V4.32949M11.3083 0.762695H13.0949C13.537 0.762706 13.9612 0.942016 14.2741 1.26138C14.587 1.58077 14.7629 2.01413 14.7629 2.46611V4.28965M4.21748 14.7229H2.4309C1.98873 14.7228 1.56455 14.5435 1.25168 14.2242C0.938789 13.9048 0.762878 13.4714 0.762878 13.0194V11.1959M11.2704 14.7627H13.057C13.4991 14.7627 13.9233 14.5834 14.2362 14.264C14.5491 13.9446 14.725 13.5113 14.725 13.0593V11.2357" stroke="#FF822E" stroke-width="1.52575" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                  </span>
+                  <span class="section-title">Actions</span>
+                </div>
+              </div>
               <div id="toolsList" class="sidebar-list"></div>
-              <div class="tools-footer-row">
-                <button id="addTemplateBtn" class="btn btn-secondary tools-new-btn" type="button">+ New Action</button>
-                <button id="catalogTemplateBtn" class="btn btn-secondary tools-library-btn" type="button" title="Browse action library">&#128218; Library</button>
+              <div id="toolsPaginationRow" class="sidebar-pagination-row hidden">
+                <button id="toolsMoreBtn" class="sidebar-more-link" type="button">more...</button>
+                <span id="toolsPaginationDivider" class="sidebar-pagination-divider hidden">•</span>
+                <button id="toolsLessBtn" class="sidebar-less-link hidden" type="button">less...</button>
               </div>
-            </div>
+            </section>
 
-            <div id="historyTabPanel" class="sidebar-panel" data-tab-panel="history" hidden>
-              <div class="sidebar-search-wrap">
-                <input id="railHistorySearchInput" class="sidebar-search" type="search" placeholder="Search chats..." aria-label="Search chats">
+            <!-- CHATS SECTION -->
+            <section class="sidebar-section" id="historyTabPanel">
+              <div class="sidebar-section-header" id="chatsHeaderWrap">
+                <div class="section-title-wrap">
+                  <span class="section-icon">
+                    <svg width="17" height="16" viewBox="0 0 17 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                      <path d="M0 9.93883V3.73478C4.62218e-06 2.73374 0.40497 1.78041 1.11479 1.08263C1.82352 0.38594 2.77801 8.27693e-06 3.76679 0V1.4083C3.13913 1.4083 2.53726 1.65348 2.09344 2.08977L2.01256 2.17345C1.61947 2.60022 1.40019 3.15633 1.40018 3.73478V9.93883L1.40309 10.0541C1.4321 10.6292 1.67733 11.1748 2.09344 11.5838C2.50954 11.9929 3.06458 12.2339 3.64955 12.2624L3.76679 12.2653H7.71132L11.6556 14.5918V12.2653H13.2335L13.3507 12.2624C13.8967 12.2358 14.4167 12.0241 14.8219 11.6634L14.9069 11.5838C15.3229 11.1748 15.5682 10.6291 15.5972 10.0541L15.6001 9.93883V3.73478C15.6001 3.15635 15.3808 2.60021 14.9877 2.17345L14.9069 2.08977C14.4908 1.68074 13.9357 1.43975 13.3507 1.41122L13.2335 1.4083V0C14.2223 3.3403e-05 15.1768 0.385942 15.8855 1.08263C16.5953 1.78041 17 2.73374 17 3.73478V9.93883C17 10.9399 16.5953 11.8932 15.8855 12.591C15.1768 13.2877 14.2223 13.6736 13.2335 13.6736H13.0558V14.5918C13.0558 15.0966 12.787 15.5628 12.3514 15.8137C11.916 16.0646 11.3804 16.0619 10.9475 15.8067L7.3308 13.6736H3.76679C2.77802 13.6736 1.82352 13.2877 1.11479 12.591C0.404973 11.8932 9.24414e-06 10.9399 0 9.93883ZM13.2335 0V1.4083H3.76679V0H13.2335Z" fill="#FF822E"/>
+                      <circle cx="8.5" cy="6.8" r="0.9" fill="#FF822E"/>
+                      <circle cx="12.1" cy="6.8" r="0.9" fill="#FF822E"/>
+                      <circle cx="4.9" cy="6.8" r="0.9" fill="#FF822E"/>
+                    </svg>
+                  </span>
+                  <span class="section-title">Chats</span>
+                </div>
+                <button class="section-search-trigger" id="sidebarHistorySearchBtn" type="button" title="Search chats" aria-label="Search chats">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="11" cy="11" r="8"></circle>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                  </svg>
+                </button>
               </div>
+
+              <!-- Inline Search Bar Swap -->
+              <div class="chat-search-bar-inline hidden" id="chatSearchInlineWrap">
+                <input id="railHistorySearchInput" class="chat-search-input-inline" type="search" placeholder="Search chats..." aria-label="Search chats">
+                <button id="chatSearchCloseBtn" class="chat-search-close-btn" type="button" title="Close search" aria-label="Close search">&#10005;</button>
+              </div>
+
               <div id="railHistoryList" class="sidebar-list"></div>
-            </div>
+              <div id="chatsPaginationRow" class="sidebar-pagination-row hidden">
+                <button id="chatsMoreBtn" class="sidebar-more-link" type="button">more...</button>
+                <span id="chatsPaginationDivider" class="sidebar-pagination-divider hidden">•</span>
+                <button id="chatsLessBtn" class="sidebar-less-link hidden" type="button">less...</button>
+              </div>
+            </section>
           </div>
 
           <div class="sidebar-bottom">
-            <button id="settingsBtn" class="btn btn-secondary settings-btn" type="button">
+            <button id="settingsBtn" class="settings-btn" type="button">
+              <span class="settings-btn-icon">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="3"></circle>
+                  <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                </svg>
+              </span>
               <span class="settings-btn-text">Settings</span>
-              <span class="settings-btn-icon">&#9881;</span>
             </button>
           </div>
         </aside>

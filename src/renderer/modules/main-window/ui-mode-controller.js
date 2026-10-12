@@ -26,7 +26,7 @@ export class UiModeController {
     };
     this.sidebarScrollableIds = Array.isArray(deps.sidebarScrollableIds)
       ? deps.sidebarScrollableIds
-      : ['toolsList', 'railHistoryList'];
+      : ['sidebarScrollArea', 'toolsList', 'railHistoryList'];
     this.onReviewReplaceStateChanged = deps.onReviewReplaceStateChanged || (() => {});
   }
 
@@ -96,6 +96,7 @@ export class UiModeController {
       const title = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
       toggleBtn.title = title;
       toggleBtn.setAttribute('aria-label', title);
+      toggleBtn.textContent = collapsed ? '>' : '<';
     }
 
     this.windowRef.requestAnimationFrame(() => {
@@ -122,8 +123,13 @@ export class UiModeController {
 
     toolsBtn?.classList.toggle('is-active', this.state.selectedSidebarTab === 'tools');
     historyBtn?.classList.toggle('is-active', this.state.selectedSidebarTab === 'history');
-    if (toolsPanel) toolsPanel.hidden = this.state.selectedSidebarTab !== 'tools';
-    if (historyPanel) historyPanel.hidden = this.state.selectedSidebarTab !== 'history';
+    if (toolsPanel) toolsPanel.hidden = false;
+    if (historyPanel) historyPanel.hidden = false;
+    if (tab === 'history' && historyPanel) {
+      historyPanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } else if (tab === 'tools' && toolsPanel) {
+      toolsPanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
   }
 
   /**

@@ -17,13 +17,13 @@
   --pc-shadow: var(--shadow);
   
   /* Primary Button text and hover color dynamically matched to theme */
-  --pc-btn-primary-text: #181825;
-  --pc-btn-primary-hover-bg: #9ec1fb;
-  --pc-checkmark: var(--bg);
+  --pc-btn-primary-text: #ffffff;
+  --pc-btn-primary-hover-bg: #ff944d;
+  --pc-checkmark: #ffffff;
   
   /* Alert status colors */
-  --pc-info: #3b82f6;
-  --pc-info-soft: rgba(59, 130, 246, 0.1);
+  --pc-info: #ff822e;
+  --pc-info-soft: rgba(255, 130, 46, 0.12);
   --pc-success: #10b981;
   --pc-success-soft: rgba(16, 185, 129, 0.1);
   --pc-danger: #ef4444;
@@ -32,7 +32,7 @@
 
 :root:not([data-theme="dark"]) .modal-root {
   --pc-btn-primary-text: #ffffff;
-  --pc-btn-primary-hover-bg: #1d4ed8;
+  --pc-btn-primary-hover-bg: #ff944d;
   --pc-checkmark: #ffffff;
 }
 
