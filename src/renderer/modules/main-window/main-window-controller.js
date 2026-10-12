@@ -1823,7 +1823,12 @@ export class MainWindowController {
     try {
       const hotkey = override || await window.electronAPI.getHotkey();
       const formattedHotkey = this.formatHotkeyLabel(hotkey);
-      chip.textContent = formattedHotkey;
+      const textEl = document.getElementById('hotkeyChipText');
+      if (textEl) {
+        textEl.textContent = formattedHotkey;
+      } else {
+        chip.textContent = formattedHotkey;
+      }
       chip.hidden = !formattedHotkey;
       this.renderEmptyStateHotkeyHint(formattedHotkey);
     } catch {
