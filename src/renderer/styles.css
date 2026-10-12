@@ -55,7 +55,7 @@
   --border: #d3dbe8;
   --border-subtle: #e2e8f0;
   --input-bg: #eef2f7;
-  --msg-user-bg: #e6ecf5;
+  --msg-user-bg: #E1E6F1;
   --msg-user-border: rgba(255, 130, 46, 0.15);
   --shadow: 0 8px 30px rgba(0, 0, 0, 0.08);
   --status-green: #22c55e;
@@ -93,7 +93,7 @@
   --border: #353c52;
   --border-subtle: #2b3145;
   --input-bg: #1a1e2d;
-  --msg-user-bg: #2e3449;
+  --msg-user-bg: #394060;
   --msg-user-border: rgba(255, 130, 46, 0.2);
   --shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
   --status-green: #22c55e;
@@ -1020,21 +1020,22 @@ body:not(.platform-win32) .custom-titlebar {
 .model-pill {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 3px 10px;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
   border: 1px solid var(--border);
   border-radius: 999px;
-  font-size: 10px;
-  color: var(--text-subtle);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
   background: var(--bg-surface);
   cursor: pointer;
   position: relative;
-  transition: all 0.15s ease;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
 .model-pill:hover {
   border-color: var(--accent);
-  color: var(--accent);
 }
 
 .model-pill svg {
@@ -1045,6 +1046,7 @@ body:not(.platform-win32) .custom-titlebar {
   stroke-width: 2.5;
   stroke-linecap: round;
   stroke-linejoin: round;
+  opacity: 0.8;
 }
 
 .model-dropdown {
@@ -1071,7 +1073,7 @@ body:not(.platform-win32) .custom-titlebar {
   gap: 8px;
   padding: 7px 10px;
   border-radius: 5px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-subtle);
   cursor: pointer;
   transition: all 0.1s ease;
@@ -1098,22 +1100,23 @@ body:not(.platform-win32) .custom-titlebar {
 .status-pill {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 3px 8px;
-  border: 1px solid transparent;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
   border-radius: 999px;
-  font-size: 10px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
   font-family: inherit;
   line-height: 1;
-  background: var(--green-soft);
-  color: var(--green);
+  background: var(--bg-surface) !important;
+  color: var(--text);
   cursor: pointer;
   transition: border-color 0.15s ease, filter 0.15s ease;
 }
 
 .status-pill:hover {
-  border-color: currentColor;
+  border-color: var(--accent);
 }
 
 .status-pill:focus-visible {
@@ -1122,10 +1125,10 @@ body:not(.platform-win32) .custom-titlebar {
 }
 
 .status-dot {
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
-  background: var(--green);
+  flex-shrink: 0;
 }
 
 @keyframes pulse-animation {
@@ -1148,37 +1151,43 @@ body:not(.platform-win32) .custom-titlebar {
 }
 
 :root {
-  --green: #16a34a;
-  --green-soft: rgba(22, 163, 74, 0.08);
-  --red: #dc2626;
-  --red-soft: rgba(220, 38, 38, 0.08);
-  --yellow: #ca8a04;
-  --yellow-soft: rgba(202, 138, 4, 0.08);
-  --grey: #5f6b7a;
-  --grey-soft: rgba(95, 107, 122, 0.08);
+  --green: #22c55e;
+  --green-soft: rgba(34, 197, 94, 0.1);
+  --red: #ef4444;
+  --red-soft: rgba(239, 68, 68, 0.1);
+  --yellow: #f59e0b;
+  --yellow-soft: rgba(245, 158, 11, 0.1);
+  --grey: #8c97aa;
+  --grey-soft: rgba(140, 151, 170, 0.1);
 }
 
 :root[data-theme="dark"] {
-  --green: #a6e3a1;
-  --green-soft: rgba(166, 227, 161, 0.12);
-  --red: #f38ba8;
-  --red-soft: rgba(243, 139, 168, 0.12);
-  --yellow: #f9e2af;
-  --yellow-soft: rgba(249, 226, 175, 0.12);
-  --grey: #a6adc8;
-  --grey-soft: rgba(166, 172, 200, 0.12);
+  --green: #4ade80;
+  --green-soft: rgba(74, 222, 128, 0.12);
+  --red: #f87171;
+  --red-soft: rgba(248, 113, 113, 0.12);
+  --yellow: #fbbf24;
+  --yellow-soft: rgba(251, 191, 36, 0.12);
+  --grey: #8e98aa;
+  --grey-soft: rgba(142, 152, 170, 0.12);
 }
 
 .shortcut-chip {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  padding: 3px 8px;
+  gap: 6px;
+  height: 28px;
+  padding: 0 4px;
   color: var(--text-subtle);
-  background: var(--bg-surface);
-  font-size: 10px;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 500;
+  user-select: none;
+}
+
+.shortcut-chip-icon {
+  display: block;
+  flex-shrink: 0;
 }
 
 .theme-toggle-btn {
@@ -1230,7 +1239,6 @@ body:not(.platform-win32) .custom-titlebar {
 .template-context-wrap {
   background: var(--bg);
   position: relative;
-  z-index: 10;
 }
 
 .template-context {
