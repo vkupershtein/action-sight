@@ -502,7 +502,6 @@ export class MainWindowRenderer {
 
     const isDark = Boolean(viewModel?.isDark);
     const nextThemeLabel = isDark ? 'light' : 'dark';
-    themeToggleBtn.innerHTML = '&#9680;';
     themeToggleBtn.setAttribute('aria-pressed', isDark ? 'true' : 'false');
     themeToggleBtn.title = `Switch to ${nextThemeLabel} mode`;
     themeToggleBtn.setAttribute('aria-label', `Switch to ${nextThemeLabel} mode`);

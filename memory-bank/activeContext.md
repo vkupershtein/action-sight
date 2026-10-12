@@ -25,6 +25,10 @@
   - Prevented horizontal scrollbar in sidebar using `overflow-x: hidden` and text ellipsis truncation on all items.
   - Positioned small 6x6 close SVG delete icon in the bottom-right corner for both action items (on hover) and chat history cards.
   - Fixed pagination visibility so "less..." appears only when expanded, and "more..." disappears once the full list is loaded.
+  - Removed duplicate subheader bar with chips ("Chat", "Screenshot", "Web access", shortcut) and placed centered chevron toggle arrow (`ic_arrow_info-pnl_open.svg`) directly below menubar to expand/collapse prompt preview card (`App_Wind_2.png` and `App_Wind_3.png`).
+  - Implemented new two-arc split circle Theme Switcher icon (`ic_theme-chng.svg` / `ic_thema_chng.svg`) styled with `--theme-icon-left` and `--theme-icon-right` tokens.
+  - Replaced text `<` / `>` sidebar collapse/expand toggle with exact SVG icon (`ic_arrow_left-pnl_close.svg`), rotating 180° via CSS when collapsed.
+  - Aligned prompt preview background (`--prompt-preview-bg`: `#D4DCED` light / `#2F334B` dark) and chat area background (`--bg`: `#F7F8F9` light / `#272B3F` dark) with design specifications.
   - Verified 100% test pass (140/140 unit tests) and 0 ESLint errors.
 - [x] Integrate OpenRouter Whisper voice transcription input into the chat composer toolbar.
 - [x] Expand global settings JSON schema (`default_models` and `task_models`).

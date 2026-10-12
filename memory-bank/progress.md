@@ -113,6 +113,10 @@
   - Implemented inline history search header swap: clicking the search icon swaps the `CHATS` header with an inline search box, complete with clear/close button and Escape-key dismiss.
   - Implemented dual inline pagination controls (`more... • less...`) with state-tracked limits (7 actions, 10 chats) allowing users to expand and collapse list views.
   - Implemented 44px slim rail collapsed state: hides inner action tabs and lists while keeping the top expand toggle (`>`) and bottom Settings gear button accessible.
+  - Removed duplicate subheader bar with chips ("Chat", "Screenshot", "Web access", shortcut) and placed centered chevron toggle arrow (`ic_arrow_info-pnl_open.svg`) directly below menubar to expand/collapse prompt preview card (`App_Wind_2.png` and `App_Wind_3.png`).
+  - Implemented new two-arc split circle Theme Switcher icon (`ic_theme-chng.svg` / `ic_thema_chng.svg`) styled with `--theme-icon-left` and `--theme-icon-right` CSS tokens.
+  - Replaced text `<` / `>` sidebar collapse/expand toggle with exact SVG icon (`ic_arrow_left-pnl_close.svg`), rotating 180° via CSS when collapsed.
+  - Aligned prompt preview background (`--prompt-preview-bg`: `#D4DCED` light / `#2F334B` dark) and chat area background (`--bg`: `#F7F8F9` light / `#272B3F` dark) with design specifications.
   - Preserved full backward compatibility with `UITourRunner` selectors and IPC lifecycle; verified 100% pass on test suite (140/140 unit tests) and 0 ESLint errors.
 
 
