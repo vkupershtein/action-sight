@@ -1,6 +1,7 @@
 # Active Context: PromptCatcher
 
 ## Current Focus
+- Phase 1 & Phase 2 UI Migration: unified single-scroll sidebar (`ACTIONS` and `CHATS`), modern CSS design tokens matching Figma design, inline chat search swap, hover action tools, dual `more... • less...` pagination, and 44px slim collapse rail.
 - Special "Chat" action protection, fixed sidebar list ordering, and default startup selection.
 - Auto-escalating web fetch flow with interactive Electron fallback browser when captchas, consent forms, login panels, or low content are encountered.
 - Dedicated YouTube transcript fetch tool (`fetch_youtube_transcript`) automatically enabled whenever Web Fetch is activated.
@@ -8,9 +9,18 @@
 - Expanding web fetch capabilities to automatically detect and extract PDF and image file URLs using OpenRouter multimodal vision.
 - Verifying packaged macOS application functionality, including Keychain secure storage permissions and Accessibility assistive automation permissions.
 
-**Last Updated**: August 22, 2026
+**Last Updated**: October 12, 2026
 
 ## Active Task
+- [x] Phase 1: CSS Design Tokens & Theme Palettes (`src/renderer/styles.css`, `src/renderer/modals.css`). Migrated primary accent to warm orange (`#ff822e`), updated day/night surface palettes matching Figma specifications, and updated primary modal button states.
+- [x] Phase 2: Unified Sidebar Navigation (`src/renderer/index.html`, `src/renderer/styles.css`, `src/renderer/modules/dom.js`, `main-window-state.js`, `main-window-renderer.js`, `main-window-controller.js`, `main-window-event-binder.js`, `ui-mode-controller.js`).
+  - Consolidated actions and chats into a single unified scroll container (`#sidebarScrollArea`).
+  - Added top `[ New Action ]` and `[ Library ]` tabs and rail toggle button (`<` / `>`).
+  - Added strictly on-hover action tools (Edit, New Chat, Pin/Star, Delete) with shortcut label display when unhovered.
+  - Implemented inline chat history search header swap with close button and Escape key dismiss.
+  - Fixed history section visibility by removing panel hiding in `UiModeController.setSidebarTab`, allowing both `ACTIONS` and `CHATS` sections to display concurrently in the unified scroll container.
+  - Centered top tabs (`[ New Action ]` and `[ Library ]`) and bottom `Settings` button horizontally across the sidebar to match Figma design.
+  - Verified 100% test pass (140/140 unit tests) and 0 ESLint errors.
 - [x] Integrate OpenRouter Whisper voice transcription input into the chat composer toolbar.
 - [x] Expand global settings JSON schema (`default_models` and `task_models`).
 - [x] Support `reasoning_models` dynamic model selection in `global-settings.json` when reasoning effort is activated (`low`, `medium`, `high`), falling back to `default_models`.

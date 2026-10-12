@@ -94,6 +94,22 @@
 - **Step 4 (Trial & Licensing)**: Placed at the end of onboarding after full feature guide. Displays 14-day trial status countdown badge (`X days remaining`), subscription/lifetime licensing details, direct "Get License" link (Polar checkout), and inline license key activation.
 - **Settings Integration**: Added a **"Revisit Onboarding Setup & UI Tour"** button under Startup settings (`src/renderer/modals/settings-modal.html`, `settings-modal.js`, `dom.js`) allowing users to re-run the wizard or UI tour anytime.
 
+### 10. UI Redesign Migration - Phase 1 (Tokens & Themes) & Phase 2 (Unified Sidebar)
+- **Phase 1: Design Tokens & Palette Modernization** (`src/renderer/styles.css`, `src/renderer/modals.css`):
+  - Updated theme tokens according to the Figma design source of truth (`PrCatcher_Preview`).
+  - Switched primary accent color from blue to vibrant warm orange (`#ff822e`).
+  - Updated Day (Light) and Night (Dark) palette surface tokens (`#292e42` / `#ffffff`), backgrounds (`#232738` / `#f5f6fa`), borders, and soft active fills.
+  - Aligned modal action buttons with the orange accent tokens and clear contrast states.
+- **Phase 2: Unified Sidebar Navigation** (`src/renderer/index.html`, `src/renderer/styles.css`, `dom.js`, `main-window-*.js`, `ui-mode-controller.js`):
+  - Consolidated separate Actions and History tabs into a single unified vertical scroll container (`#sidebarScrollArea`).
+  - Added dedicated uppercase section headers with SVG icons: `ACTIONS` (`actions.svg`) and `CHATS` (`chats.svg`, `search.svg`, `search_off.svg`).
+  - Added top `[ New Action ]` and `[ Library ]` quick-access tabs wired to template creation and catalog modals, plus top toggle `<` / `>`.
+  - Implemented strictly on-hover row tools for actions: Edit, New Chat, Pin/Star, and Delete (with shortcut keys displayed when not hovered). Maintained built-in "Chat" action protection by suppressing its delete button.
+  - Implemented inline history search header swap: clicking the search icon swaps the `CHATS` header with an inline search box, complete with clear/close button and Escape-key dismiss.
+  - Implemented dual inline pagination controls (`more... • less...`) with state-tracked limits (7 actions, 10 chats) allowing users to expand and collapse list views.
+  - Implemented 44px slim rail collapsed state: hides inner action tabs and lists while keeping the top expand toggle (`>`) and bottom Settings gear button accessible.
+  - Preserved full backward compatibility with `UITourRunner` selectors and IPC lifecycle; verified 100% pass on test suite (140/140 unit tests) and 0 ESLint errors.
+
 
 
 ## Known Gaps

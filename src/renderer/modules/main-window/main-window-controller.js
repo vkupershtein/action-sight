@@ -599,7 +599,7 @@ export class MainWindowController {
    * @returns {void}
    */
   renderToolsList() {
-    const items = this.getOrderedToolsForSidebar().map((tool) => {
+    const allItems = this.getOrderedToolsForSidebar().map((tool) => {
       const toolId = Number(tool.id);
       return {
         id: toolId,
@@ -611,8 +611,13 @@ export class MainWindowController {
       };
     });
 
+    const displayLimit = Number(this.state.actionDisplayLimit) || 7;
+    const items = allItems.slice(0, displayLimit);
+
     this.mainWindowRenderer.renderToolsList({
-      items
+      items,
+      totalCount: allItems.length,
+      displayLimit
     });
   }
 
@@ -621,12 +626,12 @@ export class MainWindowController {
    * @returns {void}
    */
   renderHistoryRail() {
-    const items = this.state.historyConversations.map((conversation) => {
+    const allItems = this.state.historyConversations.map((conversation) => {
       const title = String(conversation?.latest?.title || conversation?.latest?.template_name || '').trim() || 'Untitled Chat';
       const date = conversation?.latest?.updated_at || conversation?.latest?.created_at || '';
       const dateText = this.formatHistoryRailTimestamp(date);
       const modelText = String(conversation?.latest?.model || '').trim() || 'Unknown model';
-      const metaText = dateText ? `${dateText} - ${modelText}` : modelText;
+      const metaText = dateText ? `${modelText} | ${dateText}` : modelText;
       return {
         id: String(conversation.id || ''),
         title,
@@ -635,9 +640,79 @@ export class MainWindowController {
       };
     });
 
+    const displayLimit = Number(this.state.chatDisplayLimit) || 10;
+    const items = allItems.slice(0, displayLimit);
+    const totalCount = Math.max(allItems.length, Number(this.state.historyConversationsTotalCount) || 0);
+
     this.mainWindowRenderer.renderHistoryRail({
-      items
+      items,
+      totalCount,
+      displayLimit
     });
+  }
+
+  /**
+   * Expand tools pagination by 10.
+   * @returns {void}
+   */
+  handleToolsMore() {
+    this.state.actionDisplayLimit = (Number(this.state.actionDisplayLimit) || 7) + 10;
+    this.renderToolsList();
+  }
+
+  /**
+   * Reset tools pagination to initial compact count.
+   * @returns {void}
+   */
+  handleToolsLess() {
+    this.state.actionDisplayLimit = 7;
+    this.renderToolsList();
+  }
+
+  /**
+   * Expand chat history pagination by 25.
+   * @returns {Promise<void>}
+   */
+  async handleChatsMore() {
+    const currentLimit = Number(this.state.chatDisplayLimit) || 10;
+    const nextLimit = currentLimit + 25;
+    this.state.chatDisplayLimit = nextLimit;
+    if (this.state.historyConversations.length < nextLimit && this.state.historyHasMore) {
+      await this.loadMoreHistory();
+    }
+    this.renderHistoryRail();
+  }
+
+  /**
+   * Reset chat history pagination to initial compact count.
+   * @returns {void}
+   */
+  handleChatsLess() {
+    this.state.chatDisplayLimit = 10;
+    this.renderHistoryRail();
+  }
+
+  /**
+   * Open inline chat history search input.
+   * @returns {void}
+   */
+  openInlineChatSearch() {
+    this.mainWindowRenderer.setChatSearchInlineVisible(true);
+  }
+
+  /**
+   * Close inline chat history search input and reset query if empty.
+   * @returns {void}
+   */
+  closeInlineChatSearch() {
+    const searchInput = document.getElementById('railHistorySearchInput');
+    if (searchInput instanceof HTMLInputElement) {
+      if (searchInput.value) {
+        searchInput.value = '';
+        this.searchHistory('');
+      }
+    }
+    this.mainWindowRenderer.setChatSearchInlineVisible(false);
   }
 
   /**
@@ -2407,6 +2482,27 @@ export class MainWindowController {
       },
       onToolPinToggle: (toolId) => {
         void this.toggleDefaultTemplate(toolId);
+      },
+      onToolNewChat: (toolId) => {
+        this.openToolAsNewChat(toolId);
+      },
+      onToolsMore: () => {
+        this.handleToolsMore();
+      },
+      onToolsLess: () => {
+        this.handleToolsLess();
+      },
+      onChatsMore: () => {
+        void this.handleChatsMore();
+      },
+      onChatsLess: () => {
+        this.handleChatsLess();
+      },
+      onOpenInlineChatSearch: () => {
+        this.openInlineChatSearch();
+      },
+      onCloseInlineChatSearch: () => {
+        this.closeInlineChatSearch();
       },
       onToolEdit: (toolId) => {
         const tool = this.state.templates.find((item) => Number(item.id) === Number(toolId));

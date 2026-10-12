@@ -179,6 +179,12 @@ export class MainWindowEventBinder {
       const modelDropdown = this.documentRef.getElementById('modelDropdown');
       const toolsList = this.documentRef.getElementById('toolsList');
       const historyList = this.documentRef.getElementById('railHistoryList');
+      const sidebarHistorySearchBtn = this.documentRef.getElementById('sidebarHistorySearchBtn');
+      const chatSearchCloseBtn = this.documentRef.getElementById('chatSearchCloseBtn');
+      const toolsMoreBtn = this.documentRef.getElementById('toolsMoreBtn');
+      const toolsLessBtn = this.documentRef.getElementById('toolsLessBtn');
+      const chatsMoreBtn = this.documentRef.getElementById('chatsMoreBtn');
+      const chatsLessBtn = this.documentRef.getElementById('chatsLessBtn');
 
       this._listen(sidebarCollapseToggle, 'click', () => {
         const sidebar = this.documentRef.getElementById('leftRail');
@@ -198,6 +204,48 @@ export class MainWindowEventBinder {
       this._listen(historySearchInput, 'input', (event) => {
         const value = event.target instanceof HTMLInputElement ? event.target.value : '';
         void deps.refreshHistoryList(value);
+      });
+
+      this._listen(historySearchInput, 'keydown', (event) => {
+        if (event.key === 'Escape' && typeof deps.onCloseInlineChatSearch === 'function') {
+          deps.onCloseInlineChatSearch();
+        }
+      });
+
+      this._listen(sidebarHistorySearchBtn, 'click', () => {
+        if (typeof deps.onOpenInlineChatSearch === 'function') {
+          deps.onOpenInlineChatSearch();
+        }
+      });
+
+      this._listen(chatSearchCloseBtn, 'click', () => {
+        if (typeof deps.onCloseInlineChatSearch === 'function') {
+          deps.onCloseInlineChatSearch();
+        }
+      });
+
+      this._listen(toolsMoreBtn, 'click', () => {
+        if (typeof deps.onToolsMore === 'function') {
+          deps.onToolsMore();
+        }
+      });
+
+      this._listen(toolsLessBtn, 'click', () => {
+        if (typeof deps.onToolsLess === 'function') {
+          deps.onToolsLess();
+        }
+      });
+
+      this._listen(chatsMoreBtn, 'click', () => {
+        if (typeof deps.onChatsMore === 'function') {
+          deps.onChatsMore();
+        }
+      });
+
+      this._listen(chatsLessBtn, 'click', () => {
+        if (typeof deps.onChatsLess === 'function') {
+          deps.onChatsLess();
+        }
       });
 
       this._listen(settingsBtn, 'click', () => {
@@ -268,6 +316,15 @@ export class MainWindowEventBinder {
           const toolId = Number(deleteBtn.dataset.toolDeleteId);
           if (Number.isInteger(toolId) && toolId > 0) {
             deps.onToolDelete(toolId);
+          }
+          return;
+        }
+
+        const newChatBtn = target.closest('button[data-tool-new-chat-id]');
+        if (newChatBtn instanceof HTMLElement) {
+          const toolId = Number(newChatBtn.dataset.toolNewChatId);
+          if (Number.isInteger(toolId) && toolId > 0 && typeof deps.onToolNewChat === 'function') {
+            deps.onToolNewChat(toolId);
           }
           return;
         }

@@ -136,79 +136,108 @@ export class MainWindowRenderer {
     const items = Array.isArray(viewModel?.items) ? viewModel.items : [];
     if (!items.length) {
       listEl.innerHTML = '<div class="history-item-meta" style="padding:10px 12px;">No actions yet.</div>';
-      return;
+    } else {
+      listEl.innerHTML = '';
+      items.forEach((itemModel) => {
+        const item = this.documentRef.createElement('div');
+        const isActive = Boolean(itemModel?.isActive);
+        const isPinned = Boolean(itemModel?.isPinned);
+        const toolId = Number(itemModel?.id || 0);
+        item.className = `tool-item${isActive ? ' is-active' : ''}${isPinned ? ' is-pinned' : ''}`;
+        item.dataset.toolId = String(toolId);
+
+        const left = this.documentRef.createElement('div');
+        left.className = 'tool-item-left';
+        const nameEl = this.documentRef.createElement('div');
+        nameEl.className = 'tool-item-name';
+        nameEl.textContent = String(itemModel?.name || '');
+        left.appendChild(nameEl);
+
+        const right = this.documentRef.createElement('div');
+        right.className = 'tool-item-right';
+
+        const actionsEl = this.documentRef.createElement('span');
+        actionsEl.className = 'tool-item-actions';
+
+        const editBtn = this.documentRef.createElement('button');
+        editBtn.className = 'tool-item-icon-btn tool-edit-btn';
+        editBtn.type = 'button';
+        editBtn.title = 'Edit action';
+        editBtn.setAttribute('aria-label', 'Edit action');
+        editBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>';
+        editBtn.dataset.toolEditId = String(toolId);
+
+        const newChatBtn = this.documentRef.createElement('button');
+        newChatBtn.className = 'tool-item-icon-btn tool-new-chat-btn';
+        newChatBtn.type = 'button';
+        newChatBtn.title = 'New chat with action';
+        newChatBtn.setAttribute('aria-label', 'New chat with action');
+        newChatBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><line x1="12" y1="8" x2="12" y2="14"/><line x1="9" y1="11" x2="15" y2="11"/></svg>';
+        newChatBtn.dataset.toolNewChatId = String(toolId);
+
+        const pinBtn = this.documentRef.createElement('button');
+        pinBtn.className = `tool-item-icon-btn tool-pin-btn ${isPinned ? 'is-pinned' : ''}`.trim();
+        pinBtn.type = 'button';
+        pinBtn.title = isPinned ? 'Unpin default' : 'Pin as default';
+        pinBtn.setAttribute('aria-label', isPinned ? 'Unpin default' : 'Pin as default');
+        pinBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="${isPinned ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
+        pinBtn.dataset.toolPinId = String(toolId);
+
+        const deleteBtn = this.documentRef.createElement('button');
+        deleteBtn.className = 'tool-item-icon-btn tool-delete-btn';
+        deleteBtn.type = 'button';
+        deleteBtn.title = 'Delete action';
+        deleteBtn.setAttribute('aria-label', 'Delete action');
+        deleteBtn.innerHTML = '&#10005;';
+        deleteBtn.dataset.toolDeleteId = String(toolId);
+
+        actionsEl.appendChild(editBtn);
+        actionsEl.appendChild(newChatBtn);
+        actionsEl.appendChild(pinBtn);
+        if (!itemModel?.isChat) {
+          actionsEl.appendChild(deleteBtn);
+        }
+        right.appendChild(actionsEl);
+
+        const shortcutLabel = String(itemModel?.shortcutLabel || '').trim();
+        if (shortcutLabel) {
+          const shortcutEl = this.documentRef.createElement('span');
+          shortcutEl.className = 'tool-item-shortcut';
+          shortcutEl.textContent = shortcutLabel;
+          right.appendChild(shortcutEl);
+        }
+
+        item.appendChild(left);
+        item.appendChild(right);
+        listEl.appendChild(item);
+      });
     }
 
-    listEl.innerHTML = '';
-    items.forEach((itemModel) => {
-      const item = this.documentRef.createElement('div');
-      const isActive = Boolean(itemModel?.isActive);
-      const isPinned = Boolean(itemModel?.isPinned);
-      const toolId = Number(itemModel?.id || 0);
-      item.className = `tool-item${isActive ? ' is-active' : ''}${isPinned ? ' is-pinned' : ''}`;
-      item.dataset.toolId = String(toolId);
+    const paginationRow = this.documentRef.getElementById('toolsPaginationRow');
+    const moreBtn = this.documentRef.getElementById('toolsMoreBtn');
+    const lessBtn = this.documentRef.getElementById('toolsLessBtn');
+    const divider = this.documentRef.getElementById('toolsPaginationDivider');
+    if (paginationRow) {
+      const totalCount = Number(viewModel?.totalCount || 0);
+      const displayLimit = Number(viewModel?.displayLimit || 7);
+      const initialLimit = 7;
+      const canExpand = displayLimit < totalCount;
+      const canCollapse = displayLimit > initialLimit;
 
-      const left = this.documentRef.createElement('div');
-      left.className = 'tool-item-left';
-      const nameEl = this.documentRef.createElement('div');
-      nameEl.className = 'tool-item-name';
-      nameEl.textContent = String(itemModel?.name || '');
-      left.appendChild(nameEl);
-
-      const right = this.documentRef.createElement('div');
-      right.className = 'tool-item-right';
-
-      const actionsEl = this.documentRef.createElement('span');
-      actionsEl.className = 'tool-item-actions';
-
-      const pinBtn = this.documentRef.createElement('button');
-      pinBtn.className = `tool-item-icon-btn tool-pin-btn ${isPinned ? 'is-pinned' : ''}`.trim();
-      pinBtn.type = 'button';
-      pinBtn.title = isPinned ? 'Unpin default' : 'Pin as default';
-      pinBtn.setAttribute('aria-label', isPinned ? 'Unpin default' : 'Pin as default');
-      pinBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87L18.18 22 12 18.27 5.82 22 7 14.14l-5-4.87 6.91-1.01z"/></svg>';
-      pinBtn.dataset.toolPinId = String(toolId);
-
-      const editBtn = this.documentRef.createElement('button');
-      editBtn.className = 'tool-item-icon-btn tool-edit-btn';
-      editBtn.type = 'button';
-      editBtn.title = 'Edit action';
-      editBtn.setAttribute('aria-label', 'Edit action');
-      editBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>';
-      editBtn.dataset.toolEditId = String(toolId);
-
-      const deleteBtn = this.documentRef.createElement('button');
-      deleteBtn.className = 'tool-item-icon-btn tool-delete-btn';
-      deleteBtn.type = 'button';
-      deleteBtn.title = 'Delete action';
-      deleteBtn.setAttribute('aria-label', 'Delete action');
-      deleteBtn.innerHTML = '&#10005;';
-      deleteBtn.dataset.toolDeleteId = String(toolId);
-
-      actionsEl.appendChild(pinBtn);
-      actionsEl.appendChild(editBtn);
-      if (!itemModel?.isChat) {
-        actionsEl.appendChild(deleteBtn);
+      if (!canExpand && !canCollapse) {
+        paginationRow.classList.add('hidden');
+      } else {
+        paginationRow.classList.remove('hidden');
+        if (moreBtn) moreBtn.classList.toggle('hidden', !canExpand);
+        if (lessBtn) lessBtn.classList.toggle('hidden', !canCollapse);
+        if (divider) divider.classList.toggle('hidden', !canExpand || !canCollapse);
       }
-      right.appendChild(actionsEl);
-
-      const shortcutLabel = String(itemModel?.shortcutLabel || '').trim();
-      if (shortcutLabel) {
-        const shortcutEl = this.documentRef.createElement('span');
-        shortcutEl.className = 'tool-item-shortcut';
-        shortcutEl.textContent = shortcutLabel;
-        right.appendChild(shortcutEl);
-      }
-
-      item.appendChild(left);
-      item.appendChild(right);
-      listEl.appendChild(item);
-    });
+    }
   }
 
   /**
    * Render sidebar history list.
-   * @param {{items: Array<object>}} viewModel
+   * @param {{items: Array<object>, totalCount?: number, displayLimit?: number}} viewModel
    * @returns {void}
    */
   renderHistoryRail(viewModel) {
@@ -218,42 +247,78 @@ export class MainWindowRenderer {
     const items = Array.isArray(viewModel?.items) ? viewModel.items : [];
     if (!items.length) {
       listEl.innerHTML = '<div class="history-item-meta" style="padding:10px 12px;">No chats found.</div>';
-      return;
+    } else {
+      listEl.innerHTML = '';
+      items.forEach((itemModel) => {
+        const item = this.documentRef.createElement('div');
+        item.className = `history-item${itemModel?.isActive ? ' is-active' : ''}`;
+        const conversationId = String(itemModel?.id || '');
+        item.dataset.conversationId = conversationId;
+
+        const topRow = this.documentRef.createElement('div');
+        topRow.className = 'history-item-top';
+
+        const titleEl = this.documentRef.createElement('div');
+        titleEl.className = 'history-item-title';
+        titleEl.textContent = String(itemModel?.title || 'Untitled Chat');
+        topRow.appendChild(titleEl);
+
+        const deleteBtn = this.documentRef.createElement('button');
+        deleteBtn.className = 'history-item-dismiss history-delete-btn';
+        deleteBtn.type = 'button';
+        deleteBtn.title = 'Delete chat';
+        deleteBtn.setAttribute('aria-label', 'Delete chat');
+        deleteBtn.innerHTML = '&#10005;';
+        deleteBtn.dataset.conversationDeleteId = conversationId;
+        deleteBtn.dataset.conversationTitle = String(itemModel?.title || 'Untitled Chat');
+        topRow.appendChild(deleteBtn);
+
+        const metaEl = this.documentRef.createElement('div');
+        metaEl.className = 'history-item-meta';
+        metaEl.textContent = String(itemModel?.meta || 'Unknown model');
+
+        item.appendChild(topRow);
+        item.appendChild(metaEl);
+        listEl.appendChild(item);
+      });
     }
 
-    listEl.innerHTML = '';
-    items.forEach((itemModel) => {
-      const item = this.documentRef.createElement('div');
-      item.className = `history-item${itemModel?.isActive ? ' is-active' : ''}`;
-      const conversationId = String(itemModel?.id || '');
-      item.dataset.conversationId = conversationId;
+    const paginationRow = this.documentRef.getElementById('chatsPaginationRow');
+    const moreBtn = this.documentRef.getElementById('chatsMoreBtn');
+    const lessBtn = this.documentRef.getElementById('chatsLessBtn');
+    const divider = this.documentRef.getElementById('chatsPaginationDivider');
+    if (paginationRow) {
+      const totalCount = Number(viewModel?.totalCount || 0);
+      const displayLimit = Number(viewModel?.displayLimit || 10);
+      const initialLimit = 10;
+      const canExpand = displayLimit < totalCount;
+      const canCollapse = displayLimit > initialLimit;
 
-      const infoEl = this.documentRef.createElement('div');
-      infoEl.className = 'history-item-info';
+      if (!canExpand && !canCollapse) {
+        paginationRow.classList.add('hidden');
+      } else {
+        paginationRow.classList.remove('hidden');
+        if (moreBtn) moreBtn.classList.toggle('hidden', !canExpand);
+        if (lessBtn) lessBtn.classList.toggle('hidden', !canCollapse);
+        if (divider) divider.classList.toggle('hidden', !canExpand || !canCollapse);
+      }
+    }
+  }
 
-      const titleEl = this.documentRef.createElement('div');
-      titleEl.className = 'history-item-title';
-      titleEl.textContent = String(itemModel?.title || 'Untitled Chat');
-      infoEl.appendChild(titleEl);
-
-      const metaEl = this.documentRef.createElement('div');
-      metaEl.className = 'history-item-meta';
-      metaEl.textContent = String(itemModel?.meta || 'Unknown model');
-      infoEl.appendChild(metaEl);
-
-      const deleteBtn = this.documentRef.createElement('button');
-      deleteBtn.className = 'history-item-dismiss history-delete-btn';
-      deleteBtn.type = 'button';
-      deleteBtn.title = 'Delete chat';
-      deleteBtn.setAttribute('aria-label', 'Delete chat');
-      deleteBtn.innerHTML = '&#10005;';
-      deleteBtn.dataset.conversationDeleteId = conversationId;
-      deleteBtn.dataset.conversationTitle = String(itemModel?.title || 'Untitled Chat');
-
-      item.appendChild(infoEl);
-      item.appendChild(deleteBtn);
-      listEl.appendChild(item);
-    });
+  /**
+   * Toggle inline chat search bar visibility.
+   * @param {boolean} visible
+   * @returns {void}
+   */
+  setChatSearchInlineVisible(visible) {
+    const wrap = this.documentRef.getElementById('chatSearchInlineWrap');
+    const header = this.documentRef.getElementById('chatsHeaderWrap');
+    const input = this.documentRef.getElementById('railHistorySearchInput');
+    if (wrap) wrap.classList.toggle('hidden', !visible);
+    if (header) header.style.display = visible ? 'none' : 'flex';
+    if (visible && input instanceof HTMLInputElement) {
+      input.focus();
+    }
   }
 
   /**

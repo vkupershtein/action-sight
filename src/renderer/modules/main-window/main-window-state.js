@@ -8,7 +8,8 @@ export class MainWindowState {
   constructor() {
     this.catalog = {
       templates: [],
-      defaultTemplateId: null
+      defaultTemplateId: null,
+      actionDisplayLimit: 7
     };
 
     this.history = {
@@ -19,7 +20,8 @@ export class MainWindowState {
       pageOffset: 0,
       conversationsTotalCount: 0,
       loading: false,
-      hasMore: true
+      hasMore: true,
+      chatDisplayLimit: 10
     };
 
     this.chat = {
@@ -213,6 +215,28 @@ export class MainWindowState {
    * Set flat alias: defaultTemplateId.
    */
   set defaultTemplateId(value) { this.catalog.defaultTemplateId = value; }
+
+  /**
+   * Get flat alias: actionDisplayLimit.
+   * @returns {number}
+   */
+  get actionDisplayLimit() { return this.catalog.actionDisplayLimit; }
+  /**
+   * Set flat alias: actionDisplayLimit.
+   * @param {number} value
+   */
+  set actionDisplayLimit(value) { this.catalog.actionDisplayLimit = value; }
+
+  /**
+   * Get flat alias: chatDisplayLimit.
+   * @returns {number}
+   */
+  get chatDisplayLimit() { return this.history.chatDisplayLimit; }
+  /**
+   * Set flat alias: chatDisplayLimit.
+   * @param {number} value
+   */
+  set chatDisplayLimit(value) { this.history.chatDisplayLimit = value; }
 
   /**
    * Get flat alias: historyConversations.
