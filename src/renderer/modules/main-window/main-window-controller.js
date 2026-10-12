@@ -409,7 +409,7 @@ export class MainWindowController {
   }
 
   /**
-   * Render context panel metadata from current tool.
+   * Render context panel metadata and active chat header from current tool.
    * @returns {void}
    */
   renderContextPanel() {
@@ -418,11 +418,13 @@ export class MainWindowController {
     if (this.state.detailTemplateName && typeof this.state.detailTemplateName === 'string' && this.state.detailTemplateName.trim().length > 0) {
       displayName = this.state.detailTemplateName.trim();
     }
+    const shortcutLabel = tool ? getToolShortcutLabel(tool) : '';
 
     this.mainWindowRenderer.renderContextPanel({
       name: displayName,
       prompt: tool ? String(tool.prompt || '').trim() : '',
-      tags: tool ? this.buildToolFeatureTags(tool) : []
+      tags: tool ? this.buildToolFeatureTags(tool) : [],
+      shortcutLabel
     });
     this.renderToolbarNewChatButton();
   }

@@ -123,10 +123,16 @@
         <main class="panel">
           <header class="menubar">
             <div class="menubar-left">
-              <button id="newChatToolbarBtn" class="icon-btn toolbar-new-chat-btn" type="button" title="Start new chat for active action" aria-label="Start new chat for active action">
-                <span class="icon">&#10010;</span>
-                <span class="btn-text">New Chat</span>
-              </button>
+              <div class="active-chat-header" id="activeChatHeader">
+                <span class="active-chat-icon" id="activeChatIcon" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 16 16" fill="none">
+                    <path d="M4.2 0.8H2.5C1.6 0.8 0.8 1.6 0.8 2.5V4.3M11.3 0.8H13.1C14 0.8 14.8 1.6 14.8 2.5V4.3M4.2 14.8H2.5C1.6 14.8 0.8 14 0.8 13.1V11.2M11.3 14.8H13.1C14 14.8 14.8 14 14.8 13.1V11.2" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round"/>
+                  </svg>
+                </span>
+                <span class="active-chat-title" id="activeChatTitle">Chat</span>
+                <span class="action-hotkey-divider hidden" id="activeChatHotkeyDivider">|</span>
+                <span class="action-hotkey-label hidden" id="activeChatHotkey"></span>
+              </div>
             </div>
             <div class="menubar-right">
               <div class="model-dropdown-wrap">

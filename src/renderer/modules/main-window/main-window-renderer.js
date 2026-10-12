@@ -12,8 +12,8 @@ export class MainWindowRenderer {
   }
 
   /**
-   * Render context panel details.
-   * @param {{name: string, prompt: string, tags: Array<{label: string, active: boolean}>}} viewModel
+   * Render context panel and menubar active chat header details.
+   * @param {{name: string, prompt: string, tags: Array<{label: string, active: boolean}>, shortcutLabel?: string}} viewModel
    * @returns {void}
    */
   renderContextPanel(viewModel) {
@@ -21,17 +21,39 @@ export class MainWindowRenderer {
     const promptEl = this.documentRef.getElementById('contextPromptPreview');
     const tagsEl = this.documentRef.getElementById('contextMetaTags');
     const chipsEl = this.documentRef.getElementById('contextCollapsedChips');
-    if (!nameEl || !promptEl || !tagsEl || !chipsEl) return;
+    const activeTitleEl = this.documentRef.getElementById('activeChatTitle');
+    const activeHotkeyEl = this.documentRef.getElementById('activeChatHotkey');
+    const activeDividerEl = this.documentRef.getElementById('activeChatHotkeyDivider');
 
-    const name = String(viewModel?.name || 'Action');
+    const name = String(viewModel?.name || 'Chat');
     const prompt = String(viewModel?.prompt || '');
     const tags = Array.isArray(viewModel?.tags) ? viewModel.tags : [];
+    const shortcutLabel = String(viewModel?.shortcutLabel || '').trim();
 
-    nameEl.textContent = name;
-    promptEl.textContent = prompt;
+    if (nameEl) nameEl.textContent = name;
+    if (promptEl) promptEl.textContent = prompt;
     const renderTag = (tag) => `<span class="template-tag${tag.active ? ' is-active' : ''}">${String(tag.label || '')}</span>`;
-    tagsEl.innerHTML = tags.map(renderTag).join('');
-    chipsEl.innerHTML = tags.map(renderTag).join('');
+    if (tagsEl) tagsEl.innerHTML = tags.map(renderTag).join('');
+    if (chipsEl) chipsEl.innerHTML = tags.map(renderTag).join('');
+
+    if (activeTitleEl) {
+      activeTitleEl.textContent = name;
+    }
+    if (activeHotkeyEl && activeDividerEl) {
+      if (shortcutLabel) {
+        activeHotkeyEl.textContent = shortcutLabel;
+        activeHotkeyEl.classList.remove('hidden');
+        activeHotkeyEl.hidden = false;
+        activeDividerEl.classList.remove('hidden');
+        activeDividerEl.hidden = false;
+      } else {
+        activeHotkeyEl.textContent = '';
+        activeHotkeyEl.classList.add('hidden');
+        activeHotkeyEl.hidden = true;
+        activeDividerEl.classList.add('hidden');
+        activeDividerEl.hidden = true;
+      }
+    }
   }
 
   /**
@@ -184,19 +206,16 @@ export class MainWindowRenderer {
         pinBtn.dataset.toolPinId = String(toolId);
 
         const deleteBtn = this.documentRef.createElement('button');
-        deleteBtn.className = 'tool-item-icon-btn tool-delete-btn';
+        deleteBtn.className = 'tool-delete-btn';
         deleteBtn.type = 'button';
         deleteBtn.title = 'Delete action';
         deleteBtn.setAttribute('aria-label', 'Delete action');
-        deleteBtn.innerHTML = '&#10005;';
+        deleteBtn.innerHTML = '<svg width="6" height="6" viewBox="0 0 6 6" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M5.0176 0.16856C5.24234 -0.0561765 5.60671 -0.0561758 5.83145 0.16856C6.05618 0.393297 6.05618 0.757668 5.83145 0.982404L0.982408 5.83145C0.757671 6.05618 0.393301 6.05618 0.168565 5.83145C-0.0561719 5.60671 -0.0561719 5.24234 0.168565 5.0176L5.0176 0.16856Z" fill="currentColor"/><path d="M5.83144 5.0176C6.05617 5.24233 6.05617 5.6067 5.83144 5.83144C5.6067 6.05618 5.24233 6.05618 5.01759 5.83144L0.168552 0.982397C-0.0561841 0.75766 -0.0561842 0.39329 0.168552 0.168553C0.393289 -0.0561842 0.757662 -0.0561842 0.982399 0.168553L5.83144 5.0176Z" fill="currentColor"/></svg>';
         deleteBtn.dataset.toolDeleteId = String(toolId);
 
         actionsEl.appendChild(editBtn);
         actionsEl.appendChild(newChatBtn);
         actionsEl.appendChild(pinBtn);
-        if (!itemModel?.isChat) {
-          actionsEl.appendChild(deleteBtn);
-        }
         right.appendChild(actionsEl);
 
         const shortcutLabel = String(itemModel?.shortcutLabel || '').trim();
@@ -209,6 +228,9 @@ export class MainWindowRenderer {
 
         item.appendChild(left);
         item.appendChild(right);
+        if (!itemModel?.isChat) {
+          item.appendChild(deleteBtn);
+        }
         listEl.appendChild(item);
       });
     }
@@ -226,11 +248,22 @@ export class MainWindowRenderer {
 
       if (!canExpand && !canCollapse) {
         paginationRow.classList.add('hidden');
+        paginationRow.hidden = true;
       } else {
         paginationRow.classList.remove('hidden');
-        if (moreBtn) moreBtn.classList.toggle('hidden', !canExpand);
-        if (lessBtn) lessBtn.classList.toggle('hidden', !canCollapse);
-        if (divider) divider.classList.toggle('hidden', !canExpand || !canCollapse);
+        paginationRow.hidden = false;
+        if (moreBtn) {
+          moreBtn.classList.toggle('hidden', !canExpand);
+          moreBtn.hidden = !canExpand;
+        }
+        if (lessBtn) {
+          lessBtn.classList.toggle('hidden', !canCollapse);
+          lessBtn.hidden = !canCollapse;
+        }
+        if (divider) {
+          divider.classList.toggle('hidden', !canExpand || !canCollapse);
+          divider.hidden = !canExpand || !canCollapse;
+        }
       }
     }
   }
@@ -268,10 +301,9 @@ export class MainWindowRenderer {
         deleteBtn.type = 'button';
         deleteBtn.title = 'Delete chat';
         deleteBtn.setAttribute('aria-label', 'Delete chat');
-        deleteBtn.innerHTML = '&#10005;';
+        deleteBtn.innerHTML = '<svg width="6" height="6" viewBox="0 0 6 6" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M5.0176 0.16856C5.24234 -0.0561765 5.60671 -0.0561758 5.83145 0.16856C6.05618 0.393297 6.05618 0.757668 5.83145 0.982404L0.982408 5.83145C0.757671 6.05618 0.393301 6.05618 0.168565 5.83145C-0.0561719 5.60671 -0.0561719 5.24234 0.168565 5.0176L5.0176 0.16856Z" fill="currentColor"/><path d="M5.83144 5.0176C6.05617 5.24233 6.05617 5.6067 5.83144 5.83144C5.6067 6.05618 5.24233 6.05618 5.01759 5.83144L0.168552 0.982397C-0.0561841 0.75766 -0.0561842 0.39329 0.168552 0.168553C0.393289 -0.0561842 0.757662 -0.0561842 0.982399 0.168553L5.83144 5.0176Z" fill="currentColor"/></svg>';
         deleteBtn.dataset.conversationDeleteId = conversationId;
         deleteBtn.dataset.conversationTitle = String(itemModel?.title || 'Untitled Chat');
-        topRow.appendChild(deleteBtn);
 
         const metaEl = this.documentRef.createElement('div');
         metaEl.className = 'history-item-meta';
@@ -279,6 +311,7 @@ export class MainWindowRenderer {
 
         item.appendChild(topRow);
         item.appendChild(metaEl);
+        item.appendChild(deleteBtn);
         listEl.appendChild(item);
       });
     }
@@ -296,11 +329,22 @@ export class MainWindowRenderer {
 
       if (!canExpand && !canCollapse) {
         paginationRow.classList.add('hidden');
+        paginationRow.hidden = true;
       } else {
         paginationRow.classList.remove('hidden');
-        if (moreBtn) moreBtn.classList.toggle('hidden', !canExpand);
-        if (lessBtn) lessBtn.classList.toggle('hidden', !canCollapse);
-        if (divider) divider.classList.toggle('hidden', !canExpand || !canCollapse);
+        paginationRow.hidden = false;
+        if (moreBtn) {
+          moreBtn.classList.toggle('hidden', !canExpand);
+          moreBtn.hidden = !canExpand;
+        }
+        if (lessBtn) {
+          lessBtn.classList.toggle('hidden', !canCollapse);
+          lessBtn.hidden = !canCollapse;
+        }
+        if (divider) {
+          divider.classList.toggle('hidden', !canExpand || !canCollapse);
+          divider.hidden = !canExpand || !canCollapse;
+        }
       }
     }
   }

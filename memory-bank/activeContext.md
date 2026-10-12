@@ -20,6 +20,11 @@
   - Implemented inline chat history search header swap with close button and Escape key dismiss.
   - Fixed history section visibility by removing panel hiding in `UiModeController.setSidebarTab`, allowing both `ACTIONS` and `CHATS` sections to display concurrently in the unified scroll container.
   - Centered top tabs (`[ New Action ]` and `[ Library ]`) and bottom `Settings` button horizontally across the sidebar to match Figma design.
+  - Refined action item font-weight to semi-bold (600) and chat history title font-weight to regular (400).
+  - Replaced toolbar "New Chat" button with active chat/action name and orange bracket SVG icon in the menubar header.
+  - Prevented horizontal scrollbar in sidebar using `overflow-x: hidden` and text ellipsis truncation on all items.
+  - Positioned small 6x6 close SVG delete icon in the bottom-right corner for both action items (on hover) and chat history cards.
+  - Fixed pagination visibility so "less..." appears only when expanded, and "more..." disappears once the full list is loaded.
   - Verified 100% test pass (140/140 unit tests) and 0 ESLint errors.
 - [x] Integrate OpenRouter Whisper voice transcription input into the chat composer toolbar.
 - [x] Expand global settings JSON schema (`default_models` and `task_models`).
