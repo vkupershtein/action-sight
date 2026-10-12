@@ -46,7 +46,12 @@
               <button id="addTemplateBtn" class="tab-btn-new-action" type="button">New Action</button>
               <button id="catalogTemplateBtn" class="tab-btn-library" type="button" title="Browse action library">Library</button>
             </div>
-            <button class="sidebar-collapse-toggle" id="sidebarCollapseToggle" type="button" title="Collapse sidebar" aria-label="Collapse sidebar">&lt;</button>
+            <button class="sidebar-collapse-toggle" id="sidebarCollapseToggle" type="button" title="Collapse sidebar" aria-label="Collapse sidebar">
+              <svg width="10" height="16" viewBox="0 0 10 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M0.478209 9.13755C-0.159403 8.53091 -0.159403 7.54735 0.478209 6.94071C1.11582 6.33406 2.1496 6.33406 2.78721 6.94071L9.52179 13.3482C10.1594 13.9548 10.1594 14.9384 9.52179 15.545C8.88418 16.1517 7.8504 16.1517 7.21279 15.545L0.478209 9.13755Z" fill="currentColor"/>
+                <path d="M0.478209 6.86245C-0.159403 7.46909 -0.159403 8.45265 0.478209 9.05929C1.11582 9.66594 2.1496 9.66594 2.78721 9.05929L9.52179 2.65183C10.1594 2.04519 10.1594 1.06162 9.52179 0.454982C8.88418 -0.151661 7.8504 -0.151661 7.21279 0.454982L3.8455 3.65871L0.478209 6.86245Z" fill="currentColor"/>
+              </svg>
+            </button>
           </div>
 
           <div class="sidebar-scroll-area" id="sidebarScrollArea">
@@ -156,22 +161,32 @@
                 <span id="statusText">Connected</span>
               </button>
               <button id="reviewModeToggleBtn" class="review-mode-toggle-btn" type="button" hidden>Expand</button>
-              <button id="themeToggleBtn" class="theme-toggle-btn" type="button" title="Switch to dark mode" aria-label="Switch to dark mode" aria-pressed="false">&#9680;</button>
+              <button id="themeToggleBtn" class="theme-toggle-btn" type="button" title="Switch to dark mode" aria-label="Switch to dark mode" aria-pressed="false">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M24 12C24 6.53732 20.6134 1.89897 15.9031 0.211274C15.7652 0.161855 15.6261 0.11491 15.486 0.0706003C14.6645 -0.189134 13.7955 0.290857 13.545 1.14266C13.2945 1.99449 13.7573 2.8957 14.5788 3.15544C14.6825 3.18822 14.7854 3.22283 14.8874 3.25938C18.3829 4.51183 20.8898 7.95447 20.8898 12C20.8898 16.0456 18.3829 19.4882 14.8874 20.7407C14.7854 20.7772 14.6825 20.812 14.5788 20.8447C13.7573 21.1045 13.2945 22.0056 13.545 22.8574C13.7955 23.7092 14.6645 24.1892 15.486 23.9295C15.6261 23.8852 15.7652 23.8383 15.9031 23.7889C20.6134 22.1012 24 17.4627 24 12Z" fill="var(--theme-icon-right)"/>
+                  <path d="M0 12C9.53674e-06 6.53725 3.38664 1.89891 8.09692 0.211206C8.23484 0.161788 8.3739 0.114843 8.51404 0.0705327C9.33552 -0.189201 10.2045 0.29079 10.455 1.14259C10.7055 1.99443 10.2427 2.89563 9.42116 3.15538C9.3175 3.18815 9.21459 3.22276 9.11258 3.25931C5.61707 4.51177 3.11016 7.9544 3.11015 12C3.11015 16.0455 5.61707 19.4881 9.11258 20.7406C9.21458 20.7772 9.31752 20.8119 9.42116 20.8447C10.2427 21.1044 10.7055 22.0055 10.455 22.8573C10.2045 23.7092 9.33554 24.1891 8.51404 23.9294C8.3739 23.8851 8.23483 23.8382 8.09692 23.7888C3.38663 22.1011 0 17.4627 0 12Z" fill="var(--theme-icon-left)"/>
+                </svg>
+              </button>
             </div>
           </header>
 
           <section class="template-context-wrap" id="templateContextWrap">
-            <div class="template-context" id="templateContextPanel">
-              <div class="template-context-header">
-                <div class="template-context-name-wrap">
-                  <span id="contextToolName" class="template-context-name">Action</span>
-                  <div id="contextCollapsedChips" class="template-context-collapsed-chips"></div>
-                </div>
-                <button id="templateContextToggleBtn" class="icon-btn context-toggle-btn" type="button" title="Collapse or expand context" aria-label="Collapse or expand context">&#9662;</button>
-              </div>
+            <!-- Hidden backward-compatibility elements for renderer and tour queries -->
+            <span id="contextToolName" style="display:none;" aria-hidden="true"></span>
+            <div id="contextCollapsedChips" style="display:none;" aria-hidden="true"></div>
+            <div id="contextMetaTags" style="display:none;" aria-hidden="true"></div>
+
+            <div class="template-context" id="templateContextPanel" data-collapsed="true">
               <div id="templateContextBody" class="template-context-body">
                 <div id="contextPromptPreview" class="template-context-prompt"></div>
-                <div id="contextMetaTags" class="template-context-tags"></div>
+              </div>
+              <div class="context-toggle-row">
+                <button id="templateContextToggleBtn" class="context-toggle-btn" type="button" title="Expand context" aria-label="Expand context">
+                  <svg width="16" height="11" viewBox="0 0 16 11" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M6.85444 9.56224C7.46037 10.2026 8.44279 10.2026 9.04872 9.56224C9.65466 8.92191 9.65466 7.88374 9.04872 7.24341L2.64873 0.480172C2.0428 -0.160153 1.06038 -0.160153 0.454451 0.480172C-0.151484 1.1205 -0.151484 2.15867 0.454451 2.799L6.85444 9.56224Z" fill="currentColor"/>
+                    <path d="M9.12689 9.56224C8.52096 10.2026 7.53854 10.2026 6.93261 9.56224C6.32667 8.92191 6.32667 7.88374 6.93261 7.24341L13.3326 0.480172C13.9385 -0.160153 14.9209 -0.160153 15.5269 0.480172C16.1328 1.1205 16.1328 2.15867 15.5269 2.799L12.3269 6.18062L9.12689 9.56224Z" fill="currentColor"/>
+                  </svg>
+                </button>
               </div>
             </div>
           </section>

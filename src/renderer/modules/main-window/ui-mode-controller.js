@@ -96,7 +96,6 @@ export class UiModeController {
       const title = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
       toggleBtn.title = title;
       toggleBtn.setAttribute('aria-label', title);
-      toggleBtn.textContent = collapsed ? '>' : '<';
     }
 
     this.windowRef.requestAnimationFrame(() => {
@@ -173,7 +172,6 @@ export class UiModeController {
     panel.dataset.collapsed = this.state.contextCollapsed ? 'true' : 'false';
     const toggleBtn = this.documentRef.getElementById('templateContextToggleBtn');
     if (toggleBtn) {
-      toggleBtn.textContent = this.state.contextCollapsed ? '\u25B8' : '\u25BE';
       const title = this.state.contextCollapsed ? 'Expand context' : 'Collapse context';
       toggleBtn.title = title;
       toggleBtn.setAttribute('aria-label', title);
