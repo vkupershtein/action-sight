@@ -480,9 +480,13 @@ export class MainWindowRenderer {
         toolbar.className = 'chat-msg-toolbar';
         const messageId = String(message?.id || '');
         const toggleLabel = isEditing ? 'Read mode' : 'Edit mode';
+        const editIconSvg = isEditing
+          ? '<svg width="13" height="13" viewBox="0 0 15 15" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12.7 4.2C13.1 3.8 13.7 3.8 14 4.2C14.4 4.6 14.4 5.2 14 5.6L6.5 13.1C6.1 13.5 5.5 13.5 5.1 13.1L1 9C0.6 8.6 0.6 8 1 7.6C1.4 7.2 2 7.2 2.4 7.6L5.8 11L12.7 4.2Z" fill="currentColor"/></svg>'
+          : '<svg width="13" height="13" viewBox="0 0 15 15" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M0 12.8525V5.44141C0 4.87197 0.226256 4.3255 0.628906 3.92285C1.03154 3.52028 1.57809 3.29395 2.14746 3.29395H2.9707C3.2467 3.29402 3.47057 3.51796 3.4707 3.79395C3.4707 4.07004 3.24679 4.29387 2.9707 4.29395H2.14746C1.8433 4.29395 1.55104 4.41485 1.33594 4.62988C1.12082 4.845 1 5.13719 1 5.44141V12.8525C1 13.1568 1.12082 13.4489 1.33594 13.6641C1.55105 13.8792 1.84325 14 2.14746 14H9.55859C9.86281 14 10.155 13.8792 10.3701 13.6641C10.5852 13.449 10.7061 13.1567 10.7061 12.8525V12.0293C10.7061 11.7532 10.93 11.5293 11.2061 11.5293C11.482 11.5294 11.706 11.7533 11.7061 12.0293V12.8525C11.7061 13.4219 11.4797 13.9685 11.0771 14.3711C10.6745 14.7737 10.128 15 9.55859 15H2.14746C1.57803 15 1.03156 14.7737 0.628906 14.3711C0.226257 13.9684 0 13.422 0 12.8525ZM14 2.22949C14 1.90341 13.8702 1.59093 13.6396 1.36035C13.4091 1.12978 13.0966 1 12.7705 1C12.4444 1 12.1319 1.12978 11.9014 1.36035H11.9004L11.0996 2.15723L12.8418 3.89941L13.6396 3.09961V3.09863C13.8702 2.86806 14 2.55557 14 2.22949ZM5.11719 8.11914V9.88281H6.87988L12.1357 4.6084L10.3906 2.86328L5.11719 8.11914ZM15 2.22949C15 2.82056 14.7645 3.38662 14.3467 3.80469L13.2764 4.87988C13.2565 4.91199 13.2339 4.94381 13.2061 4.97168C13.1786 4.99911 13.1478 5.02131 13.1162 5.04102L7.44238 10.7354C7.34857 10.8295 7.22079 10.8828 7.08789 10.8828H4.61719C4.34139 10.8826 4.11743 10.6586 4.11719 10.3828V7.91211C4.11719 7.7792 4.17051 7.65143 4.26465 7.55762L9.95801 1.88281C9.97768 1.8513 10.001 1.82136 10.0283 1.79395C10.0561 1.76615 10.0871 1.74254 10.1191 1.72266L11.1943 0.652344C11.6124 0.234538 12.1794 7.57397e-07 12.7705 0C13.3618 0 13.9286 0.23521 14.3467 0.65332C14.7648 1.07143 15 1.6382 15 2.22949Z" fill="currentColor"/></svg>';
+        const copyIconSvg = '<svg width="13" height="13" viewBox="0 0 15 15" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M14 6.09961C13.9998 5.60273 13.5965 5.2002 13.0996 5.2002H6.09961C5.60286 5.20041 5.20041 5.60286 5.2002 6.09961V13.0996C5.2002 13.5965 5.60273 13.9998 6.09961 14H13.0996C13.5967 14 14 13.5967 14 13.0996V6.09961ZM9.7998 1.90039C9.7998 1.40666 9.39407 1.00021 8.90039 1H1.90039C1.40653 1 1 1.40653 1 1.90039V8.90039C1.00021 9.39407 1.40666 9.7998 1.90039 9.7998C2.17629 9.80002 2.40029 10.0239 2.40039 10.2998C2.40039 10.5758 2.17635 10.7996 1.90039 10.7998C0.854379 10.7998 0.000212727 9.94635 0 8.90039V1.90039C0 0.854248 0.854248 0 1.90039 0H8.90039C9.94635 0.000212727 10.7998 0.854379 10.7998 1.90039C10.7996 2.17635 10.5758 2.40039 10.2998 2.40039C10.0239 2.40029 9.80002 2.17629 9.7998 1.90039ZM15 13.0996C15 14.149 14.149 15 13.0996 15H6.09961C5.05045 14.9998 4.2002 14.1488 4.2002 13.0996V6.09961C4.20041 5.05058 5.05058 4.20041 6.09961 4.2002H13.0996C14.1488 4.2002 14.9998 5.05045 15 6.09961V13.0996Z" fill="currentColor"/></svg>';
         toolbar.innerHTML = `
-          <button class="msg-toolbar-btn msg-edit-btn" type="button" data-message-id="${messageId}" title="${toggleLabel}" aria-label="${toggleLabel}">${isEditing ? '&#10003;' : '&#9998;'}</button>
-          <button class="msg-toolbar-btn msg-copy-btn" type="button" data-message-id="${messageId}" title="Copy message" aria-label="Copy message">&#128203;</button>
+          <button class="msg-toolbar-btn msg-edit-btn" type="button" data-message-id="${messageId}" title="${toggleLabel}" aria-label="${toggleLabel}">${editIconSvg}</button>
+          <button class="msg-toolbar-btn msg-copy-btn" type="button" data-message-id="${messageId}" title="Copy message" aria-label="Copy message">${copyIconSvg}</button>
           <span class="msg-toolbar-time">${formatTimeLabel(String(message?.timestampIso || ''))}</span>
         `;
         wrapper.appendChild(toolbar);
@@ -505,5 +509,27 @@ export class MainWindowRenderer {
     themeToggleBtn.setAttribute('aria-pressed', isDark ? 'true' : 'false');
     themeToggleBtn.title = `Switch to ${nextThemeLabel} mode`;
     themeToggleBtn.setAttribute('aria-label', `Switch to ${nextThemeLabel} mode`);
+  }
+
+  /**
+   * Render state of the floating workspace controls.
+   * @param {{canStartNewChat: boolean, hasParams: boolean, isParamsOpen: boolean}} viewModel
+   * @returns {void}
+   */
+  renderFloatingControls(viewModel) {
+    const newChatBtn = this.documentRef.getElementById('floatingNewChatBtn');
+    if (newChatBtn) {
+      const canStartNewChat = Boolean(viewModel?.canStartNewChat);
+      newChatBtn.disabled = !canStartNewChat;
+      newChatBtn.title = canStartNewChat ? 'Start New Chat' : 'New Chat (already in fresh conversation)';
+    }
+
+    const paramsBtn = this.documentRef.getElementById('floatingActionParamsBtn');
+    if (paramsBtn) {
+      const hasParams = Boolean(viewModel?.hasParams);
+      paramsBtn.disabled = !hasParams;
+      paramsBtn.title = hasParams ? 'Action Parameters' : 'Action Parameters (none for this action)';
+      paramsBtn.setAttribute('aria-expanded', viewModel?.isParamsOpen ? 'true' : 'false');
+    }
   }
 }
