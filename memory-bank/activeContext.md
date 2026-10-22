@@ -1,7 +1,7 @@
 # Active Context: PromptCatcher
 
 ## Current Focus
-- Phase 1 & Phase 2 UI Migration: unified single-scroll sidebar (`ACTIONS` and `CHATS`), modern CSS design tokens matching Figma design, inline chat search swap, hover action tools, dual `more... • less...` pagination, and 44px slim collapse rail.
+- Phase 1, Phase 2, & Phase 3 UI Migration: unified single-scroll sidebar (`ACTIONS` and `CHATS`), modern CSS design tokens matching Figma design, floating workspace controls (New Chat and Action Parameters), theme-adaptive Rocket SVG empty state, statusbar & message toolbar design SVG icons, and action parameter flyout popover.
 - Special "Chat" action protection, fixed sidebar list ordering, and default startup selection.
 - Auto-escalating web fetch flow with interactive Electron fallback browser when captchas, consent forms, login panels, or low content are encountered.
 - Dedicated YouTube transcript fetch tool (`fetch_youtube_transcript`) automatically enabled whenever Web Fetch is activated.
@@ -9,7 +9,7 @@
 - Expanding web fetch capabilities to automatically detect and extract PDF and image file URLs using OpenRouter multimodal vision.
 - Verifying packaged macOS application functionality, including Keychain secure storage permissions and Accessibility assistive automation permissions.
 
-**Last Updated**: October 12, 2026
+**Last Updated**: October 22, 2026
 
 ## Active Task
 - [x] Phase 1: CSS Design Tokens & Theme Palettes (`src/renderer/styles.css`, `src/renderer/modals.css`). Migrated primary accent to warm orange (`#ff822e`), updated day/night surface palettes matching Figma specifications, and updated primary modal button states.
@@ -30,6 +30,15 @@
   - Replaced text `<` / `>` sidebar collapse/expand toggle with exact SVG icon (`ic_arrow_left-pnl_close.svg`), rotating 180° via CSS when collapsed.
   - Aligned prompt preview background (`--prompt-preview-bg`: `#D4DCED` light / `#51587A` dark) and chat area background (`--bg`: `#F7F8F9` light / `#2F334B` dark) with design specifications.
   - Reordered and restyled top-right menubar elements (`[Global Hotkey]`, `[Model Selector]`, `[License]`, `[Sync]`, `[Connection]`, `[Theme Switcher]`): integrated exact orange shortcut SVG icon (`ic_glbl-hotkey.svg`), unified 28px height with 999px pill border radii, clean borders and text matching `App_Wind_1.png`.
+  - Verified 100% test pass (140/140 unit tests) and 0 ESLint errors.
+- [x] Phase 3: Floating Workspace Controls, Empty State & Preview SVG Icons (`src/renderer/index.html`, `src/renderer/styles.css`, `main-window-renderer.js`, `main-window-controller.js`, `main-window-event-binder.js`).
+  - Added floating workspace controls on right edge: `#floatingNewChatBtn` and `#floatingActionParamsBtn` positioned on `.panel` so they remain fixed vertically during chat scrolling and float over the right side of the chat messages.
+  - Configured intelligent button state: `#floatingNewChatBtn` dims when already in fresh empty conversation; `#floatingActionParamsBtn` disables when the active action has no prompt parameters.
+  - Re-architected `#paramsPopover` as a flyout anchored directly to the left of `#floatingActionParamsBtn` with pills and quick-access dropdown styles matching `Quick Access-3.png` (`.param-dropdown-wrap`, `.param-dropdown-pill` with `ic_arrow_list-open.svg` chevron, and `.param-dropdown-menu` with `.param-dropdown-item` options). Strictly renders action prompt parameters (model and reasoning rows removed in preparation for composer Phase 4).
+  - Replaced lightning bolt emoji in `#emptyState` with the design Rocket SVG (`ic_rocket.svg`) supporting theme-adaptive `--rocket-body` fill (`#2F334B` light / `#6B78C7` dark) and orange accent circle (`#FF822E`).
+  - Replaced statusbar emojis with exact design SVGs: `ic_action-count.svg` for actions count and `ic_chat-count.svg` for chats count.
+  - Replaced chat message toolbar emojis with exact design SVGs: `ic_chat-edit.svg` for edit mode, `ic_check.svg` for read mode / done, and `ic_chat-copy.svg` for copy.
+  - Removed obsolete `#paramsBtn` from composer toolbar.
   - Verified 100% test pass (140/140 unit tests) and 0 ESLint errors.
 - [x] Integrate OpenRouter Whisper voice transcription input into the chat composer toolbar.
 - [x] Expand global settings JSON schema (`default_models` and `task_models`).

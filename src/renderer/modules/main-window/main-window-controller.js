@@ -21,7 +21,6 @@ import {
 import { setupDebugLogging } from '../debug-logging.js';
 import {
   applyModelSelection,
-  getModelOptionsWithCurrent,
   getModelSelectionUpdatedEventName,
   initModelSelector
 } from '../models.js';
@@ -442,6 +441,32 @@ export class MainWindowController {
     this.mainWindowRenderer.renderToolbarNewChatButton({
       enabled: canStartNewChat
     });
+    this.renderFloatingControls();
+  }
+
+  /**
+   * Render floating workspace controls (New Chat & Action Parameters).
+   * @returns {void}
+   */
+  renderFloatingControls() {
+    const hasMessages = Array.isArray(this.state.detailMessages) && this.state.detailMessages.length > 0;
+    const hasConversation = Boolean(this.state.activeConversationId);
+    const composerInput = document.getElementById('detailComposerInput');
+    const hasComposerText = Boolean(composerInput && composerInput.value && composerInput.value.trim());
+    const canStartNewChat = hasMessages || hasConversation || hasComposerText;
+
+    const tool = this.getSelectedTool();
+    const params = extractParameters(tool?.prompt || '');
+    const hasParams = params.length > 0;
+
+    const popover = document.getElementById('paramsPopover');
+    const isParamsOpen = Boolean(popover && popover.classList.contains('is-visible'));
+
+    this.mainWindowRenderer.renderFloatingControls({
+      canStartNewChat,
+      hasParams,
+      isParamsOpen
+    });
   }
 
   /**
@@ -594,6 +619,7 @@ export class MainWindowController {
     this.mainWindowRenderer.renderComposerSendButton({
       streaming: this.isAnyStreaming()
     });
+    this.renderFloatingControls();
   }
 
   /**
@@ -880,78 +906,13 @@ export class MainWindowController {
 
     const params = extractParameters(tool.prompt || '');
     const currentValues = getTemplateParams(tool.id);
-    const currentModel = String(getSelectedModel() || '').trim();
-    const modelOptions = getModelOptionsWithCurrent(currentModel);
 
     popover.innerHTML = '';
 
-    const modelRow = document.createElement('div');
-    modelRow.className = 'param-row';
-
-    const modelLabel = document.createElement('span');
-    modelLabel.className = 'param-label';
-    modelLabel.textContent = 'Model';
-
-    const modelSelect = document.createElement('select');
-    modelSelect.className = 'param-select';
-    modelSelect.dataset.paramName = MODEL_PARAM_NAME;
-
-    if (!currentModel) {
-      const placeholder = document.createElement('option');
-      placeholder.value = '';
-      placeholder.textContent = 'Select Model';
-      modelSelect.appendChild(placeholder);
+    if (!params.length) {
+      popover.innerHTML = '<div class="param-label">No parameters for this action.</div>';
+      return;
     }
-
-    modelOptions.forEach((option) => {
-      const opt = document.createElement('option');
-      opt.value = option.id;
-      opt.textContent = option.label;
-      modelSelect.appendChild(opt);
-    });
-
-    if (currentModel) {
-      modelSelect.value = currentModel;
-    }
-
-    modelRow.appendChild(modelLabel);
-    modelRow.appendChild(modelSelect);
-    popover.appendChild(modelRow);
-
-    // Reasoning Row
-    const reasoningRow = document.createElement('div');
-    reasoningRow.className = 'param-row';
-
-    const reasoningLabel = document.createElement('span');
-    reasoningLabel.className = 'param-label';
-    reasoningLabel.textContent = 'Reasoning';
-
-    const reasoningSelect = document.createElement('select');
-    reasoningSelect.className = 'param-select';
-    reasoningSelect.dataset.paramName = REASONING_EFFORT_PARAM_NAME;
-
-    const reasoningOptions = [
-      { id: '', label: 'Default' },
-      { id: 'none', label: 'None' },
-      { id: 'minimal', label: 'Minimal' },
-      { id: 'low', label: 'Low' },
-      { id: 'medium', label: 'Medium' },
-      { id: 'high', label: 'High' },
-      { id: 'xhigh', label: 'X-High' }
-    ];
-
-    reasoningOptions.forEach((option) => {
-      const opt = document.createElement('option');
-      opt.value = option.id;
-      opt.textContent = option.label;
-      reasoningSelect.appendChild(opt);
-    });
-
-    reasoningSelect.value = this.state.chatReasoningEffort ?? '';
-
-    reasoningRow.appendChild(reasoningLabel);
-    reasoningRow.appendChild(reasoningSelect);
-    popover.appendChild(reasoningRow);
 
     params.forEach((param) => {
       const row = document.createElement('div');
@@ -961,28 +922,59 @@ export class MainWindowController {
       label.className = 'param-label';
       label.textContent = param.name;
 
-      const select = document.createElement('select');
-      select.className = 'param-select';
-      select.dataset.paramName = param.name;
-
-      param.options.forEach((option) => {
-        const opt = document.createElement('option');
-        opt.value = option;
-        opt.textContent = option;
-        select.appendChild(opt);
-      });
+      const dropdownWrap = document.createElement('div');
+      dropdownWrap.className = 'param-dropdown-wrap';
 
       const existingValue = currentValues[param.name];
-      if (existingValue && param.options.includes(existingValue)) {
-        select.value = existingValue;
-      } else {
-        select.value = param.options[0];
-        currentValues[param.name] = param.options[0];
+      const selectedValue = (existingValue && param.options.includes(existingValue))
+        ? existingValue
+        : param.options[0];
+
+      if (currentValues[param.name] !== selectedValue) {
+        currentValues[param.name] = selectedValue;
         setTemplateParams(tool.id, currentValues);
       }
 
+      const pill = document.createElement('button');
+      pill.type = 'button';
+      pill.className = 'param-dropdown-pill';
+      pill.dataset.paramName = param.name;
+      pill.setAttribute('aria-haspopup', 'listbox');
+      pill.setAttribute('aria-expanded', 'false');
+
+      const pillText = document.createElement('span');
+      pillText.className = 'param-dropdown-value';
+      pillText.textContent = selectedValue;
+
+      const arrow = document.createElement('span');
+      arrow.className = 'param-dropdown-arrow';
+      arrow.innerHTML = '<svg width="11" height="10" viewBox="0 0 11 10" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M5.5 8C6.08255 8.00001 6.66313 7.79473 7.1103 7.38584L7.15487 7.34569L10.6475 3.97972C11.1258 3.51897 11.1162 2.7822 10.6258 2.33254C10.1333 1.88113 9.34372 1.89055 8.86346 2.35316L5.5 5.59217L2.13654 2.35316C1.65628 1.89055 0.866701 1.88113 0.374235 2.33254C-0.116195 2.7822 -0.125802 3.51897 0.35252 3.97972L3.84627 7.3446C4.29906 7.78075 4.89849 7.99999 5.5 8Z" fill="currentColor"/></svg>';
+
+      pill.appendChild(pillText);
+      pill.appendChild(arrow);
+
+      const menu = document.createElement('div');
+      menu.className = 'param-dropdown-menu';
+      menu.setAttribute('role', 'listbox');
+
+      param.options.forEach((option) => {
+        const item = document.createElement('div');
+        item.className = 'param-dropdown-item';
+        if (option === selectedValue) {
+          item.classList.add('is-selected');
+        }
+        item.dataset.paramName = param.name;
+        item.dataset.value = option;
+        item.setAttribute('role', 'option');
+        item.textContent = option;
+        menu.appendChild(item);
+      });
+
+      dropdownWrap.appendChild(pill);
+      dropdownWrap.appendChild(menu);
+
       row.appendChild(label);
-      row.appendChild(select);
+      row.appendChild(dropdownWrap);
       popover.appendChild(row);
     });
   }
@@ -1041,20 +1033,30 @@ export class MainWindowController {
    * @returns {void}
    */
   toggleParamsPopover() {
-    const button = document.getElementById('paramsBtn');
+    const button = document.getElementById('floatingActionParamsBtn') || document.getElementById('paramsBtn');
     const popover = document.getElementById('paramsPopover');
     if (!button || !popover) return;
     this.closeAttachOptionsPopover();
 
+    const tool = this.getSelectedTool();
+    const params = extractParameters(tool?.prompt || '');
+    if (!params.length) {
+      popover.classList.remove('is-visible');
+      this.renderFloatingControls();
+      return;
+    }
+
     const visible = popover.classList.contains('is-visible');
     if (visible) {
       popover.classList.remove('is-visible');
+      this.renderFloatingControls();
       return;
     }
 
     this.renderParamsPopover();
     popover.classList.add('is-visible');
     this.positionParamsPopover();
+    this.renderFloatingControls();
   }
 
   /**
@@ -1065,27 +1067,37 @@ export class MainWindowController {
     const popover = document.getElementById('paramsPopover');
     if (!popover) return;
     popover.classList.remove('is-visible');
+    popover.querySelectorAll('.param-dropdown-menu.is-open').forEach((menu) => {
+      menu.classList.remove('is-open');
+    });
+    popover.querySelectorAll('.param-dropdown-pill[aria-expanded="true"]').forEach((pill) => {
+      pill.setAttribute('aria-expanded', 'false');
+    });
+    this.renderFloatingControls();
   }
 
   /**
-   * Position params popover above and horizontally centered to its trigger button.
+   * Position params popover anchored to the left of the floating action parameters button.
    * @returns {void}
    */
   positionParamsPopover() {
-    const button = document.getElementById('paramsBtn');
+    const button = document.getElementById('floatingActionParamsBtn') || document.getElementById('paramsBtn');
     const popover = document.getElementById('paramsPopover');
     if (!button || !popover || !popover.classList.contains('is-visible')) return;
 
     const buttonRect = button.getBoundingClientRect();
     const popoverRect = popover.getBoundingClientRect();
-    const margin = 8;
-    const maxLeft = window.innerWidth - popoverRect.width - margin;
-    const centeredLeft = buttonRect.left + (buttonRect.width / 2) - (popoverRect.width / 2);
-    const nextLeft = Math.min(Math.max(centeredLeft, margin), Math.max(margin, maxLeft));
-    const nextBottom = window.innerHeight - buttonRect.top + margin;
+    const margin = 12;
+    const targetLeft = buttonRect.left - popoverRect.width - margin;
+    const nextLeft = Math.max(margin, targetLeft);
+    const targetTop = buttonRect.top + (buttonRect.height / 2) - (popoverRect.height / 2);
+    const maxTop = window.innerHeight - popoverRect.height - margin;
+    const nextTop = Math.max(margin, Math.min(targetTop, maxTop));
 
-    popover.style.left = `${nextLeft}px`;
-    popover.style.bottom = `${nextBottom}px`;
+    popover.style.left = `${Math.round(nextLeft)}px`;
+    popover.style.top = `${Math.round(nextTop)}px`;
+    popover.style.bottom = 'auto';
+    popover.style.right = 'auto';
   }
 
   /**
@@ -2449,6 +2461,7 @@ export class MainWindowController {
       setComposerDragState: (isActive) => this.setComposerDragState(isActive),
       renderWebSearchToggle: () => this.renderWebSearchToggle(),
       toggleParamsPopover: () => this.toggleParamsPopover(),
+      onFloatingNewChat: () => this.openToolAsNewChat(this.state.selectedToolId),
       toggleVoiceRecording: () => this.toggleVoiceRecording(),
       handleParamSelectChange: (paramName, value) => {
         void this.handleParamPopoverSelectChange(paramName, value);

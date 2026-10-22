@@ -31,6 +31,8 @@ export class MainWindowEventBinder {
       const attachOptionsPopover = this.documentRef.getElementById('attachOptionsPopover');
       const webAccessBtn = this.documentRef.getElementById('webAccessToggleBtn') || this.documentRef.getElementById('webSearchToggleBtn');
       const paramsBtn = this.documentRef.getElementById('paramsBtn');
+      const floatingNewChatBtn = this.documentRef.getElementById('floatingNewChatBtn');
+      const floatingActionParamsBtn = this.documentRef.getElementById('floatingActionParamsBtn');
       const paramsPopover = this.documentRef.getElementById('paramsPopover');
       const replaceBtn = this.documentRef.getElementById('reviewReplaceBtn');
       const composer = this.documentRef.querySelector('.panel-composer');
@@ -124,8 +126,89 @@ export class MainWindowEventBinder {
         void deps.toggleVoiceRecording();
       });
 
-      this._listen(paramsBtn, 'click', () => {
-        deps.toggleParamsPopover();
+      if (paramsBtn) {
+        this._listen(paramsBtn, 'click', () => {
+          deps.toggleParamsPopover();
+        });
+      }
+
+      if (floatingActionParamsBtn) {
+        this._listen(floatingActionParamsBtn, 'click', () => {
+          deps.toggleParamsPopover();
+        });
+      }
+
+      if (floatingNewChatBtn) {
+        this._listen(floatingNewChatBtn, 'click', () => {
+          if (typeof deps.onFloatingNewChat === 'function') {
+            deps.onFloatingNewChat();
+          }
+        });
+      }
+
+      this._listen(paramsPopover, 'click', (event) => {
+        const target = event.target;
+        if (!(target instanceof Element)) return;
+
+        const pill = target.closest('.param-dropdown-pill');
+        if (pill) {
+          event.stopPropagation();
+          const wrap = pill.closest('.param-dropdown-wrap');
+          const menu = wrap ? wrap.querySelector('.param-dropdown-menu') : null;
+          const isCurrentlyOpen = Boolean(menu && menu.classList.contains('is-open'));
+
+          paramsPopover.querySelectorAll('.param-dropdown-menu.is-open').forEach((otherMenu) => {
+            otherMenu.classList.remove('is-open');
+          });
+          paramsPopover.querySelectorAll('.param-dropdown-pill[aria-expanded="true"]').forEach((otherPill) => {
+            otherPill.setAttribute('aria-expanded', 'false');
+          });
+
+          if (!isCurrentlyOpen && menu) {
+            menu.classList.add('is-open');
+            pill.setAttribute('aria-expanded', 'true');
+          }
+          return;
+        }
+
+        const item = target.closest('.param-dropdown-item');
+        if (item) {
+          event.stopPropagation();
+          const wrap = item.closest('.param-dropdown-wrap');
+          const pillEl = wrap ? wrap.querySelector('.param-dropdown-pill') : null;
+          const valueEl = wrap ? wrap.querySelector('.param-dropdown-value') : null;
+          const menu = wrap ? wrap.querySelector('.param-dropdown-menu') : null;
+          const paramName = String(item.dataset.paramName || '').trim();
+          const value = String(item.dataset.value || '').trim();
+
+          if (valueEl) {
+            valueEl.textContent = value;
+          }
+          if (pillEl) {
+            pillEl.setAttribute('aria-expanded', 'false');
+          }
+          if (menu) {
+            menu.querySelectorAll('.param-dropdown-item').forEach((sibling) => {
+              sibling.classList.remove('is-selected');
+            });
+            item.classList.add('is-selected');
+            menu.classList.remove('is-open');
+          }
+
+          if (paramName) {
+            void deps.handleParamSelectChange(paramName, value);
+          }
+          return;
+        }
+
+        if (!target.closest('.param-dropdown-wrap')) {
+          paramsPopover.querySelectorAll('.param-dropdown-menu.is-open').forEach((openMenu) => {
+            openMenu.classList.remove('is-open');
+          });
+          paramsPopover.querySelectorAll('.param-dropdown-pill[aria-expanded="true"]').forEach((expandedPill) => {
+            expandedPill.setAttribute('aria-expanded', 'false');
+          });
+        }
       });
 
       this._listen(paramsPopover, 'change', (event) => {
@@ -378,7 +461,7 @@ export class MainWindowEventBinder {
       this._listen(this.documentRef, 'click', (event) => {
         const target = event.target;
         if (!(target instanceof Element)) return;
-        if (target.closest('#paramsPopover') || target.closest('#paramsBtn')) return;
+        if (target.closest('#paramsPopover') || target.closest('#floatingActionParamsBtn') || target.closest('#paramsBtn')) return;
         deps.closeParamsPopover();
       });
 
