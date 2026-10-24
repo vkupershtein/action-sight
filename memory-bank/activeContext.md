@@ -44,7 +44,17 @@
   - Replaced chat message toolbar emojis with exact design SVGs: `ic_chat-edit.svg` for edit mode, `ic_check.svg` for read mode / done, and `ic_chat-copy.svg` for copy.
   - Removed obsolete `#paramsBtn` from composer toolbar.
   - Verified 100% test pass (140/140 unit tests) and 0 ESLint errors.
-- [x] Integrate OpenRouter Whisper voice transcription input into the chat composer toolbar.
+- [x] Phase 4: Composer & Reasoning Popover Redesign (`src/renderer/index.html`, `src/renderer/styles.css`, `src/renderer/modules/main-window/main-window-renderer.js`, `main-window-controller.js`, `main-window-event-binder.js`, `main-window-state.js`).
+  - Redesigned composer into an encapsulated floating-style rounded card (`#composerCard` inside `.panel-composer`) matching Figma specifications with surface background (`var(--bg-surface)`), subtle border, and warm orange focus highlight.
+  - Placed attachment chips (`#detailAttachmentList`) directly inside the composer card above the input textarea for a clean, unified structure.
+  - Implemented top input row with auto-resizing textarea (`#detailComposerInput`) and right-aligned inline actions: Voice mic button (`#detailMicBtn` with `ic_mic.svg` and pulsing red state) and Send/Stop button (`#detailSendBtn` with `ic_send-message_active.svg` and stop square icon).
+  - Redesigned bottom toolbar:
+    - Left tools: Direct file attach button (`#detailAddAttachmentBtn` with `ic_msg-comp_attach.svg`), direct screenshot capture button (`#screenshotBtn` with `ic_msg-comp_screenshot.svg`), Web Access toggle button (`#webAccessToggleBtn` with `ic_msg-comp_web.svg`), and Reasoning Effort pill button (`#reasoningEffortPillBtn` with brain icon SVG and level label).
+    - Right tools: Selection review replace button (`#reviewReplaceBtn`) with green accent pill styling when visible in review mode.
+  - Implemented 4-step discrete Reasoning Effort slider popover (`#reasoningEffortPopover`): `None (Off) • Low • Medium • High` with pointer drag-and-snap interaction that remains open on release (closing only on outside click/escape), highlighting solely the level text label in orange when active, and updating `chatReasoningEffort` for subsequent messages without rerunning active prompts.
+    - Fixed Reasoning Brain SVG layering: Restored the complete 4-layer structure in `#reasoningEffortPillBtn` and `#reasoningThumb` (Layer 0: circular background `--reasoning-icon-bg`, Layer 1: dark silhouette `--reasoning-icon-brain`, Layer 2: bold white brain body fill `fill="white"`, Layer 3: ring border `--reasoning-icon-ring`), resolving the monotone/hollow appearance and restoring the authentic white brain on blue-grayish background matching `ic_reasoning.svg`.
+  - Fixed reasoning level drag to "Off" across all actions by normalizing "Off" as `'none'` in `chatReasoningEffort`, preventing nullish fallback snapping back to action defaults.
+  - Verified 100% test pass (140/140 unit tests) and 0 ESLint errors.
 - [x] Expand global settings JSON schema (`default_models` and `task_models`).
 - [x] Support `reasoning_models` dynamic model selection in `global-settings.json` when reasoning effort is activated (`low`, `medium`, `high`), falling back to `default_models`.
 - [x] Make audio transcription model configurable via `task_models.audio_transcription` in global settings.

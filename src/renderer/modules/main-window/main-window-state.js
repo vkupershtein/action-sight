@@ -34,6 +34,7 @@ export class MainWindowState {
       detailAttachments: [],
       chatWebSearchEnabled: false,
       chatWebFetchEnabled: false,
+      chatReasoningEffort: 'none',
       activeMessageEditId: '',
       detailInitialInputSeed: '',
       detailInitialAttachmentsSeed: [],
@@ -66,7 +67,8 @@ export class MainWindowState {
       uiMode: 'main',
       hasManualContextOverride: false,
       contextCollapsed: false,
-      attachOptionsOpen: false
+      attachOptionsOpen: false,
+      reasoningEffortOpen: false
     };
   }
 
@@ -402,6 +404,15 @@ export class MainWindowState {
   set chatWebFetchEnabled(value) { this.chat.chatWebFetchEnabled = value; }
 
   /**
+   * Get flat alias: chatReasoningEffort.
+   */
+  get chatReasoningEffort() { return this.chat.chatReasoningEffort; }
+  /**
+   * Set flat alias: chatReasoningEffort.
+   */
+  set chatReasoningEffort(value) { this.chat.chatReasoningEffort = value; }
+
+  /**
    * Get flat alias: activeMessageEditId.
    */
   get activeMessageEditId() { return this.chat.activeMessageEditId; }
@@ -617,4 +628,13 @@ export class MainWindowState {
    * Set flat alias: attachOptionsOpen.
    */
   set attachOptionsOpen(value) { this.ui.attachOptionsOpen = value; }
+
+  /**
+   * Get flat alias: reasoningEffortOpen.
+   */
+  get reasoningEffortOpen() { return this.ui.reasoningEffortOpen; }
+  /**
+   * Set flat alias: reasoningEffortOpen.
+   */
+  set reasoningEffortOpen(value) { this.ui.reasoningEffortOpen = value; }
 }

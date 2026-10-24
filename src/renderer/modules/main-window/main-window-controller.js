@@ -382,11 +382,8 @@ export class MainWindowController {
       return;
     }
     if (name === REASONING_EFFORT_PARAM_NAME) {
-      this.state.chatReasoningEffort = value || null;
-      if (this.isAnyStreaming()) return;
-      if (this.state.isReviewSession && this.state.reviewDeferInitialLlmStart && !this.state.reviewHasStartedInitialRequest) return;
-      if (this.state.detailMessages.length === 0) return;
-      await this.rerunInitialPromptWithUpdatedParams();
+      this.state.chatReasoningEffort = value || 'none';
+      this.renderReasoningEffort();
       return;
     }
 
@@ -754,6 +751,57 @@ export class MainWindowController {
     this.mainWindowRenderer.renderWebFetchToggle({
       enabled: this.state.chatWebFetchEnabled
     });
+    this.renderReasoningEffort();
+  }
+
+  /**
+   * Render reasoning effort popover and pill button.
+   * @param {{visible?: boolean}} [options]
+   * @returns {void}
+   */
+  renderReasoningEffort(options = {}) {
+    const activeTool = this.getSelectedTool();
+    const effort = (this.state.chatReasoningEffort !== null && this.state.chatReasoningEffort !== undefined)
+      ? this.state.chatReasoningEffort
+      : (activeTool?.reasoningEffort ?? activeTool?.reasoning_effort ?? 'none');
+    const modelName = getSelectedModel() || '';
+    const visible = typeof options.visible === 'boolean' ? options.visible : Boolean(this.state.reasoningEffortOpen);
+    this.mainWindowRenderer.renderReasoningEffort({
+      effort,
+      modelName,
+      visible
+    });
+  }
+
+  /**
+   * Toggle the reasoning effort popover.
+   * @returns {void}
+   */
+  toggleReasoningPopover() {
+    this.state.reasoningEffortOpen = !this.state.reasoningEffortOpen;
+    this.renderReasoningEffort({ visible: this.state.reasoningEffortOpen });
+  }
+
+  /**
+   * Close the reasoning effort popover.
+   * @returns {void}
+   */
+  closeReasoningPopover() {
+    if (!this.state.reasoningEffortOpen) return;
+    this.state.reasoningEffortOpen = false;
+    this.renderReasoningEffort({ visible: false });
+  }
+
+  /**
+   * Set reasoning effort by discrete slider index (0: none, 1: low, 2: medium, 3: high).
+   * @param {number} index
+   * @returns {void}
+   */
+  setReasoningEffortIndex(index) {
+    const levels = ['none', 'low', 'medium', 'high'];
+    const nextEffort = levels[index] ?? 'none';
+    this.state.chatReasoningEffort = nextEffort;
+    this.renderReasoningEffort({ visible: true });
   }
 
   /**
@@ -1153,7 +1201,7 @@ export class MainWindowController {
     this.state.activeMessageEditId = '';
     this.state.chatWebSearchEnabled = Boolean(targetTool.enableWebSearch);
     this.state.chatWebFetchEnabled = Boolean(targetTool.enableWebFetch);
-    this.state.chatReasoningEffort = targetTool.reasoningEffort ?? targetTool.reasoning_effort ?? null;
+    this.state.chatReasoningEffort = targetTool.reasoningEffort ?? targetTool.reasoning_effort ?? 'none';
     this.closeAttachOptionsPopover();
     this.closeParamsPopover();
 
@@ -1248,7 +1296,7 @@ export class MainWindowController {
     this.state.activeMessageEditId = '';
     this.state.chatWebSearchEnabled = Boolean(tool.enableWebSearch);
     this.state.chatWebFetchEnabled = Boolean(tool.enableWebFetch);
-    this.state.chatReasoningEffort = tool.reasoningEffort ?? tool.reasoning_effort ?? null;
+    this.state.chatReasoningEffort = tool.reasoningEffort ?? tool.reasoning_effort ?? 'none';
 
     this.uiModeController.maybeAutoCollapseContextPanel();
     this.uiModeController.setSidebarTab('history');
@@ -2221,7 +2269,7 @@ export class MainWindowController {
     const tool = this.getSelectedTool();
     this.state.chatWebSearchEnabled = Boolean(tool?.enableWebSearch ?? tool?.enable_web_search);
     this.state.chatWebFetchEnabled = Boolean(tool?.enableWebFetch ?? tool?.enable_web_fetch);
-    this.state.chatReasoningEffort = tool?.reasoningEffort ?? tool?.reasoning_effort ?? null;
+    this.state.chatReasoningEffort = tool?.reasoningEffort ?? tool?.reasoning_effort ?? 'none';
 
     if (!this.state.hasManualContextOverride) {
       this.uiModeController.setContextCollapsed(true);
@@ -2375,7 +2423,7 @@ export class MainWindowController {
 
     this.state.reviewInlineTemplate = inlineTemplate || (isInlineExecution ? this.normalizeInlineReviewTemplate(template) : null);
     this.state.selectedToolId = toTemplateId(template.id) || this.state.selectedToolId;
-    this.state.chatReasoningEffort = template?.reasoningEffort ?? template?.reasoning_effort ?? null;
+    this.state.chatReasoningEffort = template?.reasoningEffort ?? template?.reasoning_effort ?? 'none';
     this.state.chatWebSearchEnabled = Boolean(template?.enableWebSearch ?? template?.enable_web_search);
     this.state.chatWebFetchEnabled = Boolean(template?.enableWebFetch ?? template?.enable_web_fetch);
     this.state.isInitialActionTurnPending = false;
@@ -2474,7 +2522,10 @@ export class MainWindowController {
       positionParamsPopover: () => this.positionParamsPopover(),
       positionAttachOptionsPopover: () => this.positionAttachOptionsPopover(),
       renderComposerSendButton: () => this.renderComposerSendButton(),
-      renderReviewReplaceBar: () => this.renderReviewReplaceBar()
+      renderReviewReplaceBar: () => this.renderReviewReplaceBar(),
+      toggleReasoningPopover: () => this.toggleReasoningPopover(),
+      closeReasoningPopover: () => this.closeReasoningPopover(),
+      setReasoningEffortIndex: (index) => void this.setReasoningEffortIndex(index)
     });
   }
 
@@ -2493,6 +2544,7 @@ export class MainWindowController {
       toggleContextPanel: (manual) => this.uiModeController.toggleContextPanel(manual),
       closeParamsPopover: () => this.closeParamsPopover(),
       closeAttachOptionsPopover: () => this.closeAttachOptionsPopover(),
+      closeReasoningPopover: () => this.closeReasoningPopover(),
       onToolSelect: (toolId) => {
         this.openToolAsNewChat(toolId);
       },
