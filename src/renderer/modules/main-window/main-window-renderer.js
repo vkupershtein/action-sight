@@ -450,17 +450,17 @@ export class MainWindowRenderer {
       levelIndex = 1;
       label = 'Low';
       title = 'Low';
-      subtitle = 'Faster responses, basic reasoning';
+      subtitle = 'Fast response, basic reasoning';
     } else if (rawEffort === 'medium') {
       levelIndex = 2;
-      label = 'Med';
+      label = 'Medium';
       title = 'Medium';
       subtitle = 'Balanced speed and depth';
     } else if (rawEffort === 'high') {
       levelIndex = 3;
       label = 'High';
       title = 'High';
-      subtitle = 'Maximum depth and contemplation';
+      subtitle = 'Max depth and insight';
     }
 
     if (pillLabel) {
