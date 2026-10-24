@@ -146,12 +146,12 @@
 
 ### 11. UI Redesign Migration - Phase 5 (Modals, Quick Access Command Palette & Onboarding UI Tour)
 - **Part 1: Core Modals & Command Palette**:
-  - **Add / Edit Action Modal** (`src/renderer/modals/template-modal.html`, `src/renderer/modules/modals/template-modal.js`, `src/renderer/modules/dom.js`):
+  - **Add / Edit Action Modal** (`src/renderer/modals/template-modal.html`, `src/renderer/modules/modals/template-modal.js`, `src/renderer/modules/dom.js`, `src/renderer/modals.css`):
     - Aligned with `Add_Action_Default.png` and `Add_Action_Custom.png`.
-    - Features uppercase `ADD ACTION` / `EDIT ACTION` header with action title SVG, 5 cleanly bordered sections with warm orange section titles (`#ff822e`), bracket shortcut recorder box (`[ Shortcut ]`), custom checkmark checkboxes (`ic_check.svg`), and single primary submit button (`#templateSubmitBtn`) with dynamic validation states and no redundant Cancel button.
-  - **Action Library Modal** (`src/renderer/modals/catalog-modal.html`, `src/renderer/modules/modals/catalog-modal.js`):
-    - Aligned with `Library_D.png`.
-    - Features library SVG icon, uppercase `LIBRARY` header, search input + category dropdown pill, and card list layout with green `Installed` badge and warm orange `Install` buttons.
+    - Features uppercase `ADD ACTION` / `EDIT ACTION` header with orange action icon, 5 cleanly divided sections with warm orange section titles (`#ff822e`), full-width input fields and textarea, bracket shortcut recorder box (`[ Not Set ]`), hidden recorder input (`.visually-hidden`), custom checkmark checkboxes (`#FFE6D5` Day / `#202434` Night with `#ff822e` border and checkmark), custom dropdown chevron, and dynamic right-aligned submit button (`#templateSubmitBtn`).
+  - **Action Library Modal** (`src/renderer/modals/catalog-modal.html`, `src/renderer/modules/modals/catalog-modal.js`, `src/renderer/modals.css`):
+    - Aligned with `Library_D.png` and `Library_D (1).png`.
+    - Features library SVG icon, uppercase `LIBRARY` header, search input + category dropdown pill, clean card list layout with category headers, dividers between groups, right-aligned orange `Installed` labels, and border-accented `Install` buttons.
   - **Quick Access Command Palette** (`src/renderer/template-selector.html`, `src/renderer/template-selector.js`, `src/renderer/template-selector.css`):
     - Overhauled from horizontal carousel to vertical command palette matching `Quick Access-1..3.png`.
     - Features top keyboard hint bar (`⇅ Navigate • Enter Run • Esc Close`), search bar with provider dropdown, Up/Down arrow navigation, Enter for immediate execution with active parameters, star toggling, inline prompt generation (`Run prompt: "[query]"`), and inline parameter dropdowns matching `Quick Access-3.png`.
