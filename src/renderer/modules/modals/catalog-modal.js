@@ -4,6 +4,11 @@ import { showNotification } from '../notifications.js';
 let catalog = { templates: [], categories: [] };
 let installedTemplateKeys = new Set();
 
+/**
+ * Normalize catalog payload ensuring arrays are present.
+ * @param {object} payload - Catalog payload.
+ * @returns {{templates: Array, categories: Array}}
+ */
 function normalizeCatalog(payload) {
   if (!payload || typeof payload !== 'object') {
     return { templates: [], categories: [] };
@@ -13,6 +18,10 @@ function normalizeCatalog(payload) {
   return { ...payload, templates, categories };
 }
 
+/**
+ * Get current search and category filter values.
+ * @returns {{search: string, category: string}}
+ */
 function getCurrentFilters() {
   const dom = getDomElements();
   const search = dom.catalogSearchInput?.value?.trim().toLowerCase() || '';
@@ -20,6 +29,10 @@ function getCurrentFilters() {
   return { search, category };
 }
 
+/**
+ * Populate category dropdown with available categories.
+ * @returns {void}
+ */
 function buildCategoryOptions() {
   const dom = getDomElements();
   if (!dom.catalogCategorySelect) return;
@@ -42,6 +55,10 @@ function buildCategoryOptions() {
   });
 }
 
+/**
+ * Filter catalog items by search string and category.
+ * @returns {Array<object>}
+ */
 function filterCatalogItems() {
   const { search, category } = getCurrentFilters();
 
@@ -55,6 +72,10 @@ function filterCatalogItems() {
   });
 }
 
+/**
+ * Render catalog action cards grouped by category.
+ * @returns {void}
+ */
 function renderCatalogList() {
   const dom = getDomElements();
   if (!dom.catalogList) return;
@@ -80,48 +101,59 @@ function renderCatalogList() {
     header.textContent = groupName;
     dom.catalogList.appendChild(header);
 
+    const groupContainer = document.createElement('div');
+    groupContainer.className = 'catalog-group-container';
+
     groupItems.forEach((item) => {
       const card = document.createElement('div');
       card.className = 'catalog-item';
-      const chips = buildCatalogChips(item, groupName);
       const previewText = buildCatalogPreview(item);
       const isInstalled = isCatalogItemInstalled(item);
-      const chipsHtml = chips
-        .map((chip) => `<span class="catalog-tag${chip.active ? ' active' : ''}">${escapeHtml(chip.label)}</span>`)
-        .join('');
+
       const actionHtml = isInstalled
-        ? '<span class="catalog-installed-label">Installed!</span>'
-        : `<button class="btn btn-primary btn-small" data-template-id="${escapeHtml(item.id)}">Install</button>`;
+        ? '<span class="catalog-installed-label">Installed</span>'
+        : `<button type="button" class="catalog-install-btn" data-template-id="${escapeHtml(item.id)}">Install</button>`;
 
       card.innerHTML = `
-        <div class="catalog-item-header">
+        <div class="catalog-item-info">
           <div class="catalog-item-name">${escapeHtml(item.name)}</div>
-          <div class="catalog-item-actions">
-            ${actionHtml}
-          </div>
+          <div class="catalog-item-preview">${escapeHtml(previewText)}</div>
         </div>
-        <div class="catalog-item-preview">${escapeHtml(previewText)}</div>
-        ${chipsHtml ? `<div class="catalog-item-tags">${chipsHtml}</div>` : ''}
+        <div class="catalog-item-actions">
+          ${actionHtml}
+        </div>
       `;
 
-      const addButton = card.querySelector('button');
+      const addButton = card.querySelector('button.catalog-install-btn');
       if (addButton && !isInstalled) {
         addButton.addEventListener('click', async () => {
           await addCatalogTemplate(item);
         });
       }
 
-      dom.catalogList.appendChild(card);
+      groupContainer.appendChild(card);
     });
+
+    dom.catalogList.appendChild(groupContainer);
   });
 }
 
+/**
+ * Escape text for safe HTML interpolation.
+ * @param {string} text - Raw string.
+ * @returns {string}
+ */
 function escapeHtml(text) {
   const div = document.createElement('div');
   div.textContent = text ?? '';
   return div.innerHTML;
 }
 
+/**
+ * Add a template from catalog to local database.
+ * @param {object} item - Template item.
+ * @returns {Promise<void>}
+ */
 async function addCatalogTemplate(item) {
   try {
     const templateData = normalizeCatalogTemplateForAdd(item);
@@ -143,7 +175,7 @@ async function addCatalogTemplate(item) {
 
 /**
  * Normalize one template identity key for installed-state matching.
- * @param {object} template
+ * @param {object} template - Template.
  * @returns {string}
  */
 function buildTemplateIdentityKey(template) {
@@ -153,7 +185,7 @@ function buildTemplateIdentityKey(template) {
 
 /**
  * Determine whether one catalog item is already installed in tools.
- * @param {object} item
+ * @param {object} item - Catalog item.
  * @returns {boolean}
  */
 function isCatalogItemInstalled(item) {
@@ -182,7 +214,7 @@ async function refreshInstalledTemplates() {
 
 /**
  * Build compact preview text for one catalog item.
- * @param {object} item
+ * @param {object} item - Catalog item.
  * @returns {string}
  */
 function buildCatalogPreview(item) {
@@ -197,35 +229,8 @@ function buildCatalogPreview(item) {
 }
 
 /**
- * Build visible chips for one catalog item.
- * @param {object} item
- * @param {string} groupName
- * @returns {Array<{label: string, active: boolean}>}
- */
-function buildCatalogChips(item, groupName) {
-  const chips = [];
-  const allowChat = !!(
-    item.allowPreSendInput ??
-    item.allow_pre_send_input ??
-    item.allowImageInput ??
-    item.allow_image_input ??
-    item.allowPdfInput ??
-    item.allow_pdf_input
-  );
-  const allowScreenshot = !!(item.allowScreenshotInput ?? item.allow_screenshot_input);
-  const allowWebAccess = !!(item.enableWebSearch ?? item.enable_web_search ?? item.enableWebFetch ?? item.enable_web_fetch);
-
-  if (allowChat) chips.push({ label: 'Chat', active: true });
-  if (allowScreenshot) chips.push({ label: 'Screenshot', active: true });
-  if (allowWebAccess) chips.push({ label: 'Web Access', active: true });
-  if (groupName) chips.push({ label: groupName, active: false });
-
-  return chips;
-}
-
-/**
  * Normalize one catalog template entry for safe add-template IPC calls.
- * @param {object} item
+ * @param {object} item - Catalog item.
  * @returns {object|null}
  */
 function normalizeCatalogTemplateForAdd(item) {
@@ -257,12 +262,21 @@ function normalizeCatalogTemplateForAdd(item) {
   };
 }
 
+/**
+ * Set and normalize new catalog dataset.
+ * @param {object} nextCatalog - Next catalog data.
+ * @returns {void}
+ */
 function setCatalogData(nextCatalog) {
   catalog = normalizeCatalog(nextCatalog);
   buildCategoryOptions();
   renderCatalogList();
 }
 
+/**
+ * Initialize catalog modal event handlers and data loading.
+ * @returns {Promise<void>}
+ */
 export async function initCatalogModal() {
   const dom = getDomElements();
 
@@ -304,6 +318,10 @@ export async function initCatalogModal() {
   });
 }
 
+/**
+ * Open catalog modal.
+ * @returns {Promise<void>}
+ */
 export async function openCatalogModal() {
   const dom = getDomElements();
   if (!dom.catalogModal) return;
@@ -312,6 +330,10 @@ export async function openCatalogModal() {
   renderCatalogList();
 }
 
+/**
+ * Close catalog modal.
+ * @returns {void}
+ */
 export function closeCatalogModal() {
   const dom = getDomElements();
   if (!dom.catalogModal) return;

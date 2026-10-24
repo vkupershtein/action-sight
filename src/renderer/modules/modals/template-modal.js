@@ -1,5 +1,3 @@
-// Template modal management (add/edit templates)
-
 import { getDomElements } from '../dom.js';
 import { saveTemplate } from '../templates.js';
 import { getEditingTemplateId, setEditingTemplateId } from '../state.js';
@@ -11,13 +9,31 @@ let recordedTemplateHotkey = null;
 let isTemplateModalBackdropPointerDown = false;
 
 /**
- * Open modal in add mode
+ * Update submit button disabled state based on form input validity.
+ * @returns {void}
+ */
+function updateSubmitButtonState() {
+  const dom = getDomElements();
+  if (!dom.templateSubmitBtn) return;
+  const nameValid = Boolean(dom.templateNameInput?.value?.trim());
+  const promptValid = Boolean(dom.templatePromptInput?.value?.trim());
+  dom.templateSubmitBtn.disabled = !(nameValid && promptValid);
+}
+
+/**
+ * Open modal in add mode.
+ * @returns {void}
  */
 export function openAddModal() {
   setEditingTemplateId(null);
   const dom = getDomElements();
-  dom.templateModalTitle.textContent = 'Add Action';
-  dom.templateForm.reset();
+  if (dom.templateModalTitle) {
+    dom.templateModalTitle.textContent = 'ADD ACTION';
+  }
+  if (dom.templateSubmitBtn) {
+    dom.templateSubmitBtn.textContent = 'Add Action';
+  }
+  dom.templateForm?.reset();
   if (dom.templateNameInput) {
     dom.templateNameInput.disabled = false;
     dom.templateNameInput.title = '';
@@ -32,24 +48,33 @@ export function openAddModal() {
   }
   stopTemplateHotkeyRecording();
   clearTemplateHotkeyStatus();
-  dom.templateModal.classList.add('active');
+  updateSubmitButtonState();
+  dom.templateModal?.classList.add('active');
 }
 
 /**
- * Open modal in edit mode
- * @param {Object} template - Template to edit
+ * Open modal in edit mode.
+ * @param {Object} template - Template to edit.
+ * @returns {void}
  */
 export function openEditModal(template) {
   setEditingTemplateId(template.id);
   const dom = getDomElements();
-  dom.templateModalTitle.textContent = 'Edit Action';
-  dom.templateNameInput.value = template.name;
-  const isChat = isChatTool(template);
+  if (dom.templateModalTitle) {
+    dom.templateModalTitle.textContent = 'EDIT ACTION';
+  }
+  if (dom.templateSubmitBtn) {
+    dom.templateSubmitBtn.textContent = 'Save Changes';
+  }
   if (dom.templateNameInput) {
+    dom.templateNameInput.value = template.name;
+    const isChat = isChatTool(template);
     dom.templateNameInput.disabled = isChat;
     dom.templateNameInput.title = isChat ? 'The built-in Chat action cannot be renamed.' : '';
   }
-  dom.templatePromptInput.value = template.prompt;
+  if (dom.templatePromptInput) {
+    dom.templatePromptInput.value = template.prompt;
+  }
   if (dom.templateAllowPreSendInputCheckbox) {
     dom.templateAllowPreSendInputCheckbox.checked = !!(
       template.allowPreSendInput ??
@@ -83,16 +108,18 @@ export function openEditModal(template) {
   }
   stopTemplateHotkeyRecording();
   clearTemplateHotkeyStatus();
-  dom.templateModal.classList.add('active');
+  updateSubmitButtonState();
+  dom.templateModal?.classList.add('active');
 }
 
 /**
- * Close the template modal
+ * Close the template modal.
+ * @returns {void}
  */
 export function closeModal() {
   const dom = getDomElements();
-  dom.templateModal.classList.remove('active');
-  dom.templateForm.reset();
+  dom.templateModal?.classList.remove('active');
+  dom.templateForm?.reset();
   if (dom.templateNameInput) {
     dom.templateNameInput.disabled = false;
     dom.templateNameInput.title = '';
@@ -112,7 +139,7 @@ export function closeModal() {
 
 /**
  * Normalize template hotkey values to a clean string or null.
- * @param {string|null|undefined} value - Raw hotkey value
+ * @param {string|null|undefined} value - Raw hotkey value.
  * @returns {string|null}
  */
 function normalizeTemplateHotkey(value) {
@@ -123,7 +150,8 @@ function normalizeTemplateHotkey(value) {
 
 /**
  * Persist local modal state and update input text for template hotkey.
- * @param {string|null|undefined} hotkey - New hotkey value
+ * @param {string|null|undefined} hotkey - New hotkey value.
+ * @returns {void}
  */
 function setTemplateHotkeyValue(hotkey) {
   const dom = getDomElements();
@@ -132,12 +160,19 @@ function setTemplateHotkeyValue(hotkey) {
   if (dom.templateHotkeyInput) {
     dom.templateHotkeyInput.value = normalized || '';
   }
+  if (dom.templateHotkeyDisplayText) {
+    dom.templateHotkeyDisplayText.textContent = normalized || 'Not Set';
+  }
+  if (dom.clearTemplateHotkeyBtn) {
+    dom.clearTemplateHotkeyBtn.disabled = !normalized;
+  }
 }
 
 /**
  * Show template hotkey status in the template modal.
- * @param {string} message - Status message
- * @param {'info'|'success'|'error'} type - Status variant
+ * @param {string} message - Status message.
+ * @param {'info'|'success'|'error'} type - Status variant.
+ * @returns {void}
  */
 function showTemplateHotkeyStatus(message, type = 'info') {
   const dom = getDomElements();
@@ -149,6 +184,7 @@ function showTemplateHotkeyStatus(message, type = 'info') {
 
 /**
  * Clear template hotkey status message.
+ * @returns {void}
  */
 function clearTemplateHotkeyStatus() {
   const dom = getDomElements();
@@ -159,6 +195,7 @@ function clearTemplateHotkeyStatus() {
 
 /**
  * Start template-hotkey recording mode.
+ * @returns {Promise<void>}
  */
 async function startTemplateHotkeyRecording() {
   const dom = getDomElements();
@@ -174,6 +211,9 @@ async function startTemplateHotkeyRecording() {
   isRecordingTemplateHotkey = true;
   dom.recordTemplateHotkeyBtn.textContent = 'Recording...';
   dom.recordTemplateHotkeyBtn.classList.add('recording');
+  if (dom.templateHotkeyDisplayText) {
+    dom.templateHotkeyDisplayText.textContent = 'Press key...';
+  }
   if (dom.templateHotkeyInput) {
     dom.templateHotkeyInput.focus();
   }
@@ -182,6 +222,7 @@ async function startTemplateHotkeyRecording() {
 
 /**
  * Exit template-hotkey recording mode and reset controls.
+ * @returns {void}
  */
 function stopTemplateHotkeyRecording() {
   const dom = getDomElements();
@@ -190,7 +231,16 @@ function stopTemplateHotkeyRecording() {
     dom.recordTemplateHotkeyBtn.textContent = 'Record';
     dom.recordTemplateHotkeyBtn.classList.remove('recording');
   }
+  if (dom.templateHotkeyDisplayText) {
+    dom.templateHotkeyDisplayText.textContent = recordedTemplateHotkey || 'Not Set';
+  }
 }
+
+/**
+ * Handle keydown events during hotkey recording.
+ * @param {KeyboardEvent} event - Keyboard event.
+ * @returns {Promise<void>}
+ */
 async function handleTemplateHotkeyInput(event) {
   if (!isRecordingTemplateHotkey) return;
 
@@ -202,6 +252,9 @@ async function handleTemplateHotkeyInput(event) {
     const dom = getDomElements();
     if (dom.templateHotkeyInput) {
       dom.templateHotkeyInput.value = parsed.hotkey || '';
+    }
+    if (dom.templateHotkeyDisplayText) {
+      dom.templateHotkeyDisplayText.textContent = parsed.hotkey || 'Press key...';
     }
     return;
   }
@@ -220,12 +273,13 @@ async function handleTemplateHotkeyInput(event) {
 }
 
 /**
- * Handle template form submission
- * @param {Event} e - Form submit event
+ * Handle template form submission.
+ * @param {Event} e - Form submit event.
+ * @returns {Promise<void>}
  */
 export async function handleTemplateFormSubmit(e) {
   e.preventDefault();
-  
+
   const dom = getDomElements();
   const templateData = {
     name: dom.templateNameInput.value,
@@ -236,8 +290,8 @@ export async function handleTemplateFormSubmit(e) {
     enableWebSearch: !!(dom.templateEnableWebAccessCheckbox?.checked ?? dom.templateEnableWebSearchCheckbox?.checked),
     enableWebFetch: !!(dom.templateEnableWebAccessCheckbox?.checked ?? dom.templateEnableWebFetchCheckbox?.checked),
     reasoningEffort: dom.templateReasoningEffortSelect ? dom.templateReasoningEffortSelect.value : null
-  };  
-  
+  };
+
   try {
     await saveTemplate(templateData, getEditingTemplateId());
     closeModal();
@@ -248,39 +302,35 @@ export async function handleTemplateFormSubmit(e) {
 }
 
 /**
- * Setup template modal event listeners
+ * Setup template modal event listeners.
+ * @returns {void}
  */
 export function setupTemplateModalListeners() {
   const dom = getDomElements();
-  
-  // Add template button
-  dom.addTemplateBtn.addEventListener('click', () => {
+
+  dom.addTemplateBtn?.addEventListener('click', () => {
     openAddModal();
   });
-  
-  // Listen for custom event from templates.js
+
   window.addEventListener('openEditModal', (e) => {
     openEditModal(e.detail);
   });
-  
-  // Modal close buttons
-  dom.closeTemplateModalBtn.addEventListener('click', closeModal);
-  dom.cancelTemplateModalBtn.addEventListener('click', closeModal);
-  
-  // Close only for intentional backdrop click (down + up on backdrop).
-  dom.templateModal.addEventListener('pointerdown', (e) => {
+
+  dom.closeTemplateModalBtn?.addEventListener('click', closeModal);
+  dom.cancelTemplateModalBtn?.addEventListener('click', closeModal);
+
+  dom.templateModal?.addEventListener('pointerdown', (e) => {
     isTemplateModalBackdropPointerDown = (e.target === dom.templateModal);
   });
-  dom.templateModal.addEventListener('click', (e) => {
+  dom.templateModal?.addEventListener('click', (e) => {
     const isBackdropClick = (e.target === dom.templateModal);
     if (isBackdropClick && isTemplateModalBackdropPointerDown) {
       closeModal();
     }
     isTemplateModalBackdropPointerDown = false;
   });
-  
-  // Template form submit
-  dom.templateForm.addEventListener('submit', handleTemplateFormSubmit);
+
+  dom.templateForm?.addEventListener('submit', handleTemplateFormSubmit);
   dom.recordTemplateHotkeyBtn?.addEventListener('click', startTemplateHotkeyRecording);
   dom.clearTemplateHotkeyBtn?.addEventListener('click', () => {
     setTemplateHotkeyValue(null);
@@ -288,20 +338,20 @@ export function setupTemplateModalListeners() {
   });
   dom.templateHotkeyInput?.addEventListener('keydown', handleTemplateHotkeyInput);
 
-  // Insert {{input}} placeholder at cursor position in prompt textarea
+  dom.templateNameInput?.addEventListener('input', updateSubmitButtonState);
+  dom.templatePromptInput?.addEventListener('input', updateSubmitButtonState);
+
   dom.insertInputPlaceholderBtn?.addEventListener('click', () => {
     const placeholder = '{{input}}';
     const textarea = dom.templatePromptInput;
     if (!textarea) return;
 
-    // Ensure textarea is focused so selectionStart/End are meaningful
     textarea.focus();
 
     const value = textarea.value ?? '';
     const caretStart = typeof textarea.selectionStart === 'number' ? textarea.selectionStart : value.length;
     const caretEnd = typeof textarea.selectionEnd === 'number' ? textarea.selectionEnd : caretStart;
 
-    // Per UX: insert at caret (do not replace selection)
     const insertAt = caretEnd;
     const nextValue = value.slice(0, insertAt) + placeholder + value.slice(insertAt);
     textarea.value = nextValue;
@@ -309,17 +359,14 @@ export function setupTemplateModalListeners() {
     const nextCaret = insertAt + placeholder.length;
     textarea.setSelectionRange(nextCaret, nextCaret);
 
-    // Notify any listeners that value changed
     textarea.dispatchEvent(new Event('input', { bubbles: true }));
   });
 
-  // Insert {{Parameter: Options...}} placeholder at cursor position in prompt textarea
   dom.insertParameterPlaceholderBtn?.addEventListener('click', () => {
     const placeholder = '{{Parameter: Option1, Option2}}';
     const textarea = dom.templatePromptInput;
     if (!textarea) return;
 
-    // Ensure textarea is focused
     textarea.focus();
 
     const value = textarea.value ?? '';
@@ -330,12 +377,10 @@ export function setupTemplateModalListeners() {
     const nextValue = value.slice(0, insertAt) + placeholder + value.slice(insertAt);
     textarea.value = nextValue;
 
-    // Select the "Parameter" part so user can easily rename it
-    const selectionStart = insertAt + 2; // after {{
-    const selectionEnd = selectionStart + 9; // length of "Parameter" (9 chars)
+    const selectionStart = insertAt + 2;
+    const selectionEnd = selectionStart + 9;
     textarea.setSelectionRange(selectionStart, selectionEnd);
 
-    // Notify any listeners that value changed
     textarea.dispatchEvent(new Event('input', { bubbles: true }));
   });
 }

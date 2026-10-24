@@ -1,5 +1,3 @@
-// Settings modal management
-
 import { getDomElements } from '../dom.js';
 import {
   startRecordingHotkey,
@@ -9,7 +7,7 @@ import {
   clearHotkeyStatus
 } from '../hotkey.js';
 import { showNotification } from '../notifications.js';
-import { setCurrentSavedHotkey, setRecordedHotkey, setTemperature, setMaxTokens } from '../state.js';
+import { setCurrentSavedHotkey, setRecordedHotkey } from '../state.js';
 import { PROVIDER_CATALOG } from '../../config/providers.js';
 import { applyThemeToDocument, normalizeTheme } from '../theme.js';
 
@@ -25,7 +23,6 @@ let syncActionInProgress = false;
 let manualSyncOverlayVisible = false;
 let currentSyncStatus = null;
 let pendingHistoryBulkDeleteRange = null;
-let dataTransferInProgress = false;
 let settingsNavListenersAttached = false;
 
 const PROVIDER_OVERRIDE_ROWS = PROVIDER_CATALOG.map((provider) => ({
@@ -34,41 +31,34 @@ const PROVIDER_OVERRIDE_ROWS = PROVIDER_CATALOG.map((provider) => ({
 }));
 
 /**
- * Open settings modal.
+ * Open settings modal and focus the requested section.
+ * @param {object} [options]
  * @returns {Promise<void>}
  */
 export async function openSettingsModal(options = {}) {
+  const dom = getDomElements();
   try {
     const currentHotkey = await window.electronAPI.getHotkey();
-    const dom = getDomElements();
-    dom.hotkeyInput.value = currentHotkey;
+    if (dom.hotkeyInput) {
+      dom.hotkeyInput.value = currentHotkey;
+    }
     setCurrentSavedHotkey(currentHotkey);
     setRecordedHotkey(currentHotkey);
-    dom.settingsModal.classList.add('active');
-    clearHotkeyStatus();
-    setSettingsDataTransferBusy(false);
-    resetSettingsDataTransferFeedback();
-    syncSettingsHistoryCleanupDateInputsState();
-    resetSettingsHistoryCleanupConfirmationState();
-    setSettingsHistoryCleanupStatus('', 'info');
-    await loadLlmSettings();
-    const initialSection = normalizeSettingsSectionKey(options?.section) || 'hotkey';
-    focusSettingsSection(initialSection, { behavior: 'auto' });
-    syncActiveSettingsNavFromScroll();
   } catch (error) {
     console.error('Error loading hotkey:', error);
-    const dom = getDomElements();
-    dom.settingsModal.classList.add('active');
-    setSettingsDataTransferBusy(false);
-    resetSettingsDataTransferFeedback();
-    syncSettingsHistoryCleanupDateInputsState();
-    resetSettingsHistoryCleanupConfirmationState();
-    setSettingsHistoryCleanupStatus('', 'info');
-    await loadLlmSettings();
-    const initialSection = normalizeSettingsSectionKey(options?.section) || 'hotkey';
-    focusSettingsSection(initialSection, { behavior: 'auto' });
-    syncActiveSettingsNavFromScroll();
   }
+
+  dom.settingsModal?.classList.add('active');
+  clearHotkeyStatus();
+  syncSettingsHistoryCleanupDateInputsState();
+  resetSettingsHistoryCleanupConfirmationState();
+  setSettingsHistoryCleanupStatus('', 'info');
+
+  await loadSettingsData();
+
+  const initialSection = normalizeSettingsSectionKey(options?.section) || 'hotkey';
+  focusSettingsSection(initialSection, { behavior: 'auto' });
+  syncActiveSettingsNavFromScroll();
 }
 
 /**
@@ -224,15 +214,17 @@ function ensureSettingsNavListeners() {
  */
 export function closeSettingsModal() {
   const dom = getDomElements();
-  dom.settingsModal.classList.remove('active');
-  dom.recordHotkeyBtn.textContent = 'Record';
-  dom.recordHotkeyBtn.classList.remove('recording');
-  dom.saveHotkeyBtn.disabled = true;
+  dom.settingsModal?.classList.remove('active');
+  if (dom.recordHotkeyBtn) {
+    dom.recordHotkeyBtn.textContent = 'Record';
+    dom.recordHotkeyBtn.classList.remove('recording');
+  }
+  if (dom.saveHotkeyBtn) {
+    dom.saveHotkeyBtn.disabled = true;
+  }
   setRecordedHotkey(null);
   clearHotkeyStatus();
   closeProviderModelPopover();
-  setSettingsDataTransferBusy(false);
-  resetSettingsDataTransferFeedback();
   resetSettingsHistoryCleanupConfirmationState();
   setSettingsHistoryCleanupStatus('', 'info');
   setSyncOverlayVisible(false);
@@ -246,31 +238,18 @@ export function closeSettingsModal() {
 async function handleSaveHotkey() {
   const result = await saveHotkey();
   if (result && result.success) {
-    closeSettingsModal();
+    const dom = getDomElements();
+    if (dom.hotkeyStatus) {
+      dom.hotkeyStatus.style.display = 'none';
+    }
   }
 }
 
 /**
- * Load settings values for all settings sections.
+ * Load settings values for all active sections.
  * @returns {Promise<void>}
  */
-async function loadLlmSettings() {
-  const dom = getDomElements();
-
-  try {
-    const settings = await window.electronAPI.getLlmSettings();
-    if (typeof settings?.temperature === 'number') {
-      dom.temperatureInput.value = settings.temperature;
-      setTemperature(settings.temperature);
-    }
-    if (typeof settings?.maxTokens === 'number') {
-      dom.maxTokensInput.value = settings.maxTokens;
-      setMaxTokens(settings.maxTokens);
-    }
-  } catch (err) {
-    console.warn('[Settings] Failed to load LLM params:', err?.message || err);
-  }
-
+async function loadSettingsData() {
   await refreshLaunchAtLoginSetting();
   await refreshAppThemeSetting();
   await refreshOpenRouterAuthStatus();
@@ -290,7 +269,7 @@ async function refreshLicensingStatus() {
   try {
     const status = await window.electronAPI.getLicensingStatus();
     applyLicensingStatusToUi(status);
-  } catch (error) {
+  } catch {
     applyLicensingStatusToUi({
       isLicensed: false,
       isMajorVersionMatch: false,
@@ -313,14 +292,21 @@ function applyLicensingStatusToUi(status) {
   const trial = status?.trialStatus || {};
   const licenseStatus = status?.licenseStatus;
 
+  const dot = dom.licensingBadge.querySelector('.status-indicator-dot');
+  const text = dom.licensingBadge.querySelector('.status-indicator-text') || dom.licensingBadge;
+
   if (isLicensed) {
-    dom.licensingBadge.textContent = 'Active License (Activated on this device).';
+    text.textContent = 'Active (Activated on this device)';
     dom.licensingBadge.className = 'settings-status settings-status-success';
+    if (dot) dot.className = 'status-indicator-dot connected';
     if (dom.deactivateLicenseBtn) dom.deactivateLicenseBtn.style.display = 'inline-flex';
     if (dom.buyLicenseLink) dom.buyLicenseLink.style.display = 'none';
+    if (dom.activateLicenseBtn) dom.activateLicenseBtn.textContent = 'Change Key';
     if (dom.licenseKeyInput) dom.licenseKeyInput.value = licenseData?.key || '';
+    if (dom.licensingDeviceNote) dom.licensingDeviceNote.textContent = 'Activated on this device';
   } else {
     if (dom.deactivateLicenseBtn) dom.deactivateLicenseBtn.style.display = 'none';
+    if (dom.activateLicenseBtn) dom.activateLicenseBtn.textContent = 'Activate';
     if (dom.buyLicenseLink) {
       dom.buyLicenseLink.href = status?.buyCheckoutUrl || 'https://polar.sh';
       dom.buyLicenseLink.textContent = 'Get License';
@@ -328,14 +314,20 @@ function applyLicensingStatusToUi(status) {
     }
 
     if (licenseStatus === 'subscription_expired') {
-      dom.licensingBadge.textContent = 'Subscription Expired. Please renew your subscription to continue using PromptCatcher.';
+      text.textContent = 'Subscription Expired';
       dom.licensingBadge.className = 'settings-status settings-status-error';
+      if (dot) dot.className = 'status-indicator-dot error';
+      if (dom.licensingDeviceNote) dom.licensingDeviceNote.textContent = 'Please renew your subscription to continue using PromptCatcher.';
     } else if (trial.isTrial) {
-      dom.licensingBadge.textContent = `Free Trial Active: ${trial.daysRemaining} ${trial.daysRemaining === 1 ? 'day' : 'days'} remaining.`;
+      text.textContent = `Free Trial Active: ${trial.daysRemaining} ${trial.daysRemaining === 1 ? 'day' : 'days'} remaining`;
       dom.licensingBadge.className = 'settings-status settings-status-info';
+      if (dot) dot.className = 'status-indicator-dot trial';
+      if (dom.licensingDeviceNote) dom.licensingDeviceNote.textContent = 'Activated on this device';
     } else {
-      dom.licensingBadge.textContent = 'Free Trial Expired. Please enter a license key to continue.';
+      text.textContent = 'Free Trial Expired';
       dom.licensingBadge.className = 'settings-status settings-status-error';
+      if (dot) dot.className = 'status-indicator-dot error';
+      if (dom.licensingDeviceNote) dom.licensingDeviceNote.textContent = 'Please enter a license key to continue.';
     }
   }
 }
@@ -389,30 +381,52 @@ async function handleDeactivateLicense() {
 }
 
 /**
- * Refresh app theme setting from main process and sync settings control.
+ * Refresh app theme setting from main process and sync segmented buttons.
  * @returns {Promise<void>}
  */
 async function refreshAppThemeSetting() {
   const dom = getDomElements();
-  if (!dom.appThemeSelect) return;
-
+  let theme = 'light';
   try {
-    const theme = await window.electronAPI.getAppTheme();
-    dom.appThemeSelect.value = normalizeTheme(theme);
+    theme = normalizeTheme(await window.electronAPI.getAppTheme());
   } catch {
-    dom.appThemeSelect.value = 'light';
+    theme = 'light';
+  }
+
+  if (dom.appThemeSelect) {
+    dom.appThemeSelect.value = theme;
+  }
+  updateThemeSegmentButtons(theme);
+}
+
+/**
+ * Update active state on segmented theme buttons.
+ * @param {string} theme
+ * @returns {void}
+ */
+function updateThemeSegmentButtons(theme) {
+  const dom = getDomElements();
+  const isDark = theme === 'dark';
+  if (dom.themeSegmentLightBtn) {
+    dom.themeSegmentLightBtn.classList.toggle('is-active', !isDark);
+    dom.themeSegmentLightBtn.setAttribute('aria-checked', String(!isDark));
+  }
+  if (dom.themeSegmentDarkBtn) {
+    dom.themeSegmentDarkBtn.classList.toggle('is-active', isDark);
+    dom.themeSegmentDarkBtn.setAttribute('aria-checked', String(isDark));
   }
 }
 
 /**
  * Persist and apply selected app theme from settings.
+ * @param {string} [themeOverride]
  * @returns {Promise<void>}
  */
-async function handleAppThemeChange() {
+async function handleAppThemeChange(themeOverride) {
   const dom = getDomElements();
-  if (!dom.appThemeSelect) return;
+  const chosen = themeOverride || (dom.appThemeSelect ? dom.appThemeSelect.value : 'light');
+  const nextTheme = normalizeTheme(chosen);
 
-  const nextTheme = normalizeTheme(dom.appThemeSelect.value);
   const result = await window.electronAPI.setAppTheme(nextTheme);
   if (!result?.success) {
     showNotification(result?.error || 'Failed to update app theme.', 'error');
@@ -420,6 +434,10 @@ async function handleAppThemeChange() {
     return;
   }
 
+  if (dom.appThemeSelect) {
+    dom.appThemeSelect.value = nextTheme;
+  }
+  updateThemeSegmentButtons(nextTheme);
   applyThemeToDocument(result.theme || nextTheme);
 }
 
@@ -441,15 +459,11 @@ function applyLaunchAtLoginStateToUi(state) {
   if (!supported) {
     dom.launchAtLoginStatus.textContent = 'Available in installed Windows/macOS builds only.';
     dom.launchAtLoginStatus.className = 'settings-status settings-status-info';
+    dom.launchAtLoginStatus.style.display = 'block';
     return;
   }
 
-  dom.launchAtLoginStatus.textContent = enabled
-    ? 'PromptCatcher will start at sign-in (hidden in tray).'
-    : 'PromptCatcher will not start automatically.';
-  dom.launchAtLoginStatus.className = enabled
-    ? 'settings-status settings-status-success'
-    : 'settings-status settings-status-info';
+  dom.launchAtLoginStatus.style.display = 'none';
 }
 
 /**
@@ -466,6 +480,7 @@ async function refreshLaunchAtLoginSetting() {
   } catch {
     dom.launchAtLoginStatus.textContent = 'Failed to read startup setting.';
     dom.launchAtLoginStatus.className = 'settings-status settings-status-error';
+    dom.launchAtLoginStatus.style.display = 'block';
   }
 }
 
@@ -508,18 +523,25 @@ function applyOpenRouterAuthStatusToUi(status) {
   const dom = getDomElements();
   if (!dom.openrouterKeyStatus) return;
 
+  const dot = dom.openrouterKeyStatus.querySelector('.status-indicator-dot');
+  const text = dom.openrouterKeyStatus.querySelector('.status-indicator-text') || dom.openrouterKeyStatus;
+
   if (!status?.encryptionAvailable) {
-    dom.openrouterKeyStatus.textContent = 'Encryption unavailable on this system.';
+    text.textContent = 'Encryption unavailable on this system.';
     dom.openrouterKeyStatus.className = 'settings-status settings-status-error';
+    if (dot) dot.className = 'status-indicator-dot error';
   } else if (status?.authInProgress) {
-    dom.openrouterKeyStatus.textContent = 'Waiting for OpenRouter login to complete in your browser...';
+    text.textContent = 'Waiting for OpenRouter login to complete in your browser...';
     dom.openrouterKeyStatus.className = 'settings-status settings-status-info';
+    if (dot) dot.className = 'status-indicator-dot trial';
   } else if (status?.hasKey) {
-    dom.openrouterKeyStatus.textContent = 'OpenRouter is connected. API key is stored locally (encrypted).';
+    text.textContent = 'Connected';
     dom.openrouterKeyStatus.className = 'settings-status settings-status-success';
+    if (dot) dot.className = 'status-indicator-dot connected';
   } else {
-    dom.openrouterKeyStatus.textContent = 'No API key saved.';
+    text.textContent = 'Disconnected';
     dom.openrouterKeyStatus.className = 'settings-status settings-status-info';
+    if (dot) dot.className = 'status-indicator-dot disconnected';
   }
 
   const authInProgress = Boolean(status?.authInProgress);
@@ -548,7 +570,8 @@ async function refreshOpenRouterAuthStatus() {
     const status = await window.electronAPI.getOpenRouterAuthStatus();
     applyOpenRouterAuthStatusToUi(status);
   } catch {
-    dom.openrouterKeyStatus.textContent = 'Failed to check key status.';
+    const text = dom.openrouterKeyStatus.querySelector('.status-indicator-text') || dom.openrouterKeyStatus;
+    text.textContent = 'Failed to check key status.';
     dom.openrouterKeyStatus.className = 'settings-status settings-status-error';
   }
 }
@@ -602,39 +625,44 @@ function applySyncStatusToUi(status) {
   currentSyncStatus = status || null;
 
   if (dom.googleSyncStatus) {
+    const dot = dom.googleSyncStatus.querySelector('.status-indicator-dot');
+    const text = dom.googleSyncStatus.querySelector('.status-indicator-text') || dom.googleSyncStatus;
+
     if (!status?.configured) {
-      dom.googleSyncStatus.textContent = 'Google Drive sync is not configured. Set a Google OAuth client id in environment or build config.';
+      text.textContent = 'Google Drive sync is not configured.';
       dom.googleSyncStatus.className = 'settings-status settings-status-error';
+      if (dot) dot.className = 'status-indicator-dot error';
     } else if (status?.syncing) {
-      dom.googleSyncStatus.textContent = 'Syncing actions and history with Google Drive...';
+      text.textContent = 'Syncing actions and history with Google Drive...';
       dom.googleSyncStatus.className = 'settings-status settings-status-info';
+      if (dot) dot.className = 'status-indicator-dot trial';
     } else if (status?.connected && !status?.lastError) {
-      dom.googleSyncStatus.textContent = status?.lastSyncAt
-        ? `Connected. Last sync: ${new Date(status.lastSyncAt).toLocaleString()}.`
-        : 'Connected. Ready to sync.';
+      text.textContent = status?.lastSyncAt
+        ? `Connected (Last sync: ${new Date(status.lastSyncAt).toLocaleString()})`
+        : 'Connected';
       dom.googleSyncStatus.className = 'settings-status settings-status-success';
+      if (dot) dot.className = 'status-indicator-dot connected';
     } else if (status?.lastError) {
-      dom.googleSyncStatus.textContent = status.lastError;
+      text.textContent = `Sync error: ${status.lastError}`;
       dom.googleSyncStatus.className = 'settings-status settings-status-error';
+      if (dot) dot.className = 'status-indicator-dot error';
     } else {
-      dom.googleSyncStatus.textContent = 'Google Drive is not connected.';
+      text.textContent = 'Disconnected';
       dom.googleSyncStatus.className = 'settings-status settings-status-info';
+      if (dot) dot.className = 'status-indicator-dot disconnected';
     }
   }
 
   if (dom.googleSyncDetails) {
     const details = formatSyncDetails(status);
     dom.googleSyncDetails.textContent = details;
-    dom.googleSyncDetails.style.display = details ? 'block' : 'none';
+    dom.googleSyncDetails.style.display = status?.lastError ? 'block' : 'none';
   }
 
   const disableAll = syncActionInProgress || Boolean(status?.syncing);
   if (dom.connectGoogleSyncBtn) {
     dom.connectGoogleSyncBtn.disabled = disableAll || Boolean(status?.connected);
-    dom.connectGoogleSyncBtn.textContent = status?.configured ? 'Connect Google Drive' : 'Configure Google Drive';
-    dom.connectGoogleSyncBtn.title = status?.configured
-      ? 'Connect PromptCatcher to Google Drive'
-      : 'Google Drive client id is missing. Click to see the exact configuration error.';
+    dom.connectGoogleSyncBtn.textContent = status?.lastError ? 'Reconnect' : 'Connect Google Drive';
   }
   if (dom.disconnectGoogleSyncBtn) {
     dom.disconnectGoogleSyncBtn.disabled = disableAll || !status?.connected;
@@ -788,257 +816,34 @@ async function handleClearOpenrouterKey() {
     await refreshOpenRouterAuthStatus();
   } else {
     const dom = getDomElements();
-    dom.openrouterKeyStatus.textContent = result?.error || 'Failed to clear API key.';
-    dom.openrouterKeyStatus.className = 'settings-status settings-status-error';
+    if (dom.openrouterKeyStatus) {
+      const text = dom.openrouterKeyStatus.querySelector('.status-indicator-text') || dom.openrouterKeyStatus;
+      text.textContent = result?.error || 'Failed to clear API key.';
+      dom.openrouterKeyStatus.className = 'settings-status settings-status-error';
+    }
   }
 }
 
 /**
- * Save temperature and max tokens values.
+ * Save manual OpenRouter API key.
  * @returns {Promise<void>}
  */
-async function handleSaveLlmParams() {
+async function handleSaveManualOpenrouterKey() {
   const dom = getDomElements();
-  const temperature = dom.temperatureInput?.value !== '' ? Number(dom.temperatureInput.value) : null;
-  const maxTokens = dom.maxTokensInput?.value !== '' ? Number(dom.maxTokensInput.value) : null;
-
-  if (temperature !== null && (Number.isNaN(temperature) || temperature < 0 || temperature > 2)) {
-    showNotification('Temperature must be between 0 and 2.', 'error');
+  const key = String(dom.manualOpenrouterKeyInput?.value || '').trim();
+  if (!key) {
+    showNotification('Please enter an OpenRouter API key.', 'error');
     return;
   }
 
-  if (maxTokens !== null && (Number.isNaN(maxTokens) || maxTokens < 1)) {
-    showNotification('Max tokens must be a positive number.', 'error');
-    return;
-  }
-
-  const result = await window.electronAPI.setLlmParams({ temperature, maxTokens });
+  const result = await window.electronAPI.setOpenRouterApiKey(key);
   if (result?.success) {
-    if (typeof result.temperature === 'number') setTemperature(result.temperature);
-    if (typeof result.maxTokens === 'number') setMaxTokens(result.maxTokens);
-    showNotification('LLM settings updated.', 'info');
+    if (dom.manualOpenrouterKeyInput) dom.manualOpenrouterKeyInput.value = '';
+    showNotification('OpenRouter API key saved.', 'success');
   } else {
-    showNotification(result?.error || 'Failed to update LLM settings.', 'error');
+    showNotification(result?.error || 'Failed to save OpenRouter API key.', 'error');
   }
-}
-
-/**
- * Resolve selected app-data scope from settings controls.
- * @returns {'templates'|'history'|'both'}
- */
-function getSettingsDataTransferScope() {
-  const dom = getDomElements();
-  const scope = String(dom.settingsDataTransferScope?.value || 'both').trim().toLowerCase();
-  if (scope === 'templates' || scope === 'history') {
-    return scope;
-  }
-  return 'both';
-}
-
-/**
- * Build import/export payload scope flags.
- * @returns {{scope: 'templates'|'history'|'both', includeTemplates: boolean, includeHistory: boolean}}
- */
-function buildSettingsDataTransferScopePayload() {
-  const scope = getSettingsDataTransferScope();
-  if (scope === 'templates') {
-    return { scope, includeTemplates: true, includeHistory: false };
-  }
-  if (scope === 'history') {
-    return { scope, includeTemplates: false, includeHistory: true };
-  }
-  return { scope: 'both', includeTemplates: true, includeHistory: true };
-}
-
-/**
- * Show or hide app-data transfer status message.
- * @param {string} message
- * @param {'info'|'success'|'error'} type
- * @returns {void}
- */
-function setSettingsDataTransferStatus(message, type) {
-  const dom = getDomElements();
-  if (!dom.settingsDataTransferStatus) return;
-  if (!message) {
-    dom.settingsDataTransferStatus.style.display = 'none';
-    dom.settingsDataTransferStatus.textContent = '';
-    return;
-  }
-  dom.settingsDataTransferStatus.style.display = 'block';
-  dom.settingsDataTransferStatus.textContent = message;
-  dom.settingsDataTransferStatus.className = `settings-status settings-status-${type}`;
-}
-
-/**
- * Show or hide app-data transfer result panel.
- * @param {string} message
- * @returns {void}
- */
-function setSettingsDataTransferResult(message) {
-  const dom = getDomElements();
-  if (!dom.settingsDataTransferResult) return;
-  if (!message) {
-    dom.settingsDataTransferResult.style.display = 'none';
-    dom.settingsDataTransferResult.textContent = '';
-    return;
-  }
-  dom.settingsDataTransferResult.style.display = 'block';
-  dom.settingsDataTransferResult.textContent = message;
-}
-
-/**
- * Reset app-data transfer status and result UI.
- * @returns {void}
- */
-function resetSettingsDataTransferFeedback() {
-  setSettingsDataTransferStatus('', 'info');
-  setSettingsDataTransferResult('');
-}
-
-/**
- * Toggle app-data transfer controls between idle and busy states.
- * @param {boolean} isBusy
- * @returns {void}
- */
-function setSettingsDataTransferBusy(isBusy) {
-  const dom = getDomElements();
-  dataTransferInProgress = Boolean(isBusy);
-  if (dom.settingsDataTransferScope) {
-    dom.settingsDataTransferScope.disabled = dataTransferInProgress;
-  }
-  if (dom.settingsExportDataBtn) {
-    dom.settingsExportDataBtn.disabled = dataTransferInProgress;
-  }
-  if (dom.settingsImportDataBtn) {
-    dom.settingsImportDataBtn.disabled = dataTransferInProgress;
-  }
-}
-
-/**
- * Build one multiline import summary string for settings display.
- * @param {object} result
- * @returns {string}
- */
-function formatSettingsImportSummary(result) {
-  const summary = result?.summary || {};
-  const collisions = Array.isArray(result?.collisions) ? result.collisions : [];
-  const lines = [
-    `Actions inserted: ${Number(summary.templatesInserted || 0)}`,
-    `Actions skipped: ${Number(summary.templatesSkipped || 0)}`,
-    `History inserted: ${Number(summary.historyInserted || 0)}`,
-    `History duplicates skipped: ${Number(summary.historyDuplicatesSkipped || 0)}`,
-    `History collisions: ${Number(summary.historyCollisions || 0)}`
-  ];
-
-  if (collisions.length > 0) {
-    lines.push('');
-    lines.push('Collision details:');
-    collisions.slice(0, 10).forEach((collision) => {
-      const conversationId = String(collision?.conversationId || '');
-      const turnIndex = Number(collision?.turnIndex || 0);
-      const reason = String(collision?.reason || 'Content mismatch');
-      lines.push(`- ${conversationId} / turn ${turnIndex}: ${reason}`);
-    });
-    if (collisions.length > 10) {
-      lines.push(`- ...and ${collisions.length - 10} more`);
-    }
-  }
-
-  return lines.join('\n');
-}
-
-/**
- * Handle settings export flow.
- * @returns {Promise<void>}
- */
-async function handleSettingsExportData() {
-  if (dataTransferInProgress) return;
-  const scopePayload = buildSettingsDataTransferScopePayload();
-  setSettingsDataTransferBusy(true);
-  resetSettingsDataTransferFeedback();
-  setSettingsDataTransferStatus('Choose where to save the export file.', 'info');
-
-  try {
-    const pickResult = await window.electronAPI.pickExportFile(scopePayload);
-    if (!pickResult?.success) {
-      if (pickResult?.cancelled) {
-        setSettingsDataTransferStatus('Export cancelled.', 'info');
-      } else {
-        setSettingsDataTransferStatus(pickResult?.error || 'Failed to choose export file.', 'error');
-      }
-      return;
-    }
-
-    setSettingsDataTransferStatus('Exporting data...', 'info');
-    const result = await window.electronAPI.exportAppData({
-      filePath: pickResult.filePath,
-      ...scopePayload
-    });
-
-    if (!result?.success) {
-      setSettingsDataTransferStatus(result?.error || 'Export failed.', 'error');
-      return;
-    }
-
-    const templateCount = Number(result?.summary?.templateCount || 0);
-    const interactionCount = Number(result?.summary?.interactionCount || 0);
-    const durationMs = Number(result?.durationMs || 0);
-    setSettingsDataTransferStatus(`Export completed in ${durationMs}ms.`, 'success');
-    setSettingsDataTransferResult(
-      `File: ${result.filePath}\nActions exported: ${templateCount}\nHistory rows exported: ${interactionCount}`
-    );
-    showNotification('Data export completed.', 'success');
-  } catch (error) {
-    setSettingsDataTransferStatus(`Export failed: ${error?.message || error}`, 'error');
-  } finally {
-    setSettingsDataTransferBusy(false);
-  }
-}
-
-/**
- * Handle settings import flow.
- * @returns {Promise<void>}
- */
-async function handleSettingsImportData() {
-  if (dataTransferInProgress) return;
-  const scopePayload = buildSettingsDataTransferScopePayload();
-  setSettingsDataTransferBusy(true);
-  resetSettingsDataTransferFeedback();
-  setSettingsDataTransferStatus('Choose an import file.', 'info');
-
-  try {
-    const pickResult = await window.electronAPI.pickImportFile();
-    if (!pickResult?.success) {
-      if (pickResult?.cancelled) {
-        setSettingsDataTransferStatus('Import cancelled.', 'info');
-      } else {
-        setSettingsDataTransferStatus(pickResult?.error || 'Failed to choose import file.', 'error');
-      }
-      return;
-    }
-
-    setSettingsDataTransferStatus('Importing data...', 'info');
-    const result = await window.electronAPI.importAppData({
-      filePath: pickResult.filePath,
-      ...scopePayload
-    });
-
-    if (!result?.success) {
-      setSettingsDataTransferStatus(result?.error || 'Import failed.', 'error');
-      return;
-    }
-
-    setSettingsDataTransferStatus('Import completed.', 'success');
-    setSettingsDataTransferResult(formatSettingsImportSummary(result));
-    if (scopePayload.includeHistory) {
-      window.dispatchEvent(new CustomEvent('history-imported'));
-    }
-    showNotification('Data import completed.', 'success');
-  } catch (error) {
-    setSettingsDataTransferStatus(`Import failed: ${error?.message || error}`, 'error');
-  } finally {
-    setSettingsDataTransferBusy(false);
-  }
+  await refreshOpenRouterAuthStatus();
 }
 
 /**
@@ -1632,29 +1437,24 @@ export function setupSettingsModalListeners() {
   ensureSettingsNavListeners();
   ensureSyncStatusListeners();
 
-  dom.settingsBtn.addEventListener('click', openSettingsModal);
-  dom.closeSettingsModalBtn.addEventListener('click', closeSettingsModal);
+  dom.settingsBtn?.addEventListener('click', openSettingsModal);
+  dom.closeSettingsModalBtn?.addEventListener('click', closeSettingsModal);
 
-  dom.settingsModal.addEventListener('click', (e) => {
+  dom.settingsModal?.addEventListener('click', (e) => {
     if (e.target === dom.settingsModal) {
       closeSettingsModal();
     }
   });
 
-
-  dom.settingsBtn.addEventListener('click', openSettingsModal);
-  dom.closeSettingsModalBtn.addEventListener('click', closeSettingsModal);
-
-  dom.settingsModal.addEventListener('click', (e) => {
-    if (e.target === dom.settingsModal) {
-      closeSettingsModal();
+  dom.recordHotkeyBtn?.addEventListener('click', startRecordingHotkey);
+  dom.saveHotkeyBtn?.addEventListener('click', handleSaveHotkey);
+  dom.resetHotkeyBtn?.addEventListener('click', resetHotkey);
+  dom.hotkeyInput?.addEventListener('keydown', async (e) => {
+    await handleHotkeyInput(e);
+    if (!dom.saveHotkeyBtn?.disabled) {
+      await handleSaveHotkey();
     }
   });
-
-  dom.recordHotkeyBtn.addEventListener('click', startRecordingHotkey);
-  dom.saveHotkeyBtn.addEventListener('click', handleSaveHotkey);
-  dom.resetHotkeyBtn.addEventListener('click', resetHotkey);
-  dom.hotkeyInput.addEventListener('keydown', handleHotkeyInput);
 
   dom.launchAtLoginCheckbox?.addEventListener('change', handleLaunchAtLoginToggle);
   dom.revisitOnboardingBtn?.addEventListener('click', async () => {
@@ -1666,6 +1466,13 @@ export function setupSettingsModalListeners() {
     overlay?.classList.add('active');
     overlay?.setAttribute('aria-hidden', 'false');
   });
+
+  dom.themeSegmentLightBtn?.addEventListener('click', () => {
+    void handleAppThemeChange('light');
+  });
+  dom.themeSegmentDarkBtn?.addEventListener('click', () => {
+    void handleAppThemeChange('dark');
+  });
   dom.appThemeSelect?.addEventListener('change', () => {
     void handleAppThemeChange();
   });
@@ -1673,6 +1480,10 @@ export function setupSettingsModalListeners() {
   dom.connectOpenrouterOAuthBtn?.addEventListener('click', handleConnectOpenRouterOAuth);
   dom.cancelOpenrouterOAuthBtn?.addEventListener('click', handleCancelOpenRouterOAuth);
   dom.clearOpenrouterKeyBtn?.addEventListener('click', handleClearOpenrouterKey);
+  dom.saveManualOpenrouterKeyBtn?.addEventListener('click', () => {
+    void handleSaveManualOpenrouterKey();
+  });
+
   dom.connectGoogleSyncBtn?.addEventListener('click', () => {
     void handleConnectGoogleSync();
   });
@@ -1682,6 +1493,7 @@ export function setupSettingsModalListeners() {
   dom.runGoogleSyncNowBtn?.addEventListener('click', () => {
     void handleRunGoogleSyncNow();
   });
+
   dom.activateLicenseBtn?.addEventListener('click', () => {
     void handleActivateLicense();
   });
@@ -1690,22 +1502,12 @@ export function setupSettingsModalListeners() {
   });
 
   if (!authStatusListenerAttached) {
-    window.electronAPI.onOpenRouterAuthChanged((status) => {
+    window.electronAPI?.onOpenRouterAuthChanged?.((status) => {
       applyOpenRouterAuthStatusToUi(status || {});
     });
     authStatusListenerAttached = true;
   }
 
-  dom.saveLlmParamsBtn?.addEventListener('click', handleSaveLlmParams);
-  dom.settingsExportDataBtn?.addEventListener('click', () => {
-    void handleSettingsExportData();
-  });
-  dom.settingsImportDataBtn?.addEventListener('click', () => {
-    void handleSettingsImportData();
-  });
-  dom.settingsDataTransferScope?.addEventListener('change', () => {
-    resetSettingsDataTransferFeedback();
-  });
   dom.settingsHistoryBulkPreset?.addEventListener('change', () => {
     syncSettingsHistoryCleanupDateInputsState();
     handleCancelSettingsHistoryCleanup();

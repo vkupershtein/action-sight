@@ -4,23 +4,17 @@ import { applyModelSelection, getModelOptionsWithCurrent } from './modules/model
 import { setupDebugLogging } from './modules/debug-logging.js';
 import { loadAndApplyTheme, subscribeToThemeChanges } from './modules/theme.js';
 
-const INLINE_ACTION_LABEL = 'Inline Action';
-const INLINE_ACTION_OPTION_KEY = 'inline';
-
 let allTemplates = [];
-let filteredOptions = [];
-let currentIndex = 0;
+let filteredItems = [];
+let selectedIndex = 0;
 let capturedText = '';
 let searchQuery = '';
 let defaultTemplateId = null;
 
-const carouselTrack = document.getElementById('carouselTrack');
-const prevBtn = document.getElementById('prevBtn');
-const nextBtn = document.getElementById('nextBtn');
-const confirmBtn = document.getElementById('confirmBtn');
-const cancelBtn = document.getElementById('cancelBtn');
 const templateSearchInput = document.getElementById('templateSearchInput');
+const selectorList = document.getElementById('selectorList');
 const selectorStatus = document.getElementById('selectorStatus');
+const closeBtn = document.getElementById('closeBtn');
 const selectorProviderWrap = document.getElementById('selectorProviderWrap');
 const selectorProviderPill = document.getElementById('selectorProviderPill');
 const selectorProviderPillText = document.getElementById('selectorProviderPillText');
@@ -29,9 +23,10 @@ let selectedProviderModelId = '';
 
 /**
  * Initialize the template selector window.
+ * @returns {Promise<void>}
  */
 async function init() {
-  setupDebugLogging({ label: 'Action Selector' });
+  setupDebugLogging({ label: 'Quick Access' });
   await loadAndApplyTheme();
   subscribeToThemeChanges();
 
@@ -42,10 +37,9 @@ async function init() {
   await loadTemplates();
   await loadDefaultTemplateId();
   await initProviderSelection();
-  setInitialTemplateSelection();
-  applyTemplateFilter({ selectedOptionKey: getSelectedOptionKeyFromUnfilteredTemplates() });
+  applyFilter();
+  renderList();
   setupEventListeners();
-  renderCarousel();
 
   if (templateSearchInput) {
     templateSearchInput.focus();
@@ -59,8 +53,7 @@ async function init() {
 async function getNormalizedSelectedModelId() {
   try {
     const settings = await window.electronAPI.getLlmSettings();
-    const modelId = String(settings?.selectedModel || '').trim();
-    return modelId;
+    return String(settings?.selectedModel || '').trim();
   } catch (error) {
     console.warn('Failed to load selected model:', error?.message || error);
     return '';
@@ -69,28 +62,22 @@ async function getNormalizedSelectedModelId() {
 
 /**
  * Resolve label for one provider model id.
- * @param {string} modelId
+ * @param {string} modelId - Model ID.
  * @returns {string}
  */
 function resolveProviderLabel(modelId) {
   const normalized = String(modelId || '').trim();
   const options = getModelOptionsWithCurrent(normalized);
   const matched = options.find((option) => option.id === normalized);
-  if (matched?.label) {
-    return matched.label;
-  }
-  return normalized || 'Select';
+  return matched?.label || normalized || 'Select';
 }
 
 /**
- * Render compact provider label in the embedded pill.
+ * Synchronize provider pill text and title.
  * @returns {void}
  */
 function updateProviderPillLabel() {
-  if (!selectorProviderPillText) {
-    return;
-  }
-
+  if (!selectorProviderPillText) return;
   const label = resolveProviderLabel(selectedProviderModelId);
   selectorProviderPillText.textContent = label;
   if (selectorProviderPill) {
@@ -99,14 +86,11 @@ function updateProviderPillLabel() {
 }
 
 /**
- * Render provider dropdown options from shared model catalog.
+ * Render provider model dropdown options.
  * @returns {void}
  */
 function renderProviderDropdownOptions() {
-  if (!selectorProviderDropdown) {
-    return;
-  }
-
+  if (!selectorProviderDropdown) return;
   selectorProviderDropdown.innerHTML = '';
   const options = getModelOptionsWithCurrent(selectedProviderModelId);
 
@@ -114,34 +98,40 @@ function renderProviderDropdownOptions() {
     const item = document.createElement('button');
     item.type = 'button';
     item.className = 'selector-provider-item';
-    if (option.id === selectedProviderModelId) {
-      item.classList.add('active');
-    }
     item.dataset.modelId = option.id;
-    item.innerHTML = `
-      <span class="selector-provider-item-check">${option.id === selectedProviderModelId ? '&#10003;' : ''}</span>
-      <span>${escapeHtml(option.label)}</span>
-    `;
+    if (option.id === selectedProviderModelId) {
+      item.classList.add('selected');
+    }
+
+    const labelSpan = document.createElement('span');
+    labelSpan.className = 'selector-provider-item-label';
+    labelSpan.textContent = option.label;
+    item.appendChild(labelSpan);
+
+    if (option.badge) {
+      const badgeSpan = document.createElement('span');
+      badgeSpan.className = 'selector-provider-item-badge';
+      badgeSpan.textContent = option.badge;
+      item.appendChild(badgeSpan);
+    }
+
     selectorProviderDropdown.appendChild(item);
   });
 }
 
 /**
- * Toggle embedded provider dropdown visibility.
- * @param {boolean} open
+ * Open or close provider dropdown menu.
+ * @param {boolean} isOpen - Whether dropdown should open.
  * @returns {void}
  */
-function setProviderDropdownOpen(open) {
-  if (!selectorProviderDropdown || !selectorProviderPill) {
-    return;
-  }
-
-  selectorProviderDropdown.classList.toggle('visible', Boolean(open));
-  selectorProviderPill.setAttribute('aria-expanded', open ? 'true' : 'false');
+function setProviderDropdownOpen(isOpen) {
+  if (!selectorProviderDropdown || !selectorProviderPill) return;
+  selectorProviderDropdown.classList.toggle('visible', isOpen);
+  selectorProviderPill.setAttribute('aria-expanded', String(isOpen));
 }
 
 /**
- * Render provider selector UI from current selected model id.
+ * Synchronize provider selector UI state.
  * @returns {void}
  */
 function syncSelectorProviderUi() {
@@ -171,6 +161,7 @@ async function initProviderSelection() {
 
 /**
  * Load pinned default template id from settings.
+ * @returns {Promise<void>}
  */
 async function loadDefaultTemplateId() {
   try {
@@ -183,16 +174,8 @@ async function loadDefaultTemplateId() {
 }
 
 /**
- * Determine whether a template is currently pinned as default.
- * @param {Object} template - Template candidate
- * @returns {boolean}
- */
-function isDefaultTemplate(template) {
-  return Boolean(template && defaultTemplateId && template.id === defaultTemplateId);
-}
-
-/**
  * Load templates from storage.
+ * @returns {Promise<void>}
  */
 async function loadTemplates() {
   try {
@@ -204,438 +187,250 @@ async function loadTemplates() {
 }
 
 /**
- * Restore initial selected template from local storage.
+ * Filter templates and optionally prepend ad-hoc prompt item.
+ * @returns {void}
  */
-function setInitialTemplateSelection() {
-  if (allTemplates.length === 0) {
-    currentIndex = 0;
-    return;
-  }
+function applyFilter() {
+  const query = searchQuery.trim().toLowerCase();
 
-  const lastSelectedId = localStorage.getItem('lastSelectedTemplateId');
+  let templatesList = [...allTemplates];
 
-  if (!lastSelectedId) {
-    currentIndex = 1;
-    return;
-  }
-
-  const lastSelectedIndex = allTemplates.findIndex((template) => template.id.toString() === lastSelectedId);
-  currentIndex = lastSelectedIndex >= 0 ? lastSelectedIndex + 1 : 1;
-}
-
-/**
- * Return selected option key from the unfiltered option set.
- * @returns {string}
- */
-function getSelectedOptionKeyFromUnfilteredTemplates() {
-  if (currentIndex <= 0) {
-    return INLINE_ACTION_OPTION_KEY;
-  }
-
-  const template = allTemplates[currentIndex - 1];
-  if (!template?.id) {
-    return INLINE_ACTION_OPTION_KEY;
-  }
-
-  return toTemplateOptionKey(template.id);
-}
-
-/**
- * Build one template-option key.
- * @param {number} templateId
- * @returns {string}
- */
-function toTemplateOptionKey(templateId) {
-  return `template:${templateId}`;
-}
-
-/**
- * Build one always-visible inline action option model.
- * @returns {{kind: 'inline', key: string, name: string}}
- */
-function createInlineActionOption() {
-  return {
-    kind: 'inline',
-    key: INLINE_ACTION_OPTION_KEY,
-    name: INLINE_ACTION_LABEL
-  };
-}
-
-/**
- * Filter templates by name using a case-insensitive partial match.
- * @param {string} query - Search query text
- * @returns {Array<Object>}
- */
-function filterTemplatesByName(query) {
-  const normalizedQuery = (query || '').trim().toLowerCase();
-
-  if (!normalizedQuery) {
-    return [...allTemplates];
-  }
-
-  return allTemplates.filter((template) => {
-    const name = typeof template?.name === 'string' ? template.name : '';
-    return name.toLowerCase().includes(normalizedQuery);
-  });
-}
-
-/**
- * Build filtered selector options.
- * @returns {Array<object>}
- */
-function buildFilteredOptions() {
-  const filteredTemplates = filterTemplatesByName(searchQuery).map((template) => ({
-    kind: 'template',
-    key: toTemplateOptionKey(template.id),
-    template
-  }));
-
-  return [createInlineActionOption(), ...filteredTemplates];
-}
-
-/**
- * Apply search filtering and maintain selection when possible.
- * @param {Object} options - Filter options
- * @param {string} options.selectedOptionKey - Option key to preserve if still present
- */
-function applyTemplateFilter({ selectedOptionKey = INLINE_ACTION_OPTION_KEY } = {}) {
-  filteredOptions = buildFilteredOptions();
-
-  if (filteredOptions.length === 0) {
-    currentIndex = 0;
-    return;
-  }
-
-  const preservedIndex = filteredOptions.findIndex((option) => option.key === selectedOptionKey);
-  if (preservedIndex >= 0) {
-    currentIndex = preservedIndex;
-    return;
-  }
-
-  if (currentIndex < 0 || currentIndex >= filteredOptions.length) {
-    currentIndex = 0;
-  }
-}
-
-/**
- * Read currently selected option from filtered set.
- * @returns {object|null}
- */
-function getCurrentSelectedOption() {
-  if (!filteredOptions.length) {
-    return null;
-  }
-
-  return filteredOptions[currentIndex] || null;
-}
-
-/**
- * Determine whether one option is the inline action option.
- * @param {object|null} option
- * @returns {boolean}
- */
-function isInlineOption(option) {
-  return option?.kind === 'inline';
-}
-
-/**
- * Read currently selected option key.
- * @returns {string}
- */
-function getCurrentSelectedOptionKey() {
-  const selectedOption = getCurrentSelectedOption();
-  return typeof selectedOption?.key === 'string' ? selectedOption.key : INLINE_ACTION_OPTION_KEY;
-}
-
-/**
- * Read current inline instruction text from the shared input field.
- * @returns {string}
- */
-function getInlineInstructionText() {
-  return String(searchQuery || '').trim();
-}
-
-/**
- * Check whether the current selection can be confirmed.
- * @returns {boolean}
- */
-function canConfirmSelection() {
-  const selectedOption = getCurrentSelectedOption();
-  if (!selectedOption) {
-    return false;
-  }
-
-  if (isInlineOption(selectedOption)) {
-    return getInlineInstructionText().length > 0;
-  }
-
-  return Boolean(selectedOption.template);
-}
-
-/**
- * Render confirm button state and label.
- */
-function renderConfirmButtonState() {
-  const selectedOption = getCurrentSelectedOption();
-  const inlineSelected = isInlineOption(selectedOption);
-  confirmBtn.textContent = inlineSelected ? 'Run Inline Action' : 'Select Action';
-  confirmBtn.disabled = !canConfirmSelection();
-}
-
-/**
- * Render one selector status message.
- * @param {string} message
- * @param {'error'|''} type
- */
-function setSelectorStatus(message, type = '') {
-  if (!selectorStatus) {
-    return;
-  }
-
-  selectorStatus.textContent = typeof message === 'string' ? message : '';
-  selectorStatus.classList.toggle('error', type === 'error');
-}
-
-/**
- * Render the carousel view for filtered options.
- */
-function renderCarousel() {
-  if (!filteredOptions.length) {
-    carouselTrack.innerHTML = '<div class="no-templates">No actions available.</div>';
-    renderConfirmButtonState();
-    updateNavigationButtons();
-    return;
-  }
-
-  setSelectorStatus('');
-  carouselTrack.innerHTML = '';
-
-  const indicesToShow = buildVisibleIndices();
-  indicesToShow.forEach((index, position) => {
-    const option = filteredOptions[index];
-    const isActive = filteredOptions.length > 1 ? position === 1 : true;
-    const card = createOptionCard(option, index, isActive);
-    carouselTrack.appendChild(card);
+  templatesList.sort((a, b) => {
+    const aPinned = a.id === defaultTemplateId ? 1 : 0;
+    const bPinned = b.id === defaultTemplateId ? 1 : 0;
+    if (aPinned !== bPinned) return bPinned - aPinned;
+    return (a.name || '').localeCompare(b.name || '');
   });
 
-  renderConfirmButtonState();
-  updateNavigationButtons();
-}
+  if (!query) {
+    filteredItems = templatesList.map((tmpl) => ({ isInline: false, template: tmpl }));
+  } else {
+    const exactMatch = templatesList.some(
+      (t) => (t.name || '').trim().toLowerCase() === query
+    );
 
-/**
- * Build visible carousel indices around selected index.
- * @returns {number[]}
- */
-function buildVisibleIndices() {
-  const optionCount = filteredOptions.length;
+    const matches = templatesList
+      .filter((t) => {
+        const haystack = `${t.name || ''} ${t.prompt || ''}`.toLowerCase();
+        return haystack.includes(query);
+      })
+      .map((tmpl) => ({ isInline: false, template: tmpl }));
 
-  if (optionCount === 1) {
-    return [0];
-  }
-
-  if (optionCount === 2) {
-    return [(currentIndex + 1) % optionCount, currentIndex];
-  }
-
-  const prevIndex = (currentIndex - 1 + optionCount) % optionCount;
-  const nextIndex = (currentIndex + 1) % optionCount;
-  return [prevIndex, currentIndex, nextIndex];
-}
-
-/**
- * Create one carousel card node.
- * @param {object} option - Selector option model
- * @param {number} index - Position in filtered options array
- * @param {boolean} isCenter - Whether card is active card
- * @returns {HTMLDivElement}
- */
-function createOptionCard(option, index, isCenter) {
-  if (isInlineOption(option)) {
-    return createInlineActionCard(index, isCenter);
-  }
-
-  return createTemplateCard(option.template, index, isCenter);
-}
-
-/**
- * Create a template card node.
- * @param {Object} template - Template data
- * @param {number} index - Position in filtered options array
- * @param {boolean} isCenter - Whether card is active card
- * @returns {HTMLDivElement}
- */
-function createTemplateCard(template, index, isCenter) {
-  const card = document.createElement('div');
-  card.className = 'template-card';
-  card.classList.add(isCenter ? 'selected' : 'side');
-
-  const isDefault = isDefaultTemplate(template);
-
-  card.innerHTML = `
-    <div class="template-card-header">
-      <div class="template-card-name" title="${escapeHtml(template.name)}">${escapeHtml(template.name)}</div>
-      <span class="template-card-chatbot">${extractParameters(template.prompt).length} params</span>
-    </div>
-    <div class="template-card-preview">${escapeHtml(template.prompt)}</div>
-    <div class="card-parameters"></div>
-    <div class="template-card-footer">
-      <button class="default-btn" type="button" data-template-id="${template.id}" title="${isDefault ? 'Unpin default action' : 'Pin as default action'}">${isDefault ? 'Default (Pinned)' : 'Set default'}</button>
-    </div>
-  `;
-
-  renderCardParameters(card, template);
-
-  card.addEventListener('click', () => {
-    currentIndex = index;
-    renderCarousel();
-  });
-
-  const button = card.querySelector('.default-btn');
-  if (button) {
-    button.addEventListener('click', async (event) => {
-      event.stopPropagation();
-      currentIndex = index;
-      await toggleDefault();
-      renderCarousel();
-    });
-  }
-
-  return card;
-}
-
-/**
- * Create the inline action card node.
- * @param {number} index - Position in filtered options array
- * @param {boolean} isCenter - Whether card is active card
- * @returns {HTMLDivElement}
- */
-function createInlineActionCard(index, isCenter) {
-  const card = document.createElement('div');
-  card.className = 'template-card';
-  card.classList.add(isCenter ? 'selected' : 'side');
-
-  const instruction = getInlineInstructionText();
-  const previewText = instruction || 'Type your instruction in the search field, then run this action.';
-
-  card.innerHTML = `
-    <div class="template-card-header">
-      <div class="template-card-name" title="${INLINE_ACTION_LABEL}">${INLINE_ACTION_LABEL}</div>
-      <span class="template-card-chatbot inline">modal only</span>
-    </div>
-    <div class="template-card-preview">${escapeHtml(previewText)}</div>
-    <div class="template-card-footer"></div>
-  `;
-
-  card.addEventListener('click', () => {
-    currentIndex = index;
-    setSelectorStatus('');
-    renderCarousel();
-  });
-
-  return card;
-}
-
-/**
- * Render parameter selectors for template parameters.
- * @param {HTMLElement} card - Card container
- * @param {Object} template - Template data
- */
-function renderCardParameters(card, template) {
-  const params = extractParameters(template.prompt);
-
-  if (!params.length) {
-    return;
-  }
-
-  const paramContainer = card.querySelector('.card-parameters');
-  const currentParams = getTemplateParams(template.id);
-
-  params.forEach((param) => {
-    const select = document.createElement('select');
-    select.className = 'card-parameter-select';
-    select.title = param.name;
-
-    param.options.forEach((optionValue) => {
-      const optionElement = document.createElement('option');
-      optionElement.value = optionValue;
-      optionElement.textContent = `${param.name}: ${optionValue}`;
-      select.appendChild(optionElement);
-    });
-
-    const savedValue = currentParams[param.name];
-    if (savedValue && param.options.includes(savedValue)) {
-      select.value = savedValue;
+    if (!exactMatch) {
+      filteredItems = [
+        {
+          isInline: true,
+          promptText: searchQuery.trim()
+        },
+        ...matches
+      ];
     } else {
-      select.value = param.options[0];
-      currentParams[param.name] = param.options[0];
-      setTemplateParams(template.id, currentParams);
+      filteredItems = matches;
+    }
+  }
+
+  if (selectedIndex >= filteredItems.length) {
+    selectedIndex = Math.max(0, filteredItems.length - 1);
+  }
+}
+
+/**
+ * Render action items into selector list.
+ * @returns {void}
+ */
+function renderList() {
+  if (!selectorList) return;
+  selectorList.innerHTML = '';
+
+  if (filteredItems.length === 0) {
+    const emptyEl = document.createElement('div');
+    emptyEl.className = 'selector-empty';
+    emptyEl.textContent = 'No matching actions found.';
+    selectorList.appendChild(emptyEl);
+    return;
+  }
+
+  filteredItems.forEach((item, index) => {
+    const isSelected = index === selectedIndex;
+    const row = document.createElement('div');
+    row.className = `selector-item${isSelected ? ' is-selected' : ''}`;
+    row.dataset.index = String(index);
+    row.setAttribute('role', 'option');
+    row.setAttribute('aria-selected', String(isSelected));
+
+    if (item.isInline) {
+      const leftWrap = document.createElement('div');
+      leftWrap.className = 'selector-item-left';
+
+      const promptIcon = document.createElement('span');
+      promptIcon.className = 'selector-item-icon';
+      promptIcon.innerHTML = `
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M4 8H12M12 8L8 4M12 8L8 12" stroke="#FF822E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      `;
+      leftWrap.appendChild(promptIcon);
+
+      const nameEl = document.createElement('span');
+      nameEl.className = 'selector-item-name';
+      nameEl.textContent = `Run prompt: "${item.promptText}"`;
+      leftWrap.appendChild(nameEl);
+
+      row.appendChild(leftWrap);
+    } else {
+      const tmpl = item.template;
+      const isPinned = tmpl.id === defaultTemplateId;
+
+      const leftWrap = document.createElement('div');
+      leftWrap.className = 'selector-item-left';
+
+      const starBtn = document.createElement('button');
+      starBtn.type = 'button';
+      starBtn.className = `selector-star-btn${isPinned ? ' is-pinned' : ''}`;
+      starBtn.title = isPinned ? 'Pinned default action' : 'Pin as default action';
+      starBtn.innerHTML = isPinned
+        ? `<svg width="15" height="15" viewBox="0 0 15 15" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M7.5 1.5L9.354 5.256L13.5 5.862L10.5 8.787L11.208 12.912L7.5 10.962L3.792 12.912L4.5 8.787L1.5 5.862L5.646 5.256L7.5 1.5Z" fill="#FF822E" stroke="#FF822E" stroke-linejoin="round"/></svg>`
+        : `<svg width="15" height="15" viewBox="0 0 15 15" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M7.5 1.5L9.354 5.256L13.5 5.862L10.5 8.787L11.208 12.912L7.5 10.962L3.792 12.912L4.5 8.787L1.5 5.862L5.646 5.256L7.5 1.5Z" stroke="#9FABC6" stroke-width="1.2" stroke-linejoin="round"/></svg>`;
+
+      starBtn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        await toggleDefault(tmpl);
+      });
+      leftWrap.appendChild(starBtn);
+
+      const nameEl = document.createElement('span');
+      nameEl.className = 'selector-item-name';
+      nameEl.textContent = tmpl.name;
+      leftWrap.appendChild(nameEl);
+
+      if (tmpl.templateHotkey) {
+        const shortcutEl = document.createElement('span');
+        shortcutEl.className = 'selector-item-shortcut';
+        shortcutEl.textContent = `| ${tmpl.templateHotkey}`;
+        leftWrap.appendChild(shortcutEl);
+      }
+
+      row.appendChild(leftWrap);
+
+      const params = extractParameters(tmpl.prompt || '');
+      if (isSelected && params.length > 0) {
+        const rightWrap = document.createElement('div');
+        rightWrap.className = 'selector-item-params';
+
+        const savedParams = getTemplateParams(tmpl.id) || {};
+
+        params.forEach((param) => {
+          const paramWrap = document.createElement('div');
+          paramWrap.className = 'selector-inline-param';
+
+          const label = document.createElement('span');
+          label.className = 'selector-param-label';
+          label.textContent = param.name;
+          paramWrap.appendChild(label);
+
+          const selectWrap = document.createElement('div');
+          selectWrap.className = 'custom-select-pill-wrap param-select-wrap';
+
+          const select = document.createElement('select');
+          select.className = 'custom-select-pill selector-param-select';
+          select.title = param.name;
+
+          const currentVal = savedParams[param.name] || param.options[0] || '';
+
+          param.options.forEach((opt) => {
+            const optEl = document.createElement('option');
+            optEl.value = opt;
+            optEl.textContent = opt;
+            if (opt === currentVal) optEl.selected = true;
+            select.appendChild(optEl);
+          });
+
+          select.addEventListener('change', (e) => {
+            e.stopPropagation();
+            const nextParams = { ...savedParams, [param.name]: select.value };
+            setTemplateParams(tmpl.id, nextParams);
+          });
+
+          select.addEventListener('click', (e) => {
+            e.stopPropagation();
+          });
+
+          selectWrap.appendChild(select);
+
+          const chevronSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+          chevronSvg.setAttribute('class', 'select-chevron-icon');
+          chevronSvg.setAttribute('width', '10');
+          chevronSvg.setAttribute('height', '10');
+          chevronSvg.setAttribute('viewBox', '0 0 12 12');
+          chevronSvg.setAttribute('fill', 'none');
+          chevronSvg.innerHTML = '<path d="M2.5 4.5L6 8L9.5 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>';
+          selectWrap.appendChild(chevronSvg);
+
+          paramWrap.appendChild(selectWrap);
+          rightWrap.appendChild(paramWrap);
+        });
+
+        row.appendChild(rightWrap);
+      }
     }
 
-    select.addEventListener('click', (event) => {
-      event.stopPropagation();
+    row.addEventListener('click', () => {
+      selectedIndex = index;
+      renderList();
+      confirmSelection();
     });
 
-    select.addEventListener('change', (event) => {
-      event.stopPropagation();
-      const updatedParams = getTemplateParams(template.id);
-      updatedParams[param.name] = event.target.value;
-      setTemplateParams(template.id, updatedParams);
-    });
-
-    paramContainer.appendChild(select);
+    selectorList.appendChild(row);
   });
 }
 
 /**
- * Update previous and next navigation button state.
+ * Scroll selected action item into visible viewport.
+ * @returns {void}
  */
-function updateNavigationButtons() {
-  const hasNavigableCards = filteredOptions.length > 1;
-  prevBtn.disabled = !hasNavigableCards;
-  nextBtn.disabled = !hasNavigableCards;
+function scrollSelectedIntoView() {
+  const selectedEl = selectorList?.querySelector('.selector-item.is-selected');
+  selectedEl?.scrollIntoView({ block: 'nearest' });
 }
 
 /**
- * Select previous option in filtered set.
+ * Toggle template pinned default status.
+ * @param {object} template - Template.
+ * @returns {Promise<void>}
  */
-function navigatePrev() {
-  if (filteredOptions.length <= 1) {
-    return;
+async function toggleDefault(template) {
+  if (!template?.id) return;
+
+  try {
+    const nextId = defaultTemplateId === template.id ? '' : String(template.id);
+    const result = await window.electronAPI.setDefaultTemplateId(nextId);
+
+    if (!result?.success) {
+      console.warn('Failed to set default action:', result?.error);
+      return;
+    }
+
+    defaultTemplateId = result.id ? Number(result.id) : null;
+    localStorage.setItem('defaultTemplateId', result.id || '');
+    applyFilter();
+    renderList();
+  } catch (error) {
+    console.error('Error toggling default action:', error);
   }
-
-  currentIndex = (currentIndex - 1 + filteredOptions.length) % filteredOptions.length;
-  setSelectorStatus('');
-  renderCarousel();
 }
 
 /**
- * Select next option in filtered set.
- */
-function navigateNext() {
-  if (filteredOptions.length <= 1) {
-    return;
-  }
-
-  currentIndex = (currentIndex + 1) % filteredOptions.length;
-  setSelectorStatus('');
-  renderCarousel();
-}
-
-/**
- * Send selected option to main process and close selector.
+ * Confirm and run currently selected action or inline prompt.
+ * @returns {void}
  */
 function confirmSelection() {
-  const selectedOption = getCurrentSelectedOption();
+  const currentItem = filteredItems[selectedIndex];
+  if (!currentItem) return;
 
-  if (!selectedOption) {
-    return;
-  }
-
-  if (isInlineOption(selectedOption)) {
-    const inlineInstruction = getInlineInstructionText();
+  if (currentItem.isInline) {
+    const inlineInstruction = currentItem.promptText;
     if (!inlineInstruction) {
       setSelectorStatus('Inline action requires instruction text.', 'error');
-      renderConfirmButtonState();
       return;
     }
 
@@ -646,10 +441,8 @@ function confirmSelection() {
     return;
   }
 
-  const selectedTemplate = selectedOption.template;
-  if (!selectedTemplate) {
-    return;
-  }
+  const selectedTemplate = currentItem.template;
+  if (!selectedTemplate) return;
 
   localStorage.setItem('lastSelectedTemplateId', selectedTemplate.id.toString());
   window.electronAPI.templateSelected(selectedTemplate, capturedText, {
@@ -658,157 +451,62 @@ function confirmSelection() {
 }
 
 /**
- * Toggle selected template as pinned default template.
- */
-async function toggleDefault() {
-  const selectedOption = getCurrentSelectedOption();
-  if (!selectedOption || isInlineOption(selectedOption)) {
-    return;
-  }
-
-  const selectedTemplate = selectedOption.template;
-  if (!selectedTemplate) {
-    return;
-  }
-
-  try {
-    const nextId = defaultTemplateId === selectedTemplate.id ? '' : String(selectedTemplate.id);
-    const result = await window.electronAPI.setDefaultTemplateId(nextId);
-
-    if (!result?.success) {
-      console.warn('Failed to set default action:', result?.error);
-      return;
-    }
-
-    defaultTemplateId = result.id ? Number(result.id) : null;
-    localStorage.setItem('defaultTemplateId', result.id || '');
-  } catch (error) {
-    console.error('Error toggling default action:', error);
-  }
-}
-
-/**
- * Notify main process that selection was cancelled.
+ * Cancel selection and notify main process to close window.
+ * @returns {void}
  */
 function cancelSelection() {
   window.electronAPI.templateSelectionCancelled();
 }
 
 /**
- * Update search query and rerender filtered cards.
- * @param {Event} event - Input event
+ * Set selector status message.
+ * @param {string} message - Message text.
+ * @param {'info'|'error'} type - Message type.
+ * @returns {void}
+ */
+function setSelectorStatus(message, type = 'info') {
+  if (!selectorStatus) return;
+  selectorStatus.textContent = message;
+  selectorStatus.className = `selector-status ${type}`;
+}
+
+/**
+ * Handle search input events.
+ * @param {Event} event - Input event.
+ * @returns {void}
  */
 function handleSearchInput(event) {
-  const selectedOptionKey = getCurrentSelectedOptionKey();
   searchQuery = event.target.value || '';
   setSelectorStatus('');
-  applyTemplateFilter({ selectedOptionKey });
-  renderCarousel();
+  applyFilter();
+  renderList();
 }
 
 /**
- * Handle provider-pill click to toggle dropdown visibility.
- * @param {Event} event
+ * Handle keyboard shortcuts for selector navigation.
+ * @param {KeyboardEvent} event - Keyboard event.
  * @returns {void}
- */
-function handleProviderPillClick(event) {
-  event.preventDefault();
-  event.stopPropagation();
-  if (!selectorProviderDropdown) {
-    return;
-  }
-  const nextOpenState = !selectorProviderDropdown.classList.contains('visible');
-  setProviderDropdownOpen(nextOpenState);
-}
-
-/**
- * Handle provider dropdown item selection and synchronization.
- * @param {Event} event
- * @returns {Promise<void>}
- */
-async function handleProviderDropdownClick(event) {
-  const target = event.target;
-  const item = target instanceof Element ? target.closest('.selector-provider-item') : null;
-  if (!item) {
-    return;
-  }
-
-  event.preventDefault();
-  event.stopPropagation();
-
-  const modelId = String(item.dataset.modelId || '').trim();
-  if (!modelId || modelId === selectedProviderModelId) {
-    setProviderDropdownOpen(false);
-    return;
-  }
-
-  await applyModelSelection(modelId, {
-    persist: true,
-    emitEvent: true,
-    closeDropdown: false
-  });
-
-  selectedProviderModelId = modelId;
-  syncSelectorProviderUi();
-  setProviderDropdownOpen(false);
-}
-
-/**
- * Handle document-level click for provider dropdown dismiss behavior.
- * @param {MouseEvent} event
- * @returns {void}
- */
-function handleDocumentClick(event) {
-  if (!selectorProviderWrap || !selectorProviderDropdown) {
-    return;
-  }
-
-  const target = event.target;
-  if (!(target instanceof Element)) {
-    setProviderDropdownOpen(false);
-    return;
-  }
-
-  if (target.closest('#selectorProviderWrap')) {
-    return;
-  }
-
-  if (selectorProviderDropdown.classList.contains('visible')) {
-    setProviderDropdownOpen(false);
-  }
-}
-
-/**
- * Determine if current keydown originates from search input.
- * @returns {boolean}
- */
-function isSearchInputFocused() {
-  return document.activeElement === templateSearchInput;
-}
-
-/**
- * Handle keyboard shortcuts for selector actions.
- * @param {KeyboardEvent} event - Keyboard event
  */
 function handleKeydown(event) {
-  const searchInputFocused = isSearchInputFocused();
   const providerDropdownOpen = Boolean(selectorProviderDropdown?.classList.contains('visible'));
 
-  if (event.key === 'ArrowLeft') {
-    if (searchInputFocused) {
-      return;
-    }
+  if (event.key === 'ArrowDown') {
     event.preventDefault();
-    navigatePrev();
+    if (filteredItems.length > 0) {
+      selectedIndex = (selectedIndex + 1) % filteredItems.length;
+      renderList();
+      scrollSelectedIntoView();
+    }
     return;
   }
 
-  if (event.key === 'ArrowRight') {
-    if (searchInputFocused) {
-      return;
-    }
+  if (event.key === 'ArrowUp') {
     event.preventDefault();
-    navigateNext();
+    if (filteredItems.length > 0) {
+      selectedIndex = (selectedIndex - 1 + filteredItems.length) % filteredItems.length;
+      renderList();
+      scrollSelectedIntoView();
+    }
     return;
   }
 
@@ -826,55 +524,67 @@ function handleKeydown(event) {
     }
     event.preventDefault();
     cancelSelection();
-    return;
-  }
-
-  if ((event.key === 'd' || event.key === 'D') && (event.ctrlKey || event.metaKey)) {
-    event.preventDefault();
-    toggleDefault().then(() => renderCarousel());
   }
 }
 
 /**
  * Bind selector event listeners.
+ * @returns {void}
  */
 function setupEventListeners() {
-  prevBtn.addEventListener('click', navigatePrev);
-  nextBtn.addEventListener('click', navigateNext);
-  confirmBtn.addEventListener('click', confirmSelection);
-  cancelBtn.addEventListener('click', cancelSelection);  
+  closeBtn?.addEventListener('click', cancelSelection);
 
   if (templateSearchInput) {
     templateSearchInput.addEventListener('input', handleSearchInput);
   }
 
   if (selectorProviderPill) {
-    selectorProviderPill.addEventListener('click', handleProviderPillClick);
-  }
-
-  if (selectorProviderDropdown) {
-    selectorProviderDropdown.addEventListener('click', (event) => {
-      void handleProviderDropdownClick(event);
+    selectorProviderPill.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const nextOpen = !selectorProviderDropdown?.classList.contains('visible');
+      setProviderDropdownOpen(nextOpen);
     });
   }
 
-  document.addEventListener('click', handleDocumentClick);
-  document.addEventListener('keydown', handleKeydown);
-}
+  if (selectorProviderDropdown) {
+    selectorProviderDropdown.addEventListener('click', async (event) => {
+      const target = event.target;
+      const item = target instanceof Element ? target.closest('.selector-provider-item') : null;
+      if (!item) return;
 
-/**
- * Escape HTML entities in user-provided text.
- * @param {string} text - Raw text
- * @returns {string}
- */
-function escapeHtml(text) {
-  const div = document.createElement('div');
-  div.textContent = text;
-  return div.innerHTML;
+      event.preventDefault();
+      event.stopPropagation();
+
+      const modelId = String(item.dataset.modelId || '').trim();
+      if (!modelId || modelId === selectedProviderModelId) {
+        setProviderDropdownOpen(false);
+        return;
+      }
+
+      await applyModelSelection(modelId, {
+        persist: true,
+        emitEvent: true,
+        closeDropdown: false
+      });
+
+      selectedProviderModelId = modelId;
+      syncSelectorProviderUi();
+      setProviderDropdownOpen(false);
+    });
+  }
+
+  document.addEventListener('click', (event) => {
+    if (!selectorProviderWrap?.contains(event.target)) {
+      setProviderDropdownOpen(false);
+    }
+  });
+
+  document.addEventListener('keydown', handleKeydown);
 }
 
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', init);
 } else {
-  init();
+  void init();
 }

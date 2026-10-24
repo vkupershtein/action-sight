@@ -1,73 +1,831 @@
+/* ==========================================================================
+   PromptCatcher Modal & Onboarding System Styles (Phase 5 Redesign)
+   ========================================================================== */
+
 .modal-root {
   position: relative;
   z-index: 0;
 
-  /* Theme variables mapped to main styles */
-  --pc-surface: var(--bg-surface);
-  --pc-surface-2: var(--bg-hover);
-  --pc-border: var(--border);
-  --pc-text: var(--text);
-  --pc-muted: var(--text-muted);
-  --pc-muted-2: var(--text-subtle);
-  --pc-accent: var(--accent);
-  --pc-accent-soft: var(--accent-soft);
-  --pc-bg: var(--bg);
+  --pc-surface: var(--bg-surface, #ffffff);
+  --pc-surface-2: var(--bg-hover, #f0f3f8);
+  --pc-border: var(--border, #d3dbe8);
+  --pc-text: var(--text, #1c2331);
+  --pc-muted: var(--text-muted, #8c97aa);
+  --pc-muted-2: var(--text-subtle, #5c677d);
+  --pc-accent: var(--accent, #ff822e);
+  --pc-accent-hover: var(--accent-hover, #ff944d);
+  --pc-accent-soft: var(--accent-soft, rgba(255, 130, 46, 0.08));
+  --pc-bg: var(--bg, #f7f8f9);
   --pc-radius-md: 8px;
-  --pc-link: var(--accent);
-  --pc-shadow: var(--shadow);
-  
-  /* Primary Button text and hover color dynamically matched to theme */
-  --pc-btn-primary-text: #ffffff;
-  --pc-btn-primary-hover-bg: #ff944d;
-  --pc-checkmark: #ffffff;
-  
-  /* Alert status colors */
-  --pc-info: #ff822e;
-  --pc-info-soft: rgba(255, 130, 46, 0.12);
-  --pc-success: #10b981;
-  --pc-success-soft: rgba(16, 185, 129, 0.1);
-  --pc-danger: #ef4444;
-  --pc-danger-soft: rgba(239, 68, 68, 0.1);
-}
-
-:root:not([data-theme="dark"]) .modal-root {
-  --pc-btn-primary-text: #ffffff;
-  --pc-btn-primary-hover-bg: #ff944d;
-  --pc-checkmark: #ffffff;
+  --pc-radius-lg: 12px;
+  --pc-radius-xl: 14px;
+  --pc-shadow: var(--shadow, 0 12px 36px rgba(0, 0, 0, 0.15));
 }
 
 .modal-root * {
   box-sizing: border-box;
 }
 
+/* Modal Backdrops */
 .modal-root .modal {
   display: none;
   position: fixed;
   top: 0;
   left: 0;
-  width: 100%;
-  height: 100%;
-  background-color: rgba(0, 0, 0, 0.7);
-  z-index: 1000;
+  width: 100vw;
+  height: 100vh;
+  background-color: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(2px);
+  z-index: 2000;
   align-items: center;
   justify-content: center;
+}
+
+:root[data-theme="dark"] .modal-root .modal {
+  background-color: rgba(0, 0, 0, 0.65);
 }
 
 .modal-root .modal.active {
   display: flex;
 }
 
+/* Common Modal Container Base */
+.modal-root .modal-content {
+  background-color: var(--pc-surface);
+  border: 1px solid var(--pc-border);
+  border-radius: var(--pc-radius-xl);
+  box-shadow: var(--pc-shadow);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  color: var(--pc-text);
+}
+
+/* Common Modal Header */
+.modal-root .modal-header {
+  height: 44px;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--pc-border);
+  background-color: transparent;
+  flex-shrink: 0;
+}
+
+.modal-root .modal-header h3 {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--pc-text);
+  margin: 0;
+}
+
+.modal-root .close-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  color: var(--pc-muted);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.modal-root .close-btn:hover {
+  background-color: var(--pc-surface-2);
+  color: var(--pc-text);
+}
+
+/* Modal Body */
+.modal-root .modal-body {
+  padding: 16px 20px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+/* --------------------------------------------------------------------------
+   Common Controls: Buttons, Inputs, Custom Checkboxes, Bracket Boxes
+   -------------------------------------------------------------------------- */
+
+.modal-root .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 6px;
+  cursor: pointer;
+  outline: none;
+  transition: all 0.15s ease;
+  font-family: inherit;
+  line-height: 1.2;
+}
+
+.modal-root .btn-primary {
+  background-color: var(--pc-accent);
+  color: #ffffff;
+  border: 1px solid var(--pc-accent);
+}
+
+.modal-root .btn-primary:hover:not(:disabled) {
+  background-color: var(--pc-accent-hover);
+  border-color: var(--pc-accent-hover);
+}
+
+.modal-root .btn-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.modal-root .btn-outline,
+.modal-root .btn-primary-outline {
+  background-color: transparent;
+  color: var(--pc-accent);
+  border: 1px solid var(--pc-accent);
+}
+
+.modal-root .btn-outline:hover:not(:disabled),
+.modal-root .btn-primary-outline:hover:not(:disabled) {
+  background-color: var(--pc-accent-soft);
+}
+
+.modal-root .btn-secondary {
+  background-color: var(--pc-surface-2);
+  color: var(--pc-text);
+  border: 1px solid var(--pc-border);
+}
+
+.modal-root .btn-secondary:hover:not(:disabled) {
+  background-color: var(--pc-border);
+}
+
+.modal-root .btn-secondary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.modal-root .btn-solid-accent {
+  background-color: var(--pc-accent);
+  color: #ffffff;
+  border: none;
+  padding: 10px 22px;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 8px;
+}
+
+.modal-root .btn-solid-accent:hover:not(:disabled) {
+  background-color: var(--pc-accent-hover);
+}
+
+/* Custom Checkbox Row */
+.modal-root .custom-checkbox-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+  font-size: 13px;
+  color: var(--pc-text);
+}
+
+.modal-root .custom-checkbox-input {
+  display: none !important;
+}
+
+.modal-root .custom-checkbox-mark {
+  width: 18px;
+  height: 18px;
+  min-width: 18px;
+  border-radius: 4px;
+  border: 1.5px solid var(--pc-border);
+  background-color: var(--pc-surface-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+}
+
+.modal-root .custom-checkbox-mark .check-svg {
+  display: none;
+}
+
+.modal-root .custom-checkbox-input:checked + .custom-checkbox-mark {
+  border-color: var(--pc-accent);
+  background-color: rgba(255, 130, 46, 0.12);
+}
+
+.modal-root .custom-checkbox-input:checked + .custom-checkbox-mark .check-svg {
+  display: block;
+}
+
+:root[data-theme="dark"] .modal-root .custom-checkbox-input:checked + .custom-checkbox-mark {
+  background-color: rgba(255, 130, 46, 0.2);
+}
+
+/* Bracket Shortcut Display Box */
+.modal-root .bracket-box,
+.modal-root .settings-shortcut-display-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  background-color: var(--pc-surface-2);
+  border: 1px solid var(--pc-border);
+  border-radius: 6px;
+  font-family: 'JetBrains Mono', Consolas, monospace;
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.modal-root .bracket-edge {
+  color: var(--pc-accent);
+  font-family: monospace;
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.modal-root .bracket-text,
+.modal-root .settings-shortcut-input {
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  color: var(--pc-text);
+  background: transparent;
+  border: none;
+  outline: none;
+  text-align: center;
+}
+
+/* Status Indicators */
+.modal-root .status-indicator-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  display: inline-block;
+  margin-right: 6px;
+  background-color: var(--pc-muted);
+}
+
+.modal-root .status-indicator-dot.connected {
+  background-color: #10b981;
+}
+
+.modal-root .status-indicator-dot.disconnected {
+  background-color: var(--pc-muted);
+}
+
+.modal-root .status-indicator-dot.error {
+  background-color: #ef4444;
+}
+
+.modal-root .status-indicator-dot.trial {
+  background-color: var(--pc-accent);
+}
+
+.modal-root .settings-status {
+  padding: 6px 0;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--pc-muted-2);
+}
+
+.modal-root .settings-status-success {
+  color: #10b981;
+}
+
+.modal-root .settings-status-error {
+  color: #ef4444;
+}
+
+.modal-root .settings-status-info {
+  color: var(--pc-muted-2);
+}
+
+/* Text Inputs & Textareas */
+.modal-root input[type="text"],
+.modal-root input[type="password"],
+.modal-root textarea,
+.modal-root select {
+  padding: 8px 12px;
+  background-color: var(--pc-surface-2);
+  border: 1px solid var(--pc-border);
+  border-radius: 6px;
+  font-size: 13px;
+  font-family: inherit;
+  color: var(--pc-text);
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.modal-root input[type="text"]:focus,
+.modal-root input[type="password"]:focus,
+.modal-root textarea:focus,
+.modal-root select:focus {
+  border-color: var(--pc-accent);
+}
+
+/* --------------------------------------------------------------------------
+   1. Template Modal (Add / Edit Action)
+   -------------------------------------------------------------------------- */
+
+.modal-root #templateModal .modal-content,
+.modal-root .template-modal-dialog {
+  width: min(92vw, 620px);
+  max-width: 620px;
+  max-height: 88vh;
+}
+
+.modal-root .template-modal-header-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.modal-root .template-modal-body {
+  padding: 0;
+  overflow-y: auto;
+}
+
+.modal-root .template-section {
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--pc-border);
+}
+
+.modal-root .template-section:last-child {
+  border-bottom: none;
+}
+
+.modal-root .template-section-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--pc-accent);
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.modal-root .template-prompt-toolbar {
+  display: flex;
+  gap: 6px;
+}
+
+.modal-root .template-input-pill {
+  width: 100%;
+}
+
+.modal-root .template-prompt-textarea {
+  width: 100%;
+  min-height: 100px;
+  resize: vertical;
+  line-height: 1.45;
+}
+
+.modal-root .template-options-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.modal-root .template-hotkey-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.modal-root .template-footer {
+  padding: 14px 20px;
+  background-color: var(--pc-surface);
+}
+
+.modal-root #templateSubmitBtn {
+  width: 100%;
+  padding: 10px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* --------------------------------------------------------------------------
+   2. Action Library Modal (Catalog)
+   -------------------------------------------------------------------------- */
+
+.modal-root #catalogModal .modal-content,
+.modal-root .catalog-modal-dialog {
+  width: min(92vw, 760px);
+  max-width: 760px;
+  max-height: 88vh;
+}
+
+.modal-root .catalog-modal-header-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.modal-root .catalog-toolbar {
+  display: flex;
+  gap: 10px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--pc-border);
+  background-color: var(--pc-surface);
+}
+
+.modal-root .catalog-search-wrap {
+  flex: 1;
+}
+
+.modal-root .catalog-search-input {
+  width: 100%;
+}
+
+.modal-root .catalog-category-wrap {
+  width: 180px;
+}
+
+.modal-root .catalog-list {
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.modal-root .catalog-card {
+  padding: 14px 16px;
+  border: 1px solid var(--pc-border);
+  border-radius: var(--pc-radius-md);
+  background-color: var(--pc-surface-2);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.modal-root .catalog-card-info {
+  flex: 1;
+}
+
+.modal-root .catalog-card-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--pc-text);
+  margin-bottom: 4px;
+}
+
+.modal-root .catalog-card-desc {
+  font-size: 12px;
+  color: var(--pc-muted-2);
+  line-height: 1.4;
+  margin-bottom: 6px;
+}
+
+.modal-root .catalog-card-preview {
+  font-size: 11px;
+  font-family: 'JetBrains Mono', Consolas, monospace;
+  color: var(--pc-muted);
+  background-color: var(--pc-surface);
+  padding: 6px 8px;
+  border-radius: 4px;
+  white-space: pre-wrap;
+  max-height: 60px;
+  overflow: hidden;
+}
+
+.modal-root .catalog-installed-badge {
+  font-size: 11px;
+  font-weight: 600;
+  color: #10b981;
+  background-color: rgba(16, 185, 129, 0.1);
+  border: 1px solid rgba(16, 185, 129, 0.25);
+  padding: 4px 10px;
+  border-radius: 12px;
+}
+
+/* --------------------------------------------------------------------------
+   3. Settings Modal
+   -------------------------------------------------------------------------- */
+
+.modal-root #settingsModal .settings-modal-content {
+  width: min(94vw, 760px);
+  max-width: 760px;
+  height: min(88vh, 640px);
+  background-color: #ECEEF2;
+  border-color: var(--pc-border);
+}
+
+:root[data-theme="dark"] .modal-root #settingsModal .settings-modal-content {
+  background-color: #1E2130;
+}
+
+.modal-root .settings-modal-header-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.modal-root .settings-modal-title {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--pc-text);
+}
+
+.modal-root .settings-modal-layout {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.modal-root .settings-nav {
+  width: 160px;
+  flex-shrink: 0;
+  padding: 12px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background-color: transparent;
+  overflow-y: auto;
+}
+
+.modal-root .settings-nav-item {
+  width: 100%;
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--pc-muted-2);
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.modal-root .settings-nav-item:hover {
+  color: var(--pc-text);
+  background-color: rgba(0, 0, 0, 0.04);
+}
+
+:root[data-theme="dark"] .modal-root .settings-nav-item:hover {
+  background-color: rgba(255, 255, 255, 0.05);
+}
+
+.modal-root .settings-nav-item.is-active {
+  background-color: #DDE4F0;
+  color: #2D3247;
+}
+
+:root[data-theme="dark"] .modal-root .settings-nav-item.is-active {
+  background-color: #2E354C;
+  color: #E2E6F2;
+}
+
+.modal-root .settings-content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  background-color: #FFFFFF;
+  margin: 0 12px 12px 0;
+  border-radius: var(--pc-radius-lg);
+  padding: 20px 24px;
+  border: 1px solid var(--pc-border);
+}
+
+:root[data-theme="dark"] .modal-root .settings-content {
+  background-color: #272B3E;
+  border-color: #353C52;
+}
+
+.modal-root .settings-section {
+  padding-bottom: 20px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--pc-border);
+  scroll-margin-top: 14px;
+}
+
+.modal-root .settings-section:last-child {
+  border-bottom: none;
+  margin-bottom: 0;
+  padding-bottom: 0;
+}
+
+.modal-root .settings-section h4 {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--pc-accent);
+  margin-bottom: 4px;
+}
+
+.modal-root .settings-description {
+  font-size: 12px;
+  color: var(--pc-muted-2);
+  margin-bottom: 14px;
+}
+
+.modal-root .settings-subtext {
+  font-size: 11px;
+  color: var(--pc-muted);
+}
+
+.modal-root .settings-shortcut-control-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.modal-root .settings-hint-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 8px;
+}
+
+/* Theme Segmented Group */
+.modal-root .theme-segmented-group {
+  display: inline-flex;
+  border: 1px solid var(--pc-border);
+  border-radius: 8px;
+  overflow: hidden;
+  background-color: var(--pc-surface-2);
+  padding: 2px;
+  gap: 2px;
+}
+
+.modal-root .theme-segment-btn {
+  border: none;
+  background: transparent;
+  padding: 6px 18px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--pc-muted-2);
+  cursor: pointer;
+  border-radius: 6px;
+  transition: all 0.15s ease;
+}
+
+.modal-root .theme-segment-btn.is-active {
+  border: 1px solid var(--pc-accent);
+  color: var(--pc-accent);
+  background-color: #FFFFFF;
+}
+
+:root[data-theme="dark"] .modal-root .theme-segment-btn.is-active {
+  background-color: #1E2130;
+}
+
+/* Provider Overrides in Settings */
+.modal-root .provider-override-row {
+  display: grid;
+  grid-template-columns: 140px 1fr;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.modal-root .provider-override-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--pc-text);
+}
+
+.modal-root .provider-override-model-btn {
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+}
+
+/* Popover Model Picker */
+.modal-root .provider-model-popover {
+  position: fixed;
+  background-color: var(--pc-surface);
+  border: 1px solid var(--pc-border);
+  border-radius: 8px;
+  box-shadow: var(--pc-shadow);
+  z-index: 3100;
+  max-height: 280px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.modal-root .provider-model-popover-header {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--pc-border);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.modal-root .provider-model-popover-grid {
+  overflow-y: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.modal-root .provider-model-card {
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+}
+
+.modal-root .provider-model-card:hover {
+  background-color: var(--pc-surface-2);
+}
+
+.modal-root .provider-model-card.is-active {
+  background-color: var(--pc-accent-soft);
+  border-color: var(--pc-accent);
+}
+
+.modal-root .provider-model-card-id {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--pc-text);
+}
+
+.modal-root .provider-model-card-meta {
+  font-size: 10px;
+  color: var(--pc-muted);
+}
+
+/* OpenRouter & Cloud Sync Rows */
+.modal-root .oauth-connect-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.modal-root .manual-key-row {
+  display: flex;
+  gap: 8px;
+}
+
+.modal-root .license-key-row {
+  display: flex;
+  gap: 8px;
+  max-width: 480px;
+}
+
+.modal-root .license-key-row input {
+  flex: 1;
+}
+
+/* History Cleanup Controls */
+.modal-root .settings-history-bulk-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.modal-root .settings-history-bulk-select {
+  min-width: 170px;
+}
+
+/* --------------------------------------------------------------------------
+   4. Onboarding Setup Wizard
+   -------------------------------------------------------------------------- */
+
 .modal-root .onboarding-overlay {
   display: none;
   position: fixed;
   top: 0;
   left: 0;
-  width: 100%;
-  height: 100%;
-  background-color: rgba(0, 0, 0, 0.72);
+  width: 100vw;
+  height: 100vh;
+  background-color: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(2px);
   z-index: 3000;
   align-items: center;
   justify-content: center;
+}
+
+:root[data-theme="dark"] .modal-root .onboarding-overlay {
+  background-color: rgba(0, 0, 0, 0.65);
 }
 
 .modal-root .onboarding-overlay.active {
@@ -75,217 +833,166 @@
 }
 
 .modal-root .onboarding-card {
-  width: 94%;
-  max-width: 640px;
-  max-height: 90vh;
+  width: min(94vw, 560px);
+  max-width: 560px;
+  border-radius: 16px;
+  background-color: #ECEEF2;
+  border: 1px solid var(--pc-border);
+  box-shadow: var(--pc-shadow);
   display: flex;
   flex-direction: column;
-  background-color: var(--pc-surface);
-  border: 1px solid var(--pc-border);
-  border-radius: 12px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
   overflow: hidden;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+:root[data-theme="dark"] .modal-root .onboarding-card {
+  background-color: #1E2130;
+  border-color: #353C52;
 }
 
 .modal-root .onboarding-header {
+  padding: 12px 20px;
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  padding: 14px 20px;
-  border-bottom: 1px solid var(--pc-border);
-  background-color: var(--pc-surface-2);
+  justify-content: space-between;
 }
 
-.modal-root .onboarding-header h3 {
+.modal-root .onboarding-brand {
   font-size: 16px;
-  font-weight: 600;
-  color: var(--pc-text);
-  margin: 0;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 2px;
 }
 
-/* Wizard Steps Bar */
+.modal-root .brand-dark {
+  color: #2D3247;
+}
+
+:root[data-theme="dark"] .modal-root .brand-dark {
+  color: #E2E6F2;
+}
+
+.modal-root .brand-accent {
+  color: var(--pc-accent);
+}
+
+.modal-root .brand-sep {
+  color: #7C8BA6;
+  margin: 0 6px;
+  font-weight: 400;
+}
+
+.modal-root .brand-guide-title {
+  color: #7C8BA6;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/* Bracket Nav Bar */
 .modal-root .onboarding-steps-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 20px;
-  background-color: var(--pc-surface-2);
-  border-bottom: 1px solid var(--pc-border);
-  gap: 6px;
+  padding: 10px 24px;
+  border-top: 1px solid rgba(0, 0, 0, 0.05);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.05);
 }
 
 .modal-root .step-nav-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: none;
-  border: none;
-  padding: 6px 10px;
-  border-radius: 6px;
-  color: var(--pc-muted);
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 500;
-  transition: all 0.2s ease;
-}
-
-.modal-root .step-nav-item .step-num {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background-color: var(--pc-border);
-  color: var(--pc-muted);
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  font-size: 11px;
+  gap: 6px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: #7C8BA6;
+  padding: 4px;
+}
+
+.modal-root .step-bracket-box {
+  font-family: monospace;
   font-weight: 700;
+  color: #7C8BA6;
 }
 
 .modal-root .step-nav-item.active {
-  color: var(--pc-primary-text, #3b82f6);
-  background-color: var(--pc-surface-hover, rgba(59, 130, 246, 0.1));
+  color: #2D3247;
 }
 
-.modal-root .step-nav-item.active .step-num {
-  background-color: #3b82f6;
-  color: #ffffff;
+:root[data-theme="dark"] .modal-root .step-nav-item.active {
+  color: #E2E6F2;
 }
 
-.modal-root .step-nav-item.completed .step-num {
-  background-color: #10b981;
-  color: #ffffff;
+.modal-root .step-nav-item.active .step-bracket-box {
+  color: var(--pc-accent);
 }
 
 .modal-root .step-connector {
   flex: 1;
   height: 1px;
-  background-color: var(--pc-border);
+  background-color: #CBD5E1;
+  margin: 0 8px;
+}
+
+:root[data-theme="dark"] .modal-root .step-connector {
+  background-color: #3A415A;
 }
 
 .modal-root .onboarding-body {
-  padding: 20px;
-  overflow-y: auto;
-  max-height: 60vh;
-  flex: 1;
+  padding: 16px 20px;
 }
 
-/* Step Panes */
 .modal-root .onboarding-step-pane {
   display: none;
-  flex-direction: column;
-  gap: 16px;
 }
 
 .modal-root .onboarding-step-pane.active {
-  display: flex;
+  display: block;
 }
 
-.modal-root .step-pane-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+/* Inner White Step Card */
+.modal-root .onboarding-step-card {
+  background-color: #FFFFFF;
+  border-radius: var(--pc-radius-lg);
+  padding: 24px;
+  border: 1px solid var(--pc-border);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+:root[data-theme="dark"] .modal-root .onboarding-step-card {
+  background-color: #272B3E;
+  border-color: #353C52;
 }
 
 .modal-root .step-pane-title {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--pc-text);
-  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--pc-accent);
+  margin-bottom: 6px;
 }
 
 .modal-root .step-pane-desc {
   font-size: 13px;
-  line-height: 1.5;
   color: var(--pc-muted-2);
-  margin: 0;
+  line-height: 1.45;
+  margin-bottom: 20px;
 }
 
-/* Status Cards & Badges */
-.modal-root .onboarding-status-card {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 16px;
-  background-color: var(--pc-surface-2);
-  border: 1px solid var(--pc-border);
-  border-radius: 8px;
-}
-
-.modal-root .status-label {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--pc-text);
-}
-
-.modal-root .status-badge {
-  padding: 4px 10px;
-  border-radius: 12px;
-  font-size: 12px;
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.modal-root .status-badge.connected {
-  background-color: rgba(16, 185, 129, 0.15);
-  color: #10b981;
-  border: 1px solid rgba(16, 185, 129, 0.3);
-}
-
-.modal-root .status-badge.disconnected {
-  background-color: rgba(245, 158, 11, 0.15);
-  color: #f59e0b;
-  border: 1px solid rgba(245, 158, 11, 0.3);
-}
-
-.modal-root .status-badge.trial {
-  background-color: rgba(59, 130, 246, 0.15);
-  color: #3b82f6;
-  border: 1px solid rgba(59, 130, 246, 0.3);
-}
-
-/* Options & Auth Controls */
-.modal-root .onboarding-auth-options,
-.modal-root .onboarding-license-actions,
-.modal-root .onboarding-action-center {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  align-items: stretch;
-}
-
-.modal-root .auth-option-block,
-.modal-root .license-buy-block,
-.modal-root .onboarding-action-center {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.modal-root .auth-option-block .btn,
-.modal-root .license-buy-block .btn,
-.modal-root .onboarding-action-center .btn {
-  width: auto;
-  max-width: 320px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
+.modal-root .step-action-row {
+  margin-bottom: 16px;
 }
 
 .modal-root .auth-divider {
   display: flex;
   align-items: center;
   text-align: center;
-  margin: 4px 0;
-  color: var(--pc-muted);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.5px;
+  margin: 18px 0;
+  color: #94A3B8;
+  font-size: 12px;
 }
 
 .modal-root .auth-divider::before,
@@ -296,7 +1003,7 @@
 }
 
 .modal-root .auth-divider span {
-  padding: 0 10px;
+  padding: 0 12px;
 }
 
 .modal-root .onboarding-input-group {
@@ -304,1986 +1011,114 @@
   gap: 8px;
 }
 
-.modal-root .onboarding-input-group .input-field {
+.modal-root .onboarding-input-group input {
   flex: 1;
-  padding: 8px 12px;
-  border-radius: 6px;
-  border: 1px solid var(--pc-border);
-  background-color: var(--pc-surface-2);
-  color: var(--pc-text);
-  font-size: 13px;
 }
 
-.modal-root .onboarding-subtext,
-.modal-root .license-note {
-  font-size: 12px;
-  color: var(--pc-muted);
-  margin-top: 4px;
-  line-height: 1.4;
-}
-
-/* Feature Grid for Step 3 */
-.modal-root .feature-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 10px;
-  margin: 4px 0;
-}
-
-.modal-root .feature-card {
-  padding: 10px 14px;
-  background-color: var(--pc-surface-2);
-  border: 1px solid var(--pc-border);
-  border-radius: 8px;
-}
-
-.modal-root .feature-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 4px;
-}
-
-.modal-root .feature-icon {
-  font-size: 16px;
-}
-
-.modal-root .feature-title {
-  font-size: 13px;
-  color: var(--pc-text);
-}
-
-.modal-root .feature-text {
-  font-size: 12px;
-  line-height: 1.4;
-  color: var(--pc-muted-2);
-  margin: 0;
-}
-
-.modal-root .onboarding-tour-launcher {
-  display: flex;
-  justify-content: center;
-  margin-top: 8px;
-}
-
-.modal-root #onboardingStartTourBtn,
-.modal-root .btn-highlight {
-  background: linear-gradient(135deg, #2563eb 0%, #7c3aed 100%) !important;
-  color: #ffffff !important;
-  border: none !important;
-  font-weight: 600 !important;
-  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.4) !important;
-}
-
-.modal-root #onboardingStartTourBtn:hover,
-.modal-root .btn-highlight:hover {
-  background: linear-gradient(135deg, #1d4ed8 0%, #6d28d9 100%) !important;
-  color: #ffffff !important;
-  opacity: 0.95;
-}
-
-/* Footer Controls */
-.modal-root .onboarding-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 14px 20px;
-  border-top: 1px solid var(--pc-border);
-  background-color: var(--pc-surface-2);
-}
-
-.modal-root .onboarding-checkbox {
-  margin: 0;
-  font-size: 12px;
-  color: var(--pc-muted);
-}
-
-.modal-root .onboarding-actions {
-  display: flex;
-  gap: 10px;
-}
-
-.modal-root .modal-content {
-  background-color: var(--pc-surface);
-  border: 1px solid var(--pc-border);
-  border-radius: 8px;
-  width: 90%;
-  max-width: 600px;
-  max-height: 90vh;
-  overflow-y: auto;
-}
-
-.modal-root .catalog-modal-content {
-  max-width: 760px;
-}
-
-.modal-root .catalog-modal-content .modal-header {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  background-color: var(--pc-surface);
-}
-
-.modal-root .modal-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 15px 20px;
-  border-bottom: 1px solid var(--pc-border);
-}
-
-.modal-root .modal-header h3 {
-  font-size: 18px;
-  font-weight: 600;
-}
-
-.modal-root .close-btn {
-  background: none;
-  border: none;
-  font-size: 28px;
-  color: var(--pc-text);
-  cursor: pointer;
-  padding: 0;
-  width: 30px;
-  height: 30px;
-  line-height: 30px;
-  text-align: center;
-  transition: color 0.15s ease, transform 0.15s ease;
-}
-
-.modal-root .close-btn:hover {
-  color: var(--pc-accent);
-  transform: scale(1.15);
-}
-
-.modal-root .modal-body {
-  padding: 20px;
-}
-
-.modal-root .form-group {
-  margin-bottom: 15px;
-}
-
-.modal-root .form-group label {
-  display: block;
-  margin-bottom: 5px;
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.modal-root .form-group input[type="text"],
-.modal-root .form-group textarea,
-.modal-root .form-group select {
-  width: 100%;
-  padding: 8px;
-  background-color: var(--pc-surface-2);
-  border: 1px solid var(--pc-border);
-  border-radius: 4px;
-  color: var(--pc-text);
-  font-size: 13px;
-  font-family: inherit;
-}
-
-.modal-root .catalog-toolbar input[type="text"],
-.modal-root .catalog-toolbar select,
-.modal-root .settings-data-transfer-select,
-.modal-root .settings-history-bulk-select,
-.modal-root .settings-history-bulk-date {
-  padding: 8px 10px;
-  background-color: var(--pc-surface-2);
-  border: 1px solid var(--pc-border);
-  border-radius: 4px;
-  color: var(--pc-text);
-  font-size: 13px;
-}
-
-.modal-root .form-group input:focus,
-.modal-root .form-group textarea:focus,
-.modal-root .form-group select:focus,
-.modal-root .catalog-toolbar input:focus,
-.modal-root .catalog-toolbar select:focus,
-.modal-root .settings-data-transfer-select:focus,
-.modal-root .settings-history-bulk-select:focus,
-.modal-root .settings-history-bulk-date:focus {
-  outline: none;
-  border-color: var(--pc-accent);
-}
-
-.modal-root .form-group small {
-  display: block;
-  margin-top: 5px;
+.modal-root .onboarding-card-subtext {
   font-size: 11px;
-  color: var(--pc-muted-2);
+  color: var(--pc-muted);
+  margin-top: 14px;
 }
 
-.modal-root .template-prompt-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 6px;
-}
-
-.modal-root .template-prompt-header label {
-  margin-bottom: 0;
-}
-
-.modal-root .template-prompt-button-group {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-}
-
-.modal-root .checkbox-label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
-  font-size: 13px;
-  color: var(--pc-text);
-  user-select: none;
-}
-
-.modal-root .checkbox-label input[type="checkbox"] {
-  appearance: none;
-  -webkit-appearance: none;
-  margin: 0;
-  width: 16px;
-  height: 16px;
-  border: 1.5px solid var(--pc-muted);
-  border-radius: 4px;
-  background-color: var(--pc-surface-2);
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.15s ease;
-  position: relative;
-}
-
-.modal-root .checkbox-label input[type="checkbox"]:hover {
-  border-color: var(--pc-accent);
-}
-
-.modal-root .checkbox-label input[type="checkbox"]:checked {
-  border-color: var(--pc-accent);
-  background-color: var(--pc-accent);
-}
-
-.modal-root .checkbox-label input[type="checkbox"]:checked::after {
-  content: '';
-  width: 8px;
-  height: 4px;
-  border-left: 2px solid var(--pc-checkmark);
-  border-bottom: 2px solid var(--pc-checkmark);
-  transform: rotate(-45deg) translateY(-1px);
-}
-
-.modal-root .checkbox-label input[type="checkbox"]:focus-visible {
-  outline: 2px solid var(--pc-accent-soft);
-  outline-offset: 1px;
-}
-
-.modal-root .form-actions {
-  display: flex;
-  gap: 10px;
-  margin-top: 20px;
-  justify-content: flex-end;
-}
-
-.modal-root .catalog-toolbar {
-  display: flex;
-  gap: 10px;
-  margin-bottom: 16px;
-}
-
-.modal-root .catalog-toolbar input {
-  flex: 1;
-}
-
-.modal-root .catalog-toolbar select {
-  min-width: 180px;
-}
-
-.modal-root .catalog-list {
+/* Step 3 Guide Feature List */
+.modal-root .guide-feature-list {
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
 
-.modal-root .catalog-category-title {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--pc-link);
-  text-transform: uppercase;
-  letter-spacing: 0.6px;
-  margin-top: 4px;
-}
-
-.modal-root .catalog-item {
-  border: 1px solid var(--pc-border);
-  border-radius: 6px;
-  background-color: var(--pc-surface-2);
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.modal-root .catalog-item-header {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  align-items: center;
-}
-
-.modal-root .catalog-item-name {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--pc-text);
-}
-
-.modal-root .catalog-item-description {
-  font-size: 12px;
-  color: color-mix(in srgb, var(--pc-text) 70%, var(--pc-bg) 30%);
-}
-
-.modal-root .catalog-item-prompt {
-  font-size: 12px;
-  color: var(--pc-muted-2);
-  white-space: pre-wrap;
-}
-
-.modal-root .catalog-item-actions {
-  display: flex;
-  justify-content: flex-end;
-}
-
-.modal-root .catalog-empty {
-  text-align: center;
-  color: var(--pc-muted-2);
-  padding: 24px 10px;
-}
-
-.modal-root .settings-section {
-  margin-bottom: 20px;
-}
-
-.modal-root .settings-section h4 {
-  font-size: 16px;
-  font-weight: 600;
-  margin-bottom: 10px;
-  color: var(--pc-text);
-}
-
-.modal-root .settings-description {
-  font-size: 13px;
-  color: var(--pc-muted);
-  margin-bottom: 15px;
-}
-
-.modal-root .hotkey-input-container {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-}
-
-.modal-root .hotkey-input-container input {
-  flex: 1;
-  font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
-  font-weight: 600;
-  letter-spacing: 0.5px;
-}
-
-.modal-root .template-hotkey-input-container {
-  margin-bottom: 8px;
-}
-
-.modal-root .template-hotkey-input-container button {
-  min-width: 72px;
-}
-
-.modal-root .hotkey-hint {
-  display: block;
-  margin-top: 5px;
-  font-size: 11px;
-  color: var(--pc-muted-2);
-}
-
-.modal-root .hotkey-status,
-.modal-root .settings-status {
-  padding: 10px;
-  border-radius: 4px;
-  font-size: 12px;
-  margin-bottom: 12px;
-  margin-top: 12px;
-}
-
-.modal-root .hotkey-status {
-  display: none;
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.modal-root .hotkey-status-info,
-.modal-root .settings-status-info {
-  background-color: var(--pc-info-soft);
-  border: 1px solid var(--pc-info);
-  color: color-mix(in srgb, var(--pc-info) 26%, #ffffff 74%);
-}
-
-.modal-root .hotkey-status-success,
-.modal-root .settings-status-success {
-  background-color: var(--pc-success-soft);
-  border: 1px solid var(--pc-success);
-  color: color-mix(in srgb, var(--pc-success) 28%, #ffffff 72%);
-}
-
-.modal-root .hotkey-status-error,
-.modal-root .settings-status-error {
-  background-color: var(--pc-danger-soft);
-  border: 1px solid var(--pc-danger);
-  color: color-mix(in srgb, var(--pc-danger) 25%, #ffffff 75%);
-}
-
-.modal-root .oauth-connect-row {
+.modal-root .guide-feature-row {
   display: flex;
   align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.modal-root .settings-history-bulk-controls {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 130px 130px auto;
   gap: 8px;
-  align-items: center;
-}
-
-.modal-root .settings-data-transfer-controls {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  gap: 8px;
-  align-items: center;
-}
-
-.modal-root .settings-data-transfer-select,
-.modal-root .settings-history-bulk-select,
-.modal-root .settings-history-bulk-date {
-  width: 100%;
-  font-family: inherit;
-}
-
-.modal-root .settings-data-transfer-result {
-  margin-top: 10px;
-  padding: 10px;
-  border: 1px solid var(--pc-border);
-  border-radius: 4px;
-  background-color: var(--pc-bg);
-  color: color-mix(in srgb, var(--pc-text) 82%, #ffffff 18%);
-  font-size: 12px;
-  line-height: 1.45;
-  white-space: pre-wrap;
-  max-height: 220px;
-  overflow-y: auto;
-}
-
-.modal-root .settings-history-bulk-date:disabled {
-  opacity: 0.5;
-}
-
-.modal-root .settings-history-bulk-preview-btn {
-  white-space: nowrap;
-}
-
-.modal-root .settings-history-bulk-confirm-btn {
-  background-color: #8f3434;
-}
-
-.modal-root .settings-history-bulk-confirm-btn:hover {
-  background-color: #ad4545;
-}
-
-.modal-root #settingsModal .settings-modal-content {
-  display: flex;
-  flex-direction: column;
-  width: min(92vw, 700px);
-  max-width: 700px;
-  max-height: 88vh;
-  border-radius: 12px;
-  overflow: hidden;
-}
-
-.modal-root #settingsModal .settings-modal-content,
-.modal-root #settingsModal .modal-header h3,
-.modal-root #settingsModal .settings-nav-item,
-.modal-root #settingsModal .settings-section h4,
-.modal-root #settingsModal .settings-description,
-.modal-root #settingsModal .form-group label,
-.modal-root #settingsModal .form-group small,
-.modal-root #settingsModal .checkbox-label,
-.modal-root #settingsModal .settings-status,
-.modal-root #settingsModal .hotkey-status,
-.modal-root #settingsModal .btn,
-.modal-root #settingsModal .provider-override-label,
-.modal-root #settingsModal .provider-override-model-btn,
-.modal-root #settingsModal .provider-model-popover-header,
-.modal-root #settingsModal .provider-model-card-id,
-.modal-root #settingsModal .provider-model-card-meta {
-  font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
-}
-
-.modal-root #settingsModal .hotkey-input-container input,
-.modal-root #settingsModal #hotkeyInput {
-  font-family: 'JetBrains Mono', 'Consolas', 'Monaco', 'Courier New', monospace;
-}
-
-.modal-root #settingsModal .modal-header {
-  height: 40px;
-  padding: 0 18px;
-  background: var(--pc-surface-2);
-}
-
-.modal-root #settingsModal .modal-header h3 {
   font-size: 13px;
-  font-weight: 600;
-  color: var(--pc-subtle);
 }
 
-.modal-root #settingsModal .modal-header > .close-btn {
-  width: 28px;
-  height: 28px;
-  line-height: 28px;
-  font-size: 20px;
-  border-radius: 5px;
-  color: var(--pc-muted-2);
-}
-
-.modal-root #settingsModal .modal-header > .close-btn:hover {
-  color: var(--pc-text);
-  background: var(--pc-surface);
-}
-
-.modal-root #settingsModal .settings-modal-layout {
-  display: flex;
-  flex: 1;
-  min-height: 0;
-  padding: 0;
-  overflow: hidden;
-}
-
-.modal-root #settingsModal .settings-nav {
-  width: 186px;
-  flex-shrink: 0;
-  overflow-y: auto;
-  padding: 8px;
-  border-right: 1px solid var(--pc-border);
-  background: var(--pc-surface-2);
-}
-
-.modal-root #settingsModal .settings-nav-item {
-  width: 100%;
-  margin-bottom: 2px;
-  padding: 7px 10px;
-  border: none;
-  border-left: 2px solid transparent;
-  border-radius: 5px;
-  text-align: left;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--pc-subtle);
-  cursor: pointer;
-  background: transparent;
-  transition: background-color 0.12s ease;
-}
-
-.modal-root #settingsModal .settings-nav-item:hover {
-  background: var(--pc-surface);
-  color: var(--pc-text);
-}
-
-.modal-root #settingsModal .settings-nav-item.is-active {
-  background: var(--pc-accent-soft);
-  color: var(--pc-accent);
-  border-left-color: var(--pc-accent);
-}
-
-.modal-root #settingsModal .settings-content {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 20px;
-}
-
-.modal-root #settingsModal .settings-section {
-  margin-bottom: 24px;
-  scroll-margin-top: 12px;
-}
-
-.modal-root #settingsModal .settings-section h4 {
-  margin-bottom: 4px;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.modal-root #settingsModal .settings-description {
-  margin-bottom: 14px;
-  font-size: 11px;
-  color: var(--pc-muted-2);
-}
-
-.modal-root #settingsModal .form-group {
-  margin-bottom: 14px;
-}
-
-.modal-root #settingsModal .form-group label {
-  margin-bottom: 6px;
-  font-size: 11px;
-  color: var(--pc-subtle);
-}
-
-.modal-root #settingsModal .form-group input[type="text"],
-.modal-root #settingsModal .form-group textarea,
-.modal-root #settingsModal .form-group select,
-.modal-root #settingsModal .settings-data-transfer-select,
-.modal-root #settingsModal .settings-history-bulk-select,
-.modal-root #settingsModal .settings-history-bulk-date {
-  padding: 8px 12px;
-  border-radius: 6px;
-  font-size: 12px;
-  background: var(--pc-bg);
-  border-color: var(--pc-border);
-}
-
-.modal-root #settingsModal .form-group small {
-  margin-top: 4px;
-  font-size: 10px;
-}
-
-.modal-root #settingsModal .hotkey-input-container {
-  gap: 8px;
-}
-
-.modal-root #settingsModal .hotkey-input-container input {
-  font-size: 12px;
-}
-
-.modal-root #settingsModal .btn {
-  padding: 8px 14px;
-  border-radius: 6px;
-  font-size: 11px;
-  font-weight: 600;
-  border: 1px solid #3a3d57;
-  background: #23263b;
-  color: #cdd6f4;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
-}
-
-.modal-root #settingsModal .btn:hover {
-  background: #2a2f49;
-  border-color: #89b4fa;
-  color: #e5edff;
-}
-
-.modal-root #settingsModal .btn-primary {
-  background: #89b4fa;
-  border-color: #89b4fa;
-  color: #0f172a;
-}
-
-.modal-root #settingsModal .btn-primary:hover {
-  background: #9ec1fb;
-  border-color: #9ec1fb;
-  color: #0f172a;
-}
-
-.modal-root #settingsModal .btn-secondary {
-  background: #23263b;
-  border-color: #3a3d57;
-  color: #b8bfd9;
-}
-
-.modal-root #settingsModal .checkbox-label {
-  gap: 6px;
-  font-size: 12px;
-}
-
-.modal-root #settingsModal .hotkey-status,
-.modal-root #settingsModal .settings-status {
-  border-radius: 6px;
-  font-size: 11px;
-}
-
-.modal-root #settingsModal .form-actions {
-  margin-top: 12px;
-  justify-content: flex-start;
-}
-
-.modal-root #settingsModal .settings-history-bulk-controls {
-  grid-template-columns: minmax(0, 1fr) 128px 128px auto;
-}
-
-.modal-root #settingsModal .settings-data-transfer-controls {
-  grid-template-columns: minmax(0, 1fr) auto auto;
-}
-
-:root[data-theme="dark"] .modal-root #settingsModal .settings-modal-content {
-  background: #252536;
-  border-color: #313244;
-}
-
-:root[data-theme="dark"] .modal-root #settingsModal .modal-header,
-:root[data-theme="dark"] .modal-root #settingsModal .settings-nav {
-  background: #181825;
-}
-
-:root[data-theme="dark"] .modal-root #settingsModal .settings-content {
-  background: #252536;
-}
-
-:root[data-theme="dark"] .modal-root #settingsModal .settings-nav-item:hover {
-  background: #2a2a3d;
-}
-
-:root[data-theme="dark"] .modal-root #settingsModal .form-group input[type="text"],
-:root[data-theme="dark"] .modal-root #settingsModal .form-group textarea,
-:root[data-theme="dark"] .modal-root #settingsModal .form-group select,
-:root[data-theme="dark"] .modal-root #settingsModal .settings-data-transfer-select,
-:root[data-theme="dark"] .modal-root #settingsModal .settings-history-bulk-select,
-:root[data-theme="dark"] .modal-root #settingsModal .settings-history-bulk-date {
-  background: #1e1e2e;
-}
-
-:root:not([data-theme="dark"]) .modal-root #settingsModal .settings-modal-content {
-  background: #ffffff;
-  border-color: #e2e4ea;
-}
-
-:root:not([data-theme="dark"]) .modal-root #settingsModal .modal-header,
-:root:not([data-theme="dark"]) .modal-root #settingsModal .settings-nav {
-  background: #f7f8fb;
-}
-
-:root:not([data-theme="dark"]) .modal-root #settingsModal .settings-content {
-  background: #fbfcff;
-}
-
-:root:not([data-theme="dark"]) .modal-root #settingsModal .settings-nav-item:hover {
-  background: #f0f1f5;
-}
-
-:root:not([data-theme="dark"]) .modal-root #settingsModal .btn {
-  background: #f1f4fb;
-  border-color: #d8deea;
-  color: #1f2937;
-  box-shadow: inset 0 1px 0 #ffffff;
-}
-
-:root:not([data-theme="dark"]) .modal-root #settingsModal .btn:hover {
-  background: #e8eefb;
-  border-color: #2563eb;
-  color: #0f172a;
-}
-
-:root:not([data-theme="dark"]) .modal-root #settingsModal .btn-primary {
-  background: #2563eb;
-  border-color: #2563eb;
-  color: #ffffff;
-}
-
-:root:not([data-theme="dark"]) .modal-root #settingsModal .btn-primary:hover {
-  background: #1d4ed8;
-  border-color: #1d4ed8;
-  color: #ffffff;
-}
-
-:root:not([data-theme="dark"]) .modal-root #settingsModal .btn-secondary {
-  background: #f1f4fb;
-  border-color: #d8deea;
-  color: #334155;
-}
-
-:root:not([data-theme="dark"]) .modal-root #settingsModal .form-group input[type="text"],
-:root:not([data-theme="dark"]) .modal-root #settingsModal .form-group textarea,
-:root:not([data-theme="dark"]) .modal-root #settingsModal .form-group select,
-:root:not([data-theme="dark"]) .modal-root #settingsModal .settings-data-transfer-select,
-:root:not([data-theme="dark"]) .modal-root #settingsModal .settings-history-bulk-select,
-:root:not([data-theme="dark"]) .modal-root #settingsModal .settings-history-bulk-date {
-  background: #f5f7fb;
-}
-
-.modal-root #settingsModal #connectOpenrouterOAuthBtn {
-  color: #a6e3a1;
-  background: rgba(166, 227, 161, 0.1);
-  border-color: #a6e3a1;
-}
-
-.modal-root #settingsModal #connectOpenrouterOAuthBtn:hover {
-  color: #a6e3a1;
-  background: rgba(166, 227, 161, 0.16);
-  border-color: #a6e3a1;
-}
-
-:root:not([data-theme="dark"]) .modal-root #settingsModal #connectOpenrouterOAuthBtn {
-  color: #15803d;
-  background: rgba(22, 163, 74, 0.08);
-  border-color: #16a34a;
-}
-
-:root:not([data-theme="dark"]) .modal-root #settingsModal #connectOpenrouterOAuthBtn:hover {
-  color: #15803d;
-  background: rgba(22, 163, 74, 0.12);
-  border-color: #16a34a;
-}
-
-.modal-root #settingsModal .settings-status-success {
-  color: #a6e3a1;
-  border-color: #a6e3a1;
-  background: rgba(166, 227, 161, 0.1);
-}
-
-:root:not([data-theme="dark"]) .modal-root #settingsModal .settings-status-success {
-  color: #15803d;
-  border-color: #16a34a;
-  background: rgba(22, 163, 74, 0.08);
-}
-
-.modal-root #settingsModal .provider-model-popover {
-  background: #252536;
-  border-color: #313244;
-}
-
-.modal-root #settingsModal .provider-model-popover-header {
-  background: #181825;
-}
-
-.modal-root #settingsModal .provider-model-card {
-  background: #1e1e2e;
-}
-
-:root:not([data-theme="dark"]) .modal-root #settingsModal .provider-model-popover {
-  background: #ffffff;
-  border-color: #e2e4ea;
-}
-
-:root:not([data-theme="dark"]) .modal-root #settingsModal .provider-model-popover-header {
-  background: #f7f8fb;
-}
-
-:root:not([data-theme="dark"]) .modal-root #settingsModal .provider-model-card {
-  background: #f5f7fb;
-}
-
-.modal-root .provider-overrides-container {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.modal-root .provider-override-row {
-  display: grid;
-  grid-template-columns: 140px 1fr;
-  gap: 10px;
-  align-items: center;
-}
-
-.modal-root .provider-override-label {
-  font-size: 13px;
-  color: var(--pc-text);
-}
-
-.modal-root .provider-override-model-btn {
-  width: 100%;
-  text-align: left;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.modal-root .provider-model-card-automatic {
-  border-style: dashed;
-}
-
-.modal-root .provider-model-popover {
-  position: fixed;
-  min-width: 540px;
-  max-width: 720px;
-  max-height: 420px;
-  overflow: hidden;
-  background-color: var(--pc-surface);
-  border: 1px solid var(--pc-border);
-  border-radius: 8px;
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
-  z-index: 4000;
-}
-
-.modal-root .provider-model-popover-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--pc-border);
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.modal-root .provider-model-popover-close {
-  width: 22px;
-  height: 22px;
-  line-height: 22px;
-  font-size: 20px;
-}
-
-.modal-root .provider-model-popover-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  padding: 12px;
-  max-height: 360px;
-  overflow-y: auto;
-}
-
-.modal-root .provider-model-card {
-  border: 1px solid var(--pc-border);
-  border-radius: 6px;
-  background: var(--pc-surface-2);
-  color: var(--pc-text);
-  text-align: left;
-  padding: 9px;
-  cursor: pointer;
-  min-height: 70px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.modal-root .provider-model-card:hover {
-  border-color: var(--pc-accent);
-}
-
-.modal-root .provider-model-card.is-active {
-  border-color: var(--pc-accent);
-  background: var(--pc-accent-soft);
-}
-
-.modal-root .provider-model-card-id {
-  font-size: 11px;
-  color: var(--pc-text);
-  line-height: 1.35;
-  word-break: break-word;
-}
-
-.modal-root .provider-model-card-meta {
-  font-size: 10px;
-  color: var(--pc-subtle);
-}
-
-.modal-root .btn {
-  border: 1px solid var(--pc-border);
-  background: var(--pc-surface-2);
-  color: var(--pc-text);
-  border-radius: var(--pc-radius-md);
-  padding: 9px 14px;
-  cursor: pointer;
-  font-size: 13px;
-  font-weight: 500;
+.modal-root .guide-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-}
-
-.modal-root .btn:hover {
-  border-color: var(--pc-accent);
-}
-
-.modal-root .btn-primary {
-  background: var(--pc-accent);
-  color: var(--pc-btn-primary-text);
-  border-color: var(--pc-accent);
-}
-
-.modal-root .btn-primary:hover {
-  background: var(--pc-btn-primary-hover-bg);
-  border-color: var(--pc-btn-primary-hover-bg);
-  color: var(--pc-btn-primary-text);
-}
-
-.modal-root .btn-secondary {
-  background: var(--pc-surface);
-  border-color: var(--pc-border);
-}
-
-.modal-root .btn-secondary:hover {
-  background: var(--pc-surface-2);
-}
-
-.modal-root .btn-small {
-  padding: 6px 10px;
-  font-size: 12px;
-}
-
-.modal-root .btn-insert-placeholder {
-  padding: 6px 10px;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 600;
-  line-height: 1;
-}
-
-.modal-root .btn-insert-placeholder-icon {
-  font-weight: 900;
-  font-size: 16px;
-  line-height: 1;
-}
-
-.modal-root .btn-insert-placeholder-text {
-  font-size: 12px;
-}
-
-.modal-root #cancelOpenrouterOAuthBtn {
-  display: none;
-}
-
-.modal-root .btn.recording {
-  background-color: var(--pc-danger);
-  animation: pulse 1.5s infinite;
-}
-
-.modal-root .btn.recording:hover {
-  background-color: #b71c1c;
-}
-
-.modal-root .notification {
-  position: fixed;
-  top: 20px;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 12px 20px;
-  background-color: #252536;
-  border: 1px solid #313244;
-  color: #cdd6f4;
-  border-radius: 6px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
-  z-index: 2000;
-  display: flex;
-  align-items: center;
-  gap: 15px;
-  max-width: 500px;
-  animation: slideDown 0.3s ease-out;
-}
-
-.modal-root .notification-error {
-  background-color: #7f1d1d;
-  border-color: #991b1b;
-  color: #fee2e2;
-}
-
-.modal-root .notification-info {
-  background-color: #1e3a8a;
-  border-color: #1d4ed8;
-  color: #dbeafe;
-}
-
-.modal-root .notification-success {
-  background-color: #14532d;
-  border-color: #166534;
-  color: #dcfce7;
-}
-
-.modal-root .notification span {
-  flex: 1;
-  font-size: 13px;
-  color: inherit;
-}
-
-.modal-root .notification-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.modal-root .notification-action-btn {
-  border: 1px solid currentColor;
-  background: rgba(255, 255, 255, 0.08);
-  color: inherit;
-  border-radius: 4px;
-  font-size: 12px;
-  padding: 4px 8px;
-  cursor: pointer;
-}
-
-.modal-root .notification-close {
-  background: none;
-  border: none;
-  color: inherit;
-  font-size: 18px;
-  cursor: pointer;
-  padding: 0;
   width: 24px;
-  height: 24px;
+}
+
+.modal-root .guide-label {
+  font-weight: 700;
+  color: var(--pc-text);
+  white-space: nowrap;
+}
+
+.modal-root .guide-divider {
+  color: #CBD5E1;
+  font-weight: 300;
+  margin: 0 2px;
+}
+
+.modal-root .guide-desc {
+  color: var(--pc-muted-2);
+}
+
+/* Step 4 Cart Note Row */
+.modal-root .cart-note-row {
   display: flex;
   align-items: center;
-  justify-content: center;
-  border-radius: 3px;
-  transition: background-color 0.2s;
-}
-
-.modal-root .notification-close:hover {
-  background-color: rgba(255, 255, 255, 0.1);
-}
-
-:root:not([data-theme="dark"]) .modal-root .modal-content,
-:root:not([data-theme="dark"]) .modal-root .catalog-modal-content .modal-header,
-:root:not([data-theme="dark"]) .modal-root .onboarding-card,
-:root:not([data-theme="dark"]) .modal-root .provider-model-popover {
-  background-color: #ffffff;
-}
-
-:root:not([data-theme="dark"]) .modal-root .notification {
-  background-color: #ffffff;
-  border-color: #d1d5db;
-  color: #111827;
-}
-
-:root:not([data-theme="dark"]) .modal-root .notification-info {
-  background-color: #dbeafe;
-  border-color: #60a5fa;
-  color: #1e3a8a;
-}
-
-:root:not([data-theme="dark"]) .modal-root .notification-success {
-  background-color: #dcfce7;
-  border-color: #4ade80;
-  color: #14532d;
-}
-
-:root:not([data-theme="dark"]) .modal-root .notification-error {
-  background-color: #fee2e2;
-  border-color: #f87171;
-  color: #7f1d1d;
-}
-
-:root:not([data-theme="dark"]) .modal-root .modal-body,
-:root:not([data-theme="dark"]) .modal-root .onboarding-body {
-  background-color: #ffffff;
-}
-
-.modal-root #templateModal .modal-content,
-.modal-root #catalogModal .modal-content,
-.modal-root #templateModal .modal-header h3,
-.modal-root #catalogModal .modal-header h3,
-.modal-root #templateModal .form-group label,
-.modal-root #catalogModal .catalog-toolbar input,
-.modal-root #catalogModal .catalog-toolbar select,
-.modal-root #catalogModal .catalog-category-title,
-.modal-root #catalogModal .catalog-item-name,
-.modal-root #catalogModal .catalog-item-description,
-.modal-root #catalogModal .catalog-item-prompt,
-.modal-root #catalogModal .catalog-empty,
-.modal-root #templateModal .checkbox-label,
-.modal-root #templateModal .hotkey-status,
-.modal-root #templateModal .btn,
-.modal-root #catalogModal .btn {
-  font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
-}
-
-.modal-root #catalogModal,
-.modal-root #catalogModal * {
-  font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
-}
-
-.modal-root #templateModal #templatePrompt,
-.modal-root #templateModal #templateHotkeyInput {
-  font-family: 'JetBrains Mono', 'Consolas', 'Monaco', 'Courier New', monospace;
-}
-
-.modal-root #templateModal .modal-content {
-  width: min(92vw, 640px);
-  max-width: 640px;
-  max-height: 90vh;
-  border-radius: 12px;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  background: #252536;
-  border-color: #313244;
-}
-
-.modal-root #templateModal .modal-header {
-  height: 40px;
-  padding: 0 18px;
-  background: #181825;
-}
-
-.modal-root #templateModal .modal-header h3 {
-  font-size: 13px;
-  font-weight: 600;
-  color: #7f849c;
-}
-
-.modal-root #templateModal .close-btn {
-  width: 28px;
-  height: 28px;
-  line-height: 28px;
-  font-size: 20px;
-  border-radius: 5px;
-  color: #585b70;
-}
-
-.modal-root #templateModal .close-btn:hover {
-  color: #cdd6f4;
-  background: #2a2a3d;
-}
-
-.modal-root #templateModal .modal-body {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 20px;
-  background: #252536;
-}
-
-.modal-root #templateModal .form-group {
+  gap: 8px;
+  font-size: 12px;
+  color: #7C8BA6;
   margin-bottom: 16px;
 }
 
-.modal-root #templateModal .form-group label {
-  margin-bottom: 6px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: #7f849c;
-}
-
-.modal-root #templateModal .form-group input[type="text"],
-.modal-root #templateModal .form-group textarea,
-.modal-root #templateModal .form-group select {
-  padding: 9px 12px;
-  font-size: 12px;
-  border-radius: 6px;
-  background: #1e1e2e;
-  color: #cdd6f4;
-  border-color: #313244;
-}
-
-.modal-root #templateModal .form-group input[type="text"]::placeholder,
-.modal-root #templateModal .form-group textarea::placeholder {
-  color: #7f849c;
-  opacity: 1;
-}
-
-.modal-root #templateModal .form-group input[type="text"]:focus,
-.modal-root #templateModal .form-group textarea:focus,
-.modal-root #templateModal .form-group select:focus {
-  border-color: #89b4fa;
-}
-
-.modal-root #templateModal .form-group small {
-  margin-top: 4px;
-  font-size: 10px;
-  color: #585b70;
-}
-
-.modal-root #templateModal #templatePrompt {
-  min-height: 120px;
-  line-height: 1.6;
-  font-size: 11px;
-}
-
-.modal-root #templateModal .template-prompt-button-group {
-  gap: 6px;
-}
-
-.modal-root #templateModal .btn-insert-placeholder {
-  padding: 4px 10px;
-  border-radius: 4px;
-  font-size: 10px;
-  font-weight: 600;
-  background: #1e1e2e;
-  border-color: #313244;
-  color: #7f849c;
-}
-
-.modal-root #templateModal .btn-insert-placeholder:hover {
-  border-color: #89b4fa;
-  color: #89b4fa;
-  background: #252536;
-}
-
-.modal-root #templateModal .btn-insert-placeholder-icon {
-  font-size: 13px;
-}
-
-.modal-root #templateModal .hotkey-input-container {
-  gap: 8px;
-}
-
-.modal-root #templateModal .template-hotkey-group {
-  margin-bottom: 14px;
-}
-
-.modal-root #templateModal .template-features-group {
-  margin-bottom: 0;
-}
-
-.modal-root #templateModal .template-hotkey-input-container {
-  margin-bottom: 0;
-  gap: 8px;
-  padding: 8px;
-  border: 1px solid #313244;
-  border-radius: 8px;
-  background: #252536;
-  align-items: center;
-}
-
-.modal-root #templateModal #templateHotkeyInput {
-  min-height: 34px;
-  padding: 0 6px;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  box-shadow: none;
-}
-
-.modal-root #templateModal #templateHotkeyInput:focus {
-  border: none;
-  box-shadow: none;
-}
-
-.modal-root #templateModal .hotkey-input-container input {
-  min-height: 36px;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.25px;
-  background: #1e1e2e;
-}
-
-.modal-root #templateModal .template-hotkey-input-container button {
-  min-width: 72px;
-  min-height: 32px;
-  padding: 6px 12px;
-  font-size: 11px;
-  font-weight: 500;
-}
-
-.modal-root #templateModal .hotkey-status {
-  margin-top: 8px;
-  margin-bottom: 0;
-  border-radius: 6px;
-  font-size: 11px;
-}
-
-.modal-root #templateModal .form-group .checkbox-label {
+/* Onboarding Footer Controls */
+.modal-root .onboarding-footer {
+  padding: 12px 24px 16px;
   display: flex;
   align-items: center;
-  gap: 9px;
-  margin-top: 10px;
-  font-size: 12px;
-  line-height: 1.35;
-  font-weight: 500;
-  color: #cdd6f4;
-  text-transform: none;
-  letter-spacing: 0;
+  justify-content: flex-end;
 }
 
-.modal-root #templateModal .form-group .checkbox-label input[type="checkbox"] {
-  appearance: none;
-  -webkit-appearance: none;
-  margin-right: 0;
-  margin-top: 0;
-  width: 15px;
-  height: 15px;
-  min-width: 15px;
-  display: inline-flex;
+.modal-root .onboarding-actions-nav {
+  display: flex;
   align-items: center;
-  justify-content: center;
-  vertical-align: middle;
-  border: 1px solid #7f849c;
-  border-radius: 4px;
-  background: #252536;
+  gap: 16px;
+}
+
+.modal-root .btn-text {
+  background: none;
+  border: none;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
   cursor: pointer;
+  padding: 4px 8px;
+  transition: all 0.12s ease;
 }
 
-.modal-root #templateModal .form-group .checkbox-label input[type="checkbox"]:checked {
-  border-color: #89b4fa;
-  background: #89b4fa;
+.modal-root .btn-text-nav {
+  color: #7C8BA6;
 }
 
-.modal-root #templateModal .form-group .checkbox-label input[type="checkbox"]:checked::after {
-  content: '';
-  width: 7px;
-  height: 4px;
-  border-left: 2px solid #181825;
-  border-bottom: 2px solid #181825;
-  transform: rotate(-45deg) translateY(-1px);
+.modal-root .btn-text-nav:hover:not(:disabled) {
+  color: var(--pc-text);
 }
 
-.modal-root #templateModal .form-group .checkbox-label input[type="checkbox"]:focus-visible {
-  outline: 2px solid rgba(137, 180, 250, 0.35);
-  outline-offset: 1px;
+.modal-root .btn-text-nav:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
-.modal-root #templateModal .form-actions {
-  margin-top: 20px;
-  padding-top: 16px;
-  border-top: 1px solid #313244;
-  gap: 8px;
-}
-
-.modal-root #templateModal .btn {
-  padding: 9px 16px;
-  border-radius: 6px;
-  font-size: 12px;
-  font-weight: 500;
-  background: #1e1e2e;
-  border-color: #313244;
-  color: #7f849c;
-}
-
-.modal-root #templateModal .btn:hover {
-  border-color: #89b4fa;
-  color: #89b4fa;
-  background: #252536;
-}
-
-.modal-root #templateModal .btn-primary {
-  background: #89b4fa;
-  border-color: #89b4fa;
-  color: #181825;
-}
-
-.modal-root #templateModal .btn-primary:hover {
-  background: #9ec1fb;
-  border-color: #9ec1fb;
-  color: #181825;
-}
-
-.modal-root #templateModal .form-actions .btn {
-  min-height: 40px;
-  min-width: 100px;
-  padding: 9px 16px;
-  border-radius: 10px;
-  font-size: 12px;
-}
-
-.modal-root #templateModal .btn.recording {
-  background: #f38ba8;
-  border-color: #f38ba8;
-  color: #181825;
-}
-
-.modal-root #catalogModal .catalog-modal-content {
-  width: min(92vw, 720px);
-  max-width: 720px;
-  max-height: 88vh;
-  border-radius: 12px;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  background: #252536;
-  border-color: #313244;
-}
-
-.modal-root #catalogModal .modal-header {
-  height: 40px;
-  padding: 0 18px;
-  background: #181825;
-  flex-shrink: 0;
-}
-
-.modal-root #catalogModal .modal-header h3 {
-  font-size: 13px;
-  font-weight: 600;
-  color: #7f849c;
-}
-
-.modal-root #catalogModal .close-btn {
-  width: 28px;
-  height: 28px;
-  line-height: 28px;
-  font-size: 20px;
-  border-radius: 5px;
-  color: #585b70;
-}
-
-.modal-root #catalogModal .close-btn:hover {
-  color: #cdd6f4;
-  background: #2a2a3d;
-}
-
-.modal-root #catalogModal .modal-body {
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  padding: 0;
-  background: #252536;
-}
-
-.modal-root #catalogModal .catalog-toolbar {
-  flex-shrink: 0;
-  gap: 8px;
-  padding: 12px 18px;
-  margin-bottom: 0;
-  border-bottom: 1px solid #313244;
-}
-
-.modal-root #catalogModal .catalog-toolbar input[type="text"],
-.modal-root #catalogModal .catalog-toolbar select {
-  padding: 7px 12px;
-  border-radius: 6px;
-  font-size: 12px;
-  color: #cdd6f4;
-  background: #1e1e2e;
-  border-color: #313244;
-}
-
-.modal-root #catalogModal .catalog-toolbar input::placeholder {
-  color: #585b70;
-}
-
-.modal-root #catalogModal .catalog-toolbar input:focus,
-.modal-root #catalogModal .catalog-toolbar select:focus {
-  border-color: #89b4fa;
-}
-
-.modal-root #catalogModal .catalog-toolbar select {
-  min-width: 160px;
-  appearance: auto;
-}
-
-.modal-root #catalogModal .catalog-list {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 12px 18px 16px;
-  gap: 8px;
-  background: #252536;
-}
-
-.modal-root #catalogModal .catalog-category-title {
-  margin-top: 4px;
-  margin-bottom: 6px;
-  font-size: 10px;
+.modal-root .btn-text-accent {
+  color: var(--pc-accent);
   font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: #585b70;
 }
 
-.modal-root #catalogModal .catalog-item {
-  border-radius: 8px;
-  gap: 7px;
-  padding: 12px 16px;
-  background: #1e1e2e;
-  border-color: #313244;
+.modal-root .btn-text-accent:hover {
+  color: var(--pc-accent-hover);
 }
 
-.modal-root #catalogModal .catalog-item:hover {
-  border-color: #89b4fa;
-  background: #2a2a3d;
-}
+/* --------------------------------------------------------------------------
+   5. Guided UI Tour Spotlight & Popover Card
+   -------------------------------------------------------------------------- */
 
-.modal-root #catalogModal .catalog-item-name {
-  font-size: 13px;
-  font-weight: 600;
-  color: #cdd6f4;
-}
-
-.modal-root #catalogModal .catalog-item-preview {
-  font-size: 11px;
-  color: #7f849c;
-  line-height: 1.5;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.modal-root #catalogModal .catalog-item-prompt {
-  font-size: 11px;
-  color: #585b70;
-}
-
-.modal-root #catalogModal .catalog-item-actions {
-  margin-top: 0;
-  flex-shrink: 0;
-}
-
-.modal-root #catalogModal .catalog-item-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 2px;
-}
-
-.modal-root #catalogModal .catalog-tag {
-  display: inline-flex;
-  align-items: center;
-  min-height: 21px;
-  padding: 2px 7px;
-  border-radius: 4px;
-  border: 1px solid #313244;
-  background: #252536;
-  color: #585b70;
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.modal-root #catalogModal .catalog-tag.active {
-  border-color: #4f67a4;
-  background: rgba(137, 180, 250, 0.12);
-  color: #8bb8ff;
-}
-
-.modal-root #catalogModal .btn {
-  padding: 6px 12px;
-  border-radius: 8px;
-  font-size: 11px;
-  font-weight: 600;
-  color: #181825;
-  background: #89b4fa;
-  border-color: #89b4fa;
-}
-
-.modal-root #catalogModal .btn:hover {
-  color: #181825;
-  background: #9ec1fb;
-  border-color: #9ec1fb;
-}
-
-.modal-root #catalogModal .btn-installed {
-  background: #89b4fa;
-  border-color: #89b4fa;
-  color: #181825;
-  cursor: default;
-  opacity: 1;
-}
-
-.modal-root #catalogModal .btn-installed:hover {
-  background: #89b4fa;
-  border-color: #89b4fa;
-  color: #181825;
-}
-
-.modal-root #catalogModal .catalog-empty {
-  font-size: 12px;
-  color: #585b70;
-  padding: 24px 8px;
-}
-
-.modal-root #catalogModal .catalog-installed-label {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 28px;
-  padding: 5px 12px;
-  border: 1px solid #a6e3a1;
-  border-radius: 8px;
-  background: rgba(166, 227, 161, 0.12);
-  color: #a6e3a1;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1;
-}
-
-:root:not([data-theme="dark"]) .modal-root #templateModal .modal-content {
-  background: #ffffff;
-  border-color: #e2e4ea;
-}
-
-:root:not([data-theme="dark"]) .modal-root #templateModal .modal-header {
-  background: #f7f8fb;
-}
-
-:root:not([data-theme="dark"]) .modal-root #templateModal .modal-header h3 {
-  color: #5f6b7a;
-}
-
-:root:not([data-theme="dark"]) .modal-root #templateModal .close-btn {
-  color: #8c95a4;
-}
-
-:root:not([data-theme="dark"]) .modal-root #templateModal .close-btn:hover {
-  color: #1a1a2e;
-  background: #f0f1f5;
-}
-
-:root:not([data-theme="dark"]) .modal-root #templateModal .modal-body {
-  background: #ffffff;
-}
-
-:root:not([data-theme="dark"]) .modal-root #templateModal .form-group label {
-  color: #5f6b7a;
-}
-
-:root:not([data-theme="dark"]) .modal-root #templateModal .form-group input[type="text"],
-:root:not([data-theme="dark"]) .modal-root #templateModal .form-group textarea,
-:root:not([data-theme="dark"]) .modal-root #templateModal .form-group select,
-:root:not([data-theme="dark"]) .modal-root #templateModal .hotkey-input-container input {
-  background: #f5f7fb;
-  color: #1a1a2e;
-  border-color: #e2e4ea;
-}
-
-:root:not([data-theme="dark"]) .modal-root #templateModal .form-group input[type="text"]::placeholder,
-:root:not([data-theme="dark"]) .modal-root #templateModal .form-group textarea::placeholder {
-  color: #5f6b7a;
-}
-
-:root:not([data-theme="dark"]) .modal-root #templateModal .form-group small {
-  color: #8c95a4;
-}
-
-:root:not([data-theme="dark"]) .modal-root #templateModal .btn-insert-placeholder,
-:root:not([data-theme="dark"]) .modal-root #templateModal .btn {
-  background: #f5f7fb;
-  border-color: #e2e4ea;
-  color: #5f6b7a;
-}
-
-:root:not([data-theme="dark"]) .modal-root #templateModal .btn-insert-placeholder:hover,
-:root:not([data-theme="dark"]) .modal-root #templateModal .btn:hover {
-  color: #2563eb;
-  border-color: #2563eb;
-  background: #f0f4ff;
-}
-
-:root:not([data-theme="dark"]) .modal-root #templateModal .btn-primary {
-  background: #2563eb;
-  border-color: #2563eb;
-  color: #ffffff;
-}
-
-:root:not([data-theme="dark"]) .modal-root #templateModal .btn-primary:hover {
-  background: #1d4ed8;
-  border-color: #1d4ed8;
-  color: #ffffff;
-}
-
-:root:not([data-theme="dark"]) .modal-root #templateModal .btn.recording {
-  background: #dc2626;
-  border-color: #dc2626;
-  color: #ffffff;
-}
-
-:root:not([data-theme="dark"]) .modal-root #templateModal .template-hotkey-input-container {
-  border-color: #e2e4ea;
-  background: #f7f8fb;
-}
-
-:root:not([data-theme="dark"]) .modal-root #templateModal #templateHotkeyInput {
-  background: transparent;
-}
-
-:root:not([data-theme="dark"]) .modal-root #templateModal .form-group .checkbox-label {
-  color: #1a1a2e;
-}
-
-:root:not([data-theme="dark"]) .modal-root #templateModal .form-group .checkbox-label input[type="checkbox"] {
-  border-color: #5f6b7a;
-  background: #ffffff;
-}
-
-:root:not([data-theme="dark"]) .modal-root #templateModal .form-group .checkbox-label input[type="checkbox"]:checked {
-  border-color: #2563eb;
-  background: #2563eb;
-}
-
-:root:not([data-theme="dark"]) .modal-root #templateModal .form-group .checkbox-label input[type="checkbox"]:checked::after {
-  border-left-color: #ffffff;
-  border-bottom-color: #ffffff;
-}
-
-:root:not([data-theme="dark"]) .modal-root #templateModal .form-actions {
-  border-top-color: #e2e4ea;
-}
-
-:root:not([data-theme="dark"]) .modal-root #catalogModal .catalog-modal-content {
-  background: #ffffff;
-  border-color: #e2e4ea;
-}
-
-:root:not([data-theme="dark"]) .modal-root #catalogModal .modal-header {
-  background: #f7f8fb;
-}
-
-:root:not([data-theme="dark"]) .modal-root #catalogModal .modal-header h3 {
-  color: #5f6b7a;
-}
-
-:root:not([data-theme="dark"]) .modal-root #catalogModal .close-btn {
-  color: #8c95a4;
-}
-
-:root:not([data-theme="dark"]) .modal-root #catalogModal .close-btn:hover {
-  color: #1a1a2e;
-  background: #f0f1f5;
-}
-
-:root:not([data-theme="dark"]) .modal-root #catalogModal .modal-body,
-:root:not([data-theme="dark"]) .modal-root #catalogModal .catalog-list {
-  background: #ffffff;
-}
-
-:root:not([data-theme="dark"]) .modal-root #catalogModal .catalog-toolbar {
-  border-bottom-color: #e2e4ea;
-}
-
-:root:not([data-theme="dark"]) .modal-root #catalogModal .catalog-toolbar input[type="text"],
-:root:not([data-theme="dark"]) .modal-root #catalogModal .catalog-toolbar select {
-  background: #f5f7fb;
-  color: #1a1a2e;
-  border-color: #e2e4ea;
-}
-
-:root:not([data-theme="dark"]) .modal-root #catalogModal .catalog-toolbar input::placeholder,
-:root:not([data-theme="dark"]) .modal-root #catalogModal .catalog-category-title,
-:root:not([data-theme="dark"]) .modal-root #catalogModal .catalog-item-prompt,
-:root:not([data-theme="dark"]) .modal-root #catalogModal .catalog-empty {
-  color: #8c95a4;
-}
-
-:root:not([data-theme="dark"]) .modal-root #catalogModal .catalog-item {
-  background: #f5f7fb;
-  border-color: #e2e4ea;
-}
-
-:root:not([data-theme="dark"]) .modal-root #catalogModal .catalog-item:hover {
-  background: #eef2fa;
-  border-color: #2563eb;
-}
-
-:root:not([data-theme="dark"]) .modal-root #catalogModal .catalog-item-name {
-  color: #1a1a2e;
-}
-
-:root:not([data-theme="dark"]) .modal-root #catalogModal .catalog-item-preview {
-  color: #5f6b7a;
-}
-
-:root:not([data-theme="dark"]) .modal-root #catalogModal .catalog-tag {
-  border-color: #d8deea;
-  background: #eef2f9;
-  color: #6b7280;
-}
-
-:root:not([data-theme="dark"]) .modal-root #catalogModal .catalog-tag.active {
-  border-color: #93c5fd;
-  background: rgba(37, 99, 235, 0.12);
-  color: #2563eb;
-}
-
-:root:not([data-theme="dark"]) .modal-root #catalogModal .btn {
-  background: #2563eb;
-  border-color: #2563eb;
-  color: #ffffff;
-}
-
-:root:not([data-theme="dark"]) .modal-root #catalogModal .btn:hover {
-  background: #1d4ed8;
-  border-color: #1d4ed8;
-  color: #ffffff;
-}
-
-:root:not([data-theme="dark"]) .modal-root #catalogModal .btn-installed {
-  background: #2563eb;
-  border-color: #2563eb;
-  color: #ffffff;
-}
-
-:root:not([data-theme="dark"]) .modal-root #catalogModal .btn-installed:hover {
-  background: #2563eb;
-  border-color: #2563eb;
-  color: #ffffff;
-}
-
-:root:not([data-theme="dark"]) .modal-root #catalogModal .catalog-installed-label {
-  border-color: #16a34a;
-  background: rgba(22, 163, 74, 0.1);
-  color: #15803d;
-}
-
-@keyframes pulse {
-  0%, 100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.7;
-  }
-}
-
-@keyframes slideDown {
-  from {
-    opacity: 0;
-    transform: translateX(-50%) translateY(-20px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(-50%) translateY(0);
-  }
-}
-
-@media (max-width: 860px) {
-  .modal-root #settingsModal .settings-modal-content {
-    width: min(96vw, 700px);
-  }
-
-  .modal-root #settingsModal .settings-modal-layout {
-    flex-direction: column;
-  }
-
-  .modal-root #settingsModal .settings-nav {
-    width: 100%;
-    border-right: none;
-    border-bottom: 1px solid var(--pc-border);
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 4px;
-    padding: 8px;
-    max-height: 148px;
-  }
-
-  .modal-root #settingsModal .settings-nav-item {
-    margin-bottom: 0;
-  }
-
-  .modal-root #settingsModal .settings-content {
-    padding: 16px;
-  }
-
-  .modal-root .provider-override-row {
-    grid-template-columns: 1fr;
-  }
-
-  .modal-root .settings-history-bulk-controls {
-    grid-template-columns: minmax(0, 1fr) 1fr;
-  }
-
-  .modal-root .settings-data-transfer-controls {
-    grid-template-columns: 1fr;
-  }
-
-  .modal-root #settingsModal .settings-history-bulk-controls,
-  .modal-root #settingsModal .settings-data-transfer-controls {
-    grid-template-columns: 1fr;
-  }
-
-  .modal-root .provider-model-popover {
-    min-width: 320px;
-    width: calc(100vw - 40px);
-  }
-
-  .modal-root .provider-model-popover-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-/* Guided UI Tour Spotlight Engine */
 .tour-spotlight-overlay {
   position: fixed;
   top: 0;
@@ -2302,149 +1137,171 @@
 
 .tour-spotlight-box {
   position: fixed;
-  box-shadow: 0 0 0 2px var(--accent, #2563eb), 0 0 20px rgba(37, 99, 235, 0.6);
-  border: 2px solid var(--accent, #2563eb);
+  border: 2px solid var(--pc-accent);
   border-radius: 8px;
+  box-shadow: 0 0 0 2px var(--pc-accent), 0 0 16px rgba(255, 130, 46, 0.35);
   pointer-events: none;
   transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
   z-index: 9991;
   background: transparent;
 }
 
-:root[data-theme="dark"] .tour-spotlight-box {
-  box-shadow: 0 0 0 2px var(--accent, #89b4fa), 0 0 20px rgba(137, 180, 250, 0.5);
-  border-color: var(--accent, #89b4fa);
-}
-
 .tour-tooltip-card {
   position: fixed;
-  width: 340px;
-  background-color: var(--bg-surface, #ffffff);
-  border: 1px solid var(--border, #d5deea);
-  border-radius: 12px;
-  padding: 18px;
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.25);
+  width: 360px;
+  background-color: #FFFFFF;
+  border: 1px solid var(--pc-border);
+  border-radius: 16px;
+  padding: 20px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.2);
   z-index: 9995;
-  color: var(--text, #111827);
-  font-size: 13px;
-  line-height: 1.45;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  color: var(--pc-text);
   transition: all 0.25s ease;
 }
 
 :root[data-theme="dark"] .tour-tooltip-card {
-  background-color: var(--bg-surface, #252536);
-  border-color: var(--border, #313244);
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
-  color: var(--text, #cdd6f4);
+  background-color: #272B3E;
+  border-color: #353C52;
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.6);
 }
 
-.tour-tooltip-title {
-  font-size: 15px;
-  font-weight: 600;
-  margin-bottom: 8px;
-  color: var(--text, #111827);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-:root[data-theme="dark"] .tour-tooltip-title {
-  color: var(--text, #cdd6f4);
-}
-
-.tour-tooltip-body {
-  color: var(--text-subtle, #5f6b7a);
-  margin-bottom: 16px;
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-:root[data-theme="dark"] .tour-tooltip-body {
-  color: var(--text-subtle, #7f849c);
-}
-
-.tour-tooltip-footer {
+.tour-card-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-top: 1px solid var(--border, #d5deea);
-  padding-top: 12px;
+  margin-bottom: 14px;
 }
 
-:root[data-theme="dark"] .tour-tooltip-footer {
-  border-top-color: var(--border, #313244);
+.tour-card-title-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tour-card-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+}
+
+.tour-card-title {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--pc-accent);
+  margin: 0;
+}
+
+.tour-card-close {
+  background: none;
+  border: none;
+  padding: 0;
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #94A3B8;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.tour-card-close:hover {
+  background-color: var(--pc-surface-2);
+  color: var(--pc-text);
+}
+
+.tour-card-body-wrap {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.tour-card-orange-bar {
+  width: 2px;
+  min-width: 2px;
+  background-color: var(--pc-accent);
+  border-radius: 1px;
+}
+
+.tour-card-content {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--pc-muted-2);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tour-card-content p {
+  margin: 0;
+}
+
+.tour-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
 .tour-step-counter {
-  font-size: 11px;
-  color: var(--text-muted, #7a8699);
-  font-weight: 600;
-  letter-spacing: 0.5px;
-}
-
-:root[data-theme="dark"] .tour-step-counter {
-  color: var(--text-muted, #585b70);
+  font-size: 13px;
+  font-weight: 500;
+  color: #7C8BA6;
 }
 
 .tour-nav-btns {
   display: flex;
-  gap: 8px;
+  align-items: center;
+  gap: 12px;
 }
 
 .tour-btn {
-  padding: 6px 14px;
-  font-size: 12px;
+  background: none;
+  border: none;
+  font-family: inherit;
+  font-size: 14px;
   font-weight: 600;
-  border-radius: 6px;
   cursor: pointer;
-  outline: none;
-  transition: all 0.15s ease;
-  line-height: 1.2;
+  padding: 4px 6px;
+  transition: all 0.12s ease;
 }
 
-.tour-btn-primary {
-  background-color: var(--accent, #2563eb);
-  color: #ffffff;
-  border: 1px solid var(--accent, #2563eb);
+.tour-btn-prev {
+  color: #7C8BA6;
 }
 
-.tour-btn-primary:hover {
-  background-color: #1d4ed8;
-  border-color: #1d4ed8;
-  color: #ffffff;
+.tour-btn-prev:hover {
+  color: var(--pc-text);
 }
 
-:root[data-theme="dark"] .tour-btn-primary {
-  background-color: var(--accent, #89b4fa);
-  color: #111827;
-  border: 1px solid var(--accent, #89b4fa);
+.tour-btn-next {
+  color: var(--pc-accent);
+  font-weight: 700;
 }
 
-:root[data-theme="dark"] .tour-btn-primary:hover {
-  background-color: #b4befe;
-  border-color: #b4befe;
-  color: #111827;
+.tour-btn-next:hover {
+  color: var(--pc-accent-hover);
 }
 
-.tour-btn-secondary {
-  background-color: var(--bg-hover, #e4ebf5);
-  color: var(--text, #111827);
-  border: 1px solid var(--border, #d5deea);
-}
+/* --------------------------------------------------------------------------
+   Responsive Adjustments
+   -------------------------------------------------------------------------- */
 
-.tour-btn-secondary:hover {
-  background-color: var(--border, #d5deea);
-  color: var(--text, #111827);
-}
+@media (max-width: 720px) {
+  .modal-root #settingsModal .settings-modal-layout {
+    flex-direction: column;
+  }
 
-:root[data-theme="dark"] .tour-btn-secondary {
-  background-color: var(--bg-hover, #2a2a3d);
-  color: var(--text, #cdd6f4);
-  border: 1px solid var(--border, #313244);
-}
+  .modal-root .settings-nav {
+    width: 100%;
+    flex-direction: row;
+    overflow-x: auto;
+    border-bottom: 1px solid var(--pc-border);
+  }
 
-:root[data-theme="dark"] .tour-btn-secondary:hover {
-  background-color: var(--border, #313244);
-  color: var(--text, #cdd6f4);
+  .modal-root .settings-content {
+    margin: 12px;
+  }
 }
-
