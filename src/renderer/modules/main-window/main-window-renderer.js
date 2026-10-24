@@ -141,7 +141,6 @@ export class MainWindowRenderer {
 
     const streaming = Boolean(viewModel?.streaming);
     sendBtn.classList.toggle('is-stop', streaming);
-    sendBtn.innerHTML = streaming ? '&#9632;' : '&#8593;';
     sendBtn.setAttribute('aria-label', streaming ? 'Stop streaming' : 'Send');
     sendBtn.title = streaming ? 'Stop streaming' : 'Send';
   }
@@ -397,7 +396,69 @@ export class MainWindowRenderer {
     const recording = Boolean(viewModel?.recording);
     micBtn.classList.toggle('is-recording', recording);
     micBtn.title = recording ? 'Stop recording voice' : 'Record voice';
-    micBtn.innerHTML = recording ? '&#128308;' : '&#127897;';
+  }
+
+  /**
+   * Render reasoning effort popover and pill button.
+   * @param {{effort: string|null, modelName?: string, visible?: boolean}} viewModel
+   * @returns {void}
+   */
+  renderReasoningEffort(viewModel) {
+    const pillBtn = this.documentRef.getElementById('reasoningEffortPillBtn');
+    const pillLabel = this.documentRef.getElementById('reasoningPillLabel');
+    const popover = this.documentRef.getElementById('reasoningEffortPopover');
+    const titleEl = this.documentRef.getElementById('reasoningTitle');
+    const subtitleEl = this.documentRef.getElementById('reasoningSubtitle');
+    const fillEl = this.documentRef.getElementById('reasoningFill');
+    const thumbEl = this.documentRef.getElementById('reasoningThumb');
+
+    const rawEffort = String(viewModel?.effort || '').toLowerCase().trim();
+    let levelIndex = 0;
+    let label = 'Off';
+    let title = 'Off';
+    let subtitle = 'No reasoning effort';
+
+    if (rawEffort === 'low') {
+      levelIndex = 1;
+      label = 'Low';
+      title = 'Low';
+      subtitle = 'Faster responses, basic reasoning';
+    } else if (rawEffort === 'medium') {
+      levelIndex = 2;
+      label = 'Med';
+      title = 'Medium';
+      subtitle = 'Balanced speed and depth';
+    } else if (rawEffort === 'high') {
+      levelIndex = 3;
+      label = 'High';
+      title = 'High';
+      subtitle = 'Maximum depth and contemplation';
+    }
+
+    if (viewModel?.modelName) {
+      subtitle = `${viewModel.modelName} • ${subtitle}`;
+    }
+
+    if (pillLabel) {
+      pillLabel.textContent = label;
+      pillLabel.classList.toggle('is-active', levelIndex > 0);
+    }
+    if (pillBtn) {
+      pillBtn.title = `Reasoning Effort: ${title}`;
+    }
+
+    if (titleEl) titleEl.textContent = title;
+    if (subtitleEl) subtitleEl.textContent = subtitle;
+
+    const fillWidths = ['0%', '33.3%', '66.6%', '100%'];
+    const thumbLefts = ['1px', 'calc(33.3% - 11px)', 'calc(66.6% - 11px)', 'calc(100% - 23px)'];
+
+    if (fillEl) fillEl.style.width = fillWidths[levelIndex];
+    if (thumbEl) thumbEl.style.left = thumbLefts[levelIndex];
+
+    if (popover && typeof viewModel?.visible === 'boolean') {
+      popover.classList.toggle('hidden', !viewModel.visible);
+    }
   }
 
   /**

@@ -53,8 +53,84 @@ export class MainWindowEventBinder {
       });
 
       this._listen(addAttachmentBtn, 'click', () => {
-        deps.toggleAttachOptionsPopover();
+        void deps.handleAttachAction('file');
       });
+
+      const screenshotBtn = this.documentRef.getElementById('screenshotBtn');
+      if (screenshotBtn) {
+        this._listen(screenshotBtn, 'click', () => {
+          void deps.handleAttachAction('screenshot');
+        });
+      }
+
+      const reasoningBtn = this.documentRef.getElementById('reasoningEffortPillBtn');
+      const reasoningTrack = this.documentRef.getElementById('reasoningTrack');
+      const reasoningPopover = this.documentRef.getElementById('reasoningEffortPopover');
+
+      if (reasoningPopover) {
+        this._listen(reasoningPopover, 'click', (event) => {
+          event.stopPropagation();
+        });
+      }
+
+      if (reasoningBtn) {
+        this._listen(reasoningBtn, 'click', (event) => {
+          event.stopPropagation();
+          deps.toggleReasoningPopover();
+        });
+      }
+
+      if (reasoningTrack) {
+        let isDragging = false;
+
+        const resolveStepFromEvent = (event) => {
+          const rect = reasoningTrack.getBoundingClientRect();
+          if (rect.width <= 0) return 0;
+          const clickX = event.clientX - rect.left;
+          const ratio = Math.max(0, Math.min(1, clickX / rect.width));
+          if (ratio < 0.16) return 0;
+          if (ratio < 0.5) return 1;
+          if (ratio < 0.83) return 2;
+          return 3;
+        };
+
+        const handlePointerMove = (event) => {
+          if (!isDragging) return;
+          event.preventDefault();
+          const step = resolveStepFromEvent(event);
+          deps.setReasoningEffortIndex(step);
+        };
+
+        const handlePointerUp = (event) => {
+          if (!isDragging) return;
+          isDragging = false;
+          reasoningTrack.classList.remove('is-dragging');
+          try {
+            if (typeof reasoningTrack.releasePointerCapture === 'function' && event.pointerId !== undefined) {
+              reasoningTrack.releasePointerCapture(event.pointerId);
+            }
+          } catch { /* empty */ }
+          const step = resolveStepFromEvent(event);
+          deps.setReasoningEffortIndex(step);
+        };
+
+        this._listen(reasoningTrack, 'pointerdown', (event) => {
+          event.stopPropagation();
+          isDragging = true;
+          reasoningTrack.classList.add('is-dragging');
+          try {
+            if (typeof reasoningTrack.setPointerCapture === 'function' && event.pointerId !== undefined) {
+              reasoningTrack.setPointerCapture(event.pointerId);
+            }
+          } catch { /* empty */ }
+          const step = resolveStepFromEvent(event);
+          deps.setReasoningEffortIndex(step);
+        });
+
+        this._listen(reasoningTrack, 'pointermove', handlePointerMove);
+        this._listen(reasoningTrack, 'pointerup', handlePointerUp);
+        this._listen(reasoningTrack, 'pointercancel', handlePointerUp);
+      }
 
       this._listen(attachOptionsPopover, 'click', (event) => {
         const target = event.target;
@@ -468,9 +544,21 @@ export class MainWindowEventBinder {
         deps.closeAttachOptionsPopover();
       });
 
+      this._listen(this.documentRef, 'click', (event) => {
+        const target = event.target;
+        if (!(target instanceof Element)) return;
+        if (target.closest('#reasoningEffortPopover') || target.closest('#reasoningEffortPillBtn')) return;
+        if (typeof deps.closeReasoningPopover === 'function') {
+          deps.closeReasoningPopover();
+        }
+      });
+
       this._listen(this.documentRef, 'keydown', (event) => {
         if (event.key !== 'Escape') return;
         deps.closeAttachOptionsPopover();
+        if (typeof deps.closeReasoningPopover === 'function') {
+          deps.closeReasoningPopover();
+        }
       });
     });
   }

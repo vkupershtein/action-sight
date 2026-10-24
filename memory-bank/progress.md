@@ -131,7 +131,14 @@
   - Replaced empty state lightning emoji (`&#x26A1;`) with the design Rocket SVG (`ic_rocket.svg`), supporting theme-adaptive `--rocket-body` fill (`#2F334B` light / `#6B78C7` dark) and vibrant orange accent circle (`#FF822E`).
   - Replaced status bar emojis with authentic design preview SVGs: `ic_action-count.svg` for actions count and `ic_chat-count.svg` for chats count.
   - Replaced chat message toolbar emojis with authentic design SVGs: `ic_chat-edit.svg` for edit mode, `ic_check.svg` for read mode / done, and `ic_chat-copy.svg` for copy.
-  - Removed deprecated `#paramsBtn` from the composer footer.
+  - **Phase 4: Composer & Reasoning Popover Redesign** (`src/renderer/index.html`, `src/renderer/styles.css`, `main-window-renderer.js`, `main-window-controller.js`, `main-window-event-binder.js`, `main-window-state.js`):
+  - Encapsulated composer card (`#composerCard` inside `.panel-composer`) with surface background, subtle border, shadow, and warm orange focus highlight matching Figma design.
+  - Positioned attachment list chips (`#detailAttachmentList`) directly inside the card above textarea input.
+  - Structured input row with auto-resizing textarea (`#detailComposerInput`) and right-aligned inline actions: Voice mic button (`#detailMicBtn` with design SVG and pulsing red visualizer) and Send/Stop button (`#detailSendBtn` with design SVGs).
+  - Modernized bottom toolbar with direct File Attach (`#detailAddAttachmentBtn`), direct Screenshot capture (`#screenshotBtn`), Web Access toggle (`#webAccessToggleBtn`), Reasoning Effort pill (`#reasoningEffortPillBtn`), and Review Replace button (`#reviewReplaceBtn`).
+  - Implemented 4-step discrete Reasoning Effort slider popover (`#reasoningEffortPopover`): `None (Off) • Low • Medium • High` with pointer drag-and-snap interaction that remains open on release (closing only on outside click/escape), highlighting solely the level text label in orange when active, and updating `chatReasoningEffort` for subsequent messages without rerunning active prompts.
+  - Restored full 4-layer structure for Reasoning Brain SVG in `#reasoningEffortPillBtn` and `#reasoningThumb` (Layer 0: circular background `--reasoning-icon-bg`, Layer 1: dark silhouette `--reasoning-icon-brain`, Layer 2: bold white brain body fill `fill="white"`, Layer 3: ring border `--reasoning-icon-ring`), eliminating the monotone wireframe bug and restoring the authentic white brain on blue-grayish background matching `ic_reasoning.svg`.
+  - Fixed reasoning level drag to "Off" across all actions by normalizing "Off" as `'none'` in `chatReasoningEffort`, preventing nullish fallback snapping back to action defaults.
   - Verified 100% automated test pass (140/140 unit tests) and 0 ESLint errors.
 
 
