@@ -1077,7 +1077,7 @@ export class MainWindowController {
   }
 
   /**
-   * Position params popover anchored to the left of the floating action parameters button.
+   * Position params popover anchored below the action parameters header button.
    * @returns {void}
    */
   positionParamsPopover() {
@@ -1087,12 +1087,13 @@ export class MainWindowController {
 
     const buttonRect = button.getBoundingClientRect();
     const popoverRect = popover.getBoundingClientRect();
-    const margin = 12;
-    const targetLeft = buttonRect.left - popoverRect.width - margin;
-    const nextLeft = Math.max(margin, targetLeft);
-    const targetTop = buttonRect.top + (buttonRect.height / 2) - (popoverRect.height / 2);
+    const margin = 8;
+    const targetTop = buttonRect.bottom + margin;
     const maxTop = window.innerHeight - popoverRect.height - margin;
     const nextTop = Math.max(margin, Math.min(targetTop, maxTop));
+    const targetLeft = buttonRect.left;
+    const maxLeft = window.innerWidth - popoverRect.width - margin;
+    const nextLeft = Math.max(margin, Math.min(targetLeft, maxLeft));
 
     popover.style.left = `${Math.round(nextLeft)}px`;
     popover.style.top = `${Math.round(nextTop)}px`;

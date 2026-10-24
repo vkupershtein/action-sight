@@ -141,13 +141,6 @@ export class UiModeController {
     this.state.uiMode = nextMode;
     this.documentRef.body.dataset.uiMode = nextMode;
 
-    const reviewToggleBtn = this.documentRef.getElementById('reviewModeToggleBtn');
-    if (reviewToggleBtn) {
-      const inReview = nextMode === 'review-compact' || nextMode === 'review-expanded';
-      reviewToggleBtn.hidden = !inReview;
-      reviewToggleBtn.textContent = nextMode === 'review-compact' ? 'Expand' : 'Compact';
-    }
-
     if (nextMode === 'review-compact') {
       this.setSidebarCollapsed(true);
     } else if (nextMode === 'review-expanded') {

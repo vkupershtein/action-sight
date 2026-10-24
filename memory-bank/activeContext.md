@@ -31,12 +31,14 @@
   - Aligned prompt preview background (`--prompt-preview-bg`: `#D4DCED` light / `#51587A` dark) and chat area background (`--bg`: `#F7F8F9` light / `#2F334B` dark) with design specifications.
   - Reordered and restyled top-right menubar elements (`[Global Hotkey]`, `[Model Selector]`, `[License]`, `[Sync]`, `[Connection]`, `[Theme Switcher]`): integrated exact orange shortcut SVG icon (`ic_glbl-hotkey.svg`), unified 28px height with 999px pill border radii, clean borders and text matching `App_Wind_1.png`.
   - Verified 100% test pass (140/140 unit tests) and 0 ESLint errors.
-- [x] Phase 3: Floating Workspace Controls, Empty State & Preview SVG Icons (`src/renderer/index.html`, `src/renderer/styles.css`, `main-window-renderer.js`, `main-window-controller.js`, `main-window-event-binder.js`).
-  - Added floating workspace controls on right edge: `#floatingNewChatBtn` and `#floatingActionParamsBtn` positioned on `.panel` so they remain fixed vertically during chat scrolling and float over the right side of the workspace.
-  - Centered chat message stream (`#chatMessages`) and prompt composer (`.panel-composer`) with `max-width: 760px` and `margin: 0 auto`, creating symmetrical generous left and right margins matching Figma design (`App_Wind_Chat.png`).
-  - Positioned floating workspace controls (`right: 48px`, vertically centered) safely in the right margin so they never collide with or overlap chat messages.
+- [x] Phase 3: Header Workspace Controls, Empty State, SVG Icons & Compact Mode Refinements (`src/renderer/index.html`, `src/renderer/styles.css`, `main-window-renderer.js`, `main-window-controller.js`, `main-window-event-binder.js`, `ui-mode-controller.js`).
+  - Relocated `#floatingNewChatBtn` and `#floatingActionParamsBtn` directly to the left of `#activeChatTitle` in the header bar, completely replacing the obsolete dashed corner-bracket icon (`#activeChatIcon`).
+  - Styled header action tools with clean, transparent, borderless icon buttons without circular backgrounds, featuring subtle scale and accent hover states.
+  - Centered chat message stream (`#chatMessages`) and prompt composer (`.panel-composer`) with `max-width: 760px` and `margin: 0 auto`, creating symmetrical margins without obstructions.
+  - Re-anchored `#paramsPopover` directly beneath `#floatingActionParamsBtn` in the header as a clean dropdown card.
+  - Removed obsolete `#reviewModeToggleBtn` ("Expand/Compact") in favor of standard window sizing and native titlebar window controls.
+  - Relocated system status indicators (`#licenseStatusPill`, `#syncStatusPill`, `#connectStatusPill`) permanently to `.statusbar-right`, freeing header width and preventing header title truncation on compact windows.
   - Configured intelligent button state: `#floatingNewChatBtn` dims when already in fresh empty conversation; `#floatingActionParamsBtn` disables when the active action has no prompt parameters.
-  - Re-architected `#paramsPopover` as a flyout anchored directly to the left of `#floatingActionParamsBtn` with pills and quick-access dropdown styles matching `Quick Access-3.png` (`.param-dropdown-wrap`, `.param-dropdown-pill` with `ic_arrow_list-open.svg` chevron, and `.param-dropdown-menu` with `.param-dropdown-item` options). Strictly renders action prompt parameters (model and reasoning rows removed in preparation for composer Phase 4).
   - Replaced lightning bolt emoji in `#emptyState` with the design Rocket SVG (`ic_rocket.svg`) supporting theme-adaptive `--rocket-body` fill (`#2F334B` light / `#6B78C7` dark) and orange accent circle (`#FF822E`).
   - Replaced statusbar emojis with exact design SVGs: `ic_action-count.svg` for actions count and `ic_chat-count.svg` for chats count.
   - Replaced chat message toolbar emojis with exact design SVGs: `ic_chat-edit.svg` for edit mode, `ic_check.svg` for read mode / done, and `ic_chat-copy.svg` for copy.
