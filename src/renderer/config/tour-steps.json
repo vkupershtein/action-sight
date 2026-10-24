@@ -1,68 +1,74 @@
 [
   {
     "id": "sidebar-actions",
-    "targetSelector": "#toolsTabPanel",
-    "title": "⚡ Actions Rail",
-    "description": "Browse and run your prompt templates or the special built-in 'Chat' action. Click '+ New Action' to create custom workflows or open 'Library' to import pre-built prompts.",
+    "targetSelector": "#sidebarScrollArea",
+    "title": "Actions",
+    "icon": "rocket",
+    "description": "Choose an action from the sidebar to run it.\n\nUse New Action to create your own, or browse Library for ready-made actions.\n\nChats from your actions appear below, so you can reopen and continue them.",
     "placement": "right",
     "padding": 8,
     "preHook": "switch-tab-tools"
   },
   {
-    "id": "sidebar-history",
-    "targetSelector": "#railHistoryBtn",
-    "title": "💬 History & Search",
-    "description": "Switch to the History tab to browse past AI conversations or use full-text search across all prior prompt runs and responses.",
+    "id": "create-or-add-actions",
+    "targetSelector": ".sidebar-top-tabs",
+    "title": "Create or Add Actions",
+    "icon": "new-action",
+    "description": "Use New Action to create a custom action.\n\nOpen Library to add ready-made actions with preconfigured prompts.",
     "placement": "right",
-    "padding": 8,
-    "preHook": "switch-tab-history"
+    "padding": 6
   },
   {
     "id": "menubar-model",
     "targetSelector": "#modelPill",
-    "title": "🧠 Model Selector",
-    "description": "Choose your active LLM provider and model. PromptCatcher supports free models, high-performance reasoning models, and custom OpenRouter endpoints.",
+    "title": "Provider & Model",
+    "icon": "reasoning",
+    "description": "Choose the AI provider and model to use.\n\nSelect from available free, advanced, or custom OpenRouter models.",
     "placement": "bottom",
-    "padding": 6,
-    "preHook": "switch-tab-tools"
+    "padding": 6
   },
   {
     "id": "menubar-status",
-    "targetSelector": "#syncStatusPill, #connectStatusPill, #hotkeyChip",
-    "title": "☁️ Status & Global Shortcuts",
-    "description": "Monitor your OpenRouter API connection, check Google Drive cloud sync status, and view your global system hotkey indicator.",
+    "targetSelector": "#hotkeyChip, #licenseStatusPill, #syncStatusPill, #connectStatusPill",
+    "title": "Status & Shortcut",
+    "icon": "status",
+    "description": "Check your OpenRouter connection and Google Drive sync status.\n\nYour global shortcut is shown here for quick access from anywhere.",
     "placement": "bottom",
     "padding": 6
   },
   {
     "id": "template-context",
-    "targetSelector": "#templateContextPanel",
-    "title": "📄 Action Context Panel",
-    "description": "View active action details, inspect system prompts, configure parameter placeholders, and manage action capabilities.",
+    "targetSelector": "#promptPreviewCard",
+    "title": "Action Details",
+    "icon": "details",
+    "description": "View the active action’s prompt, parameters, and enabled tools.\n\nUse this panel to review or adjust its setup.",
     "placement": "bottom",
     "padding": 8
   },
   {
     "id": "chat-workspace",
     "targetSelector": "#chatContainer",
-    "title": "💬 Main Chat & Review Surface",
-    "description": "Review real-time streaming AI responses, edit outputs inline, copy results, or seamlessly paste text back into your active source app.",
-    "placement": "bottom",
+    "title": "Chat & Review",
+    "icon": "chat",
+    "description": "View AI responses, continue the conversation, and review generated content here.\n\nEdit or copy the result when you’re ready to use it.",
+    "placement": "top",
     "padding": 12
   },
   {
     "id": "composer-inputs",
-    "targetSelector": ".panel-composer",
-    "title": "🎙️ Composer & Attachment Controls",
-    "description": "Type follow-up queries, attach files or screenshots (+ Attach), toggle Web Access with embedded browser fallback, or record hands-free voice notes.",
+    "targetSelector": "#composerCard",
+    "title": "Message Composer",
+    "icon": "composer",
+    "description": "Type a follow-up message, attach files or screenshots, or use voice input.\n\nUse the controls below for Web Access and reasoning.",
     "placement": "top",
     "padding": 10
   },
   {
     "id": "settings-bottom",
     "targetSelector": "#settingsBtn",
-    "title": "⚙️ Settings & Configuration",
-    "description": "Configure global hotkeys, manage API keys, customize themes, setup cloud sync, or revisit this setup guide anytime.",
+    "title": "Settings & Setup",
+    "icon": "settings",
+    "description": "Manage shortcuts, API keys, appearance, and cloud sync.\n\nReopen this guide anytime from Settings.",
     "placement": "right",
     "padding": 6
   }

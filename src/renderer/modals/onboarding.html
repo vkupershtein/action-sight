@@ -3,57 +3,60 @@
     
     <!-- Header with Step Progress Bar -->
     <div class="onboarding-header">
-      <h3 id="onboardingTitle">Welcome to PromptCatcher</h3>
-      <button class="close-btn" id="closeOnboardingBtn" title="Close">&times;</button>
+      <div class="onboarding-brand" id="onboardingTitle">
+        <span class="brand-dark">Prompt</span><span class="brand-accent">C</span><span class="brand-dark">atcher</span>
+        <span class="brand-sep">•</span>
+        <span class="brand-guide-title">Getting Started</span>
+      </div>
+      <button class="close-btn" id="closeOnboardingBtn" title="Close" aria-label="Close dialog">
+        <svg width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M1 1L9 9M9 1L1 9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </button>
     </div>
 
+    <!-- 4 Step Bracket Navigation Bar -->
     <div class="onboarding-steps-bar" role="tablist">
       <button type="button" class="step-nav-item active" data-step-index="0" id="stepNav0">
-        <span class="step-num">1</span>
+        <span class="step-bracket-box"><span class="b-edge">[</span><span class="step-num">1</span><span class="b-edge">]</span></span>
         <span class="step-label">OpenRouter</span>
       </button>
       <div class="step-connector"></div>
       <button type="button" class="step-nav-item" data-step-index="1" id="stepNav1">
-        <span class="step-num">2</span>
+        <span class="step-bracket-box"><span class="b-edge">[</span><span class="step-num">2</span><span class="b-edge">]</span></span>
         <span class="step-label">Cloud Sync</span>
       </button>
       <div class="step-connector"></div>
       <button type="button" class="step-nav-item" data-step-index="2" id="stepNav2">
-        <span class="step-num">3</span>
+        <span class="step-bracket-box"><span class="b-edge">[</span><span class="step-num">3</span><span class="b-edge">]</span></span>
         <span class="step-label">App Guide</span>
       </button>
       <div class="step-connector"></div>
       <button type="button" class="step-nav-item" data-step-index="3" id="stepNav3">
-        <span class="step-num">4</span>
+        <span class="step-bracket-box"><span class="b-edge">[</span><span class="step-num">4</span><span class="b-edge">]</span></span>
         <span class="step-label">Trial &amp; License</span>
       </button>
     </div>
 
     <div class="onboarding-body">
-      <!-- STEP 1: OpenRouter Connection (Baseline) -->
+      <!-- STEP 1: OpenRouter Connection -->
       <div class="onboarding-step-pane active" data-step-pane="0" id="stepPane0">
-        <h4 class="step-pane-title">1. Connect OpenRouter (Recommended Baseline)</h4>
-        <p class="step-pane-desc">
-          To use PromptCatcher at its full potential, connect your <strong>OpenRouter</strong> account or API key. OpenRouter provides direct access to a curated list of top providers and the most capable AI models. Free models without an API key are heavily rate-limited and often slow.
-        </p>
+        <div class="onboarding-step-card">
+          <h4 class="step-pane-title">OpenRouter Connection</h4>
+          <p class="step-pane-desc">Connect OpenRouter to access additional AI models and providers.</p>
 
-        <div class="onboarding-status-card">
-          <span class="status-label">OpenRouter Status:</span>
-          <span id="onboardingOpenRouterStatusBadge" class="status-badge disconnected">Checking status...</span>
-        </div>
-
-        <div class="onboarding-auth-options">
-          <div class="auth-option-block">
-            <button type="button" id="onboardingConnectOpenRouterBtn" class="btn btn-primary">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
+          <div class="step-action-row">
+            <button type="button" id="onboardingConnectOpenRouterBtn" class="btn btn-primary btn-solid-accent">
               Connect via OpenRouter OAuth
             </button>
           </div>
 
-          <div class="auth-divider"><span>OR</span></div>
+          <div id="onboardingOpenRouterStatusBadge" class="status-badge disconnected" style="display: none;">
+            Checking status...
+          </div>
+
+          <div class="auth-divider"><span>or</span></div>
 
           <div class="onboarding-input-group">
-            <input type="password" id="onboardingApiKeyInput" class="input-field" placeholder="sk-or-v1-..." autocomplete="off" />
+            <input type="password" id="onboardingApiKeyInput" class="input-field" placeholder="sk-or-v1..." autocomplete="off" />
             <button type="button" id="onboardingSaveApiKeyBtn" class="btn btn-secondary">Save API Key</button>
           </div>
         </div>
@@ -61,112 +64,124 @@
 
       <!-- STEP 2: Google Drive Cloud Sync -->
       <div class="onboarding-step-pane" data-step-pane="1" id="stepPane1">
-        <h4 class="step-pane-title">2. Google Drive Cloud Sync</h4>
-        <p class="step-pane-desc">
-          Keep your prompt templates, custom actions, and conversation history synchronized seamlessly across all your Windows and macOS devices using your own Google Drive account.
-        </p>
+        <div class="onboarding-step-card">
+          <h4 class="step-pane-title">Google Drive Sync</h4>
+          <p class="step-pane-desc">Sync actions and chat history through Google Drive.</p>
 
-        <div class="onboarding-status-card">
-          <span class="status-label">Cloud Sync Status:</span>
-          <span id="onboardingSyncStatusBadge" class="status-badge disconnected">Not Connected</span>
-        </div>
+          <div class="step-action-row">
+            <button type="button" id="onboardingConnectSyncBtn" class="btn btn-primary btn-solid-accent">
+              Connect Google Drive
+            </button>
+          </div>
 
-        <div class="onboarding-action-center">
-          <button type="button" id="onboardingConnectSyncBtn" class="btn btn-primary">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 11D12 15 22 11 22 17 17 17 17 H6.5a4.5 4.5 0 0 1 0-9 5 5 0 0 1 9.9-1 4.5 4.5 0 0 1 2.6 3z"/></svg>
-            Connect Google Drive Sync
-          </button>
-          <p class="onboarding-subtext">Data is stored directly in your private Google Drive app folder using secure PKCE authentication.</p>
+          <div id="onboardingSyncStatusBadge" class="status-badge disconnected" style="display: none;">
+            Not Connected
+          </div>
+
+          <p class="onboarding-card-subtext">Local settings and secrets stay on this device.</p>
         </div>
       </div>
 
       <!-- STEP 3: Interface & Capability Guide -->
       <div class="onboarding-step-pane" data-step-pane="2" id="stepPane2">
-        <div class="step-pane-header">
-          <h4 class="step-pane-title">3. How PromptCatcher Works</h4>
-          <button type="button" id="onboardingStartTourBtn" class="btn btn-secondary btn-highlight btn-small">
-            ✨ Start Guided Interface Tour
-          </button>
-        </div>
-        
-        <div class="feature-grid">
-          <div class="feature-card">
-            <div class="feature-header">
-              <span class="feature-icon">⚡</span>
-              <strong class="feature-title">Global Hotkey Workflow</strong>
-            </div>
-            <p class="feature-text">
-              Select text in <em>any application</em> &rarr; Press <strong id="onboardingHotkey">Control+Space</strong> to run a prompt template or continue in review mode. You can also assign a specific global hotkey to any individual action in template settings.
-            </p>
+        <div class="onboarding-step-card">
+          <h4 class="step-pane-title">App Guide</h4>
+          <p class="step-pane-desc">Learn the main ways to use PromptCatcher.</p>
+
+          <div class="step-action-row">
+            <button type="button" id="onboardingStartTourBtn" class="btn btn-outline">
+              Start Guided Tour
+            </button>
           </div>
 
-          <div class="feature-card">
-            <div class="feature-header">
-              <span class="feature-icon">💬</span>
-              <strong class="feature-title">Special "Chat" Action</strong>
+          <div class="guide-feature-list">
+            <div class="guide-feature-row">
+              <span class="guide-icon">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 2.5C12 2.5 15.5 4 17 8.5C17.5 10 17 12 17 12L19 14C19.5 14.5 19.5 15.5 19 16L18 17L14.5 13.5L12 16L12.5 18L11 19.5L8.5 17L5.5 18.5L7 15.5L4.5 13L6 11.5L8 12L10.5 9.5L7 6L8 5C8.5 4.5 9.5 4.5 10 5L12 7C12 7 14 6.5 15.5 7C20 8.5 21.5 12 21.5 12" stroke="#FF822E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="14.5" cy="9.5" r="1.5" fill="#FF822E"/></svg>
+              </span>
+              <strong class="guide-label">Keyboard Shortcuts</strong>
+              <span class="guide-divider" aria-hidden="true">|</span>
+              <span class="guide-desc">Run actions from anywhere.</span>
+              <span id="onboardingHotkey" style="display: none;">Control+Space</span>
             </div>
-            <p class="feature-text">
-              Located right below your pinned actions in the sidebar. "Chat" is a built-in action that lets you start freeform multi-turn conversations on any topic anytime without needing templates or hotkeys.
-            </p>
-          </div>
 
-          <div class="feature-card">
-            <div class="feature-header">
-              <span class="feature-icon">📸</span>
-              <strong class="feature-title">Screenshot Capture Mode</strong>
+            <div class="guide-feature-row">
+              <span class="guide-icon">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M3 6C3 4.89543 3.89543 4 5 4H17C18.1046 4 19 4.89543 19 6V14C19 15.1046 18.1046 16 17 16H8L4 20V16H5C3.89543 16 3 15.1046 3 14V6Z" stroke="#FF822E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 8H15M7 11H13" stroke="#FF822E" stroke-width="2" stroke-linecap="round"/></svg>
+              </span>
+              <strong class="guide-label">Chat Mode</strong>
+              <span class="guide-divider" aria-hidden="true">|</span>
+              <span class="guide-desc">Start freeform conversations.</span>
             </div>
-            <p class="feature-text">
-              Snip any region of your screen to attach visual context directly into your prompts for vision-enabled AI models.
-            </p>
-          </div>
 
-          <div class="feature-card">
-            <div class="feature-header">
-              <span class="feature-icon">🌐</span>
-              <strong class="feature-title">Web Access &amp; Embedded Browser</strong>
+            <div class="guide-feature-row">
+              <span class="guide-icon">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M4 8V5C4 4.44772 4.44772 4 5 4H8" stroke="#FF822E" stroke-width="2" stroke-linecap="round"/><path d="M16 4H19C19.5523 4 20 4.44772 20 5V8" stroke="#FF822E" stroke-width="2" stroke-linecap="round"/><path d="M20 16V19C20 19.5523 19.5523 20 19 20H16" stroke="#FF822E" stroke-width="2" stroke-linecap="round"/><path d="M8 20H5C4.44772 20 4 19.5523 4 19V16" stroke="#FF822E" stroke-width="2" stroke-linecap="round"/></svg>
+              </span>
+              <strong class="guide-label">Screenshot Mode</strong>
+              <span class="guide-divider" aria-hidden="true">|</span>
+              <span class="guide-desc">Capture screen regions as visual context.</span>
             </div>
-            <p class="feature-text">
-              Performs live web searches AND inspects full web pages. If a page requires login, captcha, or cookie consent, PromptCatcher opens an embedded interactive browser window so you can log in and extract content safely.
-            </p>
-          </div>
 
-          <div class="feature-card">
-            <div class="feature-header">
-              <span class="feature-icon">🎙️</span>
-              <strong class="feature-title">Audio Voice Input</strong>
+            <div class="guide-feature-row">
+              <span class="guide-icon">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="#FF822E" stroke-width="2"/><path d="M3.6 9H20.4M3.6 15H20.4M12 3C14.5 5.5 16 8.5 16 12C16 15.5 14.5 18.5 12 21C9.5 18.5 8 15.5 8 12C8 8.5 9.5 5.5 12 3Z" stroke="#FF822E" stroke-width="2"/></svg>
+              </span>
+              <strong class="guide-label">Web Access</strong>
+              <span class="guide-divider" aria-hidden="true">|</span>
+              <span class="guide-desc">Search and interact with web pages.</span>
             </div>
-            <p class="feature-text">
-              Click the microphone icon in the composer to record voice instructions with instant OpenRouter Whisper speech-to-text transcription.
-            </p>
+
+            <div class="guide-feature-row">
+              <span class="guide-icon">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 3C10.3431 3 9 4.34315 9 6V12C9 13.6569 10.3431 15 12 15C13.6569 15 15 13.6569 15 12V6C15 4.34315 13.6569 3 12 3Z" stroke="#FF822E" stroke-width="2"/><path d="M5 10V12C5 15.866 8.13401 19 12 19C15.866 19 19 15.866 19 12V10M12 19V22M8 22H16" stroke="#FF822E" stroke-width="2" stroke-linecap="round"/></svg>
+              </span>
+              <strong class="guide-label">Voice Input</strong>
+              <span class="guide-divider" aria-hidden="true">|</span>
+              <span class="guide-desc">Turn spoken instructions into text.</span>
+            </div>
           </div>
         </div>
       </div>
 
-      <!-- STEP 4: Trial & Licensing Information (At the end) -->
+      <!-- STEP 4: Trial & Licensing Information -->
       <div class="onboarding-step-pane" data-step-pane="3" id="stepPane3">
-        <h4 class="step-pane-title">4. Free Trial &amp; Licensing</h4>
-        <p class="step-pane-desc">
-          PromptCatcher includes a <strong>14-Day Free Trial</strong> with full, unrestricted access to all features. You can subscribe (Annual/Monthly) or purchase a Lifetime Perpetual License.
-        </p>
+        <div class="onboarding-step-card">
+          <h4 class="step-pane-title">Free Trial &amp; Licensing</h4>
+          <p class="step-pane-desc">Use the free trial, purchase a license, or activate an existing key.</p>
 
-        <div class="onboarding-status-card">
-          <span class="status-label">Current License Status:</span>
-          <span id="onboardingLicenseStatusBadge" class="status-badge trial">14 Days Remaining (Free Trial)</span>
-        </div>
-
-        <div class="onboarding-license-actions">
-          <div class="license-buy-block">
-            <button type="button" id="onboardingGetLicenseBtn" class="btn btn-primary">
-              🛒 Get License
+          <div class="step-action-row">
+            <button type="button" id="onboardingGetLicenseBtn" class="btn btn-primary btn-solid-accent">
+              Get License
             </button>
-            <span class="license-note">1 license covers up to 2 desktop devices.</span>
           </div>
 
-          <div class="auth-divider"><span>OR ACTIVATE KEY</span></div>
+          <div class="cart-note-row">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" class="cart-svg"><circle cx="9" cy="21" r="1.5" stroke="#7C8BA6" stroke-width="2"/><circle cx="19" cy="21" r="1.5" stroke="#7C8BA6" stroke-width="2"/><path d="M2.5 3H5L7.68 14.39C7.77 14.77 8.01 15.09 8.35 15.28C8.69 15.47 9.09 15.51 9.47 15.4L18.4 13.1C18.73 13.02 19 12.8 19.16 12.5C19.32 12.2 19.34 11.84 19.22 11.52L17.2 6H6" stroke="#7C8BA6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>One license covers up to two desktop devices.</span>
+          </div>
+
+          <div id="onboardingLicenseStatusBadge" class="status-badge trial" style="display: none;">
+            14 Days Remaining (Free Trial)
+          </div>
+
+          <div class="auth-divider"><span>or</span></div>
 
           <div class="onboarding-input-group">
             <input type="text" id="onboardingLicenseKeyInput" class="input-field" placeholder="Enter license key..." autocomplete="off" />
             <button type="button" id="onboardingActivateLicenseBtn" class="btn btn-secondary">Activate License</button>
+          </div>
+
+          <div class="onboarding-checkbox-row" style="margin-top: 14px;">
+            <label class="custom-checkbox-row">
+              <input type="checkbox" id="dontShowOnboardingAgain" class="custom-checkbox-input" />
+              <span class="custom-checkbox-mark" aria-hidden="true">
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none" class="check-svg">
+                  <path d="M2.5 6L5 8.5L9.5 3.5" stroke="#FF822E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </span>
+              <span class="custom-checkbox-label">Don't show on startup again</span>
+            </label>
           </div>
         </div>
       </div>
@@ -174,15 +189,10 @@
 
     <!-- Wizard Footer Controls -->
     <div class="onboarding-footer">
-      <label class="checkbox-label onboarding-checkbox">
-        <input type="checkbox" id="dontShowOnboardingAgain" />
-        Don't show on startup again
-      </label>
-
-      <div class="onboarding-actions">
-        <button type="button" id="onboardingBackBtn" class="btn btn-secondary" disabled>Back</button>
-        <button type="button" id="onboardingNextBtn" class="btn btn-primary">Next</button>
-        <button type="button" id="onboardingGotItBtn" class="btn btn-primary" style="display: none;">Finish Setup</button>
+      <div class="onboarding-actions-nav">
+        <button type="button" id="onboardingBackBtn" class="btn-text btn-text-nav" disabled>‹ Back</button>
+        <button type="button" id="onboardingNextBtn" class="btn-text btn-text-accent">Next ›</button>
+        <button type="button" id="onboardingGotItBtn" class="btn-text btn-text-accent" style="display: none;">Finish ›</button>
       </div>
     </div>
 

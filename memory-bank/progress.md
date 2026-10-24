@@ -3,7 +3,7 @@
 ## Current Status
 - **Current Version**: 1.0.1
 - **Build Quality**: Stable and functional cross-platform build (macOS and Windows) with robust automated test coverage.
-- **Last Updated**: August 13, 2026
+- **Last Updated**: October 24, 2026
 
 ## Milestones Completed
 
@@ -143,6 +143,35 @@
   - Replaced legacy hourglass emoji (`&#8987;`) during voice transcription processing with the Figma thinking SVG icon (`ic_send-m_thinking.svg`) featuring a rotating ring and orange center dot.
   - Aligned screenshot snip overlay buttons (`#confirmBtn` in warm orange `#ff822e` and `#cancelBtn` in sleek slate) with the Phase 1 design tokens.
   - Verified 100% automated test pass (140/140 unit tests) and 0 ESLint errors.
+
+### 11. UI Redesign Migration - Phase 5 (Modals, Quick Access Command Palette & Onboarding UI Tour)
+- **Part 1: Core Modals & Command Palette**:
+  - **Add / Edit Action Modal** (`src/renderer/modals/template-modal.html`, `src/renderer/modules/modals/template-modal.js`, `src/renderer/modules/dom.js`):
+    - Aligned with `Add_Action_Default.png` and `Add_Action_Custom.png`.
+    - Features uppercase `ADD ACTION` / `EDIT ACTION` header with action title SVG, 5 cleanly bordered sections with warm orange section titles (`#ff822e`), bracket shortcut recorder box (`[ Shortcut ]`), custom checkmark checkboxes (`ic_check.svg`), and single primary submit button (`#templateSubmitBtn`) with dynamic validation states and no redundant Cancel button.
+  - **Action Library Modal** (`src/renderer/modals/catalog-modal.html`, `src/renderer/modules/modals/catalog-modal.js`):
+    - Aligned with `Library_D.png`.
+    - Features library SVG icon, uppercase `LIBRARY` header, search input + category dropdown pill, and card list layout with green `Installed` badge and warm orange `Install` buttons.
+  - **Quick Access Command Palette** (`src/renderer/template-selector.html`, `src/renderer/template-selector.js`, `src/renderer/template-selector.css`):
+    - Overhauled from horizontal carousel to vertical command palette matching `Quick Access-1..3.png`.
+    - Features top keyboard hint bar (`⇅ Navigate • Enter Run • Esc Close`), search bar with provider dropdown, Up/Down arrow navigation, Enter for immediate execution with active parameters, star toggling, inline prompt generation (`Run prompt: "[query]"`), and inline parameter dropdowns matching `Quick Access-3.png`.
+  - **Settings Modal** (`src/renderer/modals/settings-modal.html`, `src/renderer/modules/modals/settings-modal.js`):
+    - Aligned with `Settings_All_Section.png` and `All_Settings.png`.
+    - Replaced tab switching with continuous single vertical scroll container on the right and 8-item sidebar navigation on the left (`Shortcut`, `Startup`, `Theme`, `Provider Models`, `OpenRouter`, `Cloud Sync`, `License & Trial`, `History Cleanup`) with scroll-spy synchronization.
+    - Completely removed obsolete `LLM Parameters` and `Import/Export` sections.
+    - Added OpenRouter OAuth login with clean manual API key input fallback.
+    - Added custom checkbox for startup launch at login and retained `✨ Revisit Onboarding Setup & UI Tour`.
+    - Implemented segmented theme switcher (`Light | Dark`), provider model dropdown cards matching `Model_Provider_List-opened.png`, and bulk history cleanup with presets and custom date pickers.
+- **Part 2: Onboarding Setup Wizard & Guided UI Tour**:
+  - **Onboarding Setup Wizard** (`src/renderer/modals/onboarding.html`, `src/renderer/modals.css`):
+    - Redesigned 4-step wizard matching `Step-1.png` through `Step-4_Def.png` with `PromptCatcher • Getting Started` brand header, 4-step bracket progress bar (`[1] OpenRouter ─── [2] Cloud Sync ─── [3] App Guide ─── [4] Trial & License`), inner card surface, authentic orange SVGs for 5 core capabilities, and clean text navigation (`‹ Back`, `Next ›`).
+  - **Guided UI Tour** (`src/renderer/config/tour-steps.json`, `src/renderer/modules/main-window/ui-tour-runner.js`, `src/renderer/modals.css`):
+    - Aligned 8 tour steps with `Guide_Description-Step-1.png` through `Step-8.png`.
+    - Redesigned popover card with 20px warm orange titles (`#ff822e`), step SVGs, 2px vertical orange accent bar, multi-paragraph formatted descriptions, step counter (`1 of 8`), and navigation controls (`‹ Back`, `Next ›`, `Done`).
+- **Zero Impact on Main Workspace**:
+  - `src/renderer/index.html` and main-window controllers were strictly preserved and untouched.
+- **Verification**:
+  - 100% automated test pass (140/140 unit tests) and 0 ESLint errors across all modified files.
 
 
 

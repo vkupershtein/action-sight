@@ -9,10 +9,24 @@
 - Expanding web fetch capabilities to automatically detect and extract PDF and image file URLs using OpenRouter multimodal vision.
 - Verifying packaged macOS application functionality, including Keychain secure storage permissions and Accessibility assistive automation permissions.
 
-**Last Updated**: October 22, 2026
+**Last Updated**: October 24, 2026
 
 ## Active Task
-- [x] Phase 1: CSS Design Tokens & Theme Palettes (`src/renderer/styles.css`, `src/renderer/modals.css`). Migrated primary accent to warm orange (`#ff822e`), updated day/night surface palettes matching Figma specifications, and updated primary modal button states.
+- [x] Phase 1: CSS Design Tokens & Theme Palettes (`src/renderer/styles.css`, `src/renderer/modals.css`).
+- [x] Phase 2: Unified Sidebar Navigation (`src/renderer/index.html`, `src/renderer/styles.css`, `dom.js`, `main-window-*.js`).
+- [x] Phase 3: Header Workspace Controls, Empty State, SVG Icons & Compact Mode Refinements (`src/renderer/index.html`, `styles.css`).
+- [x] Phase 4: Composer & Reasoning Popover Redesign (`src/renderer/index.html`, `styles.css`, `main-window-*.js`).
+- [x] Phase 5: Modals, Quick Access & Onboarding Tour Redesign (`src/renderer/modals/*`, `src/renderer/modules/modals/*`, `src/renderer/template-selector.*`, `src/renderer/modals.css`, `src/renderer/config/tour-steps.json`, `src/renderer/modules/main-window/ui-tour-runner.js`):
+  - Part 1 (Core Modals):
+    - Redesigned **Add / Edit Action Modal** (`template-modal.html`, `template-modal.js`, `dom.js`) matching `Add_Action_Default.png` with authentic SVG header, 5 clean sections with dividers, bracket shortcut recorder box, custom checkmark checkboxes (`#FFE6D5` Day / `#5D4849` Night), and dynamic submit button state without redundant Cancel.
+    - Redesigned **Action Library Modal** (`catalog-modal.html`, `catalog-modal.js`) matching `Library_D.png` with library SVG icon, uppercase `LIBRARY`, search input + category dropdown pill, and clean card list layout.
+    - Overhauled **Quick Access Modal** (`template-selector.html`, `template-selector.js`, `template-selector.css`) from carousel to vertical command palette matching `Quick Access-1..3.png` with header hint bar (`⇅ Navigate • Enter Run • Esc Close`), search bar with provider dropdown, Up/Down keyboard navigation, instant Enter execution, star toggling, and inline parameter dropdowns.
+    - Redesigned **Settings Modal** (`settings-modal.html`, `settings-modal.js`) matching `Settings_All_Section.png` and `All_Settings.png`: 8 left nav items (`Shortcut`, `Startup`, `Theme`, `Provider Models`, `OpenRouter`, `Cloud Sync`, `License & Trial`, `History Cleanup`), dropped obsolete `LLM Parameters` and `Import/Export` sections, continuous scroll container with scroll-spy, OpenRouter OAuth + manual API key fallback, custom checkbox for launch at login, segmented theme switch (`Light | Dark`), and history cleanup presets.
+  - Part 2 (Onboarding & Guided UI Tour):
+    - Redesigned **Onboarding Setup Wizard** (`onboarding.html`, `modals.css`) matching `Step-1.png` through `Step-4_Def.png` with `PromptCatcher • Getting Started` header, 4-step bracket progress bar (`[1] OpenRouter ─── [2] Cloud Sync ─── [3] App Guide ─── [4] Trial & License`), inner card layout, authentic orange SVGs for 5 core capabilities, and clean navigation.
+    - Updated **JSON Tour Steps** (`src/renderer/config/tour-steps.json`) and **Guided UI Tour Runner** (`ui-tour-runner.js`, `modals.css`) to match `Guide_Description-Step-1.png` through `Step-8.png` with orange title (`color: #FF822E; font-size: 20px`), step icons, vertical orange accent bar (`width: 2px`), step counter (`1 of 8`), and navigation controls (`‹ Back`, `Next ›`, `Done`).
+  - Strict preservation of the main window (`src/renderer/index.html` and main-window controllers untouched).
+  - Verified 100% test pass (140/140 unit tests) and 0 ESLint errors.
 - [x] Phase 2: Unified Sidebar Navigation (`src/renderer/index.html`, `src/renderer/styles.css`, `src/renderer/modules/dom.js`, `main-window-state.js`, `main-window-renderer.js`, `main-window-controller.js`, `main-window-event-binder.js`, `ui-mode-controller.js`).
   - Consolidated actions and chats into a single unified scroll container (`#sidebarScrollArea`).
   - Added top `[ New Action ]` and `[ Library ]` tabs and rail toggle button (`<` / `>`).
