@@ -139,6 +139,9 @@
   - Implemented 4-step discrete Reasoning Effort slider popover (`#reasoningEffortPopover`): `None (Off) • Low • Medium • High` with pointer drag-and-snap interaction that remains open on release (closing only on outside click/escape), highlighting solely the level text label in orange when active, and updating `chatReasoningEffort` for subsequent messages without rerunning active prompts.
   - Restored full 4-layer structure for Reasoning Brain SVG in `#reasoningEffortPillBtn` and `#reasoningThumb` (Layer 0: circular background `--reasoning-icon-bg`, Layer 1: dark silhouette `--reasoning-icon-brain`, Layer 2: bold white brain body fill `fill="white"`, Layer 3: ring border `--reasoning-icon-ring`), eliminating the monotone wireframe bug and restoring the authentic white brain on blue-grayish background matching `ic_reasoning.svg`.
   - Fixed reasoning level drag to "Off" across all actions by normalizing "Off" as `'none'` in `chatReasoningEffort`, preventing nullish fallback snapping back to action defaults.
+  - Aligned Reasoning Effort popover model label with formatted human-readable names (`resolveModelLabel`), added an inline model/provider dropdown menu within the popover subtitle allowing seamless model switching, and synchronized selection with the menubar selector.
+  - Replaced legacy hourglass emoji (`&#8987;`) during voice transcription processing with the Figma thinking SVG icon (`ic_send-m_thinking.svg`) featuring a rotating ring and orange center dot.
+  - Aligned screenshot snip overlay buttons (`#confirmBtn` in warm orange `#ff822e` and `#cancelBtn` in sleek slate) with the Phase 1 design tokens.
   - Verified 100% automated test pass (140/140 unit tests) and 0 ESLint errors.
 
 

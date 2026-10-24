@@ -10,7 +10,7 @@ let modelSelectorRefs = null;
  * @param {Array<{id: string, label: string}>} options
  * @param {string} currentModel
  */
-function populateDropdown(dropdownEl, options, currentModel) {
+export function populateDropdown(dropdownEl, options, currentModel) {
   if (!dropdownEl) return;
   dropdownEl.innerHTML = '';
 
@@ -45,7 +45,7 @@ export function getModelOptionsWithCurrent(currentModel) {
  * @param {string} modelId
  * @returns {string}
  */
-function resolveModelLabel(modelId) {
+export function resolveModelLabel(modelId) {
   const normalizedModelId = String(modelId || '').trim();
   const options = getModelOptionsWithCurrent(normalizedModelId);
   const model = options.find((item) => item.id === normalizedModelId);

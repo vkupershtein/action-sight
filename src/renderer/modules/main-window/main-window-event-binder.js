@@ -66,10 +66,36 @@ export class MainWindowEventBinder {
       const reasoningBtn = this.documentRef.getElementById('reasoningEffortPillBtn');
       const reasoningTrack = this.documentRef.getElementById('reasoningTrack');
       const reasoningPopover = this.documentRef.getElementById('reasoningEffortPopover');
+      const reasoningModelTrigger = this.documentRef.getElementById('reasoningModelTrigger');
+      const reasoningModelDropdown = this.documentRef.getElementById('reasoningModelDropdown');
 
       if (reasoningPopover) {
         this._listen(reasoningPopover, 'click', (event) => {
           event.stopPropagation();
+          const target = event.target;
+          if (target instanceof Element && !target.closest('#reasoningModelTrigger') && !target.closest('#reasoningModelDropdown')) {
+            deps.closeReasoningModelDropdown?.();
+          }
+        });
+      }
+
+      if (reasoningModelTrigger) {
+        this._listen(reasoningModelTrigger, 'click', (event) => {
+          event.stopPropagation();
+          deps.toggleReasoningModelDropdown?.();
+        });
+      }
+
+      if (reasoningModelDropdown) {
+        this._listen(reasoningModelDropdown, 'click', (event) => {
+          event.stopPropagation();
+          const target = event.target;
+          const item = target instanceof Element ? target.closest('.model-dropdown-item') : null;
+          if (!item) return;
+          const modelId = item.dataset.modelId;
+          if (!modelId) return;
+          deps.applyModelSelection?.(modelId);
+          deps.closeReasoningModelDropdown?.();
         });
       }
 
@@ -556,6 +582,7 @@ export class MainWindowEventBinder {
       this._listen(this.documentRef, 'keydown', (event) => {
         if (event.key !== 'Escape') return;
         deps.closeAttachOptionsPopover();
+        deps.closeReasoningModelDropdown?.();
         if (typeof deps.closeReasoningPopover === 'function') {
           deps.closeReasoningPopover();
         }
