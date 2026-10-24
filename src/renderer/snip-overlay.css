@@ -98,17 +98,32 @@ html, body {
 }
 
 .toolbar-btn {
-  border: 1px solid rgba(255, 255, 255, 0.25);
+  border: 1px solid rgba(255, 255, 255, 0.18);
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.06);
-  color: #fff;
-  padding: 8px 14px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #cbd5e1;
+  padding: 7px 15px;
   cursor: pointer;
   font-size: 12px;
   font-weight: 600;
+  transition: all 0.15s ease;
+  outline: none;
+}
+
+.toolbar-btn:hover {
+  background: rgba(255, 255, 255, 0.15);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #ffffff;
 }
 
 .toolbar-btn-primary {
-  border-color: rgba(46, 163, 255, 0.7);
-  background: rgba(46, 163, 255, 0.25);
+  border-color: #ff822e;
+  background: #ff822e;
+  color: #ffffff;
+}
+
+.toolbar-btn-primary:hover {
+  background: #ff944d;
+  border-color: #ff944d;
+  box-shadow: 0 2px 8px rgba(255, 130, 46, 0.35);
 }

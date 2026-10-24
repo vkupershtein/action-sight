@@ -1,3 +1,5 @@
+import { populateDropdown, getModelOptionsWithCurrent } from '../models.js';
+
 /**
  * Renders main-window UI surfaces from explicit view models.
  */
@@ -386,7 +388,7 @@ export class MainWindowRenderer {
 
   /**
    * Render voice input button state.
-   * @param {{recording: boolean}} viewModel
+   * @param {{recording?: boolean, processing?: boolean}} viewModel
    * @returns {void}
    */
   renderMicButton(viewModel) {
@@ -394,13 +396,36 @@ export class MainWindowRenderer {
     if (!micBtn) return;
 
     const recording = Boolean(viewModel?.recording);
+    const processing = Boolean(viewModel?.processing);
+
     micBtn.classList.toggle('is-recording', recording);
-    micBtn.title = recording ? 'Stop recording voice' : 'Record voice';
+    micBtn.classList.toggle('is-processing', processing);
+    micBtn.disabled = processing;
+
+    if (processing) {
+      micBtn.title = 'Transcribing audio...';
+      micBtn.innerHTML = `
+        <svg class="icon-thinking-spin" width="20" height="20" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M22.8644 10.1835C23.3547 9.85904 24.0153 9.99356 24.3398 10.4839C25.4184 12.1143 25.9959 14.025 26 15.9799C26.004 17.9349 25.4345 19.8491 24.3625 21.484C23.2905 23.1188 21.7627 24.4036 19.9683 25.1793C18.1738 25.955 16.1913 26.1875 14.266 25.8484C13.687 25.7464 13.3 25.1945 13.4018 24.6156C13.5038 24.0367 14.0557 23.6497 14.6346 23.7514C16.15 24.0183 17.7113 23.8354 19.1237 23.2248C20.5361 22.6142 21.7388 21.603 22.5825 20.3163C23.4262 19.0296 23.8741 17.5236 23.871 15.985C23.8678 14.4463 23.4129 12.9422 22.5639 11.6589C22.2396 11.1686 22.3743 10.508 22.8644 10.1835ZM12.0358 6.81862C13.8309 6.04365 15.8138 5.81244 17.7392 6.15266C18.3182 6.25499 18.7047 6.80746 18.6023 7.38648C18.4998 7.96521 17.9474 8.3509 17.3685 8.24861C15.8531 7.98088 14.2922 8.16413 12.8794 8.77414C11.4665 9.38421 10.2638 10.395 9.41955 11.6816C8.57532 12.9682 8.12623 14.474 8.12897 16.0129C8.13179 17.5518 8.5861 19.0565 9.43504 20.34C9.75936 20.8304 9.6248 21.491 9.13459 21.8155C8.64419 22.1398 7.98358 22.0054 7.65919 21.515C6.58044 19.8841 6.00361 17.9724 6.00002 16.017C5.99647 14.0617 6.56583 12.1477 7.63855 10.5128C8.71129 8.87805 10.2407 7.59371 12.0358 6.81862Z" fill="currentColor"/>
+          <path d="M24.8878 9.72164C24.8878 10.8524 23.9711 11.7691 22.8404 11.7691C21.7096 11.7691 20.793 10.8524 20.793 9.72164C20.793 8.59088 21.7096 7.67422 22.8404 7.67422C23.9711 7.67422 24.8878 8.59088 24.8878 9.72164Z" fill="currentColor"/>
+          <path d="M11.152 21.7919C11.152 22.9226 10.2354 23.8393 9.10464 23.8393C7.9739 23.8393 7.05725 22.9226 7.05725 21.7919C7.05725 20.6611 7.9739 19.7444 9.10464 19.7444C10.2354 19.7444 11.152 20.6611 11.152 21.7919Z" fill="currentColor"/>
+          <path d="M15.9995 19.3333C17.8406 19.3333 19.3333 17.8406 19.3333 15.9995C19.3333 14.1586 17.8406 12.6667 15.9995 12.6667C14.1586 12.6668 12.6667 14.1587 12.6667 15.9995C12.6667 17.8405 14.1586 19.3332 15.9995 19.3333Z" fill="var(--accent)"/>
+        </svg>
+      `;
+    } else {
+      micBtn.title = recording ? 'Stop recording voice' : 'Record voice';
+      micBtn.innerHTML = `
+        <svg width="18" height="21" viewBox="0 0 18 21" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M13.8214 10.0756C13.8214 12.6049 11.6628 14.6554 9 14.6554C6.3372 14.6554 4.17857 12.6049 4.17857 10.0756V4.5798C4.17857 2.05045 6.3372 0 9 0C11.6628 0 13.8214 2.05045 13.8214 4.5798V10.0756Z" fill="currentColor"/>
+          <path d="M10.7986 16.1608H7.20137C4.39705 16.1608 2.12619 14.0175 2.12619 11.3769V6.82818C2.12618 6.28988 1.67816 5.85272 1.11764 5.82593L1.0631 5.82443C0.477396 5.82445 8.74463e-06 6.27254 0 6.82818V11.3769C0 15.1288 3.2256 18.168 7.20137 18.168H7.9369V19.9981L7.93815 20.0465V20.048C7.96585 20.5623 8.40302 20.9729 8.94546 20.9988H8.94702L8.99844 21H9C9.56745 21 10.0332 20.5795 10.0618 20.048V20.0465L10.0631 19.9981V18.168H10.7986C14.7744 18.168 18 15.1288 18 11.3769V6.82818C18 6.27254 17.5226 5.82445 16.9369 5.82443C16.3512 5.82443 15.8738 6.27253 15.8738 6.82818V11.3769L15.8719 11.5005C15.8025 14.0841 13.5591 16.1608 10.7986 16.1608Z" fill="currentColor"/>
+        </svg>
+      `;
+    }
   }
 
   /**
    * Render reasoning effort popover and pill button.
-   * @param {{effort: string|null, modelName?: string, visible?: boolean}} viewModel
+   * @param {{effort: string|null, modelName?: string, rawModelId?: string, visible?: boolean}} viewModel
    * @returns {void}
    */
   renderReasoningEffort(viewModel) {
@@ -409,8 +434,11 @@ export class MainWindowRenderer {
     const popover = this.documentRef.getElementById('reasoningEffortPopover');
     const titleEl = this.documentRef.getElementById('reasoningTitle');
     const subtitleEl = this.documentRef.getElementById('reasoningSubtitle');
+    const modelTextEl = this.documentRef.getElementById('reasoningModelText');
+    const effortDescEl = this.documentRef.getElementById('reasoningEffortDesc');
     const fillEl = this.documentRef.getElementById('reasoningFill');
     const thumbEl = this.documentRef.getElementById('reasoningThumb');
+    const modelDropdownEl = this.documentRef.getElementById('reasoningModelDropdown');
 
     const rawEffort = String(viewModel?.effort || '').toLowerCase().trim();
     let levelIndex = 0;
@@ -435,10 +463,6 @@ export class MainWindowRenderer {
       subtitle = 'Maximum depth and contemplation';
     }
 
-    if (viewModel?.modelName) {
-      subtitle = `${viewModel.modelName} • ${subtitle}`;
-    }
-
     if (pillLabel) {
       pillLabel.textContent = label;
       pillLabel.classList.toggle('is-active', levelIndex > 0);
@@ -448,7 +472,20 @@ export class MainWindowRenderer {
     }
 
     if (titleEl) titleEl.textContent = title;
-    if (subtitleEl) subtitleEl.textContent = subtitle;
+
+    if (modelTextEl) {
+      modelTextEl.textContent = viewModel?.modelName || 'Select Model';
+    }
+    if (effortDescEl) {
+      effortDescEl.textContent = subtitle;
+    } else if (subtitleEl) {
+      subtitleEl.textContent = viewModel?.modelName ? `${viewModel.modelName} • ${subtitle}` : subtitle;
+    }
+
+    if (modelDropdownEl && typeof viewModel?.rawModelId === 'string') {
+      const options = getModelOptionsWithCurrent(viewModel.rawModelId);
+      populateDropdown(modelDropdownEl, options, viewModel.rawModelId);
+    }
 
     const fillWidths = ['0%', '33.3%', '66.6%', '100%'];
     const thumbLefts = ['1px', 'calc(33.3% - 11px)', 'calc(66.6% - 11px)', 'calc(100% - 23px)'];
@@ -459,6 +496,30 @@ export class MainWindowRenderer {
     if (popover && typeof viewModel?.visible === 'boolean') {
       popover.classList.toggle('hidden', !viewModel.visible);
     }
+  }
+
+  /**
+   * Toggle the reasoning model dropdown visibility.
+   * @param {boolean} [force]
+   * @returns {void}
+   */
+  toggleReasoningModelDropdown(force) {
+    const dropdown = this.documentRef.getElementById('reasoningModelDropdown');
+    if (!dropdown) return;
+    if (typeof force === 'boolean') {
+      dropdown.classList.toggle('hidden', !force);
+    } else {
+      dropdown.classList.toggle('hidden');
+    }
+  }
+
+  /**
+   * Close the reasoning model dropdown.
+   * @returns {void}
+   */
+  closeReasoningModelDropdown() {
+    const dropdown = this.documentRef.getElementById('reasoningModelDropdown');
+    if (dropdown) dropdown.classList.add('hidden');
   }
 
   /**

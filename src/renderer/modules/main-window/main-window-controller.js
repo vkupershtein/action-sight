@@ -22,7 +22,8 @@ import { setupDebugLogging } from '../debug-logging.js';
 import {
   applyModelSelection,
   getModelSelectionUpdatedEventName,
-  initModelSelector
+  initModelSelector,
+  resolveModelLabel
 } from '../models.js';
 import { applyThemeToDocument, loadAndApplyTheme, subscribeToThemeChanges } from '../theme.js';
 import { renderMarkdownToSafeHtml } from '../markdown.js';
@@ -764,13 +765,31 @@ export class MainWindowController {
     const effort = (this.state.chatReasoningEffort !== null && this.state.chatReasoningEffort !== undefined)
       ? this.state.chatReasoningEffort
       : (activeTool?.reasoningEffort ?? activeTool?.reasoning_effort ?? 'none');
-    const modelName = getSelectedModel() || '';
+    const rawModelId = getSelectedModel() || '';
+    const formattedModelName = resolveModelLabel(rawModelId);
     const visible = typeof options.visible === 'boolean' ? options.visible : Boolean(this.state.reasoningEffortOpen);
     this.mainWindowRenderer.renderReasoningEffort({
       effort,
-      modelName,
+      modelName: formattedModelName,
+      rawModelId,
       visible
     });
+  }
+
+  /**
+   * Toggle the reasoning model dropdown.
+   * @returns {void}
+   */
+  toggleReasoningModelDropdown() {
+    this.mainWindowRenderer.toggleReasoningModelDropdown();
+  }
+
+  /**
+   * Close the reasoning model dropdown.
+   * @returns {void}
+   */
+  closeReasoningModelDropdown() {
+    this.mainWindowRenderer.closeReasoningModelDropdown();
   }
 
   /**
@@ -779,6 +798,9 @@ export class MainWindowController {
    */
   toggleReasoningPopover() {
     this.state.reasoningEffortOpen = !this.state.reasoningEffortOpen;
+    if (!this.state.reasoningEffortOpen) {
+      this.mainWindowRenderer.closeReasoningModelDropdown();
+    }
     this.renderReasoningEffort({ visible: this.state.reasoningEffortOpen });
   }
 
@@ -789,6 +811,7 @@ export class MainWindowController {
   closeReasoningPopover() {
     if (!this.state.reasoningEffortOpen) return;
     this.state.reasoningEffortOpen = false;
+    this.mainWindowRenderer.closeReasoningModelDropdown();
     this.renderReasoningEffort({ visible: false });
   }
 
@@ -2525,6 +2548,9 @@ export class MainWindowController {
       renderReviewReplaceBar: () => this.renderReviewReplaceBar(),
       toggleReasoningPopover: () => this.toggleReasoningPopover(),
       closeReasoningPopover: () => this.closeReasoningPopover(),
+      toggleReasoningModelDropdown: () => this.toggleReasoningModelDropdown(),
+      closeReasoningModelDropdown: () => this.closeReasoningModelDropdown(),
+      applyModelSelection: (modelId) => void applyModelSelection(modelId),
       setReasoningEffortIndex: (index) => void this.setReasoningEffortIndex(index)
     });
   }
@@ -2659,7 +2685,10 @@ export class MainWindowController {
       refreshSyncStatusPill: (status) => this.refreshSyncStatusPill(status),
       renderThemeToggle: () => this.renderThemeToggle(),
       getModelSelectionUpdatedEventName,
-      handleModelSelectionUpdated: (modelId) => this.syncParamsPopoverModelSelection(modelId),
+      handleModelSelectionUpdated: (modelId) => {
+        this.syncParamsPopoverModelSelection(modelId);
+        this.renderReasoningEffort();
+      },
       refreshHistoryList: (query) => this.refreshHistoryList(query),
       getActiveHistoryQuery: () => this.state.activeHistoryQuery,
       refreshTemplates: () => this.refreshTemplates(),
@@ -2804,12 +2833,7 @@ export class MainWindowController {
     this.audioChunks = [];
     window.electronAPI.logToMain('info', `Audio blob finalized. Size: ${audioBlob.size} bytes. Converting to ArrayBuffer...`);
 
-    const micBtn = document.getElementById('detailMicBtn');
-    const originalHtml = micBtn ? micBtn.innerHTML : '';
-    if (micBtn) {
-      micBtn.disabled = true;
-      micBtn.innerHTML = '&#8987;';
-    }
+    this.mainWindowRenderer.renderMicButton({ processing: true });
 
     try {
       const arrayBuffer = await audioBlob.arrayBuffer();
@@ -2836,10 +2860,7 @@ export class MainWindowController {
       window.electronAPI.logToMain('error', 'Transcription process failed with exception:', { error: error?.message || 'Unknown error' });
       showNotification(`Transcription process failed: ${error?.message || 'Unknown error'}`, 'error');
     } finally {
-      if (micBtn) {
-        micBtn.disabled = false;
-        micBtn.innerHTML = originalHtml;
-      }
+      this.mainWindowRenderer.renderMicButton({ processing: false });
     }
   }
 

@@ -278,8 +278,16 @@
               <div class="reasoning-popover-card hidden" id="reasoningEffortPopover">
                 <div class="reasoning-popover-header">
                   <div class="reasoning-popover-title" id="reasoningTitle">Off</div>
-                  <div class="reasoning-popover-subtitle" id="reasoningSubtitle">No reasoning effort</div>
+                  <div class="reasoning-popover-subtitle" id="reasoningSubtitle">
+                    <button type="button" class="reasoning-model-trigger" id="reasoningModelTrigger" title="Change model / provider">
+                      <span id="reasoningModelText">Select Model</span>
+                      <span class="reasoning-model-chevron">&#9662;</span>
+                    </button>
+                    <span class="reasoning-subtitle-sep">•</span>
+                    <span id="reasoningEffortDesc">No reasoning effort</span>
+                  </div>
                 </div>
+                <div class="reasoning-model-dropdown hidden" id="reasoningModelDropdown"></div>
                 <div class="reasoning-slider-track-wrap" id="reasoningTrack">
                   <div class="reasoning-active-fill" id="reasoningFill" style="width: 0%;"></div>
                   <div class="reasoning-slider-dots">
