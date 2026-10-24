@@ -1229,22 +1229,6 @@ body:not(.platform-win32) .custom-titlebar {
   border-radius: 50%;
 }
 
-.review-mode-toggle-btn {
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--bg-surface);
-  color: var(--text-subtle);
-  cursor: pointer;
-  font-size: 11px;
-  font-weight: 600;
-  padding: 6px 10px;
-}
-
-.review-mode-toggle-btn:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
 .template-context-wrap {
   background: var(--bg);
   position: relative;
@@ -1384,61 +1368,62 @@ body:not(.platform-win32) .custom-titlebar {
   font-weight: 600;
 }
 
-/* Floating Workspace Controls */
-.floating-workspace-controls {
-  position: absolute;
-  top: 50%;
-  right: 48px;
-  transform: translateY(-50%);
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  z-index: 50;
-  pointer-events: auto;
+/* Header Action Tools & Icon Buttons */
+.header-action-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
-.floating-circle-btn {
-  width: 44px;
-  height: 44px;
-  background: transparent;
-  border: none;
-  border-radius: 50%;
-  display: flex;
+.header-icon-btn {
+  width: 22px;
+  height: 22px;
+  background: transparent !important;
+  border: none !important;
+  border-radius: 4px;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--floating-icon-body);
+  color: var(--text-subtle);
   cursor: pointer;
-  transition: transform 0.15s ease, color 0.15s ease, opacity 0.15s ease;
   padding: 0;
+  transition: color 0.15s ease, transform 0.15s ease, opacity 0.15s ease;
+  flex-shrink: 0;
 }
 
-.floating-circle-btn svg {
-  display: block;
-}
-
-.floating-circle-btn .floating-icon-body,
-.floating-circle-btn .floating-icon-dots {
-  fill: currentColor;
-  transition: fill 0.15s ease;
-}
-
-.floating-circle-btn .floating-icon-accent {
-  fill: var(--accent);
-  transition: fill 0.15s ease;
-}
-
-.floating-circle-btn:hover:not(:disabled) {
-  transform: scale(1.08);
+.header-icon-btn:hover:not(:disabled) {
   color: var(--accent);
+  transform: scale(1.12);
 }
 
-.floating-circle-btn:disabled {
-  opacity: 0.38;
+.header-icon-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.header-icon-btn:disabled {
+  opacity: 0.35;
   cursor: not-allowed;
   transform: none;
 }
 
-.floating-circle-btn:disabled .floating-icon-accent {
+.header-icon-btn svg {
+  display: block;
+}
+
+.header-icon-btn .floating-icon-body,
+.header-icon-btn .floating-icon-dots {
+  fill: currentColor;
+  transition: fill 0.15s ease;
+}
+
+.header-icon-btn .floating-icon-accent {
+  fill: var(--accent);
+  transition: fill 0.15s ease;
+}
+
+.header-icon-btn:disabled .floating-icon-accent {
   fill: currentColor;
 }
 
@@ -2146,5 +2131,36 @@ body:not(.platform-win32) .custom-titlebar {
 .statusbar-item-icon {
   display: inline-block;
   vertical-align: middle;
+  flex-shrink: 0;
+}
+
+.statusbar .status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 18px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 500;
+  font-family: inherit;
+  line-height: 1;
+  background: transparent !important;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.statusbar .status-pill:hover {
+  border-color: var(--border);
+  background: var(--bg-surface) !important;
+  color: var(--text);
+}
+
+.statusbar .status-pill .status-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
   flex-shrink: 0;
 }
