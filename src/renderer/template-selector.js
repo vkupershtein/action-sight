@@ -1,8 +1,9 @@
-import { extractParameters } from './modules/utils.js';
+import { extractParameters, formatHotkeyForDisplay } from './modules/utils.js';
 import { getTemplateParams, setTemplateParams } from './modules/state.js';
 import { applyModelSelection, getModelOptionsWithCurrent } from './modules/models.js';
 import { setupDebugLogging } from './modules/debug-logging.js';
 import { loadAndApplyTheme, subscribeToThemeChanges } from './modules/theme.js';
+import { getOrderedToolsForSidebar } from './modules/main-window/pure-utils.js';
 
 let allTemplates = [];
 let filteredItems = [];
@@ -99,6 +100,8 @@ function renderProviderDropdownOptions() {
     item.type = 'button';
     item.className = 'selector-provider-item';
     item.dataset.modelId = option.id;
+    item.setAttribute('role', 'option');
+    item.setAttribute('aria-selected', String(option.id === selectedProviderModelId));
     if (option.id === selectedProviderModelId) {
       item.classList.add('selected');
     }
@@ -126,6 +129,7 @@ function renderProviderDropdownOptions() {
  */
 function setProviderDropdownOpen(isOpen) {
   if (!selectorProviderDropdown || !selectorProviderPill) return;
+  if (isOpen) closeParameterDropdowns();
   selectorProviderDropdown.classList.toggle('visible', isOpen);
   selectorProviderPill.setAttribute('aria-expanded', String(isOpen));
 }
@@ -193,14 +197,7 @@ async function loadTemplates() {
 function applyFilter() {
   const query = searchQuery.trim().toLowerCase();
 
-  let templatesList = [...allTemplates];
-
-  templatesList.sort((a, b) => {
-    const aPinned = a.id === defaultTemplateId ? 1 : 0;
-    const bPinned = b.id === defaultTemplateId ? 1 : 0;
-    if (aPinned !== bPinned) return bPinned - aPinned;
-    return (a.name || '').localeCompare(b.name || '');
-  });
+  const templatesList = getOrderedToolsForSidebar(allTemplates, defaultTemplateId);
 
   if (!query) {
     filteredItems = templatesList.map((tmpl) => ({ isInline: false, template: tmpl }));
@@ -240,6 +237,7 @@ function applyFilter() {
  */
 function renderList() {
   if (!selectorList) return;
+  closeParameterDropdowns();
   selectorList.innerHTML = '';
 
   if (filteredItems.length === 0) {
@@ -303,19 +301,21 @@ function renderList() {
       nameEl.textContent = tmpl.name;
       leftWrap.appendChild(nameEl);
 
-      if (tmpl.templateHotkey) {
+      const shortcutLabel = formatHotkeyForDisplay(tmpl.templateHotkey ?? tmpl.template_hotkey);
+      if (shortcutLabel) {
         const shortcutEl = document.createElement('span');
         shortcutEl.className = 'selector-item-shortcut';
-        shortcutEl.textContent = `| ${tmpl.templateHotkey}`;
+        shortcutEl.textContent = `| ${shortcutLabel}`;
         leftWrap.appendChild(shortcutEl);
       }
 
       row.appendChild(leftWrap);
 
       const params = extractParameters(tmpl.prompt || '');
-      if (isSelected && params.length > 0) {
+      if (params.length > 0) {
         const rightWrap = document.createElement('div');
         rightWrap.className = 'selector-item-params';
+        rightWrap.addEventListener('click', (event) => event.stopPropagation());
 
         const savedParams = getTemplateParams(tmpl.id) || {};
 
@@ -328,45 +328,7 @@ function renderList() {
           label.textContent = param.name;
           paramWrap.appendChild(label);
 
-          const selectWrap = document.createElement('div');
-          selectWrap.className = 'custom-select-pill-wrap param-select-wrap';
-
-          const select = document.createElement('select');
-          select.className = 'custom-select-pill selector-param-select';
-          select.title = param.name;
-
-          const currentVal = savedParams[param.name] || param.options[0] || '';
-
-          param.options.forEach((opt) => {
-            const optEl = document.createElement('option');
-            optEl.value = opt;
-            optEl.textContent = opt;
-            if (opt === currentVal) optEl.selected = true;
-            select.appendChild(optEl);
-          });
-
-          select.addEventListener('change', (e) => {
-            e.stopPropagation();
-            const nextParams = { ...savedParams, [param.name]: select.value };
-            setTemplateParams(tmpl.id, nextParams);
-          });
-
-          select.addEventListener('click', (e) => {
-            e.stopPropagation();
-          });
-
-          selectWrap.appendChild(select);
-
-          const chevronSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-          chevronSvg.setAttribute('class', 'select-chevron-icon');
-          chevronSvg.setAttribute('width', '10');
-          chevronSvg.setAttribute('height', '10');
-          chevronSvg.setAttribute('viewBox', '0 0 12 12');
-          chevronSvg.setAttribute('fill', 'none');
-          chevronSvg.innerHTML = '<path d="M2.5 4.5L6 8L9.5 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>';
-          selectWrap.appendChild(chevronSvg);
-
-          paramWrap.appendChild(selectWrap);
+          paramWrap.appendChild(createParameterDropdown(tmpl.id, param, savedParams[param.name]));
           rightWrap.appendChild(paramWrap);
         });
 
@@ -382,6 +344,143 @@ function renderList() {
 
     selectorList.appendChild(row);
   });
+}
+
+/** Select an action without rebuilding its parameter controls or moving focus. */
+function selectAction(index) {
+  selectedIndex = index;
+  selectorList?.querySelectorAll('.selector-item').forEach((row) => {
+    const isSelected = Number(row.dataset.index) === selectedIndex;
+    row.classList.toggle('is-selected', isSelected);
+    row.setAttribute('aria-selected', String(isSelected));
+  });
+}
+
+/** Return keyboard control to the action list after a menu interaction. */
+function focusActionNavigation() {
+  templateSearchInput?.focus({ preventScroll: true });
+}
+
+/** Close parameter menus without changing the active action. */
+function closeParameterDropdowns() {
+  selectorList?.querySelectorAll('.param-dropdown-menu.is-open').forEach((menu) => menu.classList.remove('is-open'));
+  selectorList?.querySelectorAll('.param-dropdown-pill').forEach((pill) => pill.setAttribute('aria-expanded', 'false'));
+}
+
+/** Open a themed menu above or below its trigger within the viewport. */
+function openParameterDropdown(wrap) {
+  closeParameterDropdowns();
+  setProviderDropdownOpen(false);
+  const row = wrap.closest('.selector-item');
+  if (row) selectAction(Number(row.dataset.index));
+  const pill = wrap.querySelector('.param-dropdown-pill');
+  const menu = wrap.querySelector('.param-dropdown-menu');
+  pill.setAttribute('aria-expanded', 'true');
+  menu.classList.add('is-open');
+  const rect = pill.getBoundingClientRect();
+  const width = Math.max(rect.width, menu.scrollWidth);
+  const below = window.innerHeight - rect.bottom - 12;
+  const above = rect.top - 12;
+  const openBelow = below >= Math.min(menu.scrollHeight, 180) || below >= above;
+  menu.style.width = `${Math.min(width, window.innerWidth - 24)}px`;
+  menu.style.maxHeight = `${Math.max(28, Math.min(180, openBelow ? below : above))}px`;
+  menu.style.left = `${Math.max(12, Math.min(rect.left, window.innerWidth - menu.offsetWidth - 12))}px`;
+  menu.style.top = `${openBelow ? rect.bottom + 4 : rect.top - menu.offsetHeight - 4}px`;
+}
+
+/** Build a custom parameter selector using the shared app dropdown styles. */
+function createParameterDropdown(templateId, param, savedValue) {
+  const wrap = document.createElement('div');
+  wrap.className = 'param-dropdown-wrap';
+  const pill = document.createElement('button');
+  pill.type = 'button';
+  pill.className = 'param-dropdown-pill';
+  pill.setAttribute('aria-label', param.name);
+  pill.setAttribute('aria-haspopup', 'listbox');
+  pill.setAttribute('aria-expanded', 'false');
+  const value = param.options.includes(savedValue) ? savedValue : param.options[0] || '';
+  const label = document.createElement('span');
+  label.className = 'param-dropdown-value';
+  label.textContent = value;
+  const arrow = document.createElement('span');
+  arrow.className = 'param-dropdown-arrow';
+  arrow.innerHTML = '<svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5L6 8L9.5 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>';
+  pill.append(label, arrow);
+  const menu = document.createElement('div');
+  menu.className = 'param-dropdown-menu';
+  menu.setAttribute('role', 'listbox');
+  menu.setAttribute('aria-label', param.name);
+  param.options.forEach((option) => {
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.className = `param-dropdown-item${option === value ? ' is-selected' : ''}`;
+    item.textContent = option;
+    item.setAttribute('role', 'option');
+    item.setAttribute('aria-selected', String(option === value));
+    item.addEventListener('click', (event) => {
+      event.stopPropagation();
+      setTemplateParams(templateId, { ...getTemplateParams(templateId), [param.name]: option });
+      label.textContent = option;
+      menu.querySelectorAll('.param-dropdown-item').forEach((sibling) => {
+        const selected = sibling === item;
+        sibling.classList.toggle('is-selected', selected);
+        sibling.setAttribute('aria-selected', String(selected));
+      });
+      closeParameterDropdowns();
+      focusActionNavigation();
+    });
+    menu.appendChild(item);
+  });
+  pill.addEventListener('click', (event) => {
+    event.stopPropagation();
+    if (pill.getAttribute('aria-expanded') === 'true') closeParameterDropdowns();
+    else openParameterDropdown(wrap);
+  });
+  wrap.append(pill, menu);
+  return wrap;
+}
+
+/** Keep menu keyboard navigation separate from action navigation and execution. */
+function handleDropdownKeydown(event) {
+  const paramWrap = event.target.closest?.('.param-dropdown-wrap');
+  const providerOpen = selectorProviderDropdown?.classList.contains('visible');
+  const paramMenu = selectorList?.querySelector('.param-dropdown-menu.is-open');
+  const menu = paramMenu || (providerOpen ? selectorProviderDropdown : null);
+  if (event.key === 'Escape' && menu) {
+    event.preventDefault();
+    closeParameterDropdowns();
+    setProviderDropdownOpen(false);
+    focusActionNavigation();
+    return true;
+  }
+  if (event.key === 'Tab') {
+    closeParameterDropdowns();
+    setProviderDropdownOpen(false);
+    return false;
+  }
+  const inProvider = selectorProviderWrap?.contains(event.target);
+  if (!paramWrap && !inProvider && !menu) return false;
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault();
+    if (!menu) {
+      if (paramWrap) openParameterDropdown(paramWrap);
+      else setProviderDropdownOpen(true);
+    }
+    const activeMenu = menu || paramWrap?.querySelector('.param-dropdown-menu') || selectorProviderDropdown;
+    const items = [...activeMenu.querySelectorAll('[role="option"]')];
+    const current = items.indexOf(document.activeElement);
+    const next = current < 0 ? (event.key === 'ArrowDown' ? 0 : items.length - 1) : (current + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+    items[next]?.focus();
+    return true;
+  }
+  if (event.key === 'Enter' || event.key === ' ') {
+    if (event.target.matches?.('button')) {
+      event.preventDefault();
+      event.target.click();
+    }
+    return true;
+  }
+  return false;
 }
 
 /**
@@ -488,13 +587,13 @@ function handleSearchInput(event) {
  * @returns {void}
  */
 function handleKeydown(event) {
-  const providerDropdownOpen = Boolean(selectorProviderDropdown?.classList.contains('visible'));
+  if (event.defaultPrevented) return;
+  if (handleDropdownKeydown(event)) return;
 
   if (event.key === 'ArrowDown') {
     event.preventDefault();
     if (filteredItems.length > 0) {
-      selectedIndex = (selectedIndex + 1) % filteredItems.length;
-      renderList();
+      selectAction((selectedIndex + 1) % filteredItems.length);
       scrollSelectedIntoView();
     }
     return;
@@ -503,8 +602,7 @@ function handleKeydown(event) {
   if (event.key === 'ArrowUp') {
     event.preventDefault();
     if (filteredItems.length > 0) {
-      selectedIndex = (selectedIndex - 1 + filteredItems.length) % filteredItems.length;
-      renderList();
+      selectAction((selectedIndex - 1 + filteredItems.length) % filteredItems.length);
       scrollSelectedIntoView();
     }
     return;
@@ -517,11 +615,6 @@ function handleKeydown(event) {
   }
 
   if (event.key === 'Escape') {
-    if (providerDropdownOpen) {
-      event.preventDefault();
-      setProviderDropdownOpen(false);
-      return;
-    }
     event.preventDefault();
     cancelSelection();
   }
@@ -559,6 +652,7 @@ function setupEventListeners() {
       const modelId = String(item.dataset.modelId || '').trim();
       if (!modelId || modelId === selectedProviderModelId) {
         setProviderDropdownOpen(false);
+        focusActionNavigation();
         return;
       }
 
@@ -571,16 +665,20 @@ function setupEventListeners() {
       selectedProviderModelId = modelId;
       syncSelectorProviderUi();
       setProviderDropdownOpen(false);
+      focusActionNavigation();
     });
   }
 
   document.addEventListener('click', (event) => {
+    if (!event.target.closest('.selector-inline-param')) closeParameterDropdowns();
     if (!selectorProviderWrap?.contains(event.target)) {
       setProviderDropdownOpen(false);
     }
   });
 
   document.addEventListener('keydown', handleKeydown);
+  document.getElementById('selectorListContainer')?.addEventListener('scroll', () => closeParameterDropdowns());
+  window.addEventListener('resize', () => closeParameterDropdowns());
 }
 
 if (document.readyState === 'loading') {

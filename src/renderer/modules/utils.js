@@ -12,26 +12,23 @@ export function escapeHtml(text) {
 }
 
 /**
- * Format hotkey for user-friendly display
+ * Format shortcut labels, matching the app's macOS Control+Space normalization.
  * @param {string} hotkey - Electron accelerator format
  * @returns {string} - User-friendly format
  */
 export function formatHotkeyForDisplay(hotkey) {
   if (typeof hotkey !== 'string') return '';
   const isMac = /Macintosh|Mac OS X/i.test(navigator.userAgent) || (navigator.platform && navigator.platform.toUpperCase().indexOf('MAC') >= 0);
-  let formatted = hotkey;
-  if (isMac) {
-    formatted = formatted
-      .replace('CommandOrControl', 'Control')
-      .replace('Command', 'Cmd')
-      .replace('Control', 'Control');
-  } else {
-    formatted = formatted
-      .replace('CommandOrControl', 'Ctrl')
-      .replace('Command', 'Cmd')
-      .replace('Control', 'Ctrl');
-  }
-  return formatted;
+  const normalized = isMac && hotkey === 'CommandOrControl+Space' ? 'Control+Space' : hotkey;
+  const labels = {
+    CommandOrControl: isMac ? 'Cmd' : 'Ctrl',
+    CmdOrCtrl: isMac ? 'Cmd' : 'Ctrl',
+    Command: 'Cmd',
+    Cmd: 'Cmd',
+    Control: isMac ? 'Control' : 'Ctrl',
+    Ctrl: isMac ? 'Control' : 'Ctrl'
+  };
+  return normalized.split('+').map((key) => labels[key] || key).join('+');
 }
 
 /**

@@ -1,6 +1,9 @@
 # Active Context: PromptCatcher
 
 ## Current Focus
+- Phase 5 interface corrections: shared custom Quick Access dropdowns and design-aligned guided tour cards with highlights that track current layout geometry. See [rendererInterface.md](rendererInterface.md).
+- Quick Access follow-up: parameters appear on hover, editing activates the owning action and returns focus to action navigation, and action order matches the sidebar through its shared ordering helper. Standalone offscreen regression coverage lives in `scripts/verify-quick-access.js`.
+- Shortcut display follow-up: Quick Access, Settings and Add/Edit Action use the shared platform-aware formatter; Windows shows Ctrl and macOS distinguishes Cmd from Control while preserving the app's Control+Space default and raw accelerators. Verified 148/148 tests plus isolated renderer checks.
 - Phase 1, Phase 2, & Phase 3 UI Migration: unified single-scroll sidebar (`ACTIONS` and `CHATS`), modern CSS design tokens matching Figma design, floating workspace controls (New Chat and Action Parameters), theme-adaptive Rocket SVG empty state, statusbar & message toolbar design SVG icons, and action parameter flyout popover.
 - Special "Chat" action protection, fixed sidebar list ordering, and default startup selection.
 - Auto-escalating web fetch flow with interactive Electron fallback browser when captchas, consent forms, login panels, or low content are encountered.
@@ -9,7 +12,7 @@
 - Expanding web fetch capabilities to automatically detect and extract PDF and image file URLs using OpenRouter multimodal vision.
 - Verifying packaged macOS application functionality, including Keychain secure storage permissions and Accessibility assistive automation permissions.
 
-**Last Updated**: October 24, 2026
+**Last Updated**: October 25, 2026
 
 ## Active Task
 - [x] Phase 1: CSS Design Tokens & Theme Palettes (`src/renderer/styles.css`, `src/renderer/modals.css`).

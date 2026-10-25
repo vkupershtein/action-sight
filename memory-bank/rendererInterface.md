@@ -1,0 +1,41 @@
+# Renderer Interface: Phase 5 Follow-up
+
+## Quick Access Dropdowns
+
+- `src/renderer/parameter-dropdown.css` contains the shared `.param-dropdown-*` styles previously defined in `styles.css`. Both `styles.css` and `template-selector.css` import it; the main workspace keeps its existing appearance.
+- Quick Access maps its `--ts-*` theme tokens to the shared dropdown tokens and renders parameter triggers and option buttons instead of native `<select>` elements.
+- Menus use fixed viewport coordinates to escape the action list's scrolling clip, fit available space, and open above the trigger when necessary. Scrolling the list or resizing closes them.
+- Only one provider or parameter menu opens at once. Arrow keys navigate options, Enter selects without running the action, and Escape closes the menu before closing Quick Access. Outside clicks dismiss menus.
+- Each parameter update merges with the latest `getTemplateParams` result. Do not capture and reuse an old parameter object across multiple edits, as this overwrites selections in other controls.
+- Parameter controls are built for every action and shown for selected, hovered, or keyboard-focused rows. Hover reveals controls without running or selecting the action; opening a parameter menu activates its owning row without rebuilding controls.
+- Parameter selection and Escape dismissal return focus to the search field, allowing Up/Down to resume action navigation immediately. Explicitly focusing a parameter trigger still allows keyboard menu navigation. Clicking parameter labels does not execute the action.
+- Quick Access uses the same `getOrderedToolsForSidebar` helper as the main sidebar: pinned action, built-in Chat, then remaining actions in their original saved order. Filtering preserves this order and retains the inline prompt entry when applicable.
+- Arrow-key action navigation updates selection classes and ARIA state in place, preserving parameter controls and their values.
+
+## Guided Tour
+
+- Configuration remains in `src/renderer/config/tour-steps.json`. Targets now use `#toolsTabPanel`, `.sidebar-header-tabs-content`, `#templateContextBody` and the existing composer, chat and settings elements.
+- Status and shortcut are separate regions because status indicators moved to the bottom status bar. Highlight `#hotkeyChip` and `.statusbar-right` separately rather than drawing a single rectangle across the workspace.
+- `UITourRunner` attaches fixed layers directly to `document.body`. Its CSS must reference root design tokens; `--pc-*` tokens are scoped to `.modal-root` and are unavailable to these layers.
+- Tour cards use exported Day/Night SVG icons, orange headings and accent bars, themed bodies and distinct footer surfaces. Missing Day step 6 and Night step 4 icons were derived from their opposite-theme SVGs using the established slate colors.
+- `reveal-sidebar` and `expand-context` hooks use existing toggle buttons to reveal targets. The runner restores initial collapsed states and focus when stopping.
+- Highlights measure target rectangles against the viewport and clipping ancestors. A requestAnimationFrame loop follows scrolling, panel transitions and resizing without rebuilding card contents. Stop cancels the loop and removes all layers.
+- Tooltip placement measures actual card size, tries the opposite side when needed, and clamps to viewport margins. Missing or fully clipped targets do not receive fabricated highlights.
+- The bundled JSON is the configuration source; failed configuration loading logs a warning and ends the tour through its completion callback.
+
+## Shortcut Labels
+
+- All shortcut presentation uses `formatHotkeyForDisplay` in `modules/utils.js`, including Quick Access rows, Settings loading/recording/save/reset, Add/Edit Action bracket labels and recording previews, and onboarding revisited from Settings.
+- Windows displays `CommandOrControl`, `CmdOrCtrl` and `Control` as `Ctrl`. macOS displays Command modifiers as `Cmd` and explicit Control modifiers as `Control`; combined shortcuts preserve both modifiers.
+- The formatter matches the existing `HotkeyManager.normalizeHotkey` exception: `CommandOrControl+Space` resolves to `Control+Space` on macOS. Other `CommandOrControl` combinations resolve to `Cmd` there.
+- Formatting applies only to visible labels. Action modal hidden inputs and recorded state retain Electron accelerator strings. Global save/reset use the canonical `result.hotkey` returned by the main process for state, display and `hotkey-updated` events, keeping the macOS default consistent.
+
+## Verification (October 25, 2026)
+
+- `npm test`: 144 tests passed, including four added regressions for measured tooltip placement, clipping, multiple moving targets, and panel restoration/cleanup.
+- Targeted ESLint passed for the selector, tour runner and tour tests; `git diff --check` passed.
+- Local `.artifacts/verify-interface.cjs` uses hidden offscreen Electron windows with production HTML/CSS and mocked IPC. It checks all eight steps in both themes, target alignment, viewport bounds, status regions, resize alignment, custom menus, independent parameter persistence and keyboard behavior.
+- Screenshots are stored locally in `.artifacts/tour-dark.png`, `.artifacts/quick-access-light.png` and `.artifacts/quick-access-dark.png`. These verify isolated renderer behavior; they do not exercise real account connections or action execution.
+- The Windows sandbox blocks spawning test children with `EPERM`; full tests and the hidden Electron verification ran successfully with escalation.
+- Follow-up Quick Access verification: `scripts/verify-quick-access.js` runs through Electron as a standalone entry point. It uses an isolated, nonpersistent browser session and mocked IPC, real mouse hover and keyboard input to check hover visibility, mouse/keyboard parameter changes, focus handoff, Enter execution, filtered ordering and unpin ordering. All checks passed; the full 144-test suite and targeted ESLint also passed after these changes.
+- Shortcut follow-up: 148/148 tests passed, including four Windows/macOS formatting and accelerator recording regressions in `electron/__tests__/renderer-shortcuts.test.js`. Quick Access renderer verification now checks shortcut labels under simulated Windows/macOS platforms. Local `.artifacts/verify-shortcuts.cjs` also passed Settings load/record/save/reset and Add/Edit Action load/record/save checks for both platforms using actual modal markup and isolated IPC. macOS was simulated in the Windows Electron renderer; native macOS shortcut registration was not exercised.

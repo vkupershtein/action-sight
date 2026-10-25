@@ -3,6 +3,7 @@ import { saveTemplate } from '../templates.js';
 import { getEditingTemplateId, setEditingTemplateId } from '../state.js';
 import { buildAcceleratorFromKeyboardEvent } from '../accelerators.js';
 import { isChatTool } from '../main-window/pure-utils.js';
+import { formatHotkeyForDisplay } from '../utils.js';
 
 let isRecordingTemplateHotkey = false;
 let recordedTemplateHotkey = null;
@@ -161,7 +162,7 @@ function setTemplateHotkeyValue(hotkey) {
     dom.templateHotkeyInput.value = normalized || '';
   }
   if (dom.templateHotkeyDisplayText) {
-    dom.templateHotkeyDisplayText.textContent = normalized || 'Not Set';
+    dom.templateHotkeyDisplayText.textContent = formatHotkeyForDisplay(normalized) || 'Not Set';
   }
   if (dom.clearTemplateHotkeyBtn) {
     dom.clearTemplateHotkeyBtn.disabled = !normalized;
@@ -232,7 +233,7 @@ function stopTemplateHotkeyRecording() {
     dom.recordTemplateHotkeyBtn.classList.remove('recording');
   }
   if (dom.templateHotkeyDisplayText) {
-    dom.templateHotkeyDisplayText.textContent = recordedTemplateHotkey || 'Not Set';
+    dom.templateHotkeyDisplayText.textContent = formatHotkeyForDisplay(recordedTemplateHotkey) || 'Not Set';
   }
 }
 
@@ -254,7 +255,7 @@ async function handleTemplateHotkeyInput(event) {
       dom.templateHotkeyInput.value = parsed.hotkey || '';
     }
     if (dom.templateHotkeyDisplayText) {
-      dom.templateHotkeyDisplayText.textContent = parsed.hotkey || 'Press key...';
+      dom.templateHotkeyDisplayText.textContent = formatHotkeyForDisplay(parsed.hotkey) || 'Press key...';
     }
     return;
   }

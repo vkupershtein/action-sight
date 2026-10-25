@@ -3,7 +3,7 @@
 ## Current Status
 - **Current Version**: 1.0.1
 - **Build Quality**: Stable and functional cross-platform build (macOS and Windows) with robust automated test coverage.
-- **Last Updated**: October 24, 2026
+- **Last Updated**: October 25, 2026
 
 ## Milestones Completed
 
@@ -175,7 +175,14 @@
 
 
 
+### Phase 5 Follow-up (October 25, 2026)
+
+- Shortcut labels: applied shared platform-aware formatting to Quick Access, Settings, Add/Edit Action and revisited onboarding, including live recording and reset. macOS distinguishes Command and Control and preserves the existing Control+Space default normalization. Raw accelerators stay separate from displayed labels. Verified 148/148 tests and actual modal/Quick Access renderer checks under simulated Windows/macOS platforms.
+- Quick Access interaction follow-up: show parameter controls on hover and keyboard focus, activate their owning row on edit, return keyboard focus to action navigation after selection, and use shared sidebar ordering instead of alphabetical sorting. Verified real hover/key events and mouse selection in isolated offscreen Electron using `scripts/verify-quick-access.js`, including search and unpin ordering. Full regression suite remains 144/144 passing; targeted ESLint and diff whitespace checks passed.
+- Phase 5 follow-up: replaced native Quick Access parameter selects with custom menus using shared `parameter-dropdown.css`; isolated menu keyboard events from action execution and preserved independently changed parameter values. Corrected obsolete tour selectors, revealed collapsed panels, restored panel states on exit, tracked viewport/scroll/transition geometry, and aligned card tokens, icons and footer with the design preview. Verified 144/144 automated tests, clean targeted ESLint, and offscreen Electron checks for all eight steps in both themes, resize alignment and menu interactions. See [rendererInterface.md](rendererInterface.md).
+
 ## Known Gaps
+
 - Automated test coverage is still partial for complex multi-mode workflows.
 - Sync requires a developer-configured Google OAuth client id; no embedded public fallback credential.
 - Full `npm run test` execution can still be environment-sensitive because Electron-backed suites require the Electron runtime and Windows may emit benign registration access log lines.
