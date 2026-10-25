@@ -1,22 +1,23 @@
 [
   {
     "id": "sidebar-actions",
-    "targetSelector": "#sidebarScrollArea",
+    "targetSelector": "#toolsTabPanel",
     "title": "Actions",
     "icon": "rocket",
     "description": "Choose an action from the sidebar to run it.\n\nUse New Action to create your own, or browse Library for ready-made actions.\n\nChats from your actions appear below, so you can reopen and continue them.",
     "placement": "right",
     "padding": 8,
-    "preHook": "switch-tab-tools"
+    "preHook": "reveal-sidebar"
   },
   {
     "id": "create-or-add-actions",
-    "targetSelector": ".sidebar-top-tabs",
+    "targetSelector": ".sidebar-header-tabs-content",
     "title": "Create or Add Actions",
     "icon": "new-action",
     "description": "Use New Action to create a custom action.\n\nOpen Library to add ready-made actions with preconfigured prompts.",
     "placement": "right",
-    "padding": 6
+    "padding": 6,
+    "preHook": "reveal-sidebar"
   },
   {
     "id": "menubar-model",
@@ -29,7 +30,7 @@
   },
   {
     "id": "menubar-status",
-    "targetSelector": "#hotkeyChip, #licenseStatusPill, #syncStatusPill, #connectStatusPill",
+    "targetSelector": "#hotkeyChip, .statusbar-right",
     "title": "Status & Shortcut",
     "icon": "status",
     "description": "Check your OpenRouter connection and Google Drive sync status.\n\nYour global shortcut is shown here for quick access from anywhere.",
@@ -38,12 +39,13 @@
   },
   {
     "id": "template-context",
-    "targetSelector": "#promptPreviewCard",
+    "targetSelector": "#templateContextBody",
     "title": "Action Details",
     "icon": "details",
     "description": "View the active action’s prompt, parameters, and enabled tools.\n\nUse this panel to review or adjust its setup.",
     "placement": "bottom",
-    "padding": 8
+    "padding": 8,
+    "preHook": "expand-context"
   },
   {
     "id": "chat-workspace",
@@ -70,6 +72,7 @@
     "icon": "settings",
     "description": "Manage shortcuts, API keys, appearance, and cloud sync.\n\nReopen this guide anytime from Settings.",
     "placement": "right",
-    "padding": 6
+    "padding": 6,
+    "preHook": "reveal-sidebar"
   }
 ]

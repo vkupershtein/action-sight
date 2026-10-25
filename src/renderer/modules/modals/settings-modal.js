@@ -10,6 +10,7 @@ import { showNotification } from '../notifications.js';
 import { setCurrentSavedHotkey, setRecordedHotkey } from '../state.js';
 import { PROVIDER_CATALOG } from '../../config/providers.js';
 import { applyThemeToDocument, normalizeTheme } from '../theme.js';
+import { formatHotkeyForDisplay } from '../utils.js';
 
 let authStatusListenerAttached = false;
 let launchAtLoginUpdateInProgress = false;
@@ -40,7 +41,7 @@ export async function openSettingsModal(options = {}) {
   try {
     const currentHotkey = await window.electronAPI.getHotkey();
     if (dom.hotkeyInput) {
-      dom.hotkeyInput.value = currentHotkey;
+      dom.hotkeyInput.value = formatHotkeyForDisplay(currentHotkey);
     }
     setCurrentSavedHotkey(currentHotkey);
     setRecordedHotkey(currentHotkey);
@@ -1462,7 +1463,7 @@ export function setupSettingsModalListeners() {
     const fallbackHotkey = await window.electronAPI.getHotkey().catch(() => null);
     const overlay = document.getElementById('onboardingOverlay');
     const hotkeyEl = document.getElementById('onboardingHotkey');
-    if (hotkeyEl) hotkeyEl.textContent = fallbackHotkey || 'Control+Space';
+    if (hotkeyEl) hotkeyEl.textContent = formatHotkeyForDisplay(fallbackHotkey || 'Control+Space');
     overlay?.classList.add('active');
     overlay?.setAttribute('aria-hidden', 'false');
   });

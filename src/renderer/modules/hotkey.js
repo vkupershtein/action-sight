@@ -55,7 +55,7 @@ export async function handleHotkeyInput(e) {
   
   const parsed = buildAcceleratorFromKeyboardEvent(e);
   if (parsed.incomplete) {
-    dom.hotkeyInput.value = parsed.hotkey || '';
+    dom.hotkeyInput.value = formatHotkeyForDisplay(parsed.hotkey);
     return;
   }
 
@@ -77,7 +77,7 @@ export async function handleHotkeyInput(e) {
   const hotkey = parsed.hotkey;
   if (!hotkey) return;
   
-  dom.hotkeyInput.value = hotkey;
+  dom.hotkeyInput.value = formatHotkeyForDisplay(hotkey);
   setRecordedHotkey(hotkey);
   
   // Stop recording
@@ -116,13 +116,16 @@ export async function saveHotkey() {
     const result = await window.electronAPI.updateHotkey(recordedHotkey);
     
     if (result.success) {
-      setCurrentSavedHotkey(recordedHotkey);
+      const savedHotkey = result.hotkey || recordedHotkey;
+      setCurrentSavedHotkey(savedHotkey);
+      setRecordedHotkey(savedHotkey);
+      dom.hotkeyInput.value = formatHotkeyForDisplay(savedHotkey);
       dom.saveHotkeyBtn.disabled = true;
 
       // Notify app shell (status bar, onboarding, etc.)
-      window.dispatchEvent(new CustomEvent('hotkey-updated', { detail: { hotkey: recordedHotkey } }));
+      window.dispatchEvent(new CustomEvent('hotkey-updated', { detail: { hotkey: savedHotkey } }));
       
-      const formattedHotkey = formatHotkeyForDisplay(recordedHotkey);
+      const formattedHotkey = formatHotkeyForDisplay(savedHotkey);
       showNotification(`Global hotkey changed to: ${formattedHotkey}`, 'info');     
       
       // Return success to signal modal can be closed
@@ -150,16 +153,17 @@ export async function resetHotkey() {
     const result = await window.electronAPI.updateHotkey(defaultHotkey);
     
     if (result.success) {
-      setCurrentSavedHotkey(defaultHotkey);
-      setRecordedHotkey(defaultHotkey);
-      dom.hotkeyInput.value = defaultHotkey;
+      const savedHotkey = result.hotkey || defaultHotkey;
+      setCurrentSavedHotkey(savedHotkey);
+      setRecordedHotkey(savedHotkey);
+      dom.hotkeyInput.value = formatHotkeyForDisplay(savedHotkey);
       dom.saveHotkeyBtn.disabled = true;
       showHotkeyStatus('Reset to default hotkey', 'success');
 
       // Notify app shell (status bar, onboarding, etc.)
-      window.dispatchEvent(new CustomEvent('hotkey-updated', { detail: { hotkey: defaultHotkey } }));
+      window.dispatchEvent(new CustomEvent('hotkey-updated', { detail: { hotkey: savedHotkey } }));
       
-      const formattedHotkey = formatHotkeyForDisplay(defaultHotkey);
+      const formattedHotkey = formatHotkeyForDisplay(savedHotkey);
       showNotification(`Global hotkey reset to: ${formattedHotkey}`, 'info');     
 
     } else {

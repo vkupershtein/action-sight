@@ -1,0 +1,107 @@
+.param-dropdown-wrap {
+  position: relative;
+  width: 100%;
+}
+
+.param-dropdown-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  user-select: none;
+  box-sizing: border-box;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.param-dropdown-pill:hover,
+.param-dropdown-pill[aria-expanded="true"] {
+  border-color: var(--accent);
+}
+
+.param-dropdown-pill[aria-expanded="true"] {
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.param-dropdown-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.param-dropdown-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 8px;
+  flex-shrink: 0;
+  color: var(--text-subtle);
+  transition: transform 0.2s ease, color 0.15s ease;
+}
+
+.param-dropdown-pill:hover .param-dropdown-arrow {
+  color: var(--accent);
+}
+
+.param-dropdown-pill[aria-expanded="true"] .param-dropdown-arrow {
+  transform: rotate(180deg);
+  color: var(--accent);
+}
+
+.param-dropdown-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4);
+  padding: 4px;
+  display: none;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 1050;
+  max-height: 180px;
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+
+.param-dropdown-menu.is-open {
+  display: flex;
+}
+
+.param-dropdown-item {
+  display: flex;
+  align-items: center;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text);
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.param-dropdown-item:hover {
+  background: var(--bg-hover);
+  color: var(--accent);
+}
+
+.param-dropdown-item.is-selected {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
