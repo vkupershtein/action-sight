@@ -1799,57 +1799,6 @@ export class MainWindowController {
   }
 
   /**
-   * Refresh licensing status toolbar pill indicator.
-   * @returns {Promise<void>}
-   */
-  async refreshLicenseStatusPill() {
-    const statusPill = document.getElementById('licenseStatusPill');
-    const statusDot = document.getElementById('licenseStatusDot');
-    const statusText = document.getElementById('licenseStatusText');
-    if (!statusPill || !statusDot || !statusText) return;
-
-    try {
-      const status = await window.electronAPI.getLicensingStatus();
-      const isLicensed = Boolean(status?.isLicensed);
-      const isMatch = Boolean(status?.isMajorVersionMatch);
-      const trial = status?.trialStatus || {};
-
-      if (isLicensed) {
-        statusDot.style.background = 'var(--green)';
-        statusText.textContent = 'Licensed';
-        statusPill.style.background = 'var(--green-soft)';
-        statusPill.style.color = 'var(--green)';
-        statusPill.title = 'Active License. Click to open License & Trial settings.';
-      } else {
-        if (status?.licenseStatus === 'subscription_expired') {
-          statusDot.style.background = 'var(--red)';
-          statusText.textContent = 'Expired';
-          statusPill.style.background = 'var(--red-soft)';
-          statusPill.style.color = 'var(--red)';
-          statusPill.title = 'Subscription Expired. Click to renew subscription or enter key.';
-        } else if (trial.isTrial) {
-          statusDot.style.background = 'var(--accent)';
-          statusText.textContent = `Trial: ${trial.daysRemaining}d`;
-          statusPill.style.background = 'var(--accent-soft)';
-          statusPill.style.color = 'var(--accent)';
-          statusPill.title = `Free Trial Active: ${trial.daysRemaining} days remaining. Click to enter key.`;
-        } else {
-          statusDot.style.background = 'var(--red)';
-          statusText.textContent = 'Trial Expired';
-          statusPill.style.background = 'var(--red-soft)';
-          statusPill.style.color = 'var(--red)';
-          statusPill.title = 'Free Trial Expired. Click to activate key or purchase license.';
-        }
-      }
-    } catch {
-      statusDot.style.background = 'var(--grey)';
-      statusText.textContent = 'License';
-      statusPill.style.background = 'var(--grey-soft)';
-      statusPill.style.color = 'var(--grey)';
-    }
-  }
-
-  /**
    * Normalize one hotkey into display-ready label text.
    * @param {string} hotkey
    * @returns {string}
@@ -2694,10 +2643,6 @@ export class MainWindowController {
       refreshTemplates: () => this.refreshTemplates(),
       refreshHotkeyChip: (hotkeyOverride) => this.refreshHotkeyChip(hotkeyOverride)
     });
-
-    window.addEventListener('licensing-status-changed', () => {
-      void this.refreshLicenseStatusPill();
-    });
   }
 
   /**
@@ -2742,7 +2687,6 @@ export class MainWindowController {
     await this.refreshHistoryList('');
     await this.refreshConnectStatus();
     await this.refreshSyncStatusPill();
-    await this.refreshLicenseStatusPill();
     await this.refreshHotkeyChip();
     await this.renderStatusBarVersion();
     this.renderThemeToggle();

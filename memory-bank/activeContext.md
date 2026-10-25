@@ -1,6 +1,11 @@
 # Active Context: PromptCatcher
 
 ## Current Focus
+- Assistant message support follow-up: each assistant toolbar now includes a subtle right-aligned Support the Project action, revealed with the existing toolbar on message hover (and keyboard focus). Copy/edit/time remain left-aligned; user/status messages have no support action. It reuses shared checkout handling. Real hover, alignment and copy/edit/checkout checks pass in both themes and widths.
+- Onboarding support follow-up: Sponsor the Development is now a visible underlined checkout anchor with an external-link arrow and Polar explanation. A read-only preload call supplies its configured href; clicks retain shared main-process browser opening. Actual renderer checks verify the anchor and visibility in both themes and widths.
+- Completed open-source/support transition: GPLv3 (`GPL-3.0-only`), optional Polar support from Settings/status bar/onboarding, full removal of access gates, trial/license managers, activation IPC and hardware fingerprinting. See [licensingSpec.md](licensingSpec.md).
+- `POLAR_CHECKOUT_URL` is required. Missing/invalid runtime configuration aborts before services/windows with an explicit error log. Builds embed only the current support URL and fail if it is absent; they do not keep a stale generated URL.
+- Verified 155/155 tests and isolated production support renderer checks in both themes at 700px/1200px. Legacy trial/license database values are inert and no user data is deleted.
 - Phase 5 interface corrections: shared custom Quick Access dropdowns and design-aligned guided tour cards with highlights that track current layout geometry. See [rendererInterface.md](rendererInterface.md).
 - Quick Access follow-up: parameters appear on hover, editing activates the owning action and returns focus to action navigation, and action order matches the sidebar through its shared ordering helper. Standalone offscreen regression coverage lives in `scripts/verify-quick-access.js`.
 - Shortcut display follow-up: Quick Access, Settings and Add/Edit Action use the shared platform-aware formatter; Windows shows Ctrl and macOS distinguishes Cmd from Control while preserving the app's Control+Space default and raw accelerators. Verified 148/148 tests plus isolated renderer checks.
@@ -15,6 +20,7 @@
 **Last Updated**: October 25, 2026
 
 ## Active Task
+- [x] Replace paid access with optional project support, retain `POLAR_CHECKOUT_URL`, and apply GPLv3. Earlier trial/license milestones below are historical and superseded by [licensingSpec.md](licensingSpec.md).
 - [x] Phase 1: CSS Design Tokens & Theme Palettes (`src/renderer/styles.css`, `src/renderer/modals.css`).
 - [x] Phase 2: Unified Sidebar Navigation (`src/renderer/index.html`, `src/renderer/styles.css`, `dom.js`, `main-window-*.js`).
 - [x] Phase 3: Header Workspace Controls, Empty State, SVG Icons & Compact Mode Refinements (`src/renderer/index.html`, `styles.css`).
@@ -95,6 +101,7 @@
 
 
 ## Current Product State
+- **Open Source & Optional Support**: GPLv3 desktop app, no trial/activation/paid feature limits, optional Support the Project/Sponsor the Development flow via Polar. Current package version is 1.0.5.
 - **Stable Core**: Fully cross-platform on Windows and macOS. Direct streaming via OpenRouter and Vercel AI SDK.
 - **Unified Web Access Tool**: Consolidated user-facing tool for internet access ("Web Access") in composer toolbar, action creation/edit modal, and catalog context chips that simultaneously enables/disables both web search and page fetching while preserving internal tool execution separation and database backward compatibility.
 - **Automatic Chat Title Generation**: Background AI title generation for Chat action on turn 1 using `task_models.title_generation` from global settings with dedicated `title` attribute storage, preserving `template_name = 'Chat'` for capability loading and fallback UI rendering.

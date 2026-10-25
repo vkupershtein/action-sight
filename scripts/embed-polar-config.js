@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { resolveSupportConfig } = require('../electron/support-config');
 
 const ENV_FILE = path.join(process.cwd(), '.env');
 const OUTPUT_DIR = path.join(process.cwd(), 'build');
@@ -33,49 +34,38 @@ function parseDotEnv(content) {
 }
 
 /**
- * Read Polar environment variables from process env or local .env file.
- * @returns {{ checkoutUrl: string, organizationId: string, polarEnv: string }}
+ * Read and validate the support URL from process env or the local .env file.
+ * @returns {{ checkoutUrl: string }}
  */
 function readEnvMap() {
   const parsed = fs.existsSync(ENV_FILE) ? parseDotEnv(fs.readFileSync(ENV_FILE, 'utf-8')) : {};
-  return {
-    checkoutUrl: process.env.POLAR_CHECKOUT_URL || parsed.POLAR_CHECKOUT_URL || '',
-    organizationId: process.env.POLAR_ORGANIZATION_ID || parsed.POLAR_ORGANIZATION_ID || '',
-    polarEnv: process.env.POLAR_ENV || parsed.POLAR_ENV || ''
-  };
+  return resolveSupportConfig({ POLAR_CHECKOUT_URL: process.env.POLAR_CHECKOUT_URL ?? parsed.POLAR_CHECKOUT_URL });
 }
 
 /**
- * Main execution block writing build configuration resource for Polar.
+ * Write the required project support resource or fail the build clearly.
  * @returns {void}
  */
 function main() {
-  const config = readEnvMap();
-  fs.mkdirSync(OUTPUT_DIR, { recursive: true });
-
-  let existing = {};
-  if (fs.existsSync(OUTPUT_FILE)) {
-    try {
-      existing = JSON.parse(fs.readFileSync(OUTPUT_FILE, 'utf-8'));
-    } catch {
-      existing = {};
-    }
+  let config;
+  try {
+    config = readEnvMap();
+  } catch (error) {
+    fs.mkdirSync(OUTPUT_DIR, { recursive: true });
+    fs.writeFileSync(OUTPUT_FILE, JSON.stringify({ checkoutUrl: '' }), 'utf-8');
+    console.error(`[build] ${error.message}`);
+    process.exitCode = 1;
+    return;
   }
-
+  fs.mkdirSync(OUTPUT_DIR, { recursive: true });
   const finalConfig = {
-    checkoutUrl: config.checkoutUrl || existing.checkoutUrl || '',
-    organizationId: config.organizationId || existing.organizationId || '',
-    polarEnv: config.polarEnv || existing.polarEnv || '',
+    checkoutUrl: config.checkoutUrl,
     generatedAt: new Date().toISOString()
   };
 
   fs.writeFileSync(OUTPUT_FILE, JSON.stringify(finalConfig, null, 2), 'utf-8');
 
-  if (finalConfig.checkoutUrl || finalConfig.organizationId) {
-    console.log('[build] Embedded Polar licensing config resource.');
-  } else {
-    console.log('[build] Polar licensing config missing; wrote empty resource.');
-  }
+  console.log('[build] Embedded project support checkout resource.');
 }
 
 main();

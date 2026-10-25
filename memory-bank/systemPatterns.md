@@ -83,6 +83,13 @@ PromptCatcher uses a standard Electron separation between main (Node.js/native) 
 - Replays chronological interaction event-logs (V2) to keep templates and conversation history synchronized across devices.
 - Uses tombstones (`deleted_at`) for safe deletion propagation.
 
+### Project Support
+- `electron/support-config.js` owns checkout URL resolution and validation, shared with the build embedding script. No default homepage URL or stale build URL fallback is allowed.
+- Main startup validates the required URL before initializing storage or windows, logs configuration failures and exits with status 1.
+- `open-project-support` IPC opens checkout; read-only `get-support-checkout-url` supplies the onboarding anchor href. The main process chooses the URL and uses `openUrlInDefaultBrowser`; renderer buttons share one error-handling adapter in `modules/project-support.js`.
+- App features have no license/trial gates or donor status. Settings, status bar and optional onboarding step 4 offer support independently of app use.
+- Detailed source licensing, upgrade and checkout behavior is recorded in [licensingSpec.md](licensingSpec.md).
+
 ### 11. Renderer Architecture (`src/renderer/*`)
 - Split into a composition root (`app.js`), controllers (`main-window-controller`), UI renderers, state containers, and services (history, attachments, streaming, requests).
 - Enforces bottom-scroll locking on streaming tick updates.
