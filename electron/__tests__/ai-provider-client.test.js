@@ -263,6 +263,47 @@ test('consumeFullStream preserves error parts when web search is enabled', async
   assert.match(result.streamError?.message ?? '', /search failed/);
 });
 
+/** Enabling a capability is not evidence that the provider executed a search. */
+test('consumeFullStream never infers search execution from metadata with Web Access enabled', async () => {
+  const events = [];
+  await consumeFullStream({
+    result: {
+      /** Replay the smallest stream that previously displayed a false search status. */
+      fullStream: (async function* metadataOnlyStream() {
+        yield { type: 'response-metadata' };
+      }())
+    },
+    enableWebSearch: true,
+    /** Capture only externally visible lifecycle events. */
+    onEvent(event) { events.push(event); }
+  });
+  assert.equal(events.some((event) => event.statusText === 'Running web search...'), false);
+});
+
+/** Search activity must end on errors, terminal events and an exhausted transport. */
+test('consumeFullStream clears confirmed search activity on all stream endings', async () => {
+  for (const ending of [
+    { type: 'error', error: new Error('connection lost') },
+    { type: 'finish', finishReason: 'stop' },
+    { type: 'finish-step', finishReason: 'stop' },
+    null
+  ]) {
+    const events = [];
+    await consumeFullStream({
+      result: {
+        /** Replay a native search that terminates without its own completion event. */
+        fullStream: (async function* interruptedSearchStream() {
+          yield { type: 'raw', rawValue: { type: 'response.web_search_call.searching', item_id: 'ws1' } };
+          if (ending) yield ending;
+        }())
+      },
+      /** Record activity transitions independently of other stream events. */
+      onEvent(event) { if (event.type === 'web-search') events.push(event); }
+    });
+    assert.deepEqual(events, [{ type: 'web-search', active: true }, { type: 'web-search', active: false }]);
+  }
+});
+
 test('consumeFullStream does not log step and tool trace events outside debug mode', async () => {
   const recordedLogs = [];
   const originalConsoleLog = console.log;

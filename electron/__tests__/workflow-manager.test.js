@@ -247,6 +247,9 @@ test('startLlmRequest runs a second pass when web search planning requests it', 
     streamCalls.push(params);
 
     if (streamCalls.length === 1) {
+      assert.notEqual(manager.currentStatusText, 'Running web search...');
+      params.onEvent({ type: 'tool-result', toolName: 'prepare_web_search_context' });
+      assert.equal(manager.currentStatusText, 'Preparing web search...');
       return {
         toolCalls: [{ toolName: 'prepare_web_search_context' }],
         toolResults: [{
@@ -257,6 +260,7 @@ test('startLlmRequest runs a second pass when web search planning requests it', 
       };
     }
 
+    assert.equal(manager.currentStatusText, 'Running web search...');
     params.onDelta({ fullText: 'Web-backed answer', model: 'openai/gpt-4o' });
     return {
       text: 'Web-backed answer',
@@ -522,6 +526,20 @@ test('startLlmRequest emits transient status updates for reasoning and tool acti
   assert.ok(mainUpdates.some((event) => event.payload.statusText === 'Fetching webpage...'));
   assert.ok(mainUpdates.some((event) => event.payload.statusText === 'Webpage fetched. Preparing answer...'));
   assert.ok(mainUpdates.some((event) => event.payload.statusText === ''));
+});
+
+/** Finishing a native search must not clear a newer fetch or reasoning status. */
+test('native search completion only clears its own active label', () => {
+  const { manager } = createManagerHarness();
+  manager.currentStreamTarget = 'main';
+  manager.handleLlmStreamEvent({ type: 'web-search', active: true });
+  assert.equal(manager.currentStatusText, 'Running web search...');
+  manager.handleLlmStreamEvent({ type: 'tool-call', toolName: 'fetch_web_page' });
+  manager.handleLlmStreamEvent({ type: 'web-search', active: false });
+  assert.equal(manager.currentStatusText, 'Fetching webpage...');
+  manager.handleLlmStreamEvent({ type: 'web-search', active: true });
+  manager.handleLlmStreamEvent({ type: 'web-search', active: false });
+  assert.equal(manager.currentStatusText, '');
 });
 
 test('startLlmRequest propagates reasoningEffort to streamChatCompletion', async () => {
