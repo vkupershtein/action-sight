@@ -131,9 +131,14 @@
         <div class="settings-section" data-settings-section="chatgpt">
           <h4>ChatGPT Plan</h4>
           <p class="settings-description">Connect your ChatGPT Plus or Pro subscription to use your plan models directly.</p>
+          <div id="chatGptSavedAccounts" class="settings-hint-stack" style="display: none; margin-bottom: 10px;">
+            <label for="chatGptAccountSelect" class="settings-subtext">Saved ChatGPT accounts</label>
+            <select id="chatGptAccountSelect" aria-label="Saved ChatGPT accounts"></select>
+          </div>
           <div class="oauth-connect-row">
-            <button id="connectChatGptBtn" class="btn btn-outline" type="button">Sign in with ChatGPT</button>
-            <button id="reconnectChatGptBtn" class="btn btn-outline" type="button" style="display: none;">Reconnect / Switch Account</button>
+            <button id="connectChatGptBtn" class="btn btn-outline" type="button">Continue with ChatGPT</button>
+            <button id="reconnectChatGptBtn" class="btn btn-outline" type="button" style="display: none;">Continue with ChatGPT</button>
+            <button id="addChatGptAccountBtn" class="btn btn-outline" type="button" style="display: none;">Add another account</button>
             <button id="cancelChatGptAuthBtn" class="btn btn-secondary" type="button" style="display: none;">Cancel Sign-in</button>
             <button id="disconnectChatGptBtn" class="btn btn-secondary" type="button">Disconnect</button>
           </div>

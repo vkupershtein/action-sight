@@ -19,7 +19,7 @@ PromptCatcher is a Windows desktop app that applies reusable actions to selected
 
 - Windows 10/11.
 - Node.js 18+ recommended (Electron 28 runtime).
-- OpenRouter API key.
+- An eligible ChatGPT account for ChatGPT plan usage, or an OpenRouter API key.
 - Build tools for native modules (Visual Studio Build Tools + Python 3) for `better-sqlite3` and `win-automation`.
 
 ## Installation
@@ -61,9 +61,15 @@ npx electron-rebuild
 ### One-time setup
 
 1. Open PromptCatcher from the system tray.
-2. Open Settings and add your OpenRouter API key (stored locally and encrypted).
+2. Open Settings and connect ChatGPT under **ChatGPT Plan**, or add your OpenRouter API key (stored locally and encrypted).
 3. Pick a default model from the Model dropdown.
 4. Create or customize actions.
+
+### Connecting ChatGPT
+
+In Settings, choose **ChatGPT Plan → Continue with ChatGPT**, complete sign-in and permission approval in your browser, then select a model from the **ChatGPT Plan** group. This open-source desktop flow registers during sign-in; you do not need to obtain an app client ID or secret yourself. See [OpenAI's registration documentation](https://developers.openai.com/siwc/token-sharing-open-source/sign-in).
+
+Settings lets you continue with a saved account, add another account, cancel sign-in, or disconnect. Account registrations remain on this device after disconnect so later sign-ins can reuse them. Credentials use OS encryption and are excluded from cloud sync and data exports. If plan usage was not granted, reconnect to enable it. Voice transcription still requires a separately configured provider.
 
 ### Everyday flow
 

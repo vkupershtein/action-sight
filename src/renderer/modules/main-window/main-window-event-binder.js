@@ -701,17 +701,17 @@ export class MainWindowEventBinder {
           const status = await this.electronAPI.getChatGptStatus?.();
           if (status?.connected) {
             chatGptBadge.style.display = 'inline-block';
-            chatGptBadge.textContent = `Connected (${status?.userEmail || 'ChatGPT Plan'})`;
+            chatGptBadge.textContent = status.hasPlanUse ? `Connected (${status.email || 'ChatGPT Plan'})` : 'Signed in (plan usage not enabled)';
             chatGptBadge.className = 'status-badge connected';
             if (connectChatGptBtn) {
-              connectChatGptBtn.textContent = 'ChatGPT Connected';
-              connectChatGptBtn.disabled = true;
+              connectChatGptBtn.textContent = status.hasPlanUse ? 'ChatGPT Connected' : 'Enable ChatGPT plan usage';
+              connectChatGptBtn.disabled = Boolean(status.hasPlanUse || status.authInProgress);
             }
           } else {
             chatGptBadge.style.display = 'none';
             if (connectChatGptBtn) {
-              connectChatGptBtn.textContent = 'Sign in with ChatGPT';
-              connectChatGptBtn.disabled = false;
+              connectChatGptBtn.textContent = status?.authInProgress ? 'Connecting...' : 'Continue with ChatGPT';
+              connectChatGptBtn.disabled = Boolean(status?.authInProgress);
             }
           }
         } catch {
@@ -802,7 +802,8 @@ export class MainWindowEventBinder {
       if (connectChatGptBtn) {
         this._listen(connectChatGptBtn, 'click', async () => {
           try {
-            await this.electronAPI.startChatGptAuth?.();
+            const result = await this.electronAPI.startChatGptAuth?.();
+            if (!result?.success && result?.code !== 'AUTH_CANCELLED') deps.showNotification(result?.error || 'ChatGPT sign-in failed.', 'error');
           } catch (err) {
             deps.showNotification(err?.message || 'Failed to start ChatGPT authorization.', 'error');
           }

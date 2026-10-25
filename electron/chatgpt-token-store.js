@@ -15,21 +15,27 @@ const CHATGPT_SETTINGS_KEYS = {
  * @returns {boolean}
  */
 function isEncryptionAvailable() {
-  return safeStorage.isEncryptionAvailable();
+  return Boolean(safeStorage?.isEncryptionAvailable?.());
 }
 
 /**
- * Get or generate a persistent local ext_agent_host_id.
+ * Get a persistent host URI, migrating legacy bare UUIDs in place.
  * @param {Object} db - Database access wrapper.
  * @returns {string}
  */
 function getOrCreateHostId(db) {
   const existing = db.getSetting(CHATGPT_SETTINGS_KEYS.HOST_ID);
   if (existing && typeof existing === 'string' && existing.trim().length > 0) {
-    return existing.trim();
+    const hostId = existing.trim();
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(hostId)) {
+      const migrated = `urn:uuid:${hostId}`;
+      db.setSetting(CHATGPT_SETTINGS_KEYS.HOST_ID, migrated);
+      return migrated;
+    }
+    return hostId;
   }
 
-  const generated = crypto.randomUUID();
+  const generated = `urn:uuid:${crypto.randomUUID()}`;
   db.setSetting(CHATGPT_SETTINGS_KEYS.HOST_ID, generated);
   return generated;
 }

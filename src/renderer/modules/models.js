@@ -4,27 +4,36 @@ import { getSelectedModel, setSelectedModel } from './state.js';
 const MODEL_SELECTION_UPDATED_EVENT = 'model-selection-updated';
 let modelSelectorRefs = null;
 let cachedChatGptModels = [];
+let chatGptModelLoadGeneration = 0;
 
 /**
  * Load discovered ChatGPT models if connected.
  * @returns {Promise<Array<{id: string, label: string}>>}
  */
 export async function loadDiscoveredChatGptModels() {
+  const generation = ++chatGptModelLoadGeneration;
   try {
     const status = await window.electronAPI?.getChatGptStatus?.();
-    if (status?.connected) {
+    if (status?.connected && status.hasPlanUse) {
       const models = await window.electronAPI?.getChatGptModels?.();
+      const currentStatus = await window.electronAPI?.getChatGptStatus?.();
+      if (generation !== chatGptModelLoadGeneration) return cachedChatGptModels;
+      if (!currentStatus?.connected || currentStatus.activeAccountId !== status.activeAccountId) {
+        cachedChatGptModels = [];
+        return [];
+      }
       if (Array.isArray(models)) {
-        cachedChatGptModels = models.map((m) => ({
-          id: m.id.startsWith('chatgpt:') ? m.id : `chatgpt:${m.id}`,
-          label: m.label || m.displayName || m.name || m.id
+        cachedChatGptModels = models.filter((model) => typeof model?.slug === 'string' && model.slug.trim()).map((model) => ({
+          id: `chatgpt:${model.slug}`,
+          label: model.displayName || model.slug
         }));
         return cachedChatGptModels;
       }
     }
   } catch {
-    // Ignore error
+    if (generation === chatGptModelLoadGeneration) cachedChatGptModels = [];
   }
+  if (generation !== chatGptModelLoadGeneration) return cachedChatGptModels;
   cachedChatGptModels = [];
   return [];
 }
