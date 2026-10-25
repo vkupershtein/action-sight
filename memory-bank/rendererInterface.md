@@ -1,5 +1,12 @@
 # Renderer Interface: Phase 5 Follow-up
 
+## Default Reasoning Mode (October 25, 2026)
+
+- Composer pill, popup title and zero-step slider tooltip display Default for both ChatGPT and OpenRouter. The description is `Use the model's default reasoning effort`; it no longer promises disabled reasoning. Explicit Low/Medium/High labels and interactions are unchanged.
+- Preserve internal `none` as the explicit Default sentinel, allowing it to override an action's configured reasoning level. Empty/null/unset settings display Default too. ChatGPT omits explicit effort for this choice while retaining summaries; OpenRouter omits its reasoning parameter.
+- Add/Edit Action has one `Default (let model decide)` option with value `none`, replacing the previous separate empty Default/None options. Existing empty/null settings select this option when editing, without a database migration.
+- Verification: 230/230 automated tests pass, targeted ESLint passes, and an in-memory harness executes the actual `MainWindowRenderer.renderReasoningEffort` for both provider groups with legacy and unset effort values. No new screenshot or live subscriber verification was performed for this text change.
+
 ## Project Support (October 25, 2026)
 
 - Assistant messages append `.msg-support-btn` to their existing hover toolbar. The assistant toolbar spans the message width; `margin-left: auto` places Support the Project on the right while existing edit/copy/time remain on the left. Its muted text underlines on hover. It appears with the toolbar on message hover or keyboard focus and reuses delegated `openProjectSupport` handling. User/status messages do not receive this action. Real pointer-hover verification checks hidden/visible states, right alignment, per-message visibility and all three action handlers across both themes and widths.

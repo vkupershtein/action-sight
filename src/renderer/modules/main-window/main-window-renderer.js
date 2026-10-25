@@ -442,9 +442,9 @@ export class MainWindowRenderer {
 
     const rawEffort = String(viewModel?.effort || '').toLowerCase().trim();
     let levelIndex = 0;
-    let label = 'Off';
-    let title = 'Off';
-    let subtitle = 'No reasoning effort';
+    let label = 'Default';
+    let title = 'Default';
+    let subtitle = "Use the model's default reasoning effort";
 
     if (rawEffort === 'low') {
       levelIndex = 1;

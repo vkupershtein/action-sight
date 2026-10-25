@@ -270,8 +270,9 @@ class ChatGptLanguageModel {
       reasoning: { summary: 'auto' }
     };
 
-    const effort = options.providerOptions?.chatgpt?.reasoningEffort;
-    if (typeof effort === 'string' && effort.trim()) body.reasoning.effort = effort.trim().toLowerCase();
+    const configuredEffort = options.providerOptions?.chatgpt?.reasoningEffort;
+    const effort = typeof configuredEffort === 'string' ? configuredEffort.trim().toLowerCase() : '';
+    if (effort && effort !== 'none') body.reasoning.effort = effort;
 
     if (tools) {
       body.tools = tools;

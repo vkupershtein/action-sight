@@ -101,7 +101,7 @@ export function openEditModal(template) {
     );
   }
   if (dom.templateReasoningEffortSelect) {
-    dom.templateReasoningEffortSelect.value = template.reasoningEffort ?? template.reasoning_effort ?? '';
+    dom.templateReasoningEffortSelect.value = (template.reasoningEffort ?? template.reasoning_effort) || 'none';
   }
   setTemplateHotkeyValue(template.templateHotkey ?? template.template_hotkey ?? null);
   if (isRecordingTemplateHotkey) {
