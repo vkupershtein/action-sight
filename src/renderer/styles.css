@@ -1089,6 +1089,16 @@ body:not(.platform-win32) .custom-titlebar {
   display: block;
 }
 
+.model-dropdown-group-header {
+  padding: 6px 10px 2px 10px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  user-select: none;
+}
+
 .model-dropdown-item {
   display: flex;
   align-items: center;

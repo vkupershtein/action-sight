@@ -2714,6 +2714,15 @@ export class MainWindowController {
     if (this.isRecordingVoice) {
       await this.stopVoiceRecording();
     } else {
+      const orStatus = await window.electronAPI.getOpenRouterKeyStatus?.().catch(() => null);
+      if (!orStatus?.hasKey) {
+        const chatGptStatus = await window.electronAPI.getChatGptStatus?.().catch(() => null);
+        if (chatGptStatus?.connected) {
+          showNotification('Voice transcription requires an OpenRouter connection. Please configure OpenRouter in Settings.', 'info');
+          void this.openSettingsModal({ section: 'openrouter' });
+          return;
+        }
+      }
       await this.startVoiceRecording();
     }
   }

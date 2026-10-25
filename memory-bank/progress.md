@@ -7,6 +7,16 @@
 
 ## Milestones Completed
 
+### ChatGPT Plan Integration - Phase 3 & 4 (October 25, 2026)
+- Implemented native web search and citation source event translation in ChatGPT provider and workflow manager, rendering clickable Markdown citation links at the conclusion of search-augmented runs.
+- Routed PDF and image media extraction to active ChatGPT provider token when `chatgpt:` models are selected, avoiding mandatory OpenRouter key dependencies.
+- Added prompt-based fallback heuristic for turn-1 Chat title generation on rate limit or auxiliary task failure.
+- Built dedicated "ChatGPT Plan" settings pane in `src/renderer/modals/settings-modal.html` and `settings-modal.js` with live status dot, account email, plan type, sign in, reconnect/switch account, disconnect, and usage-settings shortcut.
+- Implemented grouped model selector dropdown in menubar (`models.js`) showing dynamic "ChatGPT Plan" group alongside "OpenRouter" group, with server display name resolution.
+- Added voice input guidance in composer when only ChatGPT is connected, displaying notification and direct settings link to configure OpenRouter.
+- Updated Onboarding Step 1 to "AI Connection" featuring dual connection cards for ChatGPT Plus/Pro and OpenRouter OAuth/manual keys.
+- Expanded test suite with `electron/__tests__/chatgpt-ui-integration.test.js` (100% pass, 180/180 tests).
+
 ### ChatGPT Plan Integration - Phase 0, 1 & 2 (October 25, 2026)
 - Implemented custom Vercel AI SDK v6 LanguageModelV3 provider (electron/chatgpt-ai-provider.js) translating LanguageModelV3Prompt to OpenAI Responses API input and parsing SSE events (output_text.delta, easoning_text.delta, unction_call, esponse.completed, citations) into AI SDK streaming parts.
 - Created ChatGPT model catalog helper (electron/chatgpt-model-catalog.js) querying GET /v1/models with bearer token, filtering isibility: list, and caching discovered models.

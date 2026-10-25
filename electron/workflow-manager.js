@@ -1054,7 +1054,8 @@ class WorkflowManager {
       this.maybeGenerateChatTitle({
         conversationId: effectiveConversationId,
         promptText: effectivePromptText,
-        apiKey
+        apiKey,
+        activeModel: candidates[0] || null
       });
     }
 
@@ -1064,6 +1065,7 @@ class WorkflowManager {
 
     let lastError = null;
     let succeeded = false;
+    this.currentSources = [];
     const requestState = {
       searchPlan: null,
       webFetchTools: enableWebFetch ? createWebFetchTools({
@@ -1071,6 +1073,7 @@ class WorkflowManager {
         interactiveCaptureManager: this.interactiveWebCaptureManager,
         cache: this.webFetchCache,
         getOpenRouterKey: () => apiKey || this.getOpenRouterKey(),
+        getChatGptAccessToken: () => this.getChatGptAccessToken?.(),
         model: candidates[0] || null,
         aiProviderClient: this.aiProviderClient,
         onEscalationStart: (reason) => {
@@ -1118,11 +1121,20 @@ class WorkflowManager {
             let currentEnableWebSearch = false;
             let currentWebPluginOptions = null;
             let currentFallbackModels = fallbackModels;
-            const runningSearchPlanningPass = Boolean(enableWebSearch)
+            const isChatGpt = typeof candidate === 'string' && candidate.startsWith('chatgpt:');
+            const runningSearchPlanningPass = !isChatGpt
+              && Boolean(enableWebSearch)
               && Boolean(this.webSearchOrchestrator)
               && !requestState.searchPlan;
 
-            if (runningSearchPlanningPass && this.webSearchOrchestrator) {
+            if (isChatGpt) {
+              currentEnableWebSearch = Boolean(enableWebSearch);
+              if (requestState.webFetchTools) {
+                currentTools = { ...requestState.webFetchTools };
+                currentActiveTools = ['fetch_web_page', 'fetch_youtube_transcript'];
+                currentStopWhen = stepCountIs(4);
+              }
+            } else if (runningSearchPlanningPass && this.webSearchOrchestrator) {
               currentFallbackModels = null;
               currentModel = this.webSearchOrchestrator.resolveEvaluationModel({
                 selectedModel: candidate
@@ -1144,14 +1156,14 @@ class WorkflowManager {
                 : null;
             }
 
-            if (runningSearchPlanningPass && requestState.webFetchTools) {
+            if (!isChatGpt && runningSearchPlanningPass && requestState.webFetchTools) {
               currentTools = {
                 ...(currentTools || {}),
                 ...requestState.webFetchTools
               };
               currentActiveTools = ['prepare_web_search_context', 'fetch_web_page', 'fetch_youtube_transcript'];
               currentStopWhen = [hasToolCall('prepare_web_search_context'), stepCountIs(4)];
-            } else if (!runningSearchPlanningPass && requestState.webFetchTools) {
+            } else if (!isChatGpt && !runningSearchPlanningPass && requestState.webFetchTools) {
               currentTools = {
                 ...(currentTools || {}),
                 ...requestState.webFetchTools
@@ -1268,6 +1280,16 @@ class WorkflowManager {
     }
 
     if (succeeded) {
+      if (Array.isArray(this.currentSources) && this.currentSources.length > 0) {
+        const unlinkedSources = this.currentSources.filter((s) => !this.currentResponse.includes(s.url));
+        if (unlinkedSources.length > 0) {
+          const formattedSources = unlinkedSources
+            .map((s, idx) => `${idx + 1}. [${s.title || s.url}](${s.url})`)
+            .join('\n');
+          this.currentResponse = `${this.currentResponse.trim()}\n\n---\n**Sources:**\n${formattedSources}`;
+          this.onResponseUpdate(this.currentResponse);
+        }
+      }
       this.onResponseReady(this.currentResponse);
       this.onResponseComplete();
       this.updateInteraction({ status: 'completed', response_text: this.currentResponse });
@@ -1327,6 +1349,27 @@ class WorkflowManager {
    */
   handleLlmStreamEvent(event) {
     if (!event || typeof event !== 'object') {
+      return;
+    }
+
+    if (event.type === 'source') {
+      const source = event.source;
+      if (source && typeof source.url === 'string') {
+        const url = source.url.trim();
+        try {
+          const parsed = new URL(url);
+          if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+            if (!this.currentSources.some((s) => s.url === url)) {
+              this.currentSources.push({
+                url,
+                title: typeof source.title === 'string' ? source.title.trim() : ''
+              });
+            }
+          }
+        } catch {
+          // Ignore invalid URLs
+        }
+      }
       return;
     }
 
@@ -1843,23 +1886,56 @@ class WorkflowManager {
   }
 
   /**
+   * Build a bounded fallback title from the opening prompt text.
+   * @param {string} promptText
+   * @returns {string}
+   */
+  buildPromptFallbackTitle(promptText) {
+    if (!promptText || typeof promptText !== 'string') return '';
+    const words = promptText.trim().replace(/\s+/g, ' ').split(' ').slice(0, 5);
+    const candidate = words.join(' ');
+    return this.sanitizeGeneratedTitle(candidate.length > 40 ? `${candidate.slice(0, 37)}...` : candidate);
+  }
+
+  /**
    * Asynchronously generate a chat title for turn 1 of a Chat conversation.
-   * @param {{conversationId: string, promptText: string, apiKey?: string}} params
+   * @param {{conversationId: string, promptText: string, apiKey?: string, activeModel?: string}} params
    * @returns {Promise<void>}
    */
-  async maybeGenerateChatTitle({ conversationId, promptText, apiKey }) {
+  async maybeGenerateChatTitle({ conversationId, promptText, apiKey, activeModel }) {
     if (!conversationId || !promptText || typeof promptText !== 'string' || !promptText.trim()) {
       return;
     }
 
-    const userDataPath = this.getUserDataPath();
-    const titleModel = getGlobalTaskModel(userDataPath, 'title_generation');
-    if (!titleModel || typeof titleModel !== 'string' || !titleModel.trim()) {
-      return;
+    const isChatGpt = typeof activeModel === 'string' && activeModel.startsWith('chatgpt:');
+    let titleModel = null;
+    let chatGptAccessToken = null;
+
+    if (isChatGpt) {
+      chatGptAccessToken = typeof this.getChatGptAccessToken === 'function'
+        ? await this.getChatGptAccessToken().catch(() => null)
+        : null;
+      if (!chatGptAccessToken) {
+        const fallback = this.buildPromptFallbackTitle(promptText);
+        if (fallback) {
+          const updated = this.db?.updateConversationTitle?.(conversationId, fallback);
+          if (Array.isArray(updated)) {
+            for (const item of updated) this.broadcastInteraction('interaction-updated', item);
+          }
+        }
+        return;
+      }
+      titleModel = activeModel;
+    } else {
+      const userDataPath = this.getUserDataPath();
+      titleModel = getGlobalTaskModel(userDataPath, 'title_generation');
+      if (!titleModel || typeof titleModel !== 'string' || !titleModel.trim()) {
+        return;
+      }
     }
 
-    const effectiveApiKey = apiKey || this.getOpenRouterKey();
-    if (!effectiveApiKey) {
+    const effectiveApiKey = !isChatGpt ? (apiKey || this.getOpenRouterKey()) : null;
+    if (!isChatGpt && !effectiveApiKey) {
       return;
     }
 
@@ -1869,6 +1945,7 @@ class WorkflowManager {
       try {
         const result = await generateFn({
           apiKey: effectiveApiKey,
+          chatGptAccessToken,
           model: titleModel,
           messages: [
             {
@@ -1893,8 +1970,19 @@ class WorkflowManager {
             }
           }
         }
-      } catch (error) {
-        // Keep default 'Chat' title on error per specifications
+      } catch {
+        if (isChatGpt) {
+          const fallback = this.buildPromptFallbackTitle(promptText);
+          if (fallback) {
+            const updatedInteractions = this.db?.updateConversationTitle?.(conversationId, fallback);
+            if (Array.isArray(updatedInteractions) && updatedInteractions.length > 0) {
+              for (const updated of updatedInteractions) {
+                this.broadcastInteraction('interaction-updated', updated);
+              }
+            }
+          }
+        }
+        // OpenRouter keeps default 'Chat' title on error per specifications
       }
     });
   }

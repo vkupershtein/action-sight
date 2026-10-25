@@ -119,7 +119,17 @@ export function getDomElements() {
       settingsHistoryBulkPreviewStatus: document.getElementById('settingsHistoryBulkPreviewStatus'),
       settingsHistoryBulkConfirmRow: document.getElementById('settingsHistoryBulkConfirmRow'),
       settingsHistoryBulkCancelBtn: document.getElementById('settingsHistoryBulkCancelBtn'),
-      settingsHistoryBulkConfirmBtn: document.getElementById('settingsHistoryBulkConfirmBtn')
+      settingsHistoryBulkConfirmBtn: document.getElementById('settingsHistoryBulkConfirmBtn'),
+      connectChatGptBtn: document.getElementById('connectChatGptBtn'),
+      reconnectChatGptBtn: document.getElementById('reconnectChatGptBtn'),
+      cancelChatGptAuthBtn: document.getElementById('cancelChatGptAuthBtn'),
+      disconnectChatGptBtn: document.getElementById('disconnectChatGptBtn'),
+      chatGptStatus: document.getElementById('chatGptStatus'),
+      chatGptStatusText: document.getElementById('chatGptStatusText'),
+      chatGptAccountDetails: document.getElementById('chatGptAccountDetails'),
+      chatGptAccountEmail: document.getElementById('chatGptAccountEmail'),
+      chatGptAccountPlan: document.getElementById('chatGptAccountPlan'),
+      manageChatGptUsageLink: document.getElementById('manageChatGptUsageLink')
     };
   }
 

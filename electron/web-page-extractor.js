@@ -245,25 +245,47 @@ async function extractMediaContentWithAi({
   isPdf,
   _isImage,
   getOpenRouterKey,
+  getChatGptAccessToken,
   model,
   aiProviderClient
 }) {
-  const apiKey = typeof getOpenRouterKey === 'function' ? await getOpenRouterKey() : null;
+  const isChatGpt = typeof model === 'string' && model.startsWith('chatgpt:');
   const client = aiProviderClient || require('./ai-provider-client');
+  let apiKey = null;
+  let chatGptAccessToken = null;
 
-  if (!apiKey) {
-    return {
-      status: 'failed',
-      blockedReason: 'navigation_error',
-      url,
-      finalUrl,
-      title: '',
-      description: '',
-      markdown: '',
-      truncated: false,
-      contentScore: 0,
-      error: 'OpenRouter API key is required to extract PDF or image content.'
-    };
+  if (isChatGpt) {
+    chatGptAccessToken = typeof getChatGptAccessToken === 'function' ? await getChatGptAccessToken() : null;
+    if (!chatGptAccessToken) {
+      return {
+        status: 'failed',
+        blockedReason: 'navigation_error',
+        url,
+        finalUrl,
+        title: '',
+        description: '',
+        markdown: '',
+        truncated: false,
+        contentScore: 0,
+        error: 'ChatGPT access token is required to extract PDF or image content.'
+      };
+    }
+  } else {
+    apiKey = typeof getOpenRouterKey === 'function' ? await getOpenRouterKey() : null;
+    if (!apiKey) {
+      return {
+        status: 'failed',
+        blockedReason: 'navigation_error',
+        url,
+        finalUrl,
+        title: '',
+        description: '',
+        markdown: '',
+        truncated: false,
+        contentScore: 0,
+        error: 'OpenRouter API key is required to extract PDF or image content.'
+      };
+    }
   }
 
   const base64Data = buffer.toString('base64');
@@ -307,7 +329,8 @@ async function extractMediaContentWithAi({
 
     const response = await client.generateChatCompletion({
       apiKey,
-      model: 'openrouter/auto',
+      chatGptAccessToken,
+      model: isChatGpt ? model : 'openrouter/auto',
       costQualityTradeoff: 10,
       allowedModels,
       promptText: extractionPrompt,
@@ -944,6 +967,7 @@ function createWebPageExtractor(deps = {}) {
     }
 
     const getOpenRouterKey = options.getOpenRouterKey || deps.getOpenRouterKey;
+    const getChatGptAccessToken = options.getChatGptAccessToken || deps.getChatGptAccessToken;
     const model = options.model || deps.model;
     const aiProviderClient = options.aiProviderClient || deps.aiProviderClient;
 
@@ -957,6 +981,7 @@ function createWebPageExtractor(deps = {}) {
         isPdf: mediaRes.isPdf,
         isImage: mediaRes.isImage,
         getOpenRouterKey,
+        getChatGptAccessToken,
         model,
         aiProviderClient
       });

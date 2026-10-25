@@ -22,6 +22,7 @@
         <button class="settings-nav-item" type="button" data-settings-nav-target="appearance">Theme</button>
         <button class="settings-nav-item" type="button" data-settings-nav-target="provider-models">Provider Models</button>
         <button class="settings-nav-item" type="button" data-settings-nav-target="openrouter">OpenRouter</button>
+        <button class="settings-nav-item" type="button" data-settings-nav-target="chatgpt">ChatGPT Plan</button>
         <button class="settings-nav-item" type="button" data-settings-nav-target="cloud-sync">Cloud Sync</button>
         <button class="settings-nav-item" type="button" data-settings-nav-target="support">Support the Project</button>
         <button class="settings-nav-item" type="button" data-settings-nav-target="history-cleanup">History Cleanup</button>
@@ -122,6 +123,29 @@
             <div class="manual-key-row">
               <input type="password" id="manualOpenrouterKeyInput" placeholder="sk-or-v1-..." class="settings-input">
               <button id="saveManualOpenrouterKeyBtn" class="btn btn-secondary" type="button">Save Key</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ChatGPT Plan Connection -->
+        <div class="settings-section" data-settings-section="chatgpt">
+          <h4>ChatGPT Plan</h4>
+          <p class="settings-description">Connect your ChatGPT Plus or Pro subscription to use your plan models directly.</p>
+          <div class="oauth-connect-row">
+            <button id="connectChatGptBtn" class="btn btn-outline" type="button">Sign in with ChatGPT</button>
+            <button id="reconnectChatGptBtn" class="btn btn-outline" type="button" style="display: none;">Reconnect / Switch Account</button>
+            <button id="cancelChatGptAuthBtn" class="btn btn-secondary" type="button" style="display: none;">Cancel Sign-in</button>
+            <button id="disconnectChatGptBtn" class="btn btn-secondary" type="button">Disconnect</button>
+          </div>
+          <div id="chatGptStatus" class="settings-status settings-status-info">
+            <span class="status-indicator-dot" aria-hidden="true"></span>
+            <span class="status-indicator-text" id="chatGptStatusText">Checking connection...</span>
+          </div>
+          <div id="chatGptAccountDetails" class="settings-hint-stack" style="display: none; margin-top: 10px;">
+            <div id="chatGptAccountEmail" class="settings-subtext"></div>
+            <div id="chatGptAccountPlan" class="settings-subtext"></div>
+            <div style="margin-top: 6px;">
+              <a href="https://chatgpt.com/#settings" id="manageChatGptUsageLink" class="settings-subtext" style="color: var(--accent); text-decoration: underline;">Manage usage on ChatGPT.com &nearr;</a>
             </div>
           </div>
         </div>

@@ -254,6 +254,7 @@ async function loadSettingsData() {
   await refreshLaunchAtLoginSetting();
   await refreshAppThemeSetting();
   await refreshOpenRouterAuthStatus();
+  await refreshChatGptStatus();
   await refreshSyncStatus();
   await refreshProviderModelOverridesSection();
 }
@@ -451,6 +452,121 @@ async function refreshOpenRouterAuthStatus() {
     const text = dom.openrouterKeyStatus.querySelector('.status-indicator-text') || dom.openrouterKeyStatus;
     text.textContent = 'Failed to check key status.';
     dom.openrouterKeyStatus.className = 'settings-status settings-status-error';
+  }
+}
+
+/**
+ * Apply ChatGPT status to UI elements in settings.
+ * @param {object} status
+ * @returns {void}
+ */
+function applyChatGptStatusToUi(status) {
+  const dom = getDomElements();
+  if (!dom.chatGptStatus) return;
+
+  const dot = dom.chatGptStatus.querySelector('.status-indicator-dot');
+  const text = dom.chatGptStatusText || dom.chatGptStatus;
+
+  const authInProgress = Boolean(status?.authInProgress);
+  const connected = Boolean(status?.connected);
+
+  if (authInProgress) {
+    text.textContent = 'Waiting for ChatGPT sign-in in browser...';
+    dom.chatGptStatus.className = 'settings-status settings-status-info';
+    if (dot) dot.className = 'status-indicator-dot pending';
+  } else if (connected) {
+    text.textContent = 'Connected — plan usage enabled';
+    dom.chatGptStatus.className = 'settings-status settings-status-success';
+    if (dot) dot.className = 'status-indicator-dot connected';
+  } else {
+    text.textContent = 'Disconnected';
+    dom.chatGptStatus.className = 'settings-status settings-status-info';
+    if (dot) dot.className = 'status-indicator-dot disconnected';
+  }
+
+  if (dom.connectChatGptBtn) {
+    dom.connectChatGptBtn.style.display = connected ? 'none' : 'inline-flex';
+    dom.connectChatGptBtn.disabled = authInProgress;
+    dom.connectChatGptBtn.textContent = authInProgress ? 'Connecting...' : 'Sign in with ChatGPT';
+  }
+
+  if (dom.reconnectChatGptBtn) {
+    dom.reconnectChatGptBtn.style.display = connected ? 'inline-flex' : 'none';
+    dom.reconnectChatGptBtn.disabled = authInProgress;
+  }
+
+  if (dom.cancelChatGptAuthBtn) {
+    dom.cancelChatGptAuthBtn.style.display = authInProgress ? 'inline-flex' : 'none';
+  }
+
+  if (dom.disconnectChatGptBtn) {
+    dom.disconnectChatGptBtn.style.display = connected ? 'inline-flex' : 'none';
+    dom.disconnectChatGptBtn.disabled = authInProgress;
+  }
+
+  if (dom.chatGptAccountDetails) {
+    dom.chatGptAccountDetails.style.display = connected ? 'block' : 'none';
+    if (dom.chatGptAccountEmail) {
+      dom.chatGptAccountEmail.textContent = status?.userEmail ? `Account: ${status.userEmail}` : '';
+    }
+    if (dom.chatGptAccountPlan) {
+      dom.chatGptAccountPlan.textContent = status?.planType ? `Plan: ${status.planType}` : 'Plan: ChatGPT Subscriber';
+    }
+  }
+}
+
+/**
+ * Refresh ChatGPT status in settings.
+ * @returns {Promise<void>}
+ */
+async function refreshChatGptStatus() {
+  const dom = getDomElements();
+  if (!dom.chatGptStatus) return;
+
+  try {
+    const status = await window.electronAPI.getChatGptStatus?.();
+    applyChatGptStatusToUi(status);
+  } catch {
+    if (dom.chatGptStatusText) {
+      dom.chatGptStatusText.textContent = 'Failed to check ChatGPT connection.';
+    }
+  }
+}
+
+/**
+ * Handle ChatGPT sign-in button click.
+ * @returns {Promise<void>}
+ */
+async function handleConnectChatGpt() {
+  try {
+    await window.electronAPI.startChatGptAuth?.();
+  } catch (err) {
+    showNotification(err?.message || 'Failed to start ChatGPT authorization.', 'error');
+  }
+}
+
+/**
+ * Handle cancel ChatGPT authorization.
+ * @returns {Promise<void>}
+ */
+async function handleCancelChatGptAuth() {
+  try {
+    await window.electronAPI.cancelChatGptAuth?.();
+  } catch (err) {
+    console.warn('[Settings] Failed to cancel ChatGPT authorization:', err?.message || err);
+  }
+}
+
+/**
+ * Handle disconnect ChatGPT.
+ * @returns {Promise<void>}
+ */
+async function handleDisconnectChatGpt() {
+  try {
+    await window.electronAPI.disconnectChatGpt?.();
+    showNotification('ChatGPT disconnected.', 'info');
+  } catch (err) {
+    showNotification(err?.message || 'Failed to disconnect ChatGPT.', 'error');
   }
 }
 
@@ -1361,6 +1477,29 @@ export function setupSettingsModalListeners() {
   dom.saveManualOpenrouterKeyBtn?.addEventListener('click', () => {
     void handleSaveManualOpenrouterKey();
   });
+
+  dom.connectChatGptBtn?.addEventListener('click', () => {
+    void handleConnectChatGpt();
+  });
+  dom.reconnectChatGptBtn?.addEventListener('click', () => {
+    void handleConnectChatGpt();
+  });
+  dom.cancelChatGptAuthBtn?.addEventListener('click', () => {
+    void handleCancelChatGptAuth();
+  });
+  dom.disconnectChatGptBtn?.addEventListener('click', () => {
+    void handleDisconnectChatGpt();
+  });
+  dom.manageChatGptUsageLink?.addEventListener('click', (e) => {
+    e.preventDefault();
+    void window.electronAPI.openExternalUrl?.('https://chatgpt.com/#settings');
+  });
+
+  if (window.electronAPI?.onChatGptStatusChanged) {
+    window.electronAPI.onChatGptStatusChanged((status) => {
+      applyChatGptStatusToUi(status || {});
+    });
+  }
 
   dom.connectGoogleSyncBtn?.addEventListener('click', () => {
     void handleConnectGoogleSync();

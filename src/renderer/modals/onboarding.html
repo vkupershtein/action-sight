@@ -17,7 +17,7 @@
     <div class="onboarding-steps-bar" role="tablist">
       <button type="button" class="step-nav-item active" data-step-index="0" id="stepNav0">
         <span class="step-bracket-box"><span class="b-edge">[</span><span class="step-num">1</span><span class="b-edge">]</span></span>
-        <span class="step-label">OpenRouter</span>
+        <span class="step-label">AI Connection</span>
       </button>
       <div class="step-connector"></div>
       <button type="button" class="step-nav-item" data-step-index="1" id="stepNav1">
@@ -37,27 +37,42 @@
     </div>
 
     <div class="onboarding-body">
-      <!-- STEP 1: OpenRouter Connection -->
+      <!-- STEP 1: AI Connection -->
       <div class="onboarding-step-pane active" data-step-pane="0" id="stepPane0">
         <div class="onboarding-step-card">
-          <h4 class="step-pane-title">OpenRouter Connection</h4>
-          <p class="step-pane-desc">Connect OpenRouter to access additional AI models and providers.</p>
+          <h4 class="step-pane-title">AI Provider Connection</h4>
+          <p class="step-pane-desc">Connect your ChatGPT plan or OpenRouter to start generating responses.</p>
 
-          <div class="step-action-row">
-            <button type="button" id="onboardingConnectOpenRouterBtn" class="btn btn-primary btn-solid-accent">
-              Connect via OpenRouter OAuth
+          <!-- ChatGPT Option -->
+          <div style="margin-bottom: 14px; padding: 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-surface);">
+            <div style="font-weight: 600; font-size: 13px; margin-bottom: 4px;">ChatGPT Plus / Pro</div>
+            <div class="settings-subtext" style="margin-bottom: 8px;">Use your active ChatGPT subscription models directly.</div>
+            <button type="button" id="onboardingConnectChatGptBtn" class="btn btn-outline" style="width: 100%;">
+              Sign in with ChatGPT
             </button>
-          </div>
-
-          <div id="onboardingOpenRouterStatusBadge" class="status-badge disconnected" style="display: none;">
-            Checking status...
+            <div id="onboardingChatGptStatusBadge" class="status-badge disconnected" style="display: none; margin-top: 8px;">
+              Not Connected
+            </div>
           </div>
 
           <div class="auth-divider"><span>or</span></div>
 
-          <div class="onboarding-input-group">
-            <input type="password" id="onboardingApiKeyInput" class="input-field" placeholder="sk-or-v1..." autocomplete="off" />
-            <button type="button" id="onboardingSaveApiKeyBtn" class="btn btn-secondary">Save API Key</button>
+          <!-- OpenRouter Option -->
+          <div style="margin-top: 12px; padding: 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-surface);">
+            <div style="font-weight: 600; font-size: 13px; margin-bottom: 4px;">OpenRouter</div>
+            <div class="settings-subtext" style="margin-bottom: 8px;">Access additional providers and audio voice transcription.</div>
+            <div class="step-action-row" style="margin-bottom: 8px;">
+              <button type="button" id="onboardingConnectOpenRouterBtn" class="btn btn-primary btn-solid-accent" style="width: 100%;">
+                Connect via OpenRouter OAuth
+              </button>
+            </div>
+            <div id="onboardingOpenRouterStatusBadge" class="status-badge disconnected" style="display: none; margin-bottom: 8px;">
+              Checking status...
+            </div>
+            <div class="onboarding-input-group">
+              <input type="password" id="onboardingApiKeyInput" class="input-field" placeholder="sk-or-v1..." autocomplete="off" />
+              <button type="button" id="onboardingSaveApiKeyBtn" class="btn btn-secondary">Save Key</button>
+            </div>
           </div>
         </div>
       </div>

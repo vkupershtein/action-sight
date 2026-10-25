@@ -69,6 +69,7 @@ function createWebFetchTools(deps = {}) {
         try {
           const result = await extractor.extractPage(url, {
             getOpenRouterKey: deps.getOpenRouterKey,
+            getChatGptAccessToken: deps.getChatGptAccessToken,
             model: deps.model,
             aiProviderClient: deps.aiProviderClient
           });

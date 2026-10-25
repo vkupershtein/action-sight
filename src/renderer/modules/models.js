@@ -3,41 +3,92 @@ import { getSelectedModel, setSelectedModel } from './state.js';
 
 const MODEL_SELECTION_UPDATED_EVENT = 'model-selection-updated';
 let modelSelectorRefs = null;
+let cachedChatGptModels = [];
+
+/**
+ * Load discovered ChatGPT models if connected.
+ * @returns {Promise<Array<{id: string, label: string}>>}
+ */
+export async function loadDiscoveredChatGptModels() {
+  try {
+    const status = await window.electronAPI?.getChatGptStatus?.();
+    if (status?.connected) {
+      const models = await window.electronAPI?.getChatGptModels?.();
+      if (Array.isArray(models)) {
+        cachedChatGptModels = models.map((m) => ({
+          id: m.id.startsWith('chatgpt:') ? m.id : `chatgpt:${m.id}`,
+          label: m.label || m.displayName || m.name || m.id
+        }));
+        return cachedChatGptModels;
+      }
+    }
+  } catch {
+    // Ignore error
+  }
+  cachedChatGptModels = [];
+  return [];
+}
 
 /**
  * Populate the custom model dropdown with options.
  * @param {HTMLElement} dropdownEl
- * @param {Array<{id: string, label: string}>} options
+ * @param {Array<{group: string|null, items: Array<{id: string, label: string}>}>} groupedOptions
  * @param {string} currentModel
  */
-export function populateDropdown(dropdownEl, options, currentModel) {
+export function populateDropdown(dropdownEl, groupedOptions, currentModel) {
   if (!dropdownEl) return;
   dropdownEl.innerHTML = '';
 
-  options.forEach((option) => {
-    const item = document.createElement('div');
-    item.className = `model-dropdown-item${option.id === currentModel ? ' active' : ''}`;
-    item.innerHTML = `
-      <span class="check">${option.id === currentModel ? '&#10003;' : ''}</span>
-      <span class="label">${option.label}</span>
-    `;
-    item.dataset.modelId = option.id;
-    dropdownEl.appendChild(item);
+  groupedOptions.forEach((groupObj) => {
+    if (groupObj.group) {
+      const header = document.createElement('div');
+      header.className = 'model-dropdown-group-header';
+      header.textContent = groupObj.group;
+      dropdownEl.appendChild(header);
+    }
+
+    groupObj.items.forEach((option) => {
+      const item = document.createElement('div');
+      item.className = `model-dropdown-item${option.id === currentModel ? ' active' : ''}`;
+      item.innerHTML = `
+        <span class="check">${option.id === currentModel ? '&#10003;' : ''}</span>
+        <span class="label">${option.label}</span>
+      `;
+      item.dataset.modelId = option.id;
+      dropdownEl.appendChild(item);
+    });
   });
 }
 
 /**
  * Return model options including current custom model when needed.
  * @param {string} currentModel
- * @returns {Array<{id: string, label: string}>}
+ * @returns {Array<{group: string|null, items: Array<{id: string, label: string}>}>}
  */
 export function getModelOptionsWithCurrent(currentModel) {
   const normalizedCurrent = String(currentModel || '').trim();
-  const knownIds = new Set(MODEL_OPTIONS.map((option) => option.id));
-  if (!normalizedCurrent || knownIds.has(normalizedCurrent)) {
-    return [...MODEL_OPTIONS];
+  const options = [];
+
+  if (cachedChatGptModels.length > 0) {
+    options.push({ group: 'ChatGPT Plan', items: [...cachedChatGptModels] });
+    options.push({ group: 'OpenRouter', items: [...MODEL_OPTIONS] });
+  } else {
+    options.push({ group: null, items: [...MODEL_OPTIONS] });
   }
-  return [{ id: normalizedCurrent, label: `Custom: ${normalizedCurrent}` }, ...MODEL_OPTIONS];
+
+  const allKnownIds = new Set([
+    ...cachedChatGptModels.map((m) => m.id),
+    ...MODEL_OPTIONS.map((m) => m.id)
+  ]);
+
+  if (normalizedCurrent && !allKnownIds.has(normalizedCurrent)) {
+    const customLabel = normalizedCurrent.startsWith('chatgpt:')
+      ? `ChatGPT: ${normalizedCurrent.slice('chatgpt:'.length)}`
+      : `Custom: ${normalizedCurrent}`;
+    options[0].items = [{ id: normalizedCurrent, label: customLabel }, ...options[0].items];
+  }
+
+  return options;
 }
 
 /**
@@ -47,10 +98,20 @@ export function getModelOptionsWithCurrent(currentModel) {
  */
 export function resolveModelLabel(modelId) {
   const normalizedModelId = String(modelId || '').trim();
-  const options = getModelOptionsWithCurrent(normalizedModelId);
-  const model = options.find((item) => item.id === normalizedModelId);
-  if (model) return model.label;
-  return normalizedModelId || 'Select Model';
+  if (!normalizedModelId) return 'Select Model';
+
+  const inGpt = cachedChatGptModels.find((item) => item.id === normalizedModelId);
+  if (inGpt) return inGpt.label;
+
+  const inOr = MODEL_OPTIONS.find((item) => item.id === normalizedModelId);
+  if (inOr) return inOr.label;
+
+  if (normalizedModelId.startsWith('chatgpt:')) {
+    const slug = normalizedModelId.slice('chatgpt:'.length);
+    return `ChatGPT: ${slug}`;
+  }
+
+  return normalizedModelId;
 }
 
 /**
@@ -133,6 +194,8 @@ export async function initModelSelector() {
   if (!modelPill || !modelPillText || !modelDropdown) return;
   modelSelectorRefs = { modelPill, modelPillText, modelDropdown };
 
+  await loadDiscoveredChatGptModels();
+
   let currentModel = getSelectedModel();
   if (!currentModel) {
     try {
@@ -178,6 +241,13 @@ export async function initModelSelector() {
         emitEvent: true,
         closeDropdown: false
       });
+    });
+  }
+
+  if (window.electronAPI?.onChatGptStatusChanged) {
+    window.electronAPI.onChatGptStatusChanged(async () => {
+      await loadDiscoveredChatGptModels();
+      renderModelSelectionUi(getSelectedModel());
     });
   }
 }
