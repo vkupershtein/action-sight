@@ -580,3 +580,23 @@ test('startLlmRequest binds getOpenRouterKey on webFetchTools correctly', async 
   }));
 });
 
+/** Local media tools must retain the token that owns their parent ChatGPT request. */
+test('ChatGPT web extraction uses the request token after the selected account changes', async () => {
+  const { manager } = createManagerHarness();
+  manager.webFetchCache = null;
+  manager.getChatGptAccessToken = async () => 'different-account-token';
+  manager.webPageExtractor = {
+    /** Verify the credentials passed through the actual fetch tool boundary. */
+    async extractPage(_url, options) {
+      assert.equal(await options.getChatGptAccessToken(), 'request-owner-token');
+      return { status: 'success', markdown: 'Extracted text' };
+    }
+  };
+  streamChatCompletionImpl = async (options) => {
+    const result = await options.tools.fetch_web_page.execute({ url: 'https://example.com/document.pdf' });
+    assert.equal(result.ok, true);
+    return { text: 'Response text', model: 'chatgpt:plan-model' };
+  };
+  await manager.startLlmRequest(buildRequest({ model: 'chatgpt:plan-model', enableWebFetch: true, apiKey: 'request-owner-token' }));
+});
+

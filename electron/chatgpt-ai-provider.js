@@ -1,4 +1,28 @@
 const OPENAI_RESPONSES_URL = 'https://api.openai.com/v1/responses';
+const LOCAL_TOOL_NAMESPACE = 'promptcatcher';
+const UNSUPPORTED_GENERATION_SETTINGS = [
+  'temperature', 'maxOutputTokens', 'topP', 'topK', 'presencePenalty',
+  'frequencyPenalty', 'seed', 'stopSequences'
+];
+
+/** Report optional SDK controls that the ChatGPT plan route cannot honor. */
+function getUnsupportedSettingWarnings(options) {
+  return UNSUPPORTED_GENERATION_SETTINGS
+    .filter((feature) => options[feature] != null && (!Array.isArray(options[feature]) || options[feature].length > 0))
+    .map((feature) => ({
+      type: 'unsupported',
+      feature,
+      details: `${feature} is omitted because ChatGPT plan usage does not support this control.`
+    }));
+}
+
+/** Serialize the installed SDK's typed local-tool results for Responses continuation. */
+function serializeToolResult(part) {
+  const output = part.output;
+  if (output?.type === 'execution-denied') return output.reason || 'Tool execution was denied.';
+  const value = output?.value ?? part.result ?? null;
+  return typeof value === 'string' ? value : JSON.stringify(value);
+}
 
 /**
  * Format a binary buffer or base64 string as a data URI.
@@ -42,7 +66,7 @@ function translatePromptToResponsesInput(promptMessages) {
             text: part.text
           });
         } else if (part.type === 'file') {
-          const mime = part.mimeType || 'application/octet-stream';
+          const mime = part.mediaType || part.mimeType || 'application/octet-stream';
           if (mime.startsWith('image/')) {
             parts.push({
               type: 'input_image',
@@ -52,8 +76,7 @@ function translatePromptToResponsesInput(promptMessages) {
             parts.push({
               type: 'input_file',
               filename: part.filename || 'attachment',
-              file_data: typeof part.data === 'string' ? part.data : Buffer.from(part.data).toString('base64'),
-              mime_type: mime
+              file_data: toDataUri(part.data, mime)
             });
           }
         }
@@ -79,6 +102,7 @@ function translatePromptToResponsesInput(promptMessages) {
             type: 'function_call',
             call_id: part.toolCallId,
             name: part.toolName,
+            namespace: LOCAL_TOOL_NAMESPACE,
             arguments: typeof part.input === 'string' ? part.input : JSON.stringify(part.input)
           });
         }
@@ -101,7 +125,7 @@ function translatePromptToResponsesInput(promptMessages) {
           items.push({
             type: 'function_call_output',
             call_id: part.toolCallId,
-            output: typeof part.result === 'string' ? part.result : JSON.stringify(part.result)
+            output: serializeToolResult(part)
           });
         }
       }
@@ -122,21 +146,24 @@ function translateToolsToResponsesFormat(tools, enableNativeWebSearch = false) {
 
   if (enableNativeWebSearch) {
     result.push({
-      type: 'web_search_preview'
+      type: 'web_search'
     });
   }
 
   if (Array.isArray(tools)) {
+    const localTools = [];
     for (const t of tools) {
       if (t.type === 'function') {
-        result.push({
+        localTools.push({
           type: 'function',
           name: t.name,
           description: t.description || '',
-          parameters: t.parameters || {}
+          parameters: t.inputSchema || t.parameters || {},
+          ...(typeof t.strict === 'boolean' ? { strict: t.strict } : {})
         });
       }
     }
+    if (localTools.length) result.push({ type: 'namespace', name: LOCAL_TOOL_NAMESPACE, description: 'Local tools provided by PromptCatcher.', tools: localTools });
   }
 
   return result.length > 0 ? result : undefined;
@@ -216,6 +243,7 @@ class ChatGptLanguageModel {
     const accessToken = await this.getAccessToken();
     const input = translatePromptToResponsesInput(options.prompt);
     const tools = translateToolsToResponsesFormat(options.tools, this.enableNativeWebSearch);
+    const warnings = getUnsupportedSettingWarnings(options);
 
     const body = {
       model: this.modelId,
@@ -226,14 +254,6 @@ class ChatGptLanguageModel {
 
     if (tools) {
       body.tools = tools;
-    }
-
-    if (options.maxOutputTokens) {
-      body.max_output_tokens = options.maxOutputTokens;
-    }
-
-    if (typeof options.temperature === 'number') {
-      body.temperature = options.temperature;
     }
 
     const requestSignal = options.abortSignal;
@@ -260,11 +280,13 @@ class ChatGptLanguageModel {
     const reasoningId = 'reasoning-output-1';
     let reasoningStarted = false;
     const activeToolInputs = new Set();
+    const toolItems = new Map();
+    const completedToolIds = new Set();
     const completedToolCalls = [];
 
     const stream = new ReadableStream({
       async start(controller) {
-        controller.enqueue({ type: 'stream-start', warnings: [] });
+        controller.enqueue({ type: 'stream-start', warnings });
 
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
@@ -304,9 +326,17 @@ class ChatGptLanguageModel {
                   controller.enqueue({ type: 'reasoning-start', id: reasoningId });
                 }
                 controller.enqueue({ type: 'reasoning-delta', id: reasoningId, delta });
+              } else if (type === 'response.output_item.added' && data.item?.type === 'function_call') {
+                const item = data.item;
+                toolItems.set(item.id, item);
+                if (!activeToolInputs.has(item.call_id)) {
+                  activeToolInputs.add(item.call_id);
+                  controller.enqueue({ type: 'tool-input-start', id: item.call_id, toolName: item.name });
+                }
               } else if (type === 'response.function_call_arguments.delta') {
-                const callId = data.call_id || data.item_id || 'call-1';
-                const toolName = data.name || 'tool';
+                const item = toolItems.get(data.item_id);
+                const callId = item?.call_id || data.call_id || data.item_id || 'call-1';
+                const toolName = item?.name || data.name || 'tool';
                 if (!activeToolInputs.has(callId)) {
                   activeToolInputs.add(callId);
                   controller.enqueue({
@@ -321,24 +351,22 @@ class ChatGptLanguageModel {
                   delta: data.delta || ''
                 });
               } else if (type === 'response.function_call_arguments.done' || type === 'response.output_item.done') {
-                const item = data.item || data;
+                const trackedItem = toolItems.get(data.item_id);
+                const item = data.item || (trackedItem ? { ...trackedItem, arguments: data.arguments } : data);
                 if (item.type === 'function_call') {
                   const callId = item.call_id || item.id || 'call-1';
+                  if (completedToolIds.has(callId)) continue;
+                  if (item.namespace && item.namespace !== LOCAL_TOOL_NAMESPACE) throw new Error('Unexpected ChatGPT tool namespace.');
+                  completedToolIds.add(callId);
                   if (activeToolInputs.has(callId)) {
                     controller.enqueue({ type: 'tool-input-end', id: callId });
                     activeToolInputs.delete(callId);
-                  }
-                  let parsedInput = {};
-                  try {
-                    parsedInput = typeof item.arguments === 'string' ? JSON.parse(item.arguments) : item.arguments;
-                  } catch {
-                    parsedInput = { raw: item.arguments };
                   }
                   const callPayload = {
                     type: 'tool-call',
                     toolCallId: callId,
                     toolName: item.name,
-                    input: parsedInput
+                    input: typeof item.arguments === 'string' ? item.arguments : JSON.stringify(item.arguments || {})
                   };
                   completedToolCalls.push(callPayload);
                   controller.enqueue(callPayload);
@@ -358,7 +386,7 @@ class ChatGptLanguageModel {
 
                 controller.enqueue({
                   type: 'finish',
-                  finishReason,
+                  finishReason: { unified: finishReason, raw: 'completed' },
                   usage: {
                     inputTokens: { total: usage.input_tokens || 0 },
                     outputTokens: { total: usage.output_tokens || 0 },
@@ -388,7 +416,7 @@ class ChatGptLanguageModel {
 
           controller.enqueue({
             type: 'finish',
-            finishReason: completedToolCalls.length > 0 ? 'tool-calls' : 'stop',
+            finishReason: { unified: completedToolCalls.length > 0 ? 'tool-calls' : 'stop', raw: undefined },
             usage: { inputTokens: { total: 0 }, outputTokens: { total: 0 }, totalTokens: 0 }
           });
           controller.close();
@@ -415,15 +443,18 @@ class ChatGptLanguageModel {
     const reader = stream.getReader();
 
     let text = '';
+    let warnings = [];
     const toolCalls = [];
-    let finishReason = 'stop';
+    let finishReason = { unified: 'stop', raw: undefined };
     let usage = { inputTokens: { total: 0 }, outputTokens: { total: 0 }, totalTokens: 0 };
 
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
 
-      if (value.type === 'text-delta') {
+      if (value.type === 'stream-start') {
+        warnings = value.warnings;
+      } else if (value.type === 'text-delta') {
         text += value.delta;
       } else if (value.type === 'tool-call') {
         toolCalls.push(value);
@@ -447,6 +478,7 @@ class ChatGptLanguageModel {
       content,
       finishReason,
       usage,
+      warnings,
       rawCall
     };
   }

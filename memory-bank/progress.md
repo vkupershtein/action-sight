@@ -7,6 +7,38 @@
 
 ## Milestones Completed
 
+### ChatGPT Screenshot and PDF Input Mapping (October 25, 2026)
+- Reproduced the exact reported `unknown_parameter` error at `input[1].content[1].mime_type` through the shared AI client and installed SDK. The SDK emits file parts with `mediaType`; the provider read only `mimeType`, misclassified screenshots as files, and added an unsupported request property.
+- Prefer canonical `mediaType` with legacy `mimeType` fallback so screenshots map to `input_image` with an image data URI. File/PDF items now contain only supported fields and use a MIME-bearing `file_data` URI with their filename.
+- Added regressions covering renderer/screenshot `image_url` parts, binary images with SDK media types, legacy MIME/data-URI images, and PDF inputs. Both streaming and auxiliary generation preserve the expected bytes and emit no `mime_type`. Sources: [image inputs](https://developers.openai.com/api/docs/guides/images-vision?api-mode=responses), [file inputs](https://developers.openai.com/api/docs/guides/file-inputs).
+- Verification: 217/217 tests pass and targeted provider/test ESLint passes. The two attachment regressions failed with the exact reported error before the converter correction; live attachment generation remains a user retry check.
+
+### ChatGPT Web Access Tool Contract (October 25, 2026)
+- Reproduced the user's exact `Unsupported tool type: web_search_preview` response through the shared AI-client path, then changed the native tool to `web_search`.
+- The same Web Access toggle exposes local page/YouTube tools. Group them in the documented `promptcatcher` namespace and read parameter schemas from the installed SDK's `inputSchema`, avoiding a subsequent top-level-function rejection or empty schema.
+- Corrected local-call continuation: preserve namespace in replayed calls, map item IDs to stable call IDs/names, deduplicate argument/item completion events, emit stringified SDK tool arguments, serialize typed tool results, and use V3 finish-reason objects.
+- Tests check native search in streaming and auxiliary generation and a full real-SDK two-request local fetch cycle with exactly one execution and citation forwarding. OpenAI endpoints are mocked; live native-search behavior still needs a user retry. Sources: [web search](https://developers.openai.com/api/docs/guides/tools-web-search), [route restrictions](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations), [namespace tools](https://developers.openai.com/api/docs/guides/tools).
+- Verification: 215/215 tests pass and targeted provider/test ESLint passes. Both the preview-tool rejection and the subsequent top-level-function restriction were caught by failing protocol regressions before their corrections.
+
+### ChatGPT Restricted Request Parameters (October 25, 2026)
+- Reproduced the user's exact `HTTP 400 / {"detail":"Unsupported parameter: temperature"}` error through `streamChatCompletion` with a contract-enforcing fake endpoint. A second regression caught forbidden `max_output_tokens` forwarding directly through the custom provider.
+- Omit both parameters at the ChatGPT provider boundary, retaining the explicit request-body allowlist rather than copying SDK/provider options. Report ignored generation settings (`temperature`, token limit, top-p/top-k, penalties, seed and stop sequences) with SDK v3 warnings in streamed and collected results. OpenRouter request handling is unchanged.
+- Regression coverage checks streaming chat, auxiliary generation, zero-valued settings, warning propagation, and exclusion of the documented unsupported fields and HTTP continuation IDs. Official contract: [preview limitations](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations). Completed live inference remains pending a user retry.
+- Verification: 213/213 tests pass, targeted provider/test ESLint passes, and the new regressions failed before the fix with the same admission error as the user's report. Tests required escalation because the Windows sandbox blocked Node test subprocesses.
+
+### ChatGPT OAuth Lifecycle Correction (October 25, 2026)
+- Resolved the callback/client-ID and identity-validation gaps recorded below. New sign-in retains the callback-issued registration before exchange; reconnect reuses it. ID-token signature, exact issuer, audience, expiry, nonce and returning identity are verified before committing credentials or reporting browser success.
+- Added atomic encrypted per-account state, saved-account/add-account UI, accurate pending/grant/error status, cancellation/timeout protection, serialized rotating refresh tokens, terminal versus transient error handling, and discovered refresh-session revocation with a visible uncertainty notice.
+- Fixed renderer discovery to consume actual model slugs and discard obsolete results. Main now supplies ChatGPT tokens to auxiliary tasks; workflow media requests retain their parent request token across account changes. Active ChatGPT streaming is cancelled on session changes.
+- Verification: 211/211 tests passed, targeted ESLint passed, and hidden Electron Settings checks passed in both themes at 700px/1200px. Windows sandbox subprocess restrictions required escalation for the final test/UI runs. Live public OIDC discovery matches the adapter; no real subscriber login, inference, or packaged macOS verification was performed.
+- Full implementation and verification notes: [chatgptAuthentication.md](chatgptAuthentication.md). Updated README with ChatGPT connection steps and the absence of manual client-secret setup.
+
+### ChatGPT Host Identifier Correction (October 25, 2026)
+- Root cause of the reported browser rejection: `getOrCreateHostId()` generated and reused a bare UUID; the documented UUID format for `ext_agent_host_id` is `urn:uuid:<UUIDv4>`. See [official host identity contract](https://developers.openai.com/siwc/token-sharing-open-source).
+- Generate UUID URIs for new installations and migrate existing bare UUIDv4 settings by prefixing the existing value, preserving its UUID. Already formatted host IDs remain unchanged.
+- Reproduced the contract mismatch with failing store-to-authorization-URL and migration assertions before the fix; all 182 tests and targeted ESLint pass afterward. No live sign-in or inference was performed.
+- Earlier authentication verification was mocked, not an end-to-end service check. Outstanding source-confirmed gaps include dropping the callback's issued `client_id` and exchanging with `dynamic_agent_client` on first registration, plus missing signature/audience verification and permissive ID-token failure handling. These were not changed by the host-ID correction. See [official registration contract](https://developers.openai.com/siwc/token-sharing-open-source/sign-in).
+
 ### ChatGPT Plan Integration - Phase 3 & 4 (October 25, 2026)
 - Implemented native web search and citation source event translation in ChatGPT provider and workflow manager, rendering clickable Markdown citation links at the conclusion of search-augmented runs.
 - Routed PDF and image media extraction to active ChatGPT provider token when `chatgpt:` models are selected, avoiding mandatory OpenRouter key dependencies.

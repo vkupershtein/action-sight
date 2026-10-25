@@ -468,31 +468,53 @@ function applyChatGptStatusToUi(status) {
   const text = dom.chatGptStatusText || dom.chatGptStatus;
 
   const authInProgress = Boolean(status?.authInProgress);
+  const busy = authInProgress || Boolean(status?.disconnecting);
   const connected = Boolean(status?.connected);
 
-  if (authInProgress) {
+  if (status?.disconnecting) {
+    text.textContent = 'Signing out of ChatGPT...';
+    dom.chatGptStatus.className = 'settings-status settings-status-info';
+    if (dot) dot.className = 'status-indicator-dot pending';
+  } else if (authInProgress) {
     text.textContent = 'Waiting for ChatGPT sign-in in browser...';
     dom.chatGptStatus.className = 'settings-status settings-status-info';
     if (dot) dot.className = 'status-indicator-dot pending';
   } else if (connected) {
-    text.textContent = 'Connected — plan usage enabled';
+    text.textContent = status?.hasPlanUse ? 'Connected — plan usage enabled' : 'Signed in — reconnect to enable ChatGPT plan usage';
     dom.chatGptStatus.className = 'settings-status settings-status-success';
     if (dot) dot.className = 'status-indicator-dot connected';
   } else {
-    text.textContent = 'Disconnected';
+    text.textContent = status?.error || 'Disconnected';
     dom.chatGptStatus.className = 'settings-status settings-status-info';
     if (dot) dot.className = 'status-indicator-dot disconnected';
   }
 
   if (dom.connectChatGptBtn) {
     dom.connectChatGptBtn.style.display = connected ? 'none' : 'inline-flex';
-    dom.connectChatGptBtn.disabled = authInProgress;
-    dom.connectChatGptBtn.textContent = authInProgress ? 'Connecting...' : 'Sign in with ChatGPT';
+    dom.connectChatGptBtn.disabled = busy;
+    dom.connectChatGptBtn.textContent = authInProgress ? 'Connecting...' : 'Continue with ChatGPT';
   }
 
   if (dom.reconnectChatGptBtn) {
     dom.reconnectChatGptBtn.style.display = connected ? 'inline-flex' : 'none';
-    dom.reconnectChatGptBtn.disabled = authInProgress;
+    dom.reconnectChatGptBtn.disabled = busy;
+  }
+
+  if (dom.addChatGptAccountBtn) {
+    dom.addChatGptAccountBtn.style.display = status?.accounts?.length ? 'inline-flex' : 'none';
+    dom.addChatGptAccountBtn.disabled = busy;
+  }
+  if (dom.chatGptAccountSelect) {
+    const accounts = Array.isArray(status?.accounts) ? status.accounts : [];
+    dom.chatGptAccountSelect.replaceChildren(...accounts.map((account) => {
+      const option = document.createElement('option');
+      option.value = account.id;
+      option.textContent = account.label;
+      return option;
+    }));
+    dom.chatGptAccountSelect.value = status?.activeAccountId || status?.pendingAccountId || '';
+    dom.chatGptAccountSelect.disabled = busy;
+    if (dom.chatGptSavedAccounts) dom.chatGptSavedAccounts.style.display = accounts.length ? 'block' : 'none';
   }
 
   if (dom.cancelChatGptAuthBtn) {
@@ -501,16 +523,16 @@ function applyChatGptStatusToUi(status) {
 
   if (dom.disconnectChatGptBtn) {
     dom.disconnectChatGptBtn.style.display = connected ? 'inline-flex' : 'none';
-    dom.disconnectChatGptBtn.disabled = authInProgress;
+    dom.disconnectChatGptBtn.disabled = busy;
   }
 
   if (dom.chatGptAccountDetails) {
     dom.chatGptAccountDetails.style.display = connected ? 'block' : 'none';
     if (dom.chatGptAccountEmail) {
-      dom.chatGptAccountEmail.textContent = status?.userEmail ? `Account: ${status.userEmail}` : '';
+      dom.chatGptAccountEmail.textContent = status?.email ? `Account: ${status.email}` : '';
     }
     if (dom.chatGptAccountPlan) {
-      dom.chatGptAccountPlan.textContent = status?.planType ? `Plan: ${status.planType}` : 'Plan: ChatGPT Subscriber';
+      dom.chatGptAccountPlan.textContent = status?.hasPlanUse ? 'ChatGPT plan usage enabled' : 'Plan usage permission required';
     }
   }
 }
@@ -535,11 +557,18 @@ async function refreshChatGptStatus() {
 
 /**
  * Handle ChatGPT sign-in button click.
+ * @param {{newAccount?: boolean}} options - Whether to register another account.
  * @returns {Promise<void>}
  */
-async function handleConnectChatGpt() {
+async function handleConnectChatGpt({ newAccount = false } = {}) {
   try {
-    await window.electronAPI.startChatGptAuth?.();
+    const accountId = getDomElements().chatGptAccountSelect?.value || undefined;
+    const result = await window.electronAPI.startChatGptAuth?.({ accountId, newAccount });
+    if (!result?.success) {
+      if (result?.code !== 'AUTH_CANCELLED') showNotification(result?.error || 'ChatGPT sign-in failed.', 'error');
+    } else if (!result.status?.hasPlanUse) {
+      showNotification('Signed in. Reconnect to enable ChatGPT plan usage.', 'info');
+    }
   } catch (err) {
     showNotification(err?.message || 'Failed to start ChatGPT authorization.', 'error');
   }
@@ -563,8 +592,9 @@ async function handleCancelChatGptAuth() {
  */
 async function handleDisconnectChatGpt() {
   try {
-    await window.electronAPI.disconnectChatGpt?.();
-    showNotification('ChatGPT disconnected.', 'info');
+    const result = await window.electronAPI.disconnectChatGpt?.();
+    if (!result?.success) throw new Error(result?.error || 'Failed to disconnect ChatGPT.');
+    showNotification(result.status?.error || 'ChatGPT disconnected.', 'info');
   } catch (err) {
     showNotification(err?.message || 'Failed to disconnect ChatGPT.', 'error');
   }
@@ -1483,6 +1513,9 @@ export function setupSettingsModalListeners() {
   });
   dom.reconnectChatGptBtn?.addEventListener('click', () => {
     void handleConnectChatGpt();
+  });
+  dom.addChatGptAccountBtn?.addEventListener('click', () => {
+    void handleConnectChatGpt({ newAccount: true });
   });
   dom.cancelChatGptAuthBtn?.addEventListener('click', () => {
     void handleCancelChatGptAuth();

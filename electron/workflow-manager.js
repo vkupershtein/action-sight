@@ -1073,7 +1073,7 @@ class WorkflowManager {
         interactiveCaptureManager: this.interactiveWebCaptureManager,
         cache: this.webFetchCache,
         getOpenRouterKey: () => apiKey || this.getOpenRouterKey(),
-        getChatGptAccessToken: () => this.getChatGptAccessToken?.(),
+        getChatGptAccessToken: () => isChatGpt ? apiKey : null,
         model: candidates[0] || null,
         aiProviderClient: this.aiProviderClient,
         onEscalationStart: (reason) => {

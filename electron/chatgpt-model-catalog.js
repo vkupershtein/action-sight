@@ -100,6 +100,7 @@ async function fetchDiscoveredModels({ accessToken, fetchFn = globalThis.fetch }
  * @returns {Promise<Array<{slug: string, displayName: string, supportedFeatures: Array<string>}>>}
  */
 async function getOrRefreshModelCatalog(sessionManager, { force = false } = {}) {
+  const accountId = sessionManager.getStatus?.().activeAccountId;
   if (!force) {
     const cached = sessionManager.getModelCache();
     if (Array.isArray(cached) && cached.length > 0) {
@@ -110,6 +111,7 @@ async function getOrRefreshModelCatalog(sessionManager, { force = false } = {}) 
   try {
     const accessToken = await sessionManager.getValidAccessToken();
     const models = await fetchDiscoveredModels({ accessToken });
+    if (sessionManager.getStatus?.().activeAccountId !== accountId) return [];
     if (models.length > 0) {
       sessionManager.setModelCache(models);
       return models;

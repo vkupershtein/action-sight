@@ -49,6 +49,7 @@ PromptCatcher uses a standard Electron separation between main (Node.js/native) 
 - **Screenshot Service (`electron/screenshot-capture.js`)**: Triggers snipping overlay via `desktopCapturer` and returns normalized image payloads to the renderer.
 
 ### 6. AI Provider Client & ChatGPT Provider (`electron/ai-provider-client.js`, `electron/chatgpt-ai-provider.js`)
+- ChatGPT authentication is separated into a shared HTTP/discovery/token-verification adapter, loopback helper, session orchestrator and atomic encrypted per-account store. Reconnect uses the callback-issued client ID; inference requires verified identity and granted plan permission. Browser success follows validation/storage, and transient failures preserve renewable credentials. See [chatgptAuthentication.md](chatgptAuthentication.md).
 - Interfaces with Vercel AI SDK v6, using `@openrouter/ai-sdk-provider` for OpenRouter models and custom `ChatGptLanguageModel` (LanguageModelV3) for `chatgpt:` models.
 - Translates AI SDK prompts and tools to the OpenAI Responses API format (`POST https://api.openai.com/v1/responses`) with `store: false` and `stream: true`.
 - Parses Responses SSE stream events (`output_text.delta`, `reasoning_text.delta`, `function_call`, `response.completed`, url annotations) into standard AI SDK stream parts, formatting source citations into clickable markdown links upon completion.

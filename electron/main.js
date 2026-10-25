@@ -882,6 +882,13 @@ function broadcastChatGptStatusChanged() {
   }
 }
 
+/** Stop active ChatGPT work before changing or disconnecting its authenticated account. */
+function stopChatGptSessionWork() {
+  if (!workflowManager?.currentAbortController || !workflowManager.currentInteractionId) return;
+  const interaction = db.getInteraction(workflowManager.currentInteractionId);
+  if (interaction?.model?.startsWith('chatgpt:')) workflowManager.abortCurrentRequest('cancelled');
+}
+
 function isLaunchAtLoginSupported() {
   if (!app.isPackaged) return false;
   return process.platform === 'win32' || process.platform === 'darwin';
@@ -1350,7 +1357,10 @@ app.whenReady().then(() => {
   // Initialize database
   db = new Database(path.join(app.getPath('userData'), 'prompts.db'));
   initializeAppThemeSetting(db);
-  chatGptSessionManager = new ChatGptSessionManager(db);
+  chatGptSessionManager = new ChatGptSessionManager(db, {
+    onStatusChanged: broadcastChatGptStatusChanged,
+    onSessionChanged: stopChatGptSessionWork
+  });
   chatGptSessionManager.init();
   appDataTransfer = new AppDataTransferService({ db });
   historySearch = new HistorySearchService({ db });
@@ -1371,6 +1381,7 @@ app.whenReady().then(() => {
   
   // Initialize workflow manager
   workflowManager = new WorkflowManager(mainWindow, db, clipboardManager, screenshotCaptureService);
+  workflowManager.getChatGptAccessToken = () => chatGptSessionManager.getValidAccessToken();
   hotkeyManager = new HotkeyManager({
     db,
     onGlobalHotkeyTriggered: () => {
@@ -1470,6 +1481,7 @@ app.on('before-quit', (event) => {
 });
 
 app.on('will-quit', () => {
+  chatGptSessionManager?.cancelAuthorization();
   if (openRouterOAuthSession?.cancel) {
     openRouterOAuthSession.cancel();
   }
@@ -2203,14 +2215,17 @@ ipcMain.handle('get-chatgpt-status', async () => {
   return chatGptSessionManager ? chatGptSessionManager.getStatus() : { connected: false };
 });
 
-ipcMain.handle('start-chatgpt-auth', async () => {
+ipcMain.handle('start-chatgpt-auth', async (_event, options) => {
   if (!chatGptSessionManager) {
     return { success: false, error: 'ChatGPT session manager not initialized.' };
   }
 
   try {
     broadcastChatGptStatusChanged();
-    const status = await chatGptSessionManager.startAuthorization();
+    const status = await chatGptSessionManager.startAuthorization({
+      accountId: typeof options?.accountId === 'string' ? options.accountId : undefined,
+      newAccount: options?.newAccount === true
+    });
     broadcastChatGptStatusChanged();
     return { success: true, status };
   } catch (err) {
@@ -2232,9 +2247,13 @@ ipcMain.handle('disconnect-chatgpt', async () => {
     return { success: false, error: 'ChatGPT session manager not initialized.' };
   }
 
-  const status = await chatGptSessionManager.disconnect();
-  broadcastChatGptStatusChanged();
-  return { success: true, status };
+  try {
+    const status = await chatGptSessionManager.disconnect();
+    broadcastChatGptStatusChanged();
+    return { success: true, status };
+  } catch (error) {
+    return { success: false, error: error.message, code: error.code };
+  }
 });
 
 ipcMain.handle('get-chatgpt-models', async () => {
@@ -2353,11 +2372,11 @@ ipcMain.handle('llm-request', async (_event, payload) => {
     if (chatGptSessionManager) {
       try {
         apiKey = await chatGptSessionManager.getValidAccessToken();
-      } catch {
+      } catch (error) {
         if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.webContents.send('llm-request-error', { message: 'ChatGPT session expired or disconnected. Please reconnect.' });
+          mainWindow.webContents.send('llm-request-error', { message: error.message });
         }
-        return { success: false, error: 'ChatGPT session expired' };
+        return { success: false, error: error.message, code: error.code };
       }
     }
   } else {
