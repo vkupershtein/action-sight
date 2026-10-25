@@ -31,6 +31,7 @@ const {
   setLlmParams
 } = require('./openrouter-settings');
 const { startOpenRouterOAuthFlow } = require('./openrouter-oauth');
+const { ChatGptSessionManager } = require('./chatgpt-session-manager');
 const { getSharedOpenRouterApiKey } = require('./openrouter-shared-key');
 const { transcribeAudio } = require('./ai-provider-client');
 const {
@@ -71,6 +72,7 @@ let syncEngine;
 let tray = null;
 let originalBounds = null;
 let openRouterOAuthSession = null;
+let chatGptSessionManager = null;
 let openRouterDynamicRoutingState = {
   source: 'not-started',
   freePrimary: null,
@@ -857,6 +859,20 @@ function broadcastOpenRouterAuthChanged() {
   }
 }
 
+/**
+ * Broadcast sanitized ChatGPT session state to all renderer windows.
+ * @returns {void}
+ */
+function broadcastChatGptStatusChanged() {
+  if (!chatGptSessionManager) return;
+  const payload = chatGptSessionManager.getStatus();
+  for (const window of BrowserWindow.getAllWindows()) {
+    if (!window.isDestroyed()) {
+      window.webContents.send('chatgpt-status-changed', payload);
+    }
+  }
+}
+
 function isLaunchAtLoginSupported() {
   if (!app.isPackaged) return false;
   return process.platform === 'win32' || process.platform === 'darwin';
@@ -1325,6 +1341,8 @@ app.whenReady().then(() => {
   // Initialize database
   db = new Database(path.join(app.getPath('userData'), 'prompts.db'));
   initializeAppThemeSetting(db);
+  chatGptSessionManager = new ChatGptSessionManager(db);
+  chatGptSessionManager.init();
   appDataTransfer = new AppDataTransferService({ db });
   historySearch = new HistorySearchService({ db });
   syncProvider = new GoogleDriveSyncProvider({ db });
@@ -2170,6 +2188,44 @@ ipcMain.handle('cancel-openrouter-oauth', async () => {
     openRouterOAuthSession.cancel();
   }
   return { success: true };
+});
+
+ipcMain.handle('get-chatgpt-status', async () => {
+  return chatGptSessionManager ? chatGptSessionManager.getStatus() : { connected: false };
+});
+
+ipcMain.handle('start-chatgpt-auth', async () => {
+  if (!chatGptSessionManager) {
+    return { success: false, error: 'ChatGPT session manager not initialized.' };
+  }
+
+  try {
+    broadcastChatGptStatusChanged();
+    const status = await chatGptSessionManager.startAuthorization();
+    broadcastChatGptStatusChanged();
+    return { success: true, status };
+  } catch (err) {
+    broadcastChatGptStatusChanged();
+    return { success: false, error: err.message, code: err.code };
+  }
+});
+
+ipcMain.handle('cancel-chatgpt-auth', async () => {
+  if (chatGptSessionManager) {
+    chatGptSessionManager.cancelAuthorization();
+    broadcastChatGptStatusChanged();
+  }
+  return { success: true };
+});
+
+ipcMain.handle('disconnect-chatgpt', async () => {
+  if (!chatGptSessionManager) {
+    return { success: false, error: 'ChatGPT session manager not initialized.' };
+  }
+
+  const status = await chatGptSessionManager.disconnect();
+  broadcastChatGptStatusChanged();
+  return { success: true, status };
 });
 
 ipcMain.handle('get-llm-settings', async () => {

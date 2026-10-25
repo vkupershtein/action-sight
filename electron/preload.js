@@ -164,6 +164,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
   onOpenRouterAuthChanged: (callback) => {
     ipcRenderer.on('openrouter-auth-changed', (_event, payload) => callback(payload));
   },
+  getChatGptStatus: () => ipcRenderer.invoke('get-chatgpt-status'),
+  startChatGptAuth: () => ipcRenderer.invoke('start-chatgpt-auth'),
+  cancelChatGptAuth: () => ipcRenderer.invoke('cancel-chatgpt-auth'),
+  disconnectChatGpt: () => ipcRenderer.invoke('disconnect-chatgpt'),
+  onChatGptStatusChanged: (callback) => {
+    ipcRenderer.on('chatgpt-status-changed', (_event, payload) => callback(payload));
+  },
   getLlmSettings: () => ipcRenderer.invoke('get-llm-settings'),
   getProviderModelOverrides: () => ipcRenderer.invoke('get-provider-model-overrides'),
   setProviderModelOverride: (providerKey, modelId) => ipcRenderer.invoke('set-provider-model-override', providerKey, modelId),
