@@ -507,18 +507,18 @@ function createReasoningResponsesFetch(requests) {
   };
 }
 
-/** Every ChatGPT effort selection must reach both execution modes, including explicit Off. */
+/** Explicit effort levels must reach both execution modes while Default preserves model defaults. */
 test('ChatGPT forwards reasoning effort and requests summaries in both generation paths', async () => {
   const originalFetch = globalThis.fetch;
   const requests = [];
   globalThis.fetch = createReasoningResponsesFetch(requests);
   try {
-    for (const reasoningEffort of ['none', 'low', 'medium', 'high', undefined]) {
+    for (const reasoningEffort of ['none', 'low', 'medium', 'high', undefined, null, '']) {
       for (const generate of [streamChatCompletion, generateChatCompletion]) {
         const result = await generate({ apiKey: 'test-oauth-token', model: 'chatgpt:custom-model', promptText: 'Question', reasoningEffort });
         assert.equal(result.text, 'Answer');
         assert.deepEqual(requests.at(-1).reasoning, {
-          summary: 'auto', ...(reasoningEffort ? { effort: reasoningEffort } : {})
+          summary: 'auto', ...(reasoningEffort && reasoningEffort !== 'none' ? { effort: reasoningEffort } : {})
         });
       }
     }
@@ -543,24 +543,31 @@ test('ChatGPT reasoning summaries reach workflow events without entering answer 
   } finally { globalThis.fetch = originalFetch; }
 });
 
-/** An unsupported ChatGPT Off selection must remain explicit and expose the provider's error. */
-test('ChatGPT reports rejected none effort without retrying with provider defaults', async () => {
+/** The legacy none setting must use model defaults instead of triggering the reported live rejection. */
+test('ChatGPT Default succeeds for gpt-6.1-sol without sending unsupported none effort', async () => {
   const originalFetch = globalThis.fetch;
   let requests = 0;
-  /** Reject the requested effort as a model that requires reasoning would. */
+  /** Reproduce the actual service rejection whenever the unsupported none effort is present. */
   globalThis.fetch = async (_url, init) => {
     requests += 1;
     const body = JSON.parse(init.body);
     if (body.reasoning?.effort === 'none') {
-      return new Response(JSON.stringify({ error: { message: 'Unsupported reasoning effort: none' } }), { status: 400 });
+      return new Response(JSON.stringify({ error: {
+        message: "Unsupported value: 'none' is not supported with the 'gpt-6.1-sol' model. Supported values are: 'low', 'medium', 'high', 'xhigh', and 'max'.",
+        type: 'invalid_request_error', param: 'reasoning.effort', code: 'unsupported_value'
+      } }), { status: 400 });
     }
+    assert.deepEqual(body.reasoning, { summary: 'auto' });
     return createReasoningResponsesFetch([])(_url, init);
   };
   try {
-    await assert.rejects(streamChatCompletion({
-      apiKey: 'test-oauth-token', model: 'chatgpt:requires-reasoning', promptText: 'Question', reasoningEffort: 'none'
-    }), /Unsupported reasoning effort: none/);
-    assert.equal(requests, 1);
+    for (const generate of [streamChatCompletion, generateChatCompletion]) {
+      const result = await generate({
+        apiKey: 'test-oauth-token', model: 'chatgpt:gpt-6.1-sol', promptText: 'Question', reasoningEffort: 'none'
+      });
+      assert.equal(result.text, 'Answer');
+    }
+    assert.equal(requests, 2);
   } finally { globalThis.fetch = originalFetch; }
 });
 
@@ -618,8 +625,8 @@ test('ChatGPT streams separate reasoning summaries across arbitrary network chun
   assert.equal(new Set(reasoning.map((part) => part.id)).size, 3);
 });
 
-/** ChatGPT's explicit Off control must never change OpenRouter's Gemini request contract. */
-test('OpenRouter Gemini keeps omitting reasoning for Off in both generation paths', async () => {
+/** Default must preserve OpenRouter's Gemini-compatible omission of the reasoning parameter. */
+test('OpenRouter Gemini keeps omitting reasoning for Default in both generation paths', async () => {
   const originalFetch = globalThis.fetch;
   const requests = [];
   /** Emulate OpenRouter's chat endpoint and capture its actual request bodies. */

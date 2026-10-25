@@ -816,7 +816,7 @@ export class MainWindowController {
   }
 
   /**
-   * Set reasoning effort by discrete slider index (0: none, 1: low, 2: medium, 3: high).
+   * Set reasoning effort by discrete slider index (0: model default, 1: low, 2: medium, 3: high).
    * @param {number} index
    * @returns {void}
    */

@@ -7,6 +7,12 @@
 
 ## Milestones Completed
 
+### Default Reasoning Mode Across Providers (October 25, 2026)
+- Reproduced the reported `gpt-6.1-sol` HTTP 400 (`unsupported_value`, `reasoning.effort`) using a contract-enforcing fake endpoint through the real shared client and installed SDK. The model rejects `none`; the original explicit-Off behavior is superseded by this correction.
+- Default now omits explicit ChatGPT effort, retaining `reasoning.summary: "auto"`. OpenRouter continues omitting the reasoning parameter for the same legacy `none` value. Explicit non-default levels remain forwarded. Both streaming and auxiliary generation succeed against the regression endpoint without rejection/retry or a model-specific allowlist.
+- Renamed composer pill, popup title, default description and slider tooltip from Off to Default. The Add/Edit Action dropdown has one Default option instead of separate Default/None choices; legacy empty/null settings select it on load. Internal `none` values remain valid so existing chats/actions need no migration and per-chat Default still overrides an action's non-default effort.
+- Verification: 230/230 tests pass, targeted ESLint and `git diff --check` pass. In-memory execution of the production renderer verifies Default labels for both provider groups and all legacy/unset values. Live subscriber retry remains pending. [Model effort contract](https://developers.openai.com/api/docs/models/gpt-6.1-sol).
+
 ### Web Search Execution Status Accuracy (October 25, 2026)
 - Reproduced the user's false `Running web search...` label through the real ChatGPT provider/SDK/shared-client/workflow status path: enabling Web Access plus stream startup metadata showed Running even when the model answered without searching. Separate native search events were also ignored, so later search/completion activity could not control the label.
 - Removed inference from the enabled Web Access flag. The ChatGPT provider forwards sanitized native search event types and item IDs through SDK raw parts, enabled only for ChatGPT streaming. Actual `response.web_search_call.searching` events activate search status; completion or terminal search items remove active IDs. The shared consumer deduplicates events, tracks overlapping calls and clears activity on errors/terminal events/stream exhaustion. Native calls remain provider-hosted and do not become local tool calls or extra inference requests.
