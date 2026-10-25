@@ -48,12 +48,7 @@ const {
   setAppTheme,
   initializeAppThemeSetting
 } = require('./ui-theme-settings');
-const {
-  getLicensingState,
-  activatePolarLicense,
-  schedulePeriodicLicenseValidation,
-  deactivatePolarLicense
-} = require('./license-manager');
+const { loadSupportConfig } = require('./support-config');
 
 if (require('electron-squirrel-startup')) app.quit();
 
@@ -63,6 +58,7 @@ if (!gotSingleInstanceLock) {
 }
 
 let mainWindow;
+let supportConfig;
 let db;
 let appDataTransfer;
 let historySearch;
@@ -1187,32 +1183,6 @@ async function captureHotkeyInvocationContext() {
 }
 
 /**
- * Verifies whether the application has an active license or unexpired free trial.
- * @returns {{ allowed: boolean, error?: string }}
- */
-function checkLicensingExecutionGate() {
-  if (!db) return { allowed: true };
-  const state = getLicensingState(db);
-  if (state.isLicensed) return { allowed: true };
-
-  if (state.licenseStatus === 'subscription_expired') {
-    return {
-      allowed: false,
-      error: 'Subscription Expired. Please renew your subscription in Settings to continue using PromptCatcher.'
-    };
-  }  
-
-  if (state.trialStatus?.isTrial && !state.trialStatus?.expired) {
-    return { allowed: true };
-  }
-  
-  return {
-    allowed: false,
-    error: 'Free Trial Expired. Please enter a valid license key in Settings to continue using PromptCatcher.'
-  };
-}
-
-/**
  * Executes global or template hotkey trigger.
  * @param {Object} options
  * @param {number|null} options.templateId - Explicit template id for template hotkeys
@@ -1221,17 +1191,6 @@ function checkLicensingExecutionGate() {
 async function handleHotkeyAsync(options = {}) {
   try {
     if (!workflowManager) return;
-
-    const gate = checkLicensingExecutionGate();
-    if (!gate.allowed) {
-      if (mainWindow) {
-        if (mainWindow.isMinimized()) mainWindow.restore();
-        mainWindow.show();
-        mainWindow.focus();
-        mainWindow.webContents.send('show-licensing-expired-notice', { message: gate.error });
-      }
-      return;
-    }
 
     const { capturedText, sourceHwnd } = await captureHotkeyInvocationContext();
     const wasMainWindowVisible = Boolean(mainWindow && mainWindow.isVisible() && !mainWindow.isMinimized());
@@ -1347,6 +1306,13 @@ app.on('web-contents-created', (_event, webContents) => {
 });
 
 app.whenReady().then(() => {
+  try {
+    supportConfig = loadSupportConfig({ isPackaged: app.isPackaged });
+  } catch (error) {
+    log.error(`[Main] ${error.message}`);
+    app.exit(1);
+    return;
+  }
   if (IS_DEBUG_LOG) {
     log.info('[Main] Debug logging enabled');
     log.info(`[Main] Log file: ${log.transports.file.getFile().path}`);
@@ -1362,7 +1328,6 @@ app.whenReady().then(() => {
   appDataTransfer = new AppDataTransferService({ db });
   historySearch = new HistorySearchService({ db });
   syncProvider = new GoogleDriveSyncProvider({ db });
-  void schedulePeriodicLicenseValidation(db).catch(() => {});
   void downloadGlobalSettings(db, app.getPath('userData')).catch((err) => {
     log.error('[Main] Failed to download global settings on startup:', err);
   });
@@ -1874,27 +1839,19 @@ ipcMain.handle('sync-run-now', async () => {
   }
 });
 
-ipcMain.handle('get-licensing-status', async () => {
-  if (!db) {
-    return { isLicensed: false, isMajorVersionMatch: false, trialStatus: { isTrial: true, daysRemaining: 14, expired: false } };
+/** Open the configured support checkout in the system browser. */
+async function openProjectSupportCheckout() {
+  try {
+    const opened = await openUrlInDefaultBrowser(supportConfig?.checkoutUrl);
+    return opened ? { success: true } : { success: false, error: 'Unable to open project support.' };
+  } catch (error) {
+    log.error('[Main] Failed to open project support:', error);
+    return { success: false, error: 'Unable to open project support in your browser. Please try again.' };
   }
-  return getLicensingState(db);
-});
+}
 
-ipcMain.handle('activate-license-key', async (_event, key) => {
-  if (!db) {
-    return { success: false, error: 'Database is not initialized.' };
-  }
-  return await activatePolarLicense(db, key);
-});
-
-ipcMain.handle('deactivate-license-key', async () => {
-  if (!db) {
-    return { success: false, error: 'Database is not initialized.' };
-  }
-  deactivatePolarLicense(db);
-  return { success: true };
-});
+ipcMain.handle('open-project-support', openProjectSupportCheckout);
+ipcMain.handle('get-support-checkout-url', () => supportConfig?.checkoutUrl || '');
 
 ipcMain.handle('get-launch-at-login', async () => {
   return getLaunchAtLoginState();
@@ -2301,10 +2258,6 @@ ipcMain.handle('capture-screenshot-attachment', async () => {
  */
 ipcMain.handle('transcribe-audio', async (_event, arrayBuffer) => {
   try {
-    const gate = checkLicensingExecutionGate();
-    if (!gate.allowed) {
-      return { success: false, error: gate.error };
-    }
     const { apiKey } = resolveOpenRouterApiKeyWithSource();
     if (!apiKey) {
       log.error('Audio transcription IPC failed: OpenRouter API key is not configured.');
@@ -2322,14 +2275,7 @@ ipcMain.handle('transcribe-audio', async (_event, arrayBuffer) => {
 
 // LLM request (renderer -> main)
 ipcMain.handle('llm-request', async (_event, payload) => {
-  const gate = checkLicensingExecutionGate();
-  if (!gate.allowed) {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('llm-request-error', { message: gate.error });
-    }
-    return { success: false, error: gate.error };
-  }
-  const { apiKey, source: apiKeySource } = resolveOpenRouterApiKeyWithSource();
+  const { apiKey } = resolveOpenRouterApiKeyWithSource();
   const correlationId = createCorrelationId();
   const normalizedAttachments = normalizeRendererAttachmentParts(payload?.attachments);
   const normalizedPayload = {

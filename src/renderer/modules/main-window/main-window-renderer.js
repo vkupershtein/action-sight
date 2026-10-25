@@ -611,6 +611,14 @@ export class MainWindowRenderer {
           <button class="msg-toolbar-btn msg-copy-btn" type="button" data-message-id="${messageId}" title="Copy message" aria-label="Copy message">${copyIconSvg}</button>
           <span class="msg-toolbar-time">${formatTimeLabel(String(message?.timestampIso || ''))}</span>
         `;
+        if (message?.role === 'assistant') {
+          const supportButton = this.documentRef.createElement('button');
+          supportButton.className = 'msg-support-btn';
+          supportButton.type = 'button';
+          supportButton.textContent = 'Support the Project';
+          supportButton.title = 'Sponsor the Development';
+          toolbar.appendChild(supportButton);
+        }
         wrapper.appendChild(toolbar);
       }
       messagesEl.appendChild(wrapper);

@@ -23,7 +23,7 @@
         <button class="settings-nav-item" type="button" data-settings-nav-target="provider-models">Provider Models</button>
         <button class="settings-nav-item" type="button" data-settings-nav-target="openrouter">OpenRouter</button>
         <button class="settings-nav-item" type="button" data-settings-nav-target="cloud-sync">Cloud Sync</button>
-        <button class="settings-nav-item" type="button" data-settings-nav-target="licensing">License &amp; Trial</button>
+        <button class="settings-nav-item" type="button" data-settings-nav-target="support">Support the Project</button>
         <button class="settings-nav-item" type="button" data-settings-nav-target="history-cleanup">History Cleanup</button>
       </nav>
       <div id="settingsContent" class="settings-content">
@@ -142,27 +142,12 @@
           <pre id="googleSyncDetails" class="settings-data-transfer-result" style="display: none;"></pre>
         </div>
 
-        <!-- 7. License & Trial -->
-        <div class="settings-section" data-settings-section="licensing">
-          <h4>License &amp; Trial</h4>
-          <p class="settings-description">Manage your license and activation status.</p>
-          <div class="form-group">
-            <label for="licenseKeyInput">License Key</label>
-            <div class="license-key-row">
-              <input type="text" id="licenseKeyInput" placeholder="PP-XXXX-XXXX-XXXX" class="settings-input">
-              <button id="activateLicenseBtn" class="btn btn-outline" type="button">Activate</button>
-            </div>
-          </div>
-          <div id="licensingStatusContainer" class="licensing-status-container">
-            <div id="licensingBadge" class="settings-status settings-status-info">
-              <span class="status-indicator-dot" aria-hidden="true"></span>
-              <span class="status-indicator-text">Checking license status...</span>
-            </div>
-            <div class="settings-subtext" id="licensingDeviceNote">Activated on this device</div>
-          </div>
-          <div id="licensingActionsRow" class="form-actions" style="margin-top: 12px;">
-            <button id="deactivateLicenseBtn" class="btn btn-secondary" type="button" style="display: none;">Deactivate License</button>
-            <a id="buyLicenseLink" href="https://polar.sh" target="_blank" class="btn btn-secondary" style="text-decoration: none; display: inline-flex; align-items: center; justify-content: center;">Get License</a>
+        <div class="settings-section" data-settings-section="support">
+          <h4>Support the Project</h4>
+          <p class="settings-description">PromptCatcher is free and open source. Your support helps fund continued development.</p>
+          <p class="settings-subtext">Sponsorship is optional. All app features are available to everyone.</p>
+          <div class="form-actions" style="margin-top: 12px;">
+            <button id="supportProjectBtn" class="btn btn-secondary" type="button">Sponsor the Development</button>
           </div>
         </div>
 

@@ -13,10 +13,10 @@ PromptCatcher removes this friction with a global hotkey, an embedded modal work
 
 ## Current Approach
 - Direct API streaming via OpenRouter and Vercel AI SDK (no browser automation latency).
-- Encrypted local storage for user credentials (OpenRouter API key, Google Drive sync tokens, Polar.sh license data) using OS credential manager (`safeStorage`).
+- Encrypted local storage for user credentials (OpenRouter API key and Google Drive sync tokens) using OS credential manager (`safeStorage`).
 - Dynamic provider and task model resolution (`reasoning_models`, `default_models`, `task_models` for title generation and voice transcription).
 - Unified review workspace for editing responses, managing attachments, toggling Web Access, and conducting multi-turn chats.
-- Commercial distribution via Polar.sh Merchant of Record supporting Subscription (Annual/Monthly) and Lifetime Perpetual licensing alongside an encrypted 14-day local time-based trial.
+- Free and open-source distribution under GPLv3 (`GPL-3.0-only`), with optional project support through a configured Polar checkout. Every feature is available without activation or a trial.
 
 ## Problems Being Solved
 1. Context-switching overhead and workflow disruption.
@@ -34,7 +34,7 @@ PromptCatcher removes this friction with a global hotkey, an embedded modal work
 2. Connect OpenRouter API key (or validate inline connection).
 3. Optionally configure 1-click Google Drive cloud sync.
 4. Explore key app capabilities or launch the 8-step interactive Guided UI Tour (revisitable anytime via Settings).
-5. Review licensing status (14-day free trial, Subscription, or Lifetime Perpetual license key activation).
+5. Optionally sponsor development from the Support the Project step, or finish setup immediately. Support does not affect app access.
 
 ### Usage Phase
 1. Select text in any active application (e.g., text editor, browser, email client), or prepare a prompt via typing or voice input.
@@ -55,7 +55,7 @@ PromptCatcher removes this friction with a global hotkey, an embedded modal work
 - **Seamlessness**: Minimal context switching with global hotkey and active selection capture.
 - **Speed**: Hotkey to final result in seconds, powered by direct OpenRouter streaming and local disk caching.
 - **Control**: Ability to review, modify, inspect web tool outputs, and refine AI responses before pasting back into external apps.
-- **Reliability**: Smooth streaming, clear error diagnostics, offline grace periods for licensing, and robust clipboard restoration.
+- **Reliability**: Smooth streaming, clear error diagnostics, clear configuration failures, and robust clipboard restoration.
 - **Discoverability**: Guided onboarding wizard and interactive UI tour to introduce features without clutter.
 
 ## Success Criteria

@@ -60,12 +60,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   connectGoogleSync: () => ipcRenderer.invoke('sync-connect-google'),
   disconnectGoogleSync: () => ipcRenderer.invoke('sync-disconnect'),
   runSyncNow: () => ipcRenderer.invoke('sync-run-now'),
-  getLicensingStatus: () => ipcRenderer.invoke('get-licensing-status'),
-  activateLicenseKey: (key) => ipcRenderer.invoke('activate-license-key', key),
-  deactivateLicenseKey: () => ipcRenderer.invoke('deactivate-license-key'),
-  onLicensingExpiredNotice: (callback) => {
-    ipcRenderer.on('show-licensing-expired-notice', (_event, payload) => callback(payload));
-  },
+  openProjectSupport: () => ipcRenderer.invoke('open-project-support'),
+  getSupportCheckoutUrl: () => ipcRenderer.invoke('get-support-checkout-url'),
   showConfirmDialog: (payload) => ipcRenderer.invoke('show-confirm-dialog', payload),
   onAppThemeChanged: (callback) => {
     ipcRenderer.on('app-theme-changed', (_event, theme) => callback(theme));

@@ -1,5 +1,17 @@
 # Renderer Interface: Phase 5 Follow-up
 
+## Project Support (October 25, 2026)
+
+- Assistant messages append `.msg-support-btn` to their existing hover toolbar. The assistant toolbar spans the message width; `margin-left: auto` places Support the Project on the right while existing edit/copy/time remain on the left. Its muted text underlines on hover. It appears with the toolbar on message hover or keyboard focus and reuses delegated `openProjectSupport` handling. User/status messages do not receive this action. Real pointer-hover verification checks hidden/visible states, right alignment, per-message visibility and all three action handlers across both themes and widths.
+
+- The status bar now has static `#supportProjectPill` with Support the Project text and a heart glyph. There is no trial/license status poll, indicator or expiry event.
+- Settings replaces the old licensing section with `[data-settings-section="support"]`, optional sponsorship copy and `#supportProjectBtn` (Sponsor the Development).
+- Onboarding step 4 is Support the Project with `#onboardingSupportProjectBtn`. It is an underlined anchor with an external-link arrow, populated from the configured checkout URL through `getSupportCheckoutUrl`. It matches Finish prominence and opens checkout without dismissing onboarding; supporting text explicitly names the Polar checkout page.
+- All buttons call shared `modules/project-support.js` through the single `open-project-support` IPC. Onboarding receives the validated URL only to populate its anchor href; browser opening still uses the main-process URL. The renderer does not track payment state. Failures produce a notification.
+- Connection badges previously styled with the licensing-specific `.trial` class now use `.pending`; license-key CSS and DOM references are removed.
+- `scripts/verify-project-support.js` uses production markup and real event listeners with isolated IPC to check all three buttons, onboarding completion, copy and browser failures in both themes at 700px/1200px. Full automated suite passes 155/155 tests.
+- Historical licensing behavior elsewhere in the Memory Bank is superseded by [licensingSpec.md](licensingSpec.md).
+
 ## Main Header Alignment
 
 - `.sidebar-header-tabs` and `.menubar` share a fixed 38px height, background and bottom border in `styles.css`. Both disable flex shrinking so their lower edges stay aligned.

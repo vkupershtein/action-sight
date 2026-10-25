@@ -1577,8 +1577,37 @@ body:not(.platform-win32) .custom-titlebar {
   transition: opacity 0.15s ease;
 }
 
-.chat-msg:hover .chat-msg-toolbar {
+.chat-msg:hover .chat-msg-toolbar,
+.chat-msg:focus-within .chat-msg-toolbar {
   opacity: 1;
+}
+
+.chat-msg.assistant .chat-msg-toolbar {
+  width: 100%;
+}
+
+.msg-support-btn {
+  margin-left: auto;
+  padding: 0 4px;
+  min-height: 22px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  pointer-events: none;
+}
+
+.chat-msg:hover .msg-support-btn,
+.chat-msg:focus-within .msg-support-btn {
+  pointer-events: auto;
+}
+
+.msg-support-btn:hover {
+  color: var(--text-subtle);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .msg-toolbar-btn {

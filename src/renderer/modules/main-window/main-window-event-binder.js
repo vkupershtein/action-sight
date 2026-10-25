@@ -2,6 +2,7 @@
  * Owns DOM and IPC listener registration for the main window lifecycle.
  */
 import { UITourRunner } from './ui-tour-runner.js';
+import { openProjectSupport } from '../project-support.js';
 
 export class MainWindowEventBinder {
   /**
@@ -436,7 +437,7 @@ export class MainWindowEventBinder {
         void deps.openSettingsModal();
       });
 
-      const licenseStatusPill = this.documentRef.getElementById('licenseStatusPill');
+      const supportProjectPill = this.documentRef.getElementById('supportProjectPill');
 
       this._listen(syncStatusPill, 'click', () => {
         void deps.openSettingsModal({ section: 'cloud-sync' });
@@ -446,8 +447,8 @@ export class MainWindowEventBinder {
         void deps.openSettingsModal({ section: 'openrouter' });
       });
 
-      this._listen(licenseStatusPill, 'click', () => {
-        void deps.openSettingsModal({ section: 'licensing' });
+      this._listen(supportProjectPill, 'click', () => {
+        void openProjectSupport(this.electronAPI, deps.showNotification);
       });
 
       this._listen(themeToggleBtn, 'click', () => {
@@ -604,6 +605,11 @@ export class MainWindowEventBinder {
         const target = event.target;
         if (!(target instanceof HTMLElement)) return;
 
+        if (target.closest('.msg-support-btn')) {
+          void openProjectSupport(this.electronAPI, deps.showNotification);
+          return;
+        }
+
         const editBtn = target.closest('.msg-edit-btn');
         if (editBtn instanceof HTMLElement) {
           const messageId = String(editBtn.dataset.messageId || '').trim();
@@ -627,11 +633,6 @@ export class MainWindowEventBinder {
     });
   }
 
-  /**
-   * Register one onboarding listener group once.
-   * @param {object} deps
-   * @returns {void}
-   */
   /**
    * Register one onboarding listener group once.
    * @param {object} deps
@@ -662,15 +663,18 @@ export class MainWindowEventBinder {
       // Step 3 Controls (Guided Tour)
       const startTourBtn = this.documentRef.getElementById('onboardingStartTourBtn');
 
-      // Step 4 Controls (Licensing)
-      const getLicenseBtn = this.documentRef.getElementById('onboardingGetLicenseBtn');
-      const activateLicenseBtn = this.documentRef.getElementById('onboardingActivateLicenseBtn');
-      const licenseKeyInput = this.documentRef.getElementById('onboardingLicenseKeyInput');
-      const licenseBadge = this.documentRef.getElementById('onboardingLicenseStatusBadge');
-
+      const supportBtn = this.documentRef.getElementById('onboardingSupportProjectBtn');
       let currentStepIndex = 0;
-      let buyCheckoutUrl = 'https://polar.sh';
 
+      if (supportBtn) {
+        void this.electronAPI.getSupportCheckoutUrl().then((url) => {
+          if (url) supportBtn.href = url;
+        }).catch((error) => {
+          console.error('[Onboarding] Failed to load the project support link:', error);
+        });
+      }
+
+      /** Refresh the OpenRouter connection badge. */
       const updateOpenRouterStatus = async () => {
         if (!openRouterBadge) return;
         try {
@@ -688,6 +692,7 @@ export class MainWindowEventBinder {
         }
       };
 
+      /** Refresh the cloud sync connection badge. */
       const updateSyncStatus = async () => {
         if (!syncBadge) return;
         try {
@@ -705,28 +710,7 @@ export class MainWindowEventBinder {
         }
       };
 
-      const updateLicenseStatus = async () => {
-        if (!licenseBadge) return;
-        try {
-          const status = await this.electronAPI.getLicensingStatus?.();
-          if (status?.buyCheckoutUrl) buyCheckoutUrl = status.buyCheckoutUrl;
-          if (status?.isLicensed) {
-            licenseBadge.textContent = 'Active License (Activated)';
-            licenseBadge.className = 'status-badge connected';
-          } else if (status?.trialStatus?.isTrial && !status?.trialStatus?.expired) {
-            const days = status.trialStatus.daysRemaining ?? 14;
-            licenseBadge.textContent = `${days} Day${days === 1 ? '' : 's'} Remaining (Free Trial)`;
-            licenseBadge.className = 'status-badge trial';
-          } else {
-            licenseBadge.textContent = 'Trial Expired (License Required)';
-            licenseBadge.className = 'status-badge disconnected';
-          }
-        } catch {
-          licenseBadge.textContent = 'Free Trial';
-          licenseBadge.className = 'status-badge trial';
-        }
-      };
-
+      /** Display one onboarding step and update navigation controls. */
       const goToStep = (index) => {
         currentStepIndex = Math.max(0, Math.min(3, index));
 
@@ -751,9 +735,9 @@ export class MainWindowEventBinder {
 
         if (currentStepIndex === 0) void updateOpenRouterStatus();
         else if (currentStepIndex === 1) void updateSyncStatus();
-        else if (currentStepIndex === 3) void updateLicenseStatus();
       };
 
+      /** Complete onboarding independently of optional project support. */
       const hideOnboardingOverlay = async () => {
         if (dontShow instanceof HTMLInputElement && dontShow.checked) {
           await this.electronAPI.setOnboardingSeen(true);
@@ -763,6 +747,7 @@ export class MainWindowEventBinder {
         await this.electronAPI.checkAccessibilityPermission();
       };
 
+      /** Start onboarding and show the active global shortcut. */
       const showOnboardingOverlay = (hotkey) => {
         const hotkeyEl = this.documentRef.getElementById('onboardingHotkey');
         if (hotkeyEl) hotkeyEl.textContent = hotkey ? deps.formatHotkeyForDisplay(hotkey) : 'your hotkey';
@@ -810,25 +795,9 @@ export class MainWindowEventBinder {
         await updateSyncStatus();
       });
 
-      // Licensing Actions
-      this._listen(getLicenseBtn, 'click', () => {
-        if (buyCheckoutUrl) this.windowRef.open(buyCheckoutUrl, '_blank');
-      });
-
-      this._listen(activateLicenseBtn, 'click', async () => {
-        const key = licenseKeyInput?.value?.trim();
-        if (!key) {
-          deps.showNotification('Please enter a license key.', 'error');
-          return;
-        }
-        const result = await this.electronAPI.activateLicenseKey(key);
-        if (!result?.success) {
-          deps.showNotification(result?.error || 'License key activation failed.', 'error');
-        } else {
-          if (licenseKeyInput) licenseKeyInput.value = '';
-          deps.showNotification('License key activated successfully!', 'success');
-          await updateLicenseStatus();
-        }
+      this._listen(supportBtn, 'click', (event) => {
+        event.preventDefault();
+        void openProjectSupport(this.electronAPI, deps.showNotification);
       });
 
       // Guided UI Tour Engine
@@ -925,13 +894,6 @@ export class MainWindowEventBinder {
 
       this._bindIpcListener(() => this.electronAPI.onLlmError, (payload) => {
         deps.handleLlmError(payload);
-      });
-
-      this._bindIpcListener(() => this.electronAPI.onLicensingExpiredNotice, (payload) => {
-        if (payload?.message) {
-          deps.showNotification(payload.message, 'error');
-        }
-        void deps.openSettingsModal({ section: 'licensing' });
       });
 
       this._bindIpcListener(() => this.electronAPI.onOpenRouterAuthChanged, () => {

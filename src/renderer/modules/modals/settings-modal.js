@@ -7,6 +7,7 @@ import {
   clearHotkeyStatus
 } from '../hotkey.js';
 import { showNotification } from '../notifications.js';
+import { openProjectSupport } from '../project-support.js';
 import { setCurrentSavedHotkey, setRecordedHotkey } from '../state.js';
 import { PROVIDER_CATALOG } from '../../config/providers.js';
 import { applyThemeToDocument, normalizeTheme } from '../theme.js';
@@ -229,7 +230,6 @@ export function closeSettingsModal() {
   resetSettingsHistoryCleanupConfirmationState();
   setSettingsHistoryCleanupStatus('', 'info');
   setSyncOverlayVisible(false);
-  window.dispatchEvent(new CustomEvent('licensing-status-changed'));
 }
 
 /**
@@ -255,130 +255,7 @@ async function loadSettingsData() {
   await refreshAppThemeSetting();
   await refreshOpenRouterAuthStatus();
   await refreshSyncStatus();
-  await refreshLicensingStatus();
   await refreshProviderModelOverridesSection();
-}
-
-/**
- * Refresh licensing status UI from main process.
- * @returns {Promise<void>}
- */
-async function refreshLicensingStatus() {
-  const dom = getDomElements();
-  if (!dom.licensingBadge) return;
-
-  try {
-    const status = await window.electronAPI.getLicensingStatus();
-    applyLicensingStatusToUi(status);
-  } catch {
-    applyLicensingStatusToUi({
-      isLicensed: false,
-      isMajorVersionMatch: false,
-      trialStatus: { isTrial: false, daysRemaining: 0, expired: true }
-    });
-  }
-}
-
-/**
- * Apply licensing status payload to settings UI.
- * @param {object} status 
- * @returns {void}
- */
-function applyLicensingStatusToUi(status) {
-  const dom = getDomElements();
-  if (!dom.licensingBadge) return;
-
-  const isLicensed = Boolean(status?.isLicensed);
-  const licenseData = status?.licenseData;
-  const trial = status?.trialStatus || {};
-  const licenseStatus = status?.licenseStatus;
-
-  const dot = dom.licensingBadge.querySelector('.status-indicator-dot');
-  const text = dom.licensingBadge.querySelector('.status-indicator-text') || dom.licensingBadge;
-
-  if (isLicensed) {
-    text.textContent = 'Active (Activated on this device)';
-    dom.licensingBadge.className = 'settings-status settings-status-success';
-    if (dot) dot.className = 'status-indicator-dot connected';
-    if (dom.deactivateLicenseBtn) dom.deactivateLicenseBtn.style.display = 'inline-flex';
-    if (dom.buyLicenseLink) dom.buyLicenseLink.style.display = 'none';
-    if (dom.activateLicenseBtn) dom.activateLicenseBtn.textContent = 'Change Key';
-    if (dom.licenseKeyInput) dom.licenseKeyInput.value = licenseData?.key || '';
-    if (dom.licensingDeviceNote) dom.licensingDeviceNote.textContent = 'Activated on this device';
-  } else {
-    if (dom.deactivateLicenseBtn) dom.deactivateLicenseBtn.style.display = 'none';
-    if (dom.activateLicenseBtn) dom.activateLicenseBtn.textContent = 'Activate';
-    if (dom.buyLicenseLink) {
-      dom.buyLicenseLink.href = status?.buyCheckoutUrl || 'https://polar.sh';
-      dom.buyLicenseLink.textContent = 'Get License';
-      dom.buyLicenseLink.style.display = 'inline-flex';
-    }
-
-    if (licenseStatus === 'subscription_expired') {
-      text.textContent = 'Subscription Expired';
-      dom.licensingBadge.className = 'settings-status settings-status-error';
-      if (dot) dot.className = 'status-indicator-dot error';
-      if (dom.licensingDeviceNote) dom.licensingDeviceNote.textContent = 'Please renew your subscription to continue using PromptCatcher.';
-    } else if (trial.isTrial) {
-      text.textContent = `Free Trial Active: ${trial.daysRemaining} ${trial.daysRemaining === 1 ? 'day' : 'days'} remaining`;
-      dom.licensingBadge.className = 'settings-status settings-status-info';
-      if (dot) dot.className = 'status-indicator-dot trial';
-      if (dom.licensingDeviceNote) dom.licensingDeviceNote.textContent = 'Activated on this device';
-    } else {
-      text.textContent = 'Free Trial Expired';
-      dom.licensingBadge.className = 'settings-status settings-status-error';
-      if (dot) dot.className = 'status-indicator-dot error';
-      if (dom.licensingDeviceNote) dom.licensingDeviceNote.textContent = 'Please enter a license key to continue.';
-    }
-  }
-}
-
-/**
- * Handle license key activation button click.
- * @returns {Promise<void>}
- */
-async function handleActivateLicense() {
-  const dom = getDomElements();
-  if (!dom.licenseKeyInput || !dom.activateLicenseBtn) return;
-
-  const key = String(dom.licenseKeyInput.value || '').trim();
-  if (!key) {
-    showNotification('Please enter a license key.', 'error');
-    return;
-  }
-
-  dom.activateLicenseBtn.disabled = true;
-  dom.activateLicenseBtn.textContent = 'Activating...';
-
-  try {
-    const result = await window.electronAPI.activateLicenseKey(key);
-    if (!result?.success) {
-      showNotification(result?.error || 'License key activation failed.', 'error');
-    } else {
-      showNotification('License key activated successfully!', 'success');
-    }
-  } finally {
-    dom.activateLicenseBtn.disabled = false;
-    dom.activateLicenseBtn.textContent = 'Activate';
-    await refreshLicensingStatus();
-    window.dispatchEvent(new CustomEvent('licensing-status-changed'));
-  }
-}
-
-/**
- * Handle license deactivation.
- * @returns {Promise<void>}
- */
-async function handleDeactivateLicense() {
-  const dom = getDomElements();
-  try {
-    await window.electronAPI.deactivateLicenseKey();
-    if (dom.licenseKeyInput) dom.licenseKeyInput.value = '';
-    showNotification('License key deactivated.', 'info');
-  } finally {
-    await refreshLicensingStatus();
-    window.dispatchEvent(new CustomEvent('licensing-status-changed'));
-  }
 }
 
 /**
@@ -534,7 +411,7 @@ function applyOpenRouterAuthStatusToUi(status) {
   } else if (status?.authInProgress) {
     text.textContent = 'Waiting for OpenRouter login to complete in your browser...';
     dom.openrouterKeyStatus.className = 'settings-status settings-status-info';
-    if (dot) dot.className = 'status-indicator-dot trial';
+    if (dot) dot.className = 'status-indicator-dot pending';
   } else if (status?.hasKey) {
     text.textContent = 'Connected';
     dom.openrouterKeyStatus.className = 'settings-status settings-status-success';
@@ -636,7 +513,7 @@ function applySyncStatusToUi(status) {
     } else if (status?.syncing) {
       text.textContent = 'Syncing actions and history with Google Drive...';
       dom.googleSyncStatus.className = 'settings-status settings-status-info';
-      if (dot) dot.className = 'status-indicator-dot trial';
+      if (dot) dot.className = 'status-indicator-dot pending';
     } else if (status?.connected && !status?.lastError) {
       text.textContent = status?.lastSyncAt
         ? `Connected (Last sync: ${new Date(status.lastSyncAt).toLocaleString()})`
@@ -1495,11 +1372,8 @@ export function setupSettingsModalListeners() {
     void handleRunGoogleSyncNow();
   });
 
-  dom.activateLicenseBtn?.addEventListener('click', () => {
-    void handleActivateLicense();
-  });
-  dom.deactivateLicenseBtn?.addEventListener('click', () => {
-    void handleDeactivateLicense();
+  dom.supportProjectBtn?.addEventListener('click', () => {
+    void openProjectSupport();
   });
 
   if (!authStatusListenerAttached) {

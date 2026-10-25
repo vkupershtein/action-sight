@@ -1,11 +1,20 @@
 # Progress: PromptCatcher
 
 ## Current Status
-- **Current Version**: 1.0.1
+- **Current Version**: 1.0.5
 - **Build Quality**: Stable and functional cross-platform build (macOS and Windows) with robust automated test coverage.
 - **Last Updated**: October 25, 2026
 
 ## Milestones Completed
+
+### Open Source and Optional Project Support (October 25, 2026)
+- Applied official GPLv3 (`GPL-3.0-only`) source license, package metadata and README notice. Paid GPL-compliant redistribution remains allowed; proprietary redistribution is not permitted under the chosen license.
+- Replaced Settings License & Trial, statusbar license indicator and onboarding step 4 with Support the Project/Sponsor the Development. Support and Finish have equal visual prominence; checkout does not block completion or grant special app status.
+- Removed trial/license managers, fingerprinting, activation/status IPC, expiry notices and hotkey/chat/audio access gates. Legacy local license/trial records are unused; no database migration or user data deletion is needed.
+- Required `POLAR_CHECKOUT_URL` is validated before startup services; missing/invalid configuration logs and exits. Build embedding drops stale configuration, requires a current HTTPS URL, and ships it for installer use. Windows CI passes the corresponding secret.
+- All entry points share a renderer helper, one main IPC handler and the existing system-browser adapter. No payment callbacks or reminders.
+- Verified 155/155 tests and actual renderer checks in both themes at 700px/1200px, including checkout actions, optional Finish and browser errors. Detailed specification: [licensingSpec.md](licensingSpec.md).
+- Earlier licensing/onboarding descriptions below are historical and superseded by this transition.
 
 ### 1. Cross-Platform Core & Automation (macOS & Windows)
 - Bypassed native Windows automation compile requirements on macOS.
