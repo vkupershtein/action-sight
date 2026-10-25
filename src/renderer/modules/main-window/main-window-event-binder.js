@@ -650,7 +650,9 @@ export class MainWindowEventBinder {
       const stepNavs = Array.from(this.documentRef.querySelectorAll('.step-nav-item'));
       const stepPanes = Array.from(this.documentRef.querySelectorAll('.onboarding-step-pane'));
 
-      // Step 1 Controls (OpenRouter)
+      // Step 1 Controls (ChatGPT and OpenRouter)
+      const connectChatGptBtn = this.documentRef.getElementById('onboardingConnectChatGptBtn');
+      const chatGptBadge = this.documentRef.getElementById('onboardingChatGptStatusBadge');
       const connectOpenRouterBtn = this.documentRef.getElementById('onboardingConnectOpenRouterBtn');
       const saveApiKeyBtn = this.documentRef.getElementById('onboardingSaveApiKeyBtn');
       const apiKeyInput = this.documentRef.getElementById('onboardingApiKeyInput');
@@ -683,12 +685,37 @@ export class MainWindowEventBinder {
             openRouterBadge.textContent = 'Connected (Key Saved)';
             openRouterBadge.className = 'status-badge connected';
           } else {
-            openRouterBadge.textContent = 'Not Connected (Required for best speed)';
+            openRouterBadge.textContent = 'Not Connected';
             openRouterBadge.className = 'status-badge disconnected';
           }
         } catch {
           openRouterBadge.textContent = 'Not Connected';
           openRouterBadge.className = 'status-badge disconnected';
+        }
+      };
+
+      /** Refresh the ChatGPT connection badge. */
+      const updateChatGptStatus = async () => {
+        if (!chatGptBadge) return;
+        try {
+          const status = await this.electronAPI.getChatGptStatus?.();
+          if (status?.connected) {
+            chatGptBadge.style.display = 'inline-block';
+            chatGptBadge.textContent = `Connected (${status?.userEmail || 'ChatGPT Plan'})`;
+            chatGptBadge.className = 'status-badge connected';
+            if (connectChatGptBtn) {
+              connectChatGptBtn.textContent = 'ChatGPT Connected';
+              connectChatGptBtn.disabled = true;
+            }
+          } else {
+            chatGptBadge.style.display = 'none';
+            if (connectChatGptBtn) {
+              connectChatGptBtn.textContent = 'Sign in with ChatGPT';
+              connectChatGptBtn.disabled = false;
+            }
+          }
+        } catch {
+          chatGptBadge.style.display = 'none';
         }
       };
 
@@ -733,8 +760,12 @@ export class MainWindowEventBinder {
           if (gotItBtn) gotItBtn.style.display = 'none';
         }
 
-        if (currentStepIndex === 0) void updateOpenRouterStatus();
-        else if (currentStepIndex === 1) void updateSyncStatus();
+        if (currentStepIndex === 0) {
+          void updateOpenRouterStatus();
+          void updateChatGptStatus();
+        } else if (currentStepIndex === 1) {
+          void updateSyncStatus();
+        }
       };
 
       /** Complete onboarding independently of optional project support. */
@@ -767,7 +798,23 @@ export class MainWindowEventBinder {
       this._listen(gotItBtn, 'click', () => void hideOnboardingOverlay());
       this._listen(closeBtn, 'click', () => void hideOnboardingOverlay());
 
-      // OpenRouter Actions
+      // ChatGPT and OpenRouter Actions
+      if (connectChatGptBtn) {
+        this._listen(connectChatGptBtn, 'click', async () => {
+          try {
+            await this.electronAPI.startChatGptAuth?.();
+          } catch (err) {
+            deps.showNotification(err?.message || 'Failed to start ChatGPT authorization.', 'error');
+          }
+        });
+      }
+
+      if (this.electronAPI?.onChatGptStatusChanged) {
+        this.electronAPI.onChatGptStatusChanged(() => {
+          void updateChatGptStatus();
+        });
+      }
+
       this._listen(connectOpenRouterBtn, 'click', async () => {
         const result = await this.electronAPI.startOpenRouterOAuth();
         if (!result?.success) deps.showNotification(result?.error || 'OpenRouter login failed.', 'error');

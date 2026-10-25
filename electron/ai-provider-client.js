@@ -713,6 +713,17 @@ async function consumeFullStream({ result, onDelta, enableWebSearch, onEvent, tr
       continue;
     }
 
+    if (part.type === 'source') {
+      if (onEvent) {
+        onEvent({
+          type: 'source',
+          source: part
+        });
+      }
+      logTraceLine(traceLabel, `source ${summarizeValueForTrace(part.url || part)}`);
+      continue;
+    }
+
     if (part.type === 'finish') {
       if (onEvent) {
         onEvent({

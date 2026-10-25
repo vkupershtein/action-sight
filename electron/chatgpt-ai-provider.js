@@ -286,6 +286,17 @@ class ChatGptLanguageModel {
                   controller.enqueue({ type: 'text-start', id: textId });
                 }
                 controller.enqueue({ type: 'text-delta', id: textId, delta });
+              } else if (type === 'response.output_text.annotation.added' || type === 'response.annotation.added') {
+                const annotation = data.annotation || data;
+                if (annotation && typeof annotation.url === 'string' && annotation.url.trim().length > 0) {
+                  controller.enqueue({
+                    type: 'source',
+                    sourceType: 'url',
+                    id: annotation.url.trim(),
+                    url: annotation.url.trim(),
+                    title: annotation.title || annotation.text || ''
+                  });
+                }
               } else if (type === 'response.reasoning_text.delta' || type === 'response.reasoning.delta') {
                 const delta = data.delta || '';
                 if (!reasoningStarted) {
