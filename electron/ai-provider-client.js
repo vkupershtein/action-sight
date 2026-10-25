@@ -609,15 +609,14 @@ function logStepChainSummary({ traceLabel, steps }) {
  * @param {Object} params
  * @param {any} params.result
  * @param {Function} params.onDelta
- * @param {boolean} params.enableWebSearch
  * @param {Function} [params.onEvent]
  * @param {string} [params.traceLabel]
  * @returns {Promise<{fullText: string, streamError: unknown}>}
  */
-async function consumeFullStream({ result, onDelta, enableWebSearch, onEvent, traceLabel = '' }) {
+async function consumeFullStream({ result, onDelta, onEvent, traceLabel = '' }) {
   let fullText = '';
   let streamError = null;
-  let emittedWebSearchStatus = false;
+  const activeSearches = new Set();
   let lastReasoningUpdateMs = 0;
   let currentStepNumber = 0;
   let currentStepTextLength = 0;
@@ -628,6 +627,25 @@ async function consumeFullStream({ result, onDelta, enableWebSearch, onEvent, tr
   for await (const part of result.fullStream) {
     if (!part || typeof part !== 'object') {
       continue;
+    }
+
+    if (part.type === 'raw') {
+      const event = part.rawValue;
+      const hadActiveSearch = activeSearches.size > 0;
+      const searchId = event?.item_id;
+      if (typeof searchId === 'string') {
+        if (event.type === 'response.web_search_call.searching') activeSearches.add(searchId);
+        else if (event.type === 'response.web_search_call.completed' || event.type === 'response.output_item.done') activeSearches.delete(searchId);
+      }
+      if (onEvent && hadActiveSearch !== (activeSearches.size > 0)) {
+        onEvent({ type: 'web-search', active: activeSearches.size > 0 });
+      }
+      continue;
+    }
+
+    if (activeSearches.size > 0 && ['finish-step', 'finish', 'error'].includes(part.type)) {
+      activeSearches.clear();
+      if (onEvent) onEvent({ type: 'web-search', active: false });
     }
 
     if (part.type === 'start-step') {
@@ -770,16 +788,9 @@ async function consumeFullStream({ result, onDelta, enableWebSearch, onEvent, tr
       continue;
     }
 
-    if (enableWebSearch && !emittedWebSearchStatus && fullText.length === 0) {
-      emittedWebSearchStatus = true;
-      if (onEvent) {
-        onEvent({
-          type: 'status',
-          statusText: 'Running web search...'
-        });
-      }
-    }
   }
+
+  if (activeSearches.size > 0 && onEvent) onEvent({ type: 'web-search', active: false });
 
   return { fullText, streamError };
 }
@@ -841,7 +852,6 @@ function isGoogleOrGeminiModel(model) {
  * @param {Object|null} [params.webPluginOptions]
  * @param {number|null} [params.costQualityTradeoff]
  * @param {string|null} [params.reasoningEffort]
- * @param {string|null} [params.model]
  * @returns {Object}
  */
 function buildProviderExtraBody({
@@ -850,8 +860,7 @@ function buildProviderExtraBody({
   enableWebSearch,
   webPluginOptions = null,
   costQualityTradeoff,
-  reasoningEffort,
-  model = null
+  reasoningEffort
 }) {
   const extraBody = {};
   if (Array.isArray(fallbackModels) && fallbackModels.length > 0) {
@@ -879,6 +888,15 @@ function buildProviderExtraBody({
   }
 
   return extraBody;
+}
+
+/** Keep ChatGPT reasoning controls separate from OpenRouter's provider-specific options. */
+function buildGenerationProviderOptions(params) {
+  if (isChatGptModel(params.model)) {
+    const effort = typeof params.reasoningEffort === 'string' ? params.reasoningEffort.trim().toLowerCase() : '';
+    return { chatgpt: effort ? { reasoningEffort: effort } : {} };
+  }
+  return { openrouter: buildProviderExtraBody(params) };
 }
 
 /**
@@ -1052,7 +1070,7 @@ async function streamChatCompletion({
     injectDateSystemMessage
   });
 
-  const extraBody = buildProviderExtraBody({
+  const providerOptions = buildGenerationProviderOptions({
     fallbackModels,
     allowedModels,
     enableWebSearch,
@@ -1075,6 +1093,7 @@ async function streamChatCompletion({
 
     const result = streamText({
       model: activeModel,
+      includeRawChunks: isChatGpt,
       system: requestPayload.system,
       messages: requestPayload.messages,
       allowSystemInMessages: false,
@@ -1085,15 +1104,12 @@ async function streamChatCompletion({
       temperature: typeof temperature === 'number' && Number.isFinite(temperature) ? temperature : undefined,
       maxTokens: typeof maxTokens === 'number' && Number.isFinite(maxTokens) ? maxTokens : undefined,
       abortSignal: signal,
-      providerOptions: {
-        openrouter: extraBody
-      }
+      providerOptions
     });
 
     const { fullText, streamError } = await consumeFullStream({
       result,
       onDelta,
-      enableWebSearch,
       onEvent,
       traceLabel
     });
@@ -1188,7 +1204,7 @@ async function generateChatCompletion({
     injectDateSystemMessage
   });
 
-  const extraBody = buildProviderExtraBody({
+  const providerOptions = buildGenerationProviderOptions({
     fallbackModels,
     allowedModels,
     enableWebSearch,
@@ -1215,9 +1231,7 @@ async function generateChatCompletion({
       temperature: typeof temperature === 'number' && Number.isFinite(temperature) ? temperature : undefined,
       maxTokens: typeof maxTokens === 'number' && Number.isFinite(maxTokens) ? maxTokens : undefined,
       abortSignal: signal,
-      providerOptions: {
-        openrouter: extraBody
-      }
+      providerOptions
     });
 
     const text = typeof result?.text === 'string' ? result.text : '';

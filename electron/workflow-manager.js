@@ -1172,6 +1172,8 @@ class WorkflowManager {
               currentStopWhen = stepCountIs(4);
             }
 
+            if (!isChatGpt && currentEnableWebSearch) this.onStatusUpdate('Running web search...');
+
             const result = await streamChatCompletion({
               apiKey,
               model: currentModel,
@@ -1226,7 +1228,6 @@ class WorkflowManager {
               }
 
               if (requestState.searchPlan?.shouldSearch) {
-                this.onStatusUpdate('Running web search...');
                 if (this.currentResponse) {
                   this.currentResponse = '';
                   if (this.currentStreamTarget === 'main') {
@@ -1352,6 +1353,12 @@ class WorkflowManager {
       return;
     }
 
+    if (event.type === 'web-search') {
+      if (event.active) this.onStatusUpdate('Running web search...');
+      else if (this.currentStatusText === 'Running web search...') this.onStatusUpdate('');
+      return;
+    }
+
     if (event.type === 'source') {
       const source = event.source;
       if (source && typeof source.url === 'string') {
@@ -1395,7 +1402,7 @@ class WorkflowManager {
 
     if (event.type === 'tool-result') {
       if (event.toolName === 'prepare_web_search_context') {
-        this.onStatusUpdate('Running web search...');
+        this.onStatusUpdate('Preparing web search...');
         return;
       }
       if (event.toolName === 'fetch_web_page') {
@@ -1934,7 +1941,7 @@ class WorkflowManager {
       }
     }
 
-    const effectiveApiKey = !isChatGpt ? (apiKey || this.getOpenRouterKey()) : null;
+    const effectiveApiKey = isChatGpt ? chatGptAccessToken : (apiKey || this.getOpenRouterKey());
     if (!isChatGpt && !effectiveApiKey) {
       return;
     }
@@ -1945,7 +1952,6 @@ class WorkflowManager {
       try {
         const result = await generateFn({
           apiKey: effectiveApiKey,
-          chatGptAccessToken,
           model: titleModel,
           messages: [
             {

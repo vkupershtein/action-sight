@@ -343,7 +343,7 @@ test('ChatGPT streaming and auxiliary generation omit unsupported sampling and t
     assert.equal(generated.text, 'Accepted');
     assert.equal(requests.length, 2);
     for (const body of requests) {
-      assert.deepEqual(Object.keys(body).sort(), ['input', 'model', 'store', 'stream']);
+      assert.deepEqual(Object.keys(body).sort(), ['input', 'model', 'reasoning', 'store', 'stream']);
       assert.equal(body.model, 'gpt-5.6-luna');
       assert.equal(body.store, false);
       assert.equal(body.stream, true);
@@ -372,7 +372,7 @@ test('ChatGPT provider warns about unsupported options without sending them', as
   assert.ok(warnings.every((warning) => warning.type === 'unsupported'));
   const generated = await model.doGenerate(settings);
   assert.deepEqual(generated.warnings, warnings);
-  for (const body of requests) assert.deepEqual(Object.keys(body).sort(), ['input', 'model', 'store', 'stream']);
+  for (const body of requests) assert.deepEqual(Object.keys(body).sort(), ['input', 'model', 'reasoning', 'store', 'stream']);
 });
 
 /** Web search must use the supported tool type through the actual app request path. */
@@ -487,5 +487,162 @@ test('ChatGPT PDF attachments use a data URI and filename without mime_type', as
       const user = request.input.find((item) => item.role === 'user');
       assert.deepEqual(user.content[1], { type: 'input_file', filename: 'report.pdf', file_data: pdfUrl });
     }
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+/** Replay documented Responses events through the actual SDK and shared AI client. */
+function createReasoningResponsesFetch(requests) {
+  /** Capture the wire contract and return a reasoning summary followed by an answer. */
+  return async function fetchReasoningResponse(_url, init) {
+    requests.push(JSON.parse(init.body));
+    const events = [
+      { type: 'response.reasoning_summary_text.delta', item_id: 'reason-1', summary_index: 0, delta: 'Checking the evidence' },
+      { type: 'response.reasoning_summary_text.done', item_id: 'reason-1', summary_index: 0, text: 'Checking the evidence' },
+      { type: 'response.output_text.delta', delta: 'Answer' },
+      { type: 'response.completed', response: { usage: { input_tokens: 1, output_tokens: 2 } } }
+    ];
+    return new Response(events.map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(''), {
+      headers: { 'Content-Type': 'text/event-stream' }
+    });
+  };
+}
+
+/** Every ChatGPT effort selection must reach both execution modes, including explicit Off. */
+test('ChatGPT forwards reasoning effort and requests summaries in both generation paths', async () => {
+  const originalFetch = globalThis.fetch;
+  const requests = [];
+  globalThis.fetch = createReasoningResponsesFetch(requests);
+  try {
+    for (const reasoningEffort of ['none', 'low', 'medium', 'high', undefined]) {
+      for (const generate of [streamChatCompletion, generateChatCompletion]) {
+        const result = await generate({ apiKey: 'test-oauth-token', model: 'chatgpt:custom-model', promptText: 'Question', reasoningEffort });
+        assert.equal(result.text, 'Answer');
+        assert.deepEqual(requests.at(-1).reasoning, {
+          summary: 'auto', ...(reasoningEffort ? { effort: reasoningEffort } : {})
+        });
+      }
+    }
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+/** Provider summaries must reach the same reasoning event used by the existing Thinking display. */
+test('ChatGPT reasoning summaries reach workflow events without entering answer text', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = createReasoningResponsesFetch([]);
+  const events = [];
+  try {
+    const result = await streamChatCompletion({
+      apiKey: 'test-oauth-token', model: 'chatgpt:custom-model', promptText: 'Question', reasoningEffort: 'high',
+      /** Record the real shared client's public status events. */
+      onEvent(event) { events.push(event); }
+    });
+    assert.equal(result.text, 'Answer');
+    assert.deepEqual(events.filter((event) => event.type === 'reasoning-delta'), [
+      { type: 'reasoning-delta', text: 'Checking the evidence' }
+    ]);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+/** An unsupported ChatGPT Off selection must remain explicit and expose the provider's error. */
+test('ChatGPT reports rejected none effort without retrying with provider defaults', async () => {
+  const originalFetch = globalThis.fetch;
+  let requests = 0;
+  /** Reject the requested effort as a model that requires reasoning would. */
+  globalThis.fetch = async (_url, init) => {
+    requests += 1;
+    const body = JSON.parse(init.body);
+    if (body.reasoning?.effort === 'none') {
+      return new Response(JSON.stringify({ error: { message: 'Unsupported reasoning effort: none' } }), { status: 400 });
+    }
+    return createReasoningResponsesFetch([])(_url, init);
+  };
+  try {
+    await assert.rejects(streamChatCompletion({
+      apiKey: 'test-oauth-token', model: 'chatgpt:requires-reasoning', promptText: 'Question', reasoningEffort: 'none'
+    }), /Unsupported reasoning effort: none/);
+    assert.equal(requests, 1);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+/** Network reads can split summary events anywhere, including between data and the blank line. */
+test('parseSseEvents retains incomplete reasoning events until the terminating blank line', () => {
+  const payload = 'event: response.reasoning_summary_text.delta\ndata: {"delta":"Checking"}\n\n';
+  for (let split = 1; split < payload.length; split += 1) {
+    const first = parseSseEvents(payload.slice(0, split));
+    const second = parseSseEvents(first.rest + payload.slice(split));
+    assert.deepEqual([...first.events, ...second.events], [
+      { type: 'response.reasoning_summary_text.delta', data: { delta: 'Checking' } }
+    ], `Lost reasoning event at byte ${split}`);
+  }
+});
+
+/** Multiple summary parts and legacy reasoning retain matching SDK lifecycles on fragmented reads. */
+test('ChatGPT streams separate reasoning summaries across arbitrary network chunks', async () => {
+  const events = [
+    { type: 'response.reasoning_summary_part.added', item_id: 'r1', summary_index: 0, part: { type: 'summary_text', text: '' } },
+    { type: 'response.reasoning_summary_text.delta', item_id: 'r1', summary_index: 0, delta: 'First thought' },
+    { type: 'response.reasoning_summary_text.done', item_id: 'r1', summary_index: 0, text: 'First thought' },
+    { type: 'response.reasoning_summary_part.done', item_id: 'r1', summary_index: 0, part: { type: 'summary_text', text: 'First thought' } },
+    { type: 'response.reasoning_summary_text.delta', item_id: 'r1', summary_index: 1, delta: 'Second thought' },
+    { type: 'response.reasoning_summary_text.done', item_id: 'r1', summary_index: 1, text: 'Second thought' },
+    { type: 'response.reasoning_text.delta', item_id: 'r2', content_index: 0, delta: 'Legacy thought' },
+    { type: 'response.completed', response: {} }
+  ];
+  const payload = new TextEncoder().encode(events.map((event) => `event: ${event.type}\r\ndata: ${JSON.stringify(event)}\r\n\r\n`).join(''));
+  const model = new ChatGptLanguageModel('custom-model', {
+    /** Supply an isolated credential without consulting user state. */
+    getAccessToken: async () => 'test-token',
+    /** Deliver seven-byte reads that divide both JSON payloads and SSE delimiters. */
+    fetchFn: async () => new Response(new ReadableStream({
+      /** Queue fragmented data in its original wire order. */
+      start(controller) {
+        for (let offset = 0; offset < payload.length; offset += 7) controller.enqueue(payload.slice(offset, offset + 7));
+        controller.close();
+      }
+    }))
+  });
+  const { stream } = await model.doStream({ prompt: [{ role: 'user', content: [{ type: 'text', text: 'Question' }] }] });
+  const parts = [];
+  for await (const part of stream) parts.push(part);
+  const reasoning = parts.filter((part) => part.type.startsWith('reasoning-'));
+  assert.deepEqual(reasoning.map((part) => part.type), [
+    'reasoning-start', 'reasoning-delta', 'reasoning-end',
+    'reasoning-start', 'reasoning-delta', 'reasoning-end',
+    'reasoning-start', 'reasoning-delta', 'reasoning-end'
+  ]);
+  assert.deepEqual(reasoning.filter((part) => part.type === 'reasoning-delta').map((part) => part.delta), ['First thought', 'Second thought', 'Legacy thought']);
+  for (let index = 0; index < reasoning.length; index += 3) {
+    assert.equal(reasoning[index].id, reasoning[index + 1].id);
+    assert.equal(reasoning[index].id, reasoning[index + 2].id);
+  }
+  assert.equal(new Set(reasoning.map((part) => part.id)).size, 3);
+});
+
+/** ChatGPT's explicit Off control must never change OpenRouter's Gemini request contract. */
+test('OpenRouter Gemini keeps omitting reasoning for Off in both generation paths', async () => {
+  const originalFetch = globalThis.fetch;
+  const requests = [];
+  /** Emulate OpenRouter's chat endpoint and capture its actual request bodies. */
+  globalThis.fetch = async (url, init) => {
+    assert.equal(url, 'https://openrouter.ai/api/v1/chat/completions');
+    const body = JSON.parse(init.body);
+    requests.push(body);
+    if (body.stream) {
+      const chunk = { id: 'or-1', model: body.model, choices: [{ index: 0, delta: { content: 'Accepted' }, finish_reason: 'stop' }] };
+      return new Response(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`, { headers: { 'Content-Type': 'text/event-stream' } });
+    }
+    return Response.json({ id: 'or-1', model: body.model, choices: [{ index: 0, message: { role: 'assistant', content: 'Accepted' }, finish_reason: 'stop' }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } });
+  };
+  try {
+    for (const reasoningEffort of ['none', 'low']) {
+      for (const generate of [streamChatCompletion, generateChatCompletion]) {
+        const result = await generate({ apiKey: 'test-openrouter-key', model: 'google/gemini-2.5-flash', promptText: 'Question', reasoningEffort });
+        assert.equal(result.text, 'Accepted');
+        const body = requests.at(-1);
+        if (reasoningEffort === 'none') assert.equal(Object.hasOwn(body, 'reasoning'), false);
+        else assert.deepEqual(body.reasoning, { effort: 'low', enabled: true });
+      }
+    }
+    assert.equal(requests.length, 4);
   } finally { globalThis.fetch = originalFetch; }
 });

@@ -36,6 +36,9 @@ Sources: [registration](https://developers.openai.com/siwc/token-sharing-open-so
 
 ## Web Access provider contract
 
+- Web Access enables optional search for ChatGPT: the workflow bypasses OpenRouter's separate `prepare_web_search_context` planning pass and exposes the native `web_search` tool directly. The provider does not send a forced `tool_choice`; the model can answer without searching. OpenRouter retains its separate automatic planning/tool-selection pass before activating its web plugin. This matches the [Responses optional-search contract](https://developers.openai.com/api/docs/guides/tools-web-search).
+- Search status is driven by execution signals rather than enabled capabilities. With SDK `includeRawChunks` enabled for ChatGPT streaming, the provider emits only native search event types and item IDs as raw parts. `response.web_search_call.searching` activates an ID; `response.web_search_call.completed` or its terminal `web_search_call` output item removes it. Initiation alone, metadata, reasoning and citations do not activate the label. The consumer deduplicates active IDs and emits `web-search` activity transitions, clearing the last active call on completion, error or stream termination.
+- Workflow displays `Running web search...` for confirmed native activity and clears only that label on completion, preserving a newer fetch/reasoning status. OpenRouter retains `Preparing web search...` during planning, then shows Running when dispatching its search-enabled pass. Search availability and provider selection behavior are unchanged. The previous inferred-status fallback was removed after the user saw it for every Web Access request.
 - Native search uses `{type: "web_search"}`. The user's live request confirmed that `web_search_preview` is rejected on this route.
 - Local functions are grouped under `{type: "namespace", name: "promptcatcher", description, tools: [...]}`. Map SDK `inputSchema` to Responses `parameters` and preserve `strict` when provided.
 - Replayed local calls carry `namespace: "promptcatcher"`. Tool results use the installed SDK's typed `output.value` rather than only legacy `result`. Streaming call arguments remain JSON strings for the SDK to parse/validate/execute.
@@ -49,7 +52,18 @@ Sources: [registration](https://developers.openai.com/siwc/token-sharing-open-so
 - Reuse `toDataUri` for binary/base64 file data and preserve existing data URIs. Tests send actual app attachment formats through the shared AI client and SDK, asserting image classification, exact data and absence of unsupported fields in both execution modes.
 - The user observed the live `unknown_parameter` rejection before this correction. Live screenshot/PDF generation after the fix still requires a user retry. [Image contract](https://developers.openai.com/api/docs/guides/images-vision?api-mode=responses), [file contract](https://developers.openai.com/api/docs/guides/file-inputs).
 
+## Reasoning and title generation contract
+
+- The shared AI client accepts either provider's request-owned credential through `apiKey`. Auxiliary ChatGPT title generation must pass its OAuth token in that field; an additional `chatGptAccessToken` argument is not consumed. Use the selected `chatgpt:` model, preserving subscription isolation and the existing prompt-word fallback on failure.
+- `buildGenerationProviderOptions` isolates ChatGPT's `providerOptions.chatgpt.reasoningEffort` from OpenRouter's extra-body controls. The ChatGPT provider maps this to `reasoning.effort` and requests `reasoning.summary: "auto"`; unset effort leaves the service default. Off sends explicit `none` for ChatGPT only, as approved by the user. Unsupported efforts surface a provider error. OpenRouter Off still omits the reasoning parameter, including for Gemini.
+- Reasoning summaries are user-visible provider output. Map summary-text deltas and completion events using `item_id` and `summary_index`, close independent SDK reasoning parts, and pass them to the existing transient Thinking status. Legacy reasoning-text events remain accepted. Do not append summaries to assistant answer text. Some responses may supply no summary.
+- SSE parsing buffers complete events, preserving an entire unfinished event across network reads rather than only its last line. Regression coverage includes every single split point in a summary event and a multi-summary CRLF stream delivered in seven-byte fragments.
+- [Reasoning guide](https://developers.openai.com/api/docs/guides/reasoning), [stream events](https://developers.openai.com/api/reference/resources/responses/streaming-events). The ChatGPT route's restrictions do not forbid `reasoning`; model/account-specific acceptance remains subject to a live retry.
+
 ## Verification and limits
+
+- Latest search-status checks: 230/230 tests pass, targeted ESLint and whitespace checks pass. Replayed native events pass through the actual provider/SDK/shared client/workflow status handler. Coverage includes no-search answers, later searches after preliminary text, duplicate/overlapping calls, missing search completion, stream errors/termination, OpenRouter planning versus execution and preservation of unrelated statuses. Live search-label timing remains a user retry check.
+- Latest title/reasoning checks: 224/224 tests pass, targeted ESLint and whitespace checks pass. Endpoints are mocked; live subscriber title generation, visible summaries and effort support remain unverified.
 
 - Final checks: 211/211 automated tests pass, targeted ESLint is clean, and the hidden Electron Settings verification passes. The final full test run and renderer launch required escalation because Windows sandbox restrictions blocked subprocess/Chromium IPC startup.
 

@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { ChatGptLanguageModel } = require('../chatgpt-ai-provider');
-const { consumeFullStream } = require('../ai-provider-client');
+const { consumeFullStream, streamChatCompletion } = require('../ai-provider-client');
 const { extractMediaContentWithAi } = require('../web-page-extractor');
 const WorkflowManager = require('../workflow-manager');
 
@@ -177,4 +177,121 @@ test('maybeGenerateChatTitle uses ChatGPT model and prompt fallback on failure',
 
   assert.ok(updatedTitle);
   assert.ok(updatedTitle.startsWith('How do I configure electron'));
+});
+
+/** Title generation must use the actual shared client with the subscription credential. */
+test('ChatGPT generates AI titles with and without an OpenRouter connection', async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    for (const hasOpenRouter of [false, true]) {
+      const requests = [];
+      /** Verify the auxiliary request stays on the selected subscriber model and token. */
+      globalThis.fetch = async (url, init) => {
+        requests.push(JSON.parse(init.body));
+        assert.equal(url, 'https://api.openai.com/v1/responses');
+        assert.equal(init.headers.Authorization, 'Bearer test-chatgpt-token');
+        return new Response('event: response.output_text.delta\ndata: {"delta":"Electron Preload Configuration Guide"}\n\nevent: response.completed\ndata: {"response":{"usage":{"input_tokens":1,"output_tokens":1}}}\n\n', {
+          headers: { 'Content-Type': 'text/event-stream' }
+        });
+      };
+      let writtenTitle;
+      const manager = new WorkflowManager(null, {
+        /** Capture either a generated title or the fallback that exposed the credential bug. */
+        updateConversationTitle(_id, title) {
+          writtenTitle = title;
+          return [{ id: 1, title }];
+        }
+      }, null);
+      /** Supply a subscriber token through the same callback installed by main. */
+      manager.getChatGptAccessToken = async () => 'test-chatgpt-token';
+      /** Simulate either provider-connection configuration without accessing stored credentials. */
+      manager.getOpenRouterKey = () => hasOpenRouter ? 'test-openrouter-key' : null;
+      await manager.maybeGenerateChatTitle({
+        conversationId: 'title-regression', promptText: 'How should I configure Electron preload scripts?', activeModel: 'chatgpt:custom-model'
+      });
+      await new Promise((resolve) => setImmediate(resolve));
+      assert.equal(writtenTitle, 'Electron Preload Configuration Guide');
+      assert.equal(requests.length, 1);
+      assert.equal(requests[0].model, 'custom-model');
+    }
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+/** Replay native search events through the provider, installed SDK, shared client and workflow UI status. */
+async function replaySearchStatusEvents(events) {
+  const originalFetch = globalThis.fetch;
+  const statuses = [];
+  const answers = [];
+  const manager = new WorkflowManager(null, null, null);
+  manager.currentSources = [];
+  /** Observe the status value that production workflow IPC forwards to the existing display. */
+  manager.onStatusUpdate = function recordStatus(statusText) {
+    this.currentStatusText = statusText;
+    statuses.push(statusText);
+  };
+  let requests = 0;
+  /** Return the same wire events as OpenAI without making a real subscriber request. */
+  globalThis.fetch = async () => {
+    requests += 1;
+    return new Response(events.map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(''), {
+      headers: { 'Content-Type': 'text/event-stream' }
+    });
+  };
+  try {
+    const result = await streamChatCompletion({
+      apiKey: 'test-token', model: 'chatgpt:custom-model', promptText: 'Question', enableWebSearch: true,
+      /** Use the real workflow lifecycle handler rather than reconstructing status logic. */
+      onEvent(event) { manager.handleLlmStreamEvent(event); },
+      /** Record status before the usual answer-rendering callback clears it. */
+      onDelta({ delta }) { answers.push({ delta, status: manager.currentStatusText }); }
+    });
+    return { statuses, answers, result, requests };
+  } finally { globalThis.fetch = originalFetch; }
+}
+
+/** Metadata, citations and reasoning must not claim that search is executing. */
+test('ChatGPT Web Access shows no search label when the model answers without searching', async () => {
+  const { statuses, result, requests } = await replaySearchStatusEvents([
+    { type: 'response.created', response: {} },
+    { type: 'response.reasoning_summary_text.delta', item_id: 'r1', summary_index: 0, delta: 'No lookup needed' },
+    { type: 'response.output_text.annotation.added', annotation: { type: 'url_citation', url: 'https://example.com', title: 'Existing reference' } },
+    { type: 'response.output_text.delta', delta: 'Direct answer' },
+    { type: 'response.completed', response: {} }
+  ]);
+  assert.equal(result.text, 'Direct answer');
+  assert.equal(requests, 1);
+  assert.deepEqual(statuses, ['Thinking: No lookup needed...']);
+});
+
+/** Native searching/completed signals must control the label even after preliminary answer text. */
+test('ChatGPT search label follows actual search execution and clears before answer generation', async () => {
+  const { statuses, answers, result, requests } = await replaySearchStatusEvents([
+    { type: 'response.output_text.delta', delta: 'Preamble. ' },
+    { type: 'response.web_search_call.in_progress', item_id: 'ws1' },
+    { type: 'response.web_search_call.searching', item_id: 'ws1' },
+    { type: 'response.web_search_call.searching', item_id: 'ws1' },
+    { type: 'response.web_search_call.completed', item_id: 'ws1' },
+    { type: 'response.output_item.done', item: { type: 'web_search_call', id: 'ws1', status: 'completed' } },
+    { type: 'response.output_text.delta', delta: 'First result. ' },
+    { type: 'response.web_search_call.searching', item_id: 'ws2' },
+    { type: 'response.web_search_call.searching', item_id: 'ws3' },
+    { type: 'response.web_search_call.completed', item_id: 'ws2' },
+    { type: 'response.web_search_call.completed', item_id: 'ws3' },
+    { type: 'response.output_text.delta', delta: 'Final answer.' },
+    { type: 'response.completed', response: {} }
+  ]);
+  assert.deepEqual(statuses, ['Running web search...', '', 'Running web search...', '']);
+  assert.ok(answers.every((answer) => answer.status === ''));
+  assert.equal(result.text, 'Preamble. First result. Final answer.');
+  assert.equal(requests, 1);
+  assert.deepEqual(result.toolCalls, []);
+});
+
+/** Terminal response events must clear the label when no search-completed signal arrives. */
+test('ChatGPT clears active search status when the response completes without a search-completed event', async () => {
+  const { statuses } = await replaySearchStatusEvents([
+    { type: 'response.web_search_call.searching', item_id: 'ws1' },
+    { type: 'response.completed', response: {} }
+  ]);
+  assert.deepEqual(statuses, ['Running web search...', '']);
 });

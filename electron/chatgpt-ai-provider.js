@@ -176,39 +176,56 @@ function translateToolsToResponsesFormat(tools, enableNativeWebSearch = false) {
  */
 function parseSseEvents(buffer) {
   const events = [];
-  const lines = buffer.split(/\r?\n/);
-  let currentEvent = 'message';
-  let currentData = '';
-  let rest = '';
-
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i];
-
-    if (i === lines.length - 1 && !buffer.endsWith('\n')) {
-      rest = line;
-      break;
+  const delimiter = /\r?\n\r?\n/g;
+  let offset = 0;
+  for (let match; (match = delimiter.exec(buffer)) !== null;) {
+    let currentEvent = 'message';
+    const dataLines = [];
+    for (const line of buffer.slice(offset, match.index).split(/\r?\n/)) {
+      if (line.startsWith('event:')) currentEvent = line.slice(6).trim();
+      else if (line.startsWith('data:')) dataLines.push(line.slice(5).trimStart());
     }
-
-    if (line.startsWith('event:')) {
-      currentEvent = line.slice(6).trim();
-    } else if (line.startsWith('data:')) {
-      currentData = line.slice(5).trim();
-    } else if (line.trim().length === 0) {
-      if (currentData) {
-        try {
-          const parsed = JSON.parse(currentData);
-          const type = parsed.type || currentEvent;
-          events.push({ type, data: parsed });
-        } catch {
-          // Ignore unparseable SSE lines
-        }
+    offset = delimiter.lastIndex;
+    if (dataLines.length) {
+      try {
+        const data = JSON.parse(dataLines.join('\n'));
+        events.push({ type: data.type || currentEvent, data });
+      } catch {
+        continue;
       }
-      currentEvent = 'message';
-      currentData = '';
     }
   }
+  return { events, rest: buffer.slice(offset) };
+}
 
-  return { events, rest };
+/** Translate reasoning summaries and legacy reasoning text into independent SDK stream parts. */
+function createReasoningStreamHandler(controller) {
+  const activeParts = new Set();
+  const deltaTypes = new Set(['response.reasoning_summary_text.delta', 'response.reasoning_text.delta', 'response.reasoning.delta']);
+  const doneTypes = new Set(['response.reasoning_summary_text.done', 'response.reasoning_summary_part.done', 'response.reasoning_text.done']);
+  return {
+    /** Route each reasoning item's summary index without mixing it into answer text. */
+    handle(type, data) {
+      if (!deltaTypes.has(type) && !doneTypes.has(type)) return false;
+      const isSummary = type.startsWith('response.reasoning_summary_');
+      const id = `${isSummary ? 'summary' : 'reasoning'}-${data.item_id || 'output'}-${isSummary ? (data.summary_index ?? 0) : (data.content_index ?? 0)}`;
+      if (deltaTypes.has(type)) {
+        if (!activeParts.has(id)) {
+          activeParts.add(id);
+          controller.enqueue({ type: 'reasoning-start', id });
+        }
+        controller.enqueue({ type: 'reasoning-delta', id, delta: data.delta || '' });
+      } else if (activeParts.delete(id)) {
+        controller.enqueue({ type: 'reasoning-end', id });
+      }
+      return true;
+    },
+    /** Close reasoning items when a response completes or the transport ends. */
+    finish() {
+      for (const id of activeParts) controller.enqueue({ type: 'reasoning-end', id });
+      activeParts.clear();
+    }
+  };
 }
 
 /**
@@ -249,8 +266,12 @@ class ChatGptLanguageModel {
       model: this.modelId,
       store: false,
       stream: true,
-      input
+      input,
+      reasoning: { summary: 'auto' }
     };
+
+    const effort = options.providerOptions?.chatgpt?.reasoningEffort;
+    if (typeof effort === 'string' && effort.trim()) body.reasoning.effort = effort.trim().toLowerCase();
 
     if (tools) {
       body.tools = tools;
@@ -277,8 +298,6 @@ class ChatGptLanguageModel {
     let buffer = '';
     const textId = 'text-output-1';
     let textStarted = false;
-    const reasoningId = 'reasoning-output-1';
-    let reasoningStarted = false;
     const activeToolInputs = new Set();
     const toolItems = new Map();
     const completedToolIds = new Set();
@@ -287,6 +306,7 @@ class ChatGptLanguageModel {
     const stream = new ReadableStream({
       async start(controller) {
         controller.enqueue({ type: 'stream-start', warnings });
+        const reasoning = createReasoningStreamHandler(controller);
 
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
@@ -301,6 +321,17 @@ class ChatGptLanguageModel {
             buffer = rest;
 
             for (const { type, data } of events) {
+              if (options.includeRawChunks && (
+                type === 'response.web_search_call.searching'
+                || type === 'response.web_search_call.completed'
+                || (type === 'response.output_item.done' && data.item?.type === 'web_search_call')
+              )) {
+                controller.enqueue({
+                  type: 'raw',
+                  rawValue: { type, item_id: data.item_id || data.item?.id }
+                });
+              }
+              if (reasoning.handle(type, data)) continue;
               if (type === 'response.output_text.delta' || type === 'response.text.delta') {
                 const delta = data.delta || '';
                 if (!textStarted) {
@@ -319,13 +350,6 @@ class ChatGptLanguageModel {
                     title: annotation.title || annotation.text || ''
                   });
                 }
-              } else if (type === 'response.reasoning_text.delta' || type === 'response.reasoning.delta') {
-                const delta = data.delta || '';
-                if (!reasoningStarted) {
-                  reasoningStarted = true;
-                  controller.enqueue({ type: 'reasoning-start', id: reasoningId });
-                }
-                controller.enqueue({ type: 'reasoning-delta', id: reasoningId, delta });
               } else if (type === 'response.output_item.added' && data.item?.type === 'function_call') {
                 const item = data.item;
                 toolItems.set(item.id, item);
@@ -372,10 +396,7 @@ class ChatGptLanguageModel {
                   controller.enqueue(callPayload);
                 }
               } else if (type === 'response.completed') {
-                if (reasoningStarted) {
-                  controller.enqueue({ type: 'reasoning-end', id: reasoningId });
-                  reasoningStarted = false;
-                }
+                reasoning.finish();
                 if (textStarted) {
                   controller.enqueue({ type: 'text-end', id: textId });
                   textStarted = false;
@@ -407,9 +428,7 @@ class ChatGptLanguageModel {
             }
           }
 
-          if (reasoningStarted) {
-            controller.enqueue({ type: 'reasoning-end', id: reasoningId });
-          }
+          reasoning.finish();
           if (textStarted) {
             controller.enqueue({ type: 'text-end', id: textId });
           }
