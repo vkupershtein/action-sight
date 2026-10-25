@@ -1,5 +1,6 @@
 const { streamText, generateText } = require('ai');
 const { createOpenRouter } = require('@openrouter/ai-sdk-provider');
+const { ChatGptLanguageModel } = require('./chatgpt-ai-provider');
 const log = require('electron-log');
 
 /**
@@ -948,12 +949,34 @@ function buildRequestPayload({
  * @param {string} model
  * @returns {any}
  */
+function isChatGptModel(model) {
+  return typeof model === 'string' && (model.startsWith('chatgpt:') || model === 'chatgpt');
+}
+
+function resolveChatGptSlug(model) {
+  if (typeof model === 'string' && model.startsWith('chatgpt:')) {
+    return model.slice('chatgpt:'.length).trim();
+  }
+  return typeof model === 'string' ? model.trim() : '';
+}
+
 function buildOpenRouterModel(apiKey, model) {
   const openrouter = createOpenRouter({
     apiKey,
     headers: buildProviderHeaders()
   });
   return openrouter(model);
+}
+
+function buildChatGptModel(accessToken, model, enableWebSearch = false) {
+  const slug = resolveChatGptSlug(model);
+  if (!slug) {
+    throw new Error('No ChatGPT model slug specified. Please select an available model from your account.');
+  }
+  return new ChatGptLanguageModel(slug, {
+    getAccessToken: async () => accessToken,
+    enableNativeWebSearch: Boolean(enableWebSearch)
+  });
 }
 
 /**
@@ -1002,8 +1025,9 @@ async function streamChatCompletion({
   reasoningEffort,
   traceLabel = ''
 }) {
+  const isChatGpt = isChatGptModel(model);
   if (!apiKey) {
-    throw new Error('Missing OpenRouter API key');
+    throw new Error(isChatGpt ? 'Missing ChatGPT access token' : 'Missing OpenRouter API key');
   }
 
   if (!model) {
@@ -1034,8 +1058,12 @@ async function streamChatCompletion({
       `request-start model=${model} webSearch=${enableWebSearch ? 'on' : 'off'} tools=${exposedToolNames.length > 0 ? exposedToolNames.join(',') : 'none'} activeTools=${Array.isArray(activeTools) && activeTools.length > 0 ? activeTools.join(',') : 'none'}`
     );
 
+    const activeModel = isChatGpt
+      ? buildChatGptModel(apiKey, model, enableWebSearch)
+      : buildOpenRouterModel(apiKey, model);
+
     const result = streamText({
-      model: buildOpenRouterModel(apiKey, model),
+      model: activeModel,
       system: requestPayload.system,
       messages: requestPayload.messages,
       allowSystemInMessages: false,
@@ -1133,8 +1161,9 @@ async function generateChatCompletion({
   costQualityTradeoff,
   reasoningEffort
 }) {
+  const isChatGpt = isChatGptModel(model);
   if (!apiKey) {
-    throw new Error('Missing OpenRouter API key');
+    throw new Error(isChatGpt ? 'Missing ChatGPT access token' : 'Missing OpenRouter API key');
   }
 
   if (!model) {
@@ -1159,8 +1188,12 @@ async function generateChatCompletion({
   });
 
   try {
+    const activeModel = isChatGpt
+      ? buildChatGptModel(apiKey, model, enableWebSearch)
+      : buildOpenRouterModel(apiKey, model);
+
     const result = await generateText({
-      model: buildOpenRouterModel(apiKey, model),
+      model: activeModel,
       system: requestPayload.system,
       messages: requestPayload.messages,
       allowSystemInMessages: false,

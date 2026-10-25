@@ -996,9 +996,13 @@ class WorkflowManager {
       return;
     }
 
+    const isChatGpt = typeof model === 'string' && (model.startsWith('chatgpt:') || model === 'chatgpt');
     if (!apiKey) {
-      console.warn('[Workflow] LLM request blocked: missing OpenRouter API key.');
-      if (onError) onError('OpenRouter API key is missing.');
+      const missingError = isChatGpt
+        ? 'ChatGPT account is not connected.'
+        : 'OpenRouter API key is missing.';
+      console.warn(`[Workflow] LLM request blocked: ${missingError}`);
+      if (onError) onError(missingError);
       return;
     }
 
@@ -1017,7 +1021,7 @@ class WorkflowManager {
     this.lastInteractionLength = 0;
 
     const candidates = Array.isArray(modelCandidates) && modelCandidates.length > 0
-      ? modelCandidates
+      ? (isChatGpt ? [model] : modelCandidates)
       : [model];
 
     const effectiveConversationId = this.resolveConversationId(conversationId);

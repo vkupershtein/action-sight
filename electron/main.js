@@ -720,6 +720,15 @@ function createCorrelationId() {
  * @returns {{model: string, fallbackModels: string[]|null, allowedModels: string[]|null, selectedModel: string, routingMode: string, localFallbackCandidates: string[]}}
  */
 function resolveRequestRouting(selectedModel, options = {}) {
+  if (typeof selectedModel === 'string' && selectedModel.startsWith('chatgpt:')) {
+    return {
+      model: selectedModel,
+      fallbackModels: null,
+      allowedModels: null,
+      localFallbackCandidates: [selectedModel],
+      costQualityTradeoff: undefined
+    };
+  }
   const normalizedSelection = normalizeLegacyModelId(selectedModel);
   const providerOverrides = getProviderModelOverrides(db);
   const correlationId = options?.correlationId || null;
@@ -2228,6 +2237,12 @@ ipcMain.handle('disconnect-chatgpt', async () => {
   return { success: true, status };
 });
 
+ipcMain.handle('get-chatgpt-models', async () => {
+  if (!chatGptSessionManager) return [];
+  const { getOrRefreshModelCatalog } = require('./chatgpt-model-catalog');
+  return getOrRefreshModelCatalog(chatGptSessionManager);
+});
+
 ipcMain.handle('get-llm-settings', async () => {
   return getLlmSettings(db);
 });
@@ -2331,7 +2346,24 @@ ipcMain.handle('transcribe-audio', async (_event, arrayBuffer) => {
 
 // LLM request (renderer -> main)
 ipcMain.handle('llm-request', async (_event, payload) => {
-  const { apiKey } = resolveOpenRouterApiKeyWithSource();
+  const isChatGpt = typeof payload?.model === 'string' && payload.model.startsWith('chatgpt:');
+  let apiKey = null;
+
+  if (isChatGpt) {
+    if (chatGptSessionManager) {
+      try {
+        apiKey = await chatGptSessionManager.getValidAccessToken();
+      } catch {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('llm-request-error', { message: 'ChatGPT session expired or disconnected. Please reconnect.' });
+        }
+        return { success: false, error: 'ChatGPT session expired' };
+      }
+    }
+  } else {
+    const keyInfo = resolveOpenRouterApiKeyWithSource();
+    apiKey = keyInfo.apiKey;
+  }
   const correlationId = createCorrelationId();
   const normalizedAttachments = normalizeRendererAttachmentParts(payload?.attachments);
   const normalizedPayload = {

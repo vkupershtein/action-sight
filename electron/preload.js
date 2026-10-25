@@ -168,6 +168,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   startChatGptAuth: () => ipcRenderer.invoke('start-chatgpt-auth'),
   cancelChatGptAuth: () => ipcRenderer.invoke('cancel-chatgpt-auth'),
   disconnectChatGpt: () => ipcRenderer.invoke('disconnect-chatgpt'),
+  getChatGptModels: () => ipcRenderer.invoke('get-chatgpt-models'),
   onChatGptStatusChanged: (callback) => {
     ipcRenderer.on('chatgpt-status-changed', (_event, payload) => callback(payload));
   },

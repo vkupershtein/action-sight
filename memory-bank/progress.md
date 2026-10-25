@@ -7,6 +7,13 @@
 
 ## Milestones Completed
 
+### ChatGPT Plan Integration - Phase 0, 1 & 2 (October 25, 2026)
+- Implemented custom Vercel AI SDK v6 LanguageModelV3 provider (electron/chatgpt-ai-provider.js) translating LanguageModelV3Prompt to OpenAI Responses API input and parsing SSE events (output_text.delta, easoning_text.delta, unction_call, esponse.completed, citations) into AI SDK streaming parts.
+- Created ChatGPT model catalog helper (electron/chatgpt-model-catalog.js) querying GET /v1/models with bearer token, filtering isibility: list, and caching discovered models.
+- Wired request routing in electron/main.js and electron/workflow-manager.js ensuring chatgpt: prefixed models use valid ChatGPT access tokens and do not silently fall back to OpenRouter.
+- Updated electron/ai-provider-client.js to dynamically resolve chatgpt: models to the ChatGPT provider for both streaming and non-streaming requests.
+- Added comprehensive test suite in electron/__tests__/chatgpt-provider.test.js (100% pass, 175/175 tests).
+
 ### ChatGPT Plan Integration - Phase 0 & Phase 1 (October 25, 2026)
 - Designed and verified ChatGPT OAuth 2.0 PKCE loopback flow using dynamic client registration (`client_id=dynamic_agent_client`), persistent host UUID (`ext_agent_host_id`), and `PromptCatcher` agent hint.
 - Implemented `ChatGptTokenStore` (`electron/chatgpt-token-store.js`) using Electron `safeStorage` to securely persist access, refresh, and ID tokens, local profile data, and session metadata, strictly excluded from cloud sync.

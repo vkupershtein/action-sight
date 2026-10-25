@@ -48,8 +48,11 @@ PromptCatcher uses a standard Electron separation between main (Node.js/native) 
 - **Clipboard Manager (`electron/clipboard.js`)**: Captures selected text via native C++ (`win-automation`) on Windows or AppleScript on macOS, restores clipboard, and pastes results back.
 - **Screenshot Service (`electron/screenshot-capture.js`)**: Triggers snipping overlay via `desktopCapturer` and returns normalized image payloads to the renderer.
 
-### 6. AI Provider Client (`electron/ai-provider-client.js`)
-- Interfaces with Vercel AI SDK and `@openrouter/ai-sdk-provider` for completion streaming.
+### 6. AI Provider Client & ChatGPT Provider (`electron/ai-provider-client.js`, `electron/chatgpt-ai-provider.js`)
+- Interfaces with Vercel AI SDK v6, using `@openrouter/ai-sdk-provider` for OpenRouter models and custom `ChatGptLanguageModel` (LanguageModelV3) for `chatgpt:` models.
+- Translates AI SDK prompts and tools to the OpenAI Responses API format (`POST https://api.openai.com/v1/responses`) with `store: false` and `stream: true`.
+- Parses Responses SSE stream events (`output_text.delta`, `reasoning_text.delta`, `function_call`, `response.completed`, url annotations) into standard AI SDK stream parts.
+- Keeps provider billing isolated: ChatGPT requests use OAuth bearer tokens and never fail over to OpenRouter.
 - Normalizes stream chunks (handling text, reasoning, and errors) and maps provider failures into descriptive errors.
 - Isolates system messages to the SDK's top-level `system` option.
 - Accepts request-scoped `tools`, `activeTools`, and `stopWhen` so workflow-level tool exposure can vary per pass.
