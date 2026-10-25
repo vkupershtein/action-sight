@@ -444,7 +444,7 @@ export class MainWindowRenderer {
     let levelIndex = 0;
     let label = 'Default';
     let title = 'Default';
-    let subtitle = "Use the model's default reasoning effort";
+    let subtitle = "Default reasoning effort";
 
     if (rawEffort === 'low') {
       levelIndex = 1;

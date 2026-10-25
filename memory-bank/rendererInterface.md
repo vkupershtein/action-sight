@@ -2,7 +2,7 @@
 
 ## Default Reasoning Mode (October 25, 2026)
 
-- Composer pill, popup title and zero-step slider tooltip display Default for both ChatGPT and OpenRouter. The description is `Use the model's default reasoning effort`; it no longer promises disabled reasoning. Explicit Low/Medium/High labels and interactions are unchanged.
+- Composer pill, popup title and zero-step slider tooltip display Default for both ChatGPT and OpenRouter. The description is `Default reasoning effort`; it no longer promises disabled reasoning. Explicit Low/Medium/High labels and interactions are unchanged.
 - Preserve internal `none` as the explicit Default sentinel, allowing it to override an action's configured reasoning level. Empty/null/unset settings display Default too. ChatGPT omits explicit effort for this choice while retaining summaries; OpenRouter omits its reasoning parameter.
 - Add/Edit Action has one `Default (let model decide)` option with value `none`, replacing the previous separate empty Default/None options. Existing empty/null settings select this option when editing, without a database migration.
 - Verification: 230/230 automated tests pass, targeted ESLint passes, and an in-memory harness executes the actual `MainWindowRenderer.renderReasoningEffort` for both provider groups with legacy and unset effort values. No new screenshot or live subscriber verification was performed for this text change.
