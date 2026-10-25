@@ -1,6 +1,6 @@
 {
   "name": "prompt-catcher",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "productName": "PromptCatcher",
   "description": "Desktop application to apply prompt templates to selected text and stream responses via OpenRouter",
   "main": "electron/main.js",
