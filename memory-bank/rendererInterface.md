@@ -1,5 +1,13 @@
 # Renderer Interface: Phase 5 Follow-up
 
+## Main Header Alignment
+
+- `.sidebar-header-tabs` and `.menubar` share a fixed 38px height, background and bottom border in `styles.css`. Both disable flex shrinking so their lower edges stay aligned.
+- The sidebar has no right border, keeping the New Action/Library area and chat header visually continuous.
+- The sidebar toggle keeps absolute positioning and the same bottom offset in both states; collapsed styling changes only its horizontal placement and width, preventing a vertical jump.
+- Sidebar header tabs use two equal grid columns, a 20px left inset and a 12px gap, with 24px reserved on the right for the collapse arrow. This follows the preview's tab proportions while fitting both existing sidebar widths.
+- Verified the production markup in offscreen Electron across light/dark themes, 700px/1200px widths, expanded/collapsed sidebars and simulated Windows/macOS titlebar layouts (16 combinations). Screenshot: `.artifacts/header-dark.png`. All 148 unit tests and `git diff --check` passed.
+
 ## Quick Access Dropdowns
 
 - `src/renderer/parameter-dropdown.css` contains the shared `.param-dropdown-*` styles previously defined in `styles.css`. Both `styles.css` and `template-selector.css` import it; the main workspace keeps its existing appearance.

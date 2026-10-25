@@ -299,7 +299,6 @@ body:not(.platform-win32) .custom-titlebar {
 .sidebar {
   width: 250px;
   background: var(--bg-sidebar);
-  border-right: 1px solid var(--border-subtle);
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -326,8 +325,7 @@ body:not(.platform-win32) .custom-titlebar {
 }
 
 .sidebar[data-collapsed="true"] .sidebar-collapse-toggle {
-  position: static;
-  margin: 0 auto;
+  right: 0;
   width: 100%;
 }
 
@@ -344,30 +342,38 @@ body:not(.platform-win32) .custom-titlebar {
   width: 32px;
 }
 
-/* TOP HEADER TABS (New Action, Library, Collapse) */
-.sidebar-header-tabs {
+.sidebar-header-tabs,
+.menubar {
   height: 38px;
+  flex-shrink: 0;
   background: var(--bg-sidebar);
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border);
+}
+
+.sidebar-header-tabs {
   display: flex;
   align-items: flex-end;
   position: relative;
-  padding: 0 10px;
+  padding: 0 24px 0 20px;
   user-select: none;
-  flex-shrink: 0;
 }
 
 .sidebar-header-tabs-content {
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 12px;
   width: 100%;
+}
+
+.tab-btn-new-action,
+.tab-btn-library {
+  min-width: 0;
 }
 
 .tab-btn-new-action {
   height: 30px;
-  padding: 0 14px;
+  padding: 0 8px;
   background: var(--accent);
   color: #ffffff;
   border: none;
@@ -389,7 +395,7 @@ body:not(.platform-win32) .custom-titlebar {
 
 .tab-btn-library {
   height: 30px;
-  padding: 0 14px;
+  padding: 0 8px;
   background: transparent;
   color: var(--accent);
   border: 1.5px solid var(--accent);
@@ -412,9 +418,9 @@ body:not(.platform-win32) .custom-titlebar {
 
 .sidebar-collapse-toggle {
   position: absolute;
-  right: 8px;
+  right: 0;
   bottom: 4px;
-  width: 26px;
+  width: 18px;
   height: 30px;
   background: transparent;
   border: none;
@@ -940,9 +946,6 @@ body:not(.platform-win32) .custom-titlebar {
 }
 
 .menubar {
-  height: 36px;
-  border-bottom: 1px solid var(--border);
-  background: var(--bg-sidebar);
   display: flex;
   align-items: center;
   justify-content: space-between;
