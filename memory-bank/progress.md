@@ -7,6 +7,14 @@
 
 ## Milestones Completed
 
+### ChatGPT Plan Integration - Phase 0 & Phase 1 (October 25, 2026)
+- Designed and verified ChatGPT OAuth 2.0 PKCE loopback flow using dynamic client registration (`client_id=dynamic_agent_client`), persistent host UUID (`ext_agent_host_id`), and `PromptCatcher` agent hint.
+- Implemented `ChatGptTokenStore` (`electron/chatgpt-token-store.js`) using Electron `safeStorage` to securely persist access, refresh, and ID tokens, local profile data, and session metadata, strictly excluded from cloud sync.
+- Implemented `ChatGptOAuthHelper` (`electron/chatgpt-oauth-helper.js`) handling PKCE pair generation, nonce/state validation, loopback HTTP server on 127.0.0.1, token exchange, token refresh, and revocation.
+- Implemented `ChatGptSessionManager` (`electron/chatgpt-session-manager.js`) managing the complete session lifecycle, automatic token refresh serialization with leeway, sanitized status for renderer, and token revocation.
+- Wired main process IPC handlers (`get-chatgpt-status`, `start-chatgpt-auth`, `cancel-chatgpt-auth`, `disconnect-chatgpt`) and preload bridge without leaking credentials to the renderer.
+- Expanded automated test suite with `electron/__tests__/chatgpt-auth.test.js` (100% pass, 165/165 tests).
+
 ### Open Source and Optional Project Support (October 25, 2026)
 - Applied official GPLv3 (`GPL-3.0-only`) source license, package metadata and README notice. Paid GPL-compliant redistribution remains allowed; proprietary redistribution is not permitted under the chosen license.
 - Replaced Settings License & Trial, statusbar license indicator and onboarding step 4 with Support the Project/Sponsor the Development. Support and Finish have equal visual prominence; checkout does not block completion or grant special app status.
