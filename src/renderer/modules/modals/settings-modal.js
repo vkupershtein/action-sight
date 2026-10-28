@@ -1360,7 +1360,7 @@ function openProviderModelPopover(providerKey, triggerButton) {
     }
   }
 
-  popover.style.display = 'block';
+  popover.style.display = 'flex';
   openProviderModelPopoverKey = providerKey;
   positionProviderModelPopover(triggerButton);
 }

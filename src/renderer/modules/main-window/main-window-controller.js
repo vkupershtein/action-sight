@@ -70,6 +70,7 @@ export class MainWindowController {
    */
   constructor() {
     this.state = new MainWindowState();
+    this.historyRequestId = 0;
     this.attachmentService = new AttachmentService({ electronAPI: window.electronAPI });
     this.historyConversationService = new HistoryConversationService({
       electronAPI: window.electronAPI,
@@ -727,18 +728,16 @@ export class MainWindowController {
   }
 
   /**
-   * Close inline chat history search input and reset query if empty.
+   * Close inline chat history search and restore the unfiltered conversation list.
    * @returns {void}
    */
   closeInlineChatSearch() {
     const searchInput = document.getElementById('railHistorySearchInput');
     if (searchInput instanceof HTMLInputElement) {
-      if (searchInput.value) {
-        searchInput.value = '';
-        this.searchHistory('');
-      }
+      searchInput.value = '';
     }
     this.mainWindowRenderer.setChatSearchInlineVisible(false);
+    void this.refreshHistoryList('');
   }
 
   /**
@@ -1542,16 +1541,21 @@ export class MainWindowController {
    * @returns {Promise<void>}
    */
   async refreshHistoryList(query = '') {
+    const requestId = ++this.historyRequestId;
     this.state.activeHistoryQuery = query;
     const normalized = String(query || '').trim();
     const limit = this.state.historyPageLimit || 50;
 
     this.state.historyPageOffset = 0;
     this.state.historyHasMore = true;
+    this.state.historyLoading = false;
 
     try {
-      this.state.historyConversationsTotalCount = await window.electronAPI.getConversationsCount();
+      const totalCount = await window.electronAPI.getConversationsCount();
+      if (requestId !== this.historyRequestId) return;
+      this.state.historyConversationsTotalCount = totalCount;
     } catch (error) {
+      if (requestId !== this.historyRequestId) return;
       console.warn('[History] Failed to load conversation count:', error);
       this.state.historyConversationsTotalCount = 0;
     }
@@ -1559,12 +1563,14 @@ export class MainWindowController {
     if (normalized) {
       try {
         const result = await window.electronAPI.searchInteractions({ query: normalized, limit, offset: 0 });
+        if (requestId !== this.historyRequestId) return;
         const interactions = Array.isArray(result?.interactions) ? result.interactions : [];
         this.state.historyConversations = this.historyConversationService.buildConversations(interactions);
         if (this.state.historyConversations.length < limit) {
           this.state.historyHasMore = false;
         }
       } catch (error) {
+        if (requestId !== this.historyRequestId) return;
         console.warn('[History] Search failed:', error);
         this.state.historyConversations = [];
         this.state.historyHasMore = false;
@@ -1572,6 +1578,7 @@ export class MainWindowController {
     } else {
       try {
         const metadata = await window.electronAPI.getConversationsMetadata(limit, 0);
+        if (requestId !== this.historyRequestId) return;
         this.state.historyConversations = metadata.map((m) => ({
           id: m.id,
           turns: [],
@@ -1588,6 +1595,7 @@ export class MainWindowController {
           this.state.historyHasMore = false;
         }
       } catch (error) {
+        if (requestId !== this.historyRequestId) return;
         console.warn('[History] Failed to load history metadata:', error);
         this.state.historyConversations = [];
         this.state.historyHasMore = false;
@@ -1605,6 +1613,7 @@ export class MainWindowController {
   async loadMoreHistory() {
     if (this.state.historyLoading || !this.state.historyHasMore) return;
 
+    const requestId = this.historyRequestId;
     this.state.historyLoading = true;
     const limit = this.state.historyPageLimit || 50;
     const nextOffset = this.state.historyPageOffset + limit;
@@ -1614,6 +1623,7 @@ export class MainWindowController {
       let newConversations = [];
       if (query) {
         const result = await window.electronAPI.searchInteractions({ query, limit, offset: nextOffset });
+        if (requestId !== this.historyRequestId) return;
         const interactions = Array.isArray(result?.interactions) ? result.interactions : [];
         if (interactions.length === 0) {
           this.state.historyHasMore = false;
@@ -1625,6 +1635,7 @@ export class MainWindowController {
         }
       } else {
         const metadata = await window.electronAPI.getConversationsMetadata(limit, nextOffset);
+        if (requestId !== this.historyRequestId) return;
         if (metadata.length === 0) {
           this.state.historyHasMore = false;
         } else {
@@ -1656,9 +1667,12 @@ export class MainWindowController {
         this.renderHistoryRail();
       }
     } catch (error) {
+      if (requestId !== this.historyRequestId) return;
       console.warn('[History] Failed to load more history:', error?.message || error);
     } finally {
-      this.state.historyLoading = false;
+      if (requestId === this.historyRequestId) {
+        this.state.historyLoading = false;
+      }
     }
   }
 

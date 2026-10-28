@@ -1,0 +1,208 @@
+const { app, BrowserWindow } = require('electron');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+/** Let Chromium process layout and input in the hidden window. */
+async function settle(window) {
+  await window.webContents.executeJavaScript('new Promise((resolve) => setTimeout(resolve, 100))');
+}
+
+/** Load production markup and controllers with isolated history and model fixtures. */
+async function initialize(window) {
+  window.webContents.session.webRequest.onBeforeRequest((details, callback) => {
+    callback({ cancel: details.url.endsWith('/app.js') || /^https?:/.test(details.url) });
+  });
+  await window.loadFile(path.join(__dirname, '../src/renderer/index.html'));
+  const markup = fs.readFileSync(path.join(__dirname, '../src/renderer/modals/settings-modal.html'), 'utf8');
+  await window.webContents.executeJavaScript(`(async () => {
+    document.getElementById('modalRoot').insertAdjacentHTML('beforeend', ${JSON.stringify(markup)});
+    window.uiErrors = [];
+    window.addEventListener('error', (event) => window.uiErrors.push(event.message));
+    window.historyRows = [
+      { id: 'recent', title: 'Recent conversation', template_name: 'Chat', model: 'test', latest_time: '2026-10-28T12:00:00Z' },
+      { id: 'match', title: 'Search match', template_name: 'Chat', model: 'test', latest_time: '2026-10-27T12:00:00Z' }
+    ];
+    window.savedOverrides = {};
+    window.electronAPI = {
+      getConversationsCount: async () => window.historyRows.length,
+      getConversationsMetadata: async () => window.historyRows,
+      searchInteractions: async () => ({ interactions: [{
+        id: 2, conversation_id: 'match', title: 'Search match', template_name: 'Chat', model: 'test',
+        created_at: '2026-10-27T12:00:00Z', turn_index: 1
+      }] }),
+      getHotkey: async () => 'Control+Space',
+      getLaunchAtLogin: async () => ({ enabled: false }),
+      getAppTheme: async () => 'light',
+      getOpenRouterAuthStatus: async () => ({ hasKey: false }),
+      getOpenRouterKeyStatus: async () => ({ hasKey: false }),
+      getSyncStatus: async () => ({ connected: false }),
+      getChatGptStatus: async () => ({ connected: false, accounts: [] }),
+      getProviderModelOverrides: async () => window.savedOverrides,
+      getProviderModelCatalog: async () => ({ source: 'api', modelCatalog: { providers: {
+        openai: Array.from({ length: 24 }, (_, index) => ({ id: 'openai/test-' + index, created: 1700000000 }))
+      }, free: [] } }),
+      setProviderModelOverride: async (provider, model) => {
+        window.savedOverrides[provider] = model;
+        return { success: true, overrides: { ...window.savedOverrides } };
+      }
+    };
+    const { MainWindowController } = await import('./modules/main-window/main-window-controller.js');
+    window.controller = new MainWindowController();
+    window.controller.setupNavigationListeners();
+    window.settings = await import('./modules/modals/settings-modal.js');
+    window.settings.setupSettingsModalListeners();
+    await window.controller.refreshHistoryList('');
+  })()`);
+}
+
+/** Exercise typing, the close button and Escape through actual navigation listeners. */
+async function verifyHistory(window) {
+  return window.webContents.executeJavaScript(`(async () => {
+    const results = [];
+    for (const dismissal of ['close', 'escape', 'erase']) {
+      document.getElementById('sidebarHistorySearchBtn').click();
+      const input = document.getElementById('railHistorySearchInput');
+      input.value = 'match';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      const filtered = window.controller.state.historyConversations.map((row) => row.id);
+      if (dismissal === 'close') document.getElementById('chatSearchCloseBtn').click();
+      if (dismissal === 'escape') input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      if (dismissal === 'erase') {
+        input.value = '';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      results.push({ dismissal, filtered, restored: window.controller.state.historyConversations.map((row) => row.id),
+        rendered: [...document.querySelectorAll('#railHistoryList .history-item')].map((row) => row.dataset.conversationId),
+        query: window.controller.state.activeHistoryQuery, value: input.value,
+        hidden: document.getElementById('chatSearchInlineWrap').classList.contains('hidden') });
+    }
+    return { results, errors: window.uiErrors };
+  })()`);
+}
+
+/** Ensure responses started before closing search cannot replace or append to recent chats. */
+async function verifyHistoryRequests(window) {
+  return window.webContents.executeJavaScript(`(async () => {
+    const results = [];
+    const search = window.electronAPI.searchInteractions;
+    for (const operation of ['refresh', 'pagination']) {
+      await window.controller.refreshHistoryList('match');
+      let release;
+      let started;
+      const began = new Promise((resolve) => { started = resolve; });
+      window.electronAPI.searchInteractions = () => {
+        started();
+        return new Promise((resolve) => { release = resolve; });
+      };
+      window.controller.state.historyHasMore = true;
+      const request = operation === 'refresh'
+        ? window.controller.refreshHistoryList('match') : window.controller.loadMoreHistory();
+      await began;
+      window.controller.closeInlineChatSearch();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      const restoredBeforeResponse = window.controller.state.historyConversations.map((row) => row.id);
+      release({ interactions: [{ id: 3, conversation_id: 'stale', title: 'Stale search result',
+        created_at: '2026-10-26T12:00:00Z', template_name: 'Chat', model: 'test' }] });
+      await request;
+      results.push({ operation, restoredBeforeResponse,
+        restoredAfterResponse: window.controller.state.historyConversations.map((row) => row.id),
+        rendered: [...document.querySelectorAll('#railHistoryList .history-item')].map((row) => row.dataset.conversationId),
+        query: window.controller.state.activeHistoryQuery, offset: window.controller.state.historyPageOffset,
+        loading: window.controller.state.historyLoading });
+      window.electronAPI.searchInteractions = search;
+    }
+    await window.controller.refreshHistoryList('');
+    return results;
+  })()`);
+}
+
+/** Scroll the actual model menu with mouse-wheel input and select its final option. */
+async function verifyModels(window) {
+  await window.webContents.executeJavaScript(`(async () => {
+    await window.settings.openSettingsModal({ section: 'provider-models' });
+    document.querySelector('[data-provider-picker="openai"]').scrollIntoView({ block: 'center' });
+  })()`);
+  await settle(window);
+  await window.webContents.executeJavaScript('document.querySelector(\'[data-provider-picker="openai"]\').click()');
+  await settle(window);
+  const before = await window.webContents.executeJavaScript(`(() => {
+    const grid = document.getElementById('providerModelPopoverGrid');
+    const rect = document.getElementById('providerModelPickerPopover').getBoundingClientRect();
+    return { client: grid.clientHeight, scroll: grid.scrollHeight, x: Math.round(rect.left + 50), y: Math.round(rect.top + 120) };
+  })()`);
+  window.webContents.sendInputEvent({ type: 'mouseMove', x: before.x, y: before.y });
+  window.webContents.sendInputEvent({ type: 'mouseWheel', x: before.x, y: before.y, deltaY: -3000, deltaX: 0 });
+  await settle(window);
+  const after = await window.webContents.executeJavaScript(`(() => {
+    const grid = document.getElementById('providerModelPopoverGrid');
+    const last = grid.lastElementChild.getBoundingClientRect();
+    const popover = document.getElementById('providerModelPickerPopover').getBoundingClientRect();
+    const x = Math.round(last.left + last.width / 2);
+    const y = Math.round(last.top + last.height / 2);
+    return { top: grid.scrollTop, visible: last.top >= popover.top && last.bottom <= popover.bottom,
+      hittable: grid.lastElementChild.contains(document.elementFromPoint(x, y)), x, y };
+  })()`);
+  if (after.visible && after.hittable) {
+    window.webContents.sendInputEvent({ type: 'mouseDown', button: 'left', x: after.x, y: after.y, clickCount: 1 });
+    window.webContents.sendInputEvent({ type: 'mouseUp', button: 'left', x: after.x, y: after.y, clickCount: 1 });
+    await settle(window);
+  }
+  const selected = await window.webContents.executeJavaScript('window.savedOverrides.openai');
+  await window.webContents.executeJavaScript('document.getElementById("settingsModal").classList.remove("active")');
+  return { before, after, selected };
+}
+
+/** Report both independent regressions for light/dark and narrow/wide production layouts. */
+async function verify() {
+  await app.whenReady();
+  const window = new BrowserWindow({ show: false, width: 1100, height: 900,
+    webPreferences: { contextIsolation: false, nodeIntegration: false, offscreen: true,
+      backgroundThrottling: false, partition: `history-settings-ui-${process.pid}` } });
+  const failures = [];
+  try {
+    await initialize(window);
+    for (const theme of ['light', 'dark']) {
+      for (const width of [700, 1200]) {
+        window.setSize(width, 900);
+        await window.webContents.executeJavaScript(`document.documentElement.dataset.theme = ${JSON.stringify(theme)}`);
+        const history = await verifyHistory(window);
+        const historyRequests = await verifyHistoryRequests(window);
+        const models = await verifyModels(window);
+        try {
+          for (const result of history.results) {
+            assert.deepEqual(result.filtered, ['match']);
+            assert.deepEqual(result.restored, ['recent', 'match'], result.dismissal + ' must restore recent history');
+            assert.deepEqual(result.rendered, ['recent', 'match']);
+            assert.equal(result.query, '');
+            assert.equal(result.value, '');
+            assert.equal(result.hidden, result.dismissal !== 'erase');
+          }
+          assert.deepEqual(history.errors, []);
+        } catch (error) { failures.push(`${theme} ${width}px history: ${error.message}; errors=${JSON.stringify(history.errors)}`); }
+        try {
+          for (const result of historyRequests) {
+            assert.deepEqual(result.restoredBeforeResponse, ['recent', 'match']);
+            assert.deepEqual(result.restoredAfterResponse, ['recent', 'match'], result.operation + ' response must not restore stale search results');
+            assert.deepEqual(result.rendered, ['recent', 'match']);
+            assert.equal(result.query, '');
+            assert.equal(result.offset, 0);
+            assert.equal(result.loading, false);
+          }
+        } catch (error) { failures.push(`${theme} ${width}px delayed history: ${error.message}`); }
+        try {
+          assert.ok(models.before.scroll > models.before.client, 'model list must have a scrollable viewport');
+          assert.ok(models.after.top > 0, 'wheel must scroll model options');
+          assert.ok(models.after.visible && models.after.hittable, 'last model must be visible and clickable');
+          assert.equal(models.selected, 'openai/test-23');
+        } catch (error) { failures.push(`${theme} ${width}px models: ${error.message}; ${JSON.stringify(models)}`); }
+      }
+    }
+  } finally { window.destroy(); }
+  assert.equal(failures.length, 0, failures.join('\n'));
+  console.log('History and Settings UI passed: close/Escape/erase restore history, delayed search/pagination cannot overwrite it; wheel reaches and selects the last model in both themes at 700px/1200px.');
+}
+
+verify().then(() => app.exit(0)).catch((error) => { console.error(error); app.exit(1); });
