@@ -7,6 +7,17 @@
 
 ## Milestones Completed
 
+### Quick Access Grouped Model Dropdown (October 28, 2026)
+- Reproduced blank provider options in production Quick Access: its rendering/label code treated the shared grouped catalog as a flat array and never loaded discovered ChatGPT models. The mismatch existed before the Figma style corrections.
+- Render actual grouped options, share model labels and discovery with the main window, and refresh the Quick Access catalog when ChatGPT account status changes.
+- Extended the isolated renderer checks with provider IDs/names, mouse and keyboard selection/persistence, account switch/sign-out and custom-current fallback. All Quick Access checks, 230/230 tests, targeted ESLint and whitespace validation pass.
+
+### Direct Figma Visual Corrections (October 28, 2026)
+- Retrieved actual frame context and screenshots from the user's Figma file instead of relying only on the historical migration plan. Restored original onboarding progress/feature icons and wordmark, true variable Inter weights across main/Quick Access windows, 18px user bubbles, source slate text/surfaces, and independent Action/Chat hover styles.
+- Fixed selected-state rules masking hover in sidebar, model/parameter menus, dark Settings navigation and Quick Access. Original theme-specific sidebar action SVGs replace approximate icons.
+- Preserve intentional Project Support in place of licensing, dual-provider onboarding, and New Chat/Action Parameters in the top header. Dedicated renderer assertions protect these choices.
+- Production Electron visual checks reproduced the reported defects before correction and pass in both themes at 700px/1440px, including all onboarding steps and original asset geometry. Full suite passes 230/230 and targeted ESLint passes; existing support checks pass too. Detailed boundaries and source frame IDs: [rendererInterface.md](rendererInterface.md). Further full-file Figma inspection is limited by the connected Starter account's exhausted MCP quota.
+
 ### History Search Reset and Scrollable Settings Model Picker (October 28, 2026)
 - Reproduced both reported redesign regressions in production Electron markup/controllers: closing history search threw `this.searchHistory is not a function`, and the model list grew outside its clipped menu because inline `display: block` disabled the CSS flex column.
 - Dismissal now clears the query, hides search and reloads recent conversations even if the input is already blank. Refresh IDs prevent stale count/search/metadata/pagination results and failures from modifying a newer history view.

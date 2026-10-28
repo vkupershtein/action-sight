@@ -1,0 +1,22 @@
+@font-face {
+  font-family: 'Inter';
+  src: url('../../assets/Inter.ttf') format('truetype');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+@font-face {
+  font-family: 'JetBrains Mono';
+  src: url('../../assets/JetBrainsMono.ttf') format('truetype');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+}

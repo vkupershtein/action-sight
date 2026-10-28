@@ -94,14 +94,14 @@
   transition: background 0.15s ease, color 0.15s ease;
 }
 
-.param-dropdown-item:hover {
-  background: var(--bg-hover);
-  color: var(--accent);
-}
-
 .param-dropdown-item.is-selected {
   background: var(--accent-soft);
   color: var(--accent);
   font-weight: 600;
+}
+
+.param-dropdown-item:is(:hover, :focus-visible) {
+  background: var(--bg-hover);
+  color: var(--accent);
 }
 

@@ -1,6 +1,6 @@
 import { extractParameters, formatHotkeyForDisplay } from './modules/utils.js';
 import { getTemplateParams, setTemplateParams } from './modules/state.js';
-import { applyModelSelection, getModelOptionsWithCurrent } from './modules/models.js';
+import { applyModelSelection, getModelOptionsWithCurrent, loadDiscoveredChatGptModels, resolveModelLabel } from './modules/models.js';
 import { setupDebugLogging } from './modules/debug-logging.js';
 import { loadAndApplyTheme, subscribeToThemeChanges } from './modules/theme.js';
 import { getOrderedToolsForSidebar } from './modules/main-window/pure-utils.js';
@@ -68,9 +68,7 @@ async function getNormalizedSelectedModelId() {
  */
 function resolveProviderLabel(modelId) {
   const normalized = String(modelId || '').trim();
-  const options = getModelOptionsWithCurrent(normalized);
-  const matched = options.find((option) => option.id === normalized);
-  return matched?.label || normalized || 'Select';
+  return normalized ? resolveModelLabel(normalized) : 'Select';
 }
 
 /**
@@ -95,30 +93,38 @@ function renderProviderDropdownOptions() {
   selectorProviderDropdown.innerHTML = '';
   const options = getModelOptionsWithCurrent(selectedProviderModelId);
 
-  options.forEach((option) => {
-    const item = document.createElement('button');
-    item.type = 'button';
-    item.className = 'selector-provider-item';
-    item.dataset.modelId = option.id;
-    item.setAttribute('role', 'option');
-    item.setAttribute('aria-selected', String(option.id === selectedProviderModelId));
-    if (option.id === selectedProviderModelId) {
-      item.classList.add('selected');
+  options.forEach((group) => {
+    if (group.group) {
+      const header = document.createElement('div');
+      header.className = 'selector-provider-group-header';
+      header.textContent = group.group;
+      selectorProviderDropdown.appendChild(header);
     }
+    group.items.forEach((option) => {
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'selector-provider-item';
+      item.dataset.modelId = option.id;
+      item.setAttribute('role', 'option');
+      item.setAttribute('aria-selected', String(option.id === selectedProviderModelId));
+      if (option.id === selectedProviderModelId) {
+        item.classList.add('selected');
+      }
 
-    const labelSpan = document.createElement('span');
-    labelSpan.className = 'selector-provider-item-label';
-    labelSpan.textContent = option.label;
-    item.appendChild(labelSpan);
+      const labelSpan = document.createElement('span');
+      labelSpan.className = 'selector-provider-item-label';
+      labelSpan.textContent = option.label;
+      item.appendChild(labelSpan);
 
-    if (option.badge) {
-      const badgeSpan = document.createElement('span');
-      badgeSpan.className = 'selector-provider-item-badge';
-      badgeSpan.textContent = option.badge;
-      item.appendChild(badgeSpan);
-    }
+      if (option.badge) {
+        const badgeSpan = document.createElement('span');
+        badgeSpan.className = 'selector-provider-item-badge';
+        badgeSpan.textContent = option.badge;
+        item.appendChild(badgeSpan);
+      }
 
-    selectorProviderDropdown.appendChild(item);
+      selectorProviderDropdown.appendChild(item);
+    });
   });
 }
 
@@ -149,7 +155,15 @@ function syncSelectorProviderUi() {
  */
 async function initProviderSelection() {
   selectedProviderModelId = await getNormalizedSelectedModelId();
+  await loadDiscoveredChatGptModels();
   syncSelectorProviderUi();
+
+  if (window.electronAPI?.onChatGptStatusChanged) {
+    window.electronAPI.onChatGptStatusChanged(async () => {
+      await loadDiscoveredChatGptModels();
+      syncSelectorProviderUi();
+    });
+  }
 
   if (window.electronAPI?.onSelectedModelChanged) {
     window.electronAPI.onSelectedModelChanged((modelId) => {

@@ -1,28 +1,6 @@
 @import url('./parameter-dropdown.css');
-
-@font-face {
-  font-family: 'Inter';
-  src: url('../../assets/Inter.ttf') format('truetype-variations');
-  font-weight: 400;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'Inter-Bold';
-  src: url('../../assets/Inter_18pt-Bold.ttf') format('truetype');
-  font-weight: 700;
-  font-style: normal;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: 'JetBrains Mono';
-  src: url('../../assets/JetBrainsMono.ttf') format('truetype');
-  font-weight: 400 700;
-  font-style: normal;
-  font-display: swap;
-}
+@import url('./fonts.css');
+@import url('./theme-assets.css');
 
 * {
   margin: 0;
@@ -41,11 +19,13 @@
   --bg-sidebar: #ffffff;
   --bg-surface: #ffffff;
   --bg-titlebar: #f5f6fa;
-  --bg-hover: #f0f3f8;
+  --bg-hover: #E1E6F1;
   --bg-active: rgba(255, 130, 46, 0.08);
-  --text: #1c2331;
-  --text-subtle: #5c677d;
-  --text-muted: #8c97aa;
+  --text: #2F334B;
+  --text-subtle: #647089;
+  --text-muted: #7F8FB3;
+  --sidebar-text: #2F334B;
+  --heading-text: #2F334B;
   --accent: #ff822e;
   --accent-hover: #ff944d;
   --accent-soft: rgba(255, 130, 46, 0.08);
@@ -54,11 +34,11 @@
   --voice-accent-soft: rgba(255, 130, 46, 0.16);
   --voice-accent-border: rgba(255, 130, 46, 0.28);
   --voice-accent-foreground: #ffffff;
-  --border: #d3dbe8;
+  --border: #CBD5E9;
   --border-subtle: #e2e8f0;
   --input-bg: #eef2f7;
   --msg-user-bg: #E1E6F1;
-  --msg-user-border: rgba(255, 130, 46, 0.15);
+  --msg-user-text: #2F334B;
   --shadow: 0 8px 30px rgba(0, 0, 0, 0.08);
   --status-green: #22c55e;
   --status-red: #ef4444;
@@ -66,8 +46,10 @@
   --status-red-bg: rgba(239, 68, 68, 0.12);
   --scrollbar-thumb: #cbd5e1;
   --scrollbar-thumb-hover: #94a3b8;
-  --hover-highlight: rgba(255, 130, 46, 0.08);
-  --selected-highlight: #ebeff8;
+  --action-hover-bg: #FFE6D5;
+  --chat-hover-bg: #E1E6F1;
+  --chat-hover-meta: #647089;
+  --selected-highlight: #E1E6F1;
   --theme-icon-left: #2F334B;
   --theme-icon-right: #FF822E;
   --prompt-preview-bg: #D4DCED;
@@ -84,14 +66,16 @@
 :root[data-theme="dark"] {
   color-scheme: dark;
   --bg: #272B3F;
-  --bg-sidebar: #1c2030;
-  --bg-surface: #292e42;
-  --bg-titlebar: #1c2030;
-  --bg-hover: #323850;
+  --bg-sidebar: #353A50;
+  --bg-surface: #353A50;
+  --bg-titlebar: #242638;
+  --bg-hover: #51587A;
   --bg-active: rgba(255, 130, 46, 0.12);
-  --text: #f1f3f7;
-  --text-subtle: #8e98aa;
-  --text-muted: #616b7e;
+  --text: #E1E6F1;
+  --text-subtle: #8993A9;
+  --text-muted: #647089;
+  --sidebar-text: #CBD5E9;
+  --heading-text: #FFFFFF;
   --accent: #ff822e;
   --accent-hover: #ff944d;
   --accent-soft: rgba(255, 130, 46, 0.15);
@@ -100,11 +84,11 @@
   --voice-accent-soft: rgba(255, 130, 46, 0.18);
   --voice-accent-border: rgba(255, 130, 46, 0.38);
   --voice-accent-foreground: #ffffff;
-  --border: #353c52;
+  --border: #51587A;
   --border-subtle: #2b3145;
   --input-bg: #1a1e2d;
   --msg-user-bg: #394060;
-  --msg-user-border: rgba(255, 130, 46, 0.2);
+  --msg-user-text: #CBD5E9;
   --shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
   --status-green: #22c55e;
   --status-red: #ef4444;
@@ -112,8 +96,10 @@
   --status-red-bg: rgba(239, 68, 68, 0.12);
   --scrollbar-thumb: #353c52;
   --scrollbar-thumb-hover: #454d68;
-  --hover-highlight: rgba(107, 120, 199, 0.12);
-  --selected-highlight: #282e44;
+  --action-hover-bg: #5D4849;
+  --chat-hover-bg: #51587A;
+  --chat-hover-meta: #CBD5E9;
+  --selected-highlight: #394060;
   --theme-icon-left: #6B78C7;
   --theme-icon-right: #FF822E;
   --prompt-preview-bg: #2F334B;
@@ -372,14 +358,14 @@ body:not(.platform-win32) .custom-titlebar {
 }
 
 .tab-btn-new-action {
-  height: 30px;
+  height: 28px;
   padding: 0 8px;
   background: var(--accent);
   color: #ffffff;
   border: none;
-  border-radius: 8px 8px 0 0;
-  font-size: 12px;
-  font-weight: 700;
+  border-radius: 10px 10px 0 0;
+  font-size: 13px;
+  font-weight: 600;
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -394,15 +380,15 @@ body:not(.platform-win32) .custom-titlebar {
 }
 
 .tab-btn-library {
-  height: 30px;
+  height: 28px;
   padding: 0 8px;
   background: transparent;
   color: var(--accent);
-  border: 1.5px solid var(--accent);
+  border: 1px solid var(--accent);
   border-bottom: none;
-  border-radius: 8px 8px 0 0;
-  font-size: 12px;
-  font-weight: 700;
+  border-radius: 10px 10px 0 0;
+  font-size: 13px;
+  font-weight: 600;
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -518,7 +504,7 @@ body:not(.platform-win32) .custom-titlebar {
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.5px;
-  color: var(--text);
+  color: var(--heading-text);
   text-transform: uppercase;
 }
 
@@ -626,10 +612,11 @@ body:not(.platform-win32) .custom-titlebar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 7px 10px;
-  border-radius: 8px;
+  min-height: 34px;
+  padding: 7px 14px;
+  border-radius: 0 0 10px 0;
   font-size: 13px;
-  color: var(--text);
+  color: var(--sidebar-text);
   cursor: pointer;
   position: relative;
   user-select: none;
@@ -640,12 +627,18 @@ body:not(.platform-win32) .custom-titlebar {
   box-sizing: border-box;
 }
 
-.tool-item:hover {
-  background: var(--hover-highlight);
-}
-
 .tool-item.is-active {
   background: var(--selected-highlight);
+}
+
+.tool-item:hover,
+.tool-item:focus-within {
+  background: var(--action-hover-bg);
+}
+
+.tool-item:hover .tool-item-name,
+.tool-item:focus-within .tool-item-name {
+  color: var(--heading-text);
 }
 
 .tool-item-left {
@@ -666,7 +659,7 @@ body:not(.platform-win32) .custom-titlebar {
 }
 
 .tool-item-shortcut {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--text-subtle);
   font-family: inherit;
   flex-shrink: 0;
@@ -688,11 +681,13 @@ body:not(.platform-win32) .custom-titlebar {
 }
 
 /* SHOW HOVER TOOLS STRICTLY ON ROW HOVER */
-.tool-item:hover .tool-item-actions {
+.tool-item:hover .tool-item-actions,
+.tool-item:focus-within .tool-item-actions {
   display: flex;
 }
 
-.tool-item:hover .tool-item-shortcut {
+.tool-item:hover .tool-item-shortcut,
+.tool-item:focus-within .tool-item-shortcut {
   display: none;
 }
 
@@ -716,11 +711,14 @@ body:not(.platform-win32) .custom-titlebar {
   background: var(--bg-hover);
 }
 
-.tool-item-icon-btn svg,
-.tool-item-icon-btn img {
+.tool-item-icon-btn svg {
   width: 14px;
   height: 14px;
   object-fit: contain;
+}
+
+.tool-item-icon-btn img {
+  flex-shrink: 0;
 }
 
 .tool-pin-btn.is-pinned {
@@ -752,7 +750,8 @@ body:not(.platform-win32) .custom-titlebar {
   display: block;
 }
 
-.tool-item:hover .tool-delete-btn {
+.tool-item:hover .tool-delete-btn,
+.tool-item:focus-within .tool-delete-btn {
   display: flex;
 }
 
@@ -764,8 +763,9 @@ body:not(.platform-win32) .custom-titlebar {
 .history-item {
   display: flex;
   flex-direction: column;
-  padding: 8px 10px;
-  border-radius: 8px;
+  min-height: 46px;
+  padding: 8px 14px;
+  border-radius: 0 0 10px 0;
   cursor: pointer;
   user-select: none;
   position: relative;
@@ -776,12 +776,18 @@ body:not(.platform-win32) .custom-titlebar {
   box-sizing: border-box;
 }
 
-.history-item:hover {
-  background: var(--hover-highlight);
-}
-
 .history-item.is-active {
   background: var(--selected-highlight);
+}
+
+.history-item:hover,
+.history-item:focus-within {
+  background: var(--chat-hover-bg);
+}
+
+.history-item:hover .history-item-meta,
+.history-item:focus-within .history-item-meta {
+  color: var(--chat-hover-meta);
 }
 
 .history-item-top {
@@ -796,7 +802,7 @@ body:not(.platform-win32) .custom-titlebar {
 .history-item-title {
   font-size: 13px;
   font-weight: 400;
-  color: var(--text);
+  color: var(--sidebar-text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -832,6 +838,7 @@ body:not(.platform-win32) .custom-titlebar {
 }
 
 .history-item:hover .history-item-dismiss,
+.history-item:focus-within .history-item-dismiss,
 .history-item.is-active .history-item-dismiss {
   opacity: 1;
 }
@@ -841,8 +848,8 @@ body:not(.platform-win32) .custom-titlebar {
 }
 
 .history-item-meta {
-  font-size: 11px;
-  color: var(--text-subtle);
+  font-size: 9px;
+  color: var(--text-muted);
   margin-top: 2px;
   white-space: nowrap;
   overflow: hidden;
@@ -988,7 +995,7 @@ body:not(.platform-win32) .custom-titlebar {
 .active-chat-title {
   font-size: 15px;
   font-weight: 600;
-  color: var(--text);
+  color: var(--heading-text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1047,12 +1054,12 @@ body:not(.platform-win32) .custom-titlebar {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 28px;
+  height: 26px;
   padding: 0 12px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: 6px;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--text);
   background: var(--bg-surface);
   cursor: pointer;
@@ -1115,15 +1122,15 @@ body:not(.platform-win32) .custom-titlebar {
   transition: all 0.1s ease;
 }
 
-.model-dropdown-item:hover {
-  background: var(--bg-hover);
-  color: var(--text);
-}
-
 .model-dropdown-item.active {
   background: var(--accent-soft);
   color: var(--accent);
   font-weight: 600;
+}
+
+.model-dropdown-item:is(:hover, :focus-visible) {
+  background: var(--bg-hover);
+  color: var(--heading-text);
 }
 
 .model-dropdown-item .check {
@@ -1491,12 +1498,16 @@ body:not(.platform-win32) .custom-titlebar {
 }
 
 .chat-msg.user .chat-msg-body {
-  width: calc(100% - 48px);
-  margin-left: 48px;
+  width: min(100%, 532px);
+  max-width: calc(100% - 32px);
+  margin-left: auto;
   background: var(--msg-user-bg);
-  border-left: 2px solid var(--msg-user-border);
-  border-radius: 0 6px 6px 0;
-  padding: 8px 20px;  
+  border-radius: 18px;
+  padding: 14px;
+}
+
+.chat-msg.user .chat-msg-content {
+  color: var(--msg-user-text);
 }
 
 .chat-msg.status .chat-msg-body {
@@ -1505,8 +1516,8 @@ body:not(.platform-win32) .custom-titlebar {
 }
 
 .chat-msg-content {
-  font-size: 13px;
-  line-height: 1.7;
+  font-size: 14px;
+  line-height: 22px;
   color: var(--text);
 }
 
@@ -1682,7 +1693,7 @@ body:not(.platform-win32) .custom-titlebar {
 .floating-composer-card {
   background: var(--bg-surface);
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: 10px;
   padding: 10px 14px 8px 14px;
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.12);
   display: flex;
@@ -1715,7 +1726,7 @@ body:not(.platform-win32) .custom-titlebar {
   outline: none;
   color: var(--text);
   font-family: inherit;
-  font-size: 13px;
+  font-size: 14px;
   resize: none;
   min-height: 24px;
   max-height: 120px;

@@ -4,7 +4,10 @@
     <!-- Header with Step Progress Bar -->
     <div class="onboarding-header">
       <div class="onboarding-brand" id="onboardingTitle">
-        <span class="brand-dark">Prompt</span><span class="brand-accent">C</span><span class="brand-dark">atcher</span>
+        <span class="onboarding-wordmark" role="img" aria-label="PromptCatcher">
+          <img class="theme-icon-light" src="../../assets/icons/day/ic_PromptCatcher.svg" alt="" />
+          <img class="theme-icon-dark" src="../../assets/icons/night/ic_PromptCatcher.svg" alt="" />
+        </span>
         <span class="brand-sep">•</span>
         <span class="brand-guide-title">Getting Started</span>
       </div>
@@ -15,23 +18,67 @@
 
     <!-- 4 Step Bracket Navigation Bar -->
     <div class="onboarding-steps-bar" role="tablist">
-      <button type="button" class="step-nav-item active" data-step-index="0" id="stepNav0">
-        <span class="step-bracket-box"><span class="b-edge">[</span><span class="step-num">1</span><span class="b-edge">]</span></span>
+      <button type="button" class="step-nav-item active" data-step-index="0" id="stepNav0" role="tab" aria-selected="true" aria-controls="stepPane0" aria-label="Step 1: AI Connection">
+        <span class="step-bracket-box" aria-hidden="true">
+          <span class="step-icon-active">
+            <img class="theme-icon-light" src="../../assets/icons/day/ic_onbording_step-1(2).svg" alt="" />
+            <img class="theme-icon-dark" src="../../assets/icons/night/ic_onbording_step-1(2).svg" alt="" />
+          </span>
+          <span class="step-icon-completed">
+            <img class="theme-icon-light" src="../../assets/icons/day/ic_onbording_step-1(3).svg" alt="" />
+            <img class="theme-icon-dark" src="../../assets/icons/night/ic_onbording_step-1(3).svg" alt="" />
+          </span>
+        </span>
         <span class="step-label">AI Connection</span>
       </button>
       <div class="step-connector"></div>
-      <button type="button" class="step-nav-item" data-step-index="1" id="stepNav1">
-        <span class="step-bracket-box"><span class="b-edge">[</span><span class="step-num">2</span><span class="b-edge">]</span></span>
+      <button type="button" class="step-nav-item" data-step-index="1" id="stepNav1" role="tab" aria-selected="false" aria-controls="stepPane1" aria-label="Step 2: Cloud Sync">
+        <span class="step-bracket-box" aria-hidden="true">
+          <span class="step-icon-default">
+            <img class="theme-icon-light" src="../../assets/icons/day/ic_onbording_step-2(1).svg" alt="" />
+            <img class="theme-icon-dark" src="../../assets/icons/night/ic_onbording_step-2(1).svg" alt="" />
+          </span>
+          <span class="step-icon-active">
+            <img class="theme-icon-light" src="../../assets/icons/day/ic_onbording_step-2(2).svg" alt="" />
+            <img class="theme-icon-dark" src="../../assets/icons/night/ic_onbording_step-2(2).svg" alt="" />
+          </span>
+          <span class="step-icon-completed">
+            <img class="theme-icon-light" src="../../assets/icons/day/ic_onbording_step-2(3).svg" alt="" />
+            <img class="theme-icon-dark" src="../../assets/icons/night/ic_onbording_step-2(3).svg" alt="" />
+          </span>
+        </span>
         <span class="step-label">Cloud Sync</span>
       </button>
       <div class="step-connector"></div>
-      <button type="button" class="step-nav-item" data-step-index="2" id="stepNav2">
-        <span class="step-bracket-box"><span class="b-edge">[</span><span class="step-num">3</span><span class="b-edge">]</span></span>
+      <button type="button" class="step-nav-item" data-step-index="2" id="stepNav2" role="tab" aria-selected="false" aria-controls="stepPane2" aria-label="Step 3: App Guide">
+        <span class="step-bracket-box" aria-hidden="true">
+          <span class="step-icon-default">
+            <img class="theme-icon-light" src="../../assets/icons/day/ic_onbording_step-3(1).svg" alt="" />
+            <img class="theme-icon-dark" src="../../assets/icons/night/ic_onbording_step-3(1).svg" alt="" />
+          </span>
+          <span class="step-icon-active">
+            <img class="theme-icon-light" src="../../assets/icons/day/ic_onbording_step-3(2).svg" alt="" />
+            <img class="theme-icon-dark" src="../../assets/icons/night/ic_onbording_step-3(2).svg" alt="" />
+          </span>
+          <span class="step-icon-completed">
+            <img class="theme-icon-light" src="../../assets/icons/day/ic_onbording_step-3(3).svg" alt="" />
+            <img class="theme-icon-dark" src="../../assets/icons/night/ic_onbording_step-3(3).svg" alt="" />
+          </span>
+        </span>
         <span class="step-label">App Guide</span>
       </button>
       <div class="step-connector"></div>
-      <button type="button" class="step-nav-item" data-step-index="3" id="stepNav3">
-        <span class="step-bracket-box"><span class="b-edge">[</span><span class="step-num">4</span><span class="b-edge">]</span></span>
+      <button type="button" class="step-nav-item" data-step-index="3" id="stepNav3" role="tab" aria-selected="false" aria-controls="stepPane3" aria-label="Step 4: Support the Project">
+        <span class="step-bracket-box" aria-hidden="true">
+          <span class="step-icon-default">
+            <img class="theme-icon-light" src="../../assets/icons/day/ic_onbording_step-4(1).svg" alt="" />
+            <img class="theme-icon-dark" src="../../assets/icons/night/ic_onbording_step-4(1).svg" alt="" />
+          </span>
+          <span class="step-icon-active">
+            <img class="theme-icon-light" src="../../assets/icons/day/ic_onbording_step-4(2).svg" alt="" />
+            <img class="theme-icon-dark" src="../../assets/icons/night/ic_onbording_step-4(2).svg" alt="" />
+          </span>
+        </span>
         <span class="step-label">Support the Project</span>
       </button>
     </div>
@@ -111,8 +158,8 @@
 
           <div class="guide-feature-list">
             <div class="guide-feature-row">
-              <span class="guide-icon">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 2.5C12 2.5 15.5 4 17 8.5C17.5 10 17 12 17 12L19 14C19.5 14.5 19.5 15.5 19 16L18 17L14.5 13.5L12 16L12.5 18L11 19.5L8.5 17L5.5 18.5L7 15.5L4.5 13L6 11.5L8 12L10.5 9.5L7 6L8 5C8.5 4.5 9.5 4.5 10 5L12 7C12 7 14 6.5 15.5 7C20 8.5 21.5 12 21.5 12" stroke="#FF822E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="14.5" cy="9.5" r="1.5" fill="#FF822E"/></svg>
+              <span class="guide-icon" aria-hidden="true">
+                <img src="../../assets/icons/day/ic_onbording-1.svg" alt="" />
               </span>
               <strong class="guide-label">Keyboard Shortcuts</strong>
               <span class="guide-divider" aria-hidden="true">|</span>
@@ -121,8 +168,8 @@
             </div>
 
             <div class="guide-feature-row">
-              <span class="guide-icon">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M3 6C3 4.89543 3.89543 4 5 4H17C18.1046 4 19 4.89543 19 6V14C19 15.1046 18.1046 16 17 16H8L4 20V16H5C3.89543 16 3 15.1046 3 14V6Z" stroke="#FF822E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 8H15M7 11H13" stroke="#FF822E" stroke-width="2" stroke-linecap="round"/></svg>
+              <span class="guide-icon" aria-hidden="true">
+                <img src="../../assets/icons/day/ic_onbording-2.svg" alt="" />
               </span>
               <strong class="guide-label">Chat Mode</strong>
               <span class="guide-divider" aria-hidden="true">|</span>
@@ -130,8 +177,8 @@
             </div>
 
             <div class="guide-feature-row">
-              <span class="guide-icon">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M4 8V5C4 4.44772 4.44772 4 5 4H8" stroke="#FF822E" stroke-width="2" stroke-linecap="round"/><path d="M16 4H19C19.5523 4 20 4.44772 20 5V8" stroke="#FF822E" stroke-width="2" stroke-linecap="round"/><path d="M20 16V19C20 19.5523 19.5523 20 19 20H16" stroke="#FF822E" stroke-width="2" stroke-linecap="round"/><path d="M8 20H5C4.44772 20 4 19.5523 4 19V16" stroke="#FF822E" stroke-width="2" stroke-linecap="round"/></svg>
+              <span class="guide-icon" aria-hidden="true">
+                <img src="../../assets/icons/day/ic_onbording-3.svg" alt="" />
               </span>
               <strong class="guide-label">Screenshot Mode</strong>
               <span class="guide-divider" aria-hidden="true">|</span>
@@ -139,8 +186,8 @@
             </div>
 
             <div class="guide-feature-row">
-              <span class="guide-icon">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="#FF822E" stroke-width="2"/><path d="M3.6 9H20.4M3.6 15H20.4M12 3C14.5 5.5 16 8.5 16 12C16 15.5 14.5 18.5 12 21C9.5 18.5 8 15.5 8 12C8 8.5 9.5 5.5 12 3Z" stroke="#FF822E" stroke-width="2"/></svg>
+              <span class="guide-icon" aria-hidden="true">
+                <img src="../../assets/icons/day/ic_onbording-4.svg" alt="" />
               </span>
               <strong class="guide-label">Web Access</strong>
               <span class="guide-divider" aria-hidden="true">|</span>
@@ -148,8 +195,8 @@
             </div>
 
             <div class="guide-feature-row">
-              <span class="guide-icon">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 3C10.3431 3 9 4.34315 9 6V12C9 13.6569 10.3431 15 12 15C13.6569 15 15 13.6569 15 12V6C15 4.34315 13.6569 3 12 3Z" stroke="#FF822E" stroke-width="2"/><path d="M5 10V12C5 15.866 8.13401 19 12 19C15.866 19 19 15.866 19 12V10M12 19V22M8 22H16" stroke="#FF822E" stroke-width="2" stroke-linecap="round"/></svg>
+              <span class="guide-icon" aria-hidden="true">
+                <img src="../../assets/icons/day/ic_onbording-5.svg" alt="" />
               </span>
               <strong class="guide-label">Voice Input</strong>
               <span class="guide-divider" aria-hidden="true">|</span>

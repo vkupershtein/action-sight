@@ -1,4 +1,5 @@
 import { populateDropdown, getModelOptionsWithCurrent } from '../models.js';
+import { renderThemeIcon } from '../theme-assets.js';
 
 /**
  * Renders main-window UI surfaces from explicit view models.
@@ -187,7 +188,7 @@ export class MainWindowRenderer {
         editBtn.type = 'button';
         editBtn.title = 'Edit action';
         editBtn.setAttribute('aria-label', 'Edit action');
-        editBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>';
+        editBtn.innerHTML = renderThemeIcon('ic_list-hover_edit');
         editBtn.dataset.toolEditId = String(toolId);
 
         const newChatBtn = this.documentRef.createElement('button');
@@ -195,7 +196,7 @@ export class MainWindowRenderer {
         newChatBtn.type = 'button';
         newChatBtn.title = 'New chat with action';
         newChatBtn.setAttribute('aria-label', 'New chat with action');
-        newChatBtn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><line x1="12" y1="8" x2="12" y2="14"/><line x1="9" y1="11" x2="15" y2="11"/></svg>';
+        newChatBtn.innerHTML = renderThemeIcon('ic_list-hover_new_chat');
         newChatBtn.dataset.toolNewChatId = String(toolId);
 
         const pinBtn = this.documentRef.createElement('button');
@@ -203,7 +204,9 @@ export class MainWindowRenderer {
         pinBtn.type = 'button';
         pinBtn.title = isPinned ? 'Unpin default' : 'Pin as default';
         pinBtn.setAttribute('aria-label', isPinned ? 'Unpin default' : 'Pin as default');
-        pinBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="${isPinned ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
+        pinBtn.innerHTML = isPinned
+          ? renderThemeIcon('ic_list-hover_star-act')
+          : renderThemeIcon('ic_list-hoiver_star-inact', 'ic_list-hover_star-inact');
         pinBtn.dataset.toolPinId = String(toolId);
 
         const deleteBtn = this.documentRef.createElement('button');
