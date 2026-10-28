@@ -744,6 +744,7 @@ export class MainWindowEventBinder {
         stepNavs.forEach((nav, i) => {
           nav.classList.toggle('active', i === currentStepIndex);
           nav.classList.toggle('completed', i < currentStepIndex);
+          nav.setAttribute('aria-selected', String(i === currentStepIndex));
         });
 
         stepPanes.forEach((pane, i) => {

@@ -40,6 +40,13 @@ async function initialize(window) {
     ];
     window.pinnedId = 9;
     window.executions = [];
+    window.selectedModel = 'openrouter/free';
+    window.savedModels = [];
+    window.chatGptStatus = { connected: true, hasPlanUse: true, activeAccountId: 'fixture-account' };
+    window.chatGptModels = [
+      { slug: 'plan-one', displayName: 'Plan Model One' },
+      { slug: 'plan-two', displayName: 'Plan Model Two' }
+    ];
     window.electronAPI = {
       getAppTheme: async () => 'light',
       getTemplates: async () => window.fixtures,
@@ -48,13 +55,107 @@ async function initialize(window) {
         window.pinnedId = Number(value) || null;
         return { success: true, id: value };
       },
-      getLlmSettings: async () => ({ selectedModel: 'openrouter/free' }),
+      getLlmSettings: async () => ({ selectedModel: window.selectedModel }),
+      setSelectedModel: async (modelId) => { window.selectedModel = modelId; window.savedModels.push(modelId); },
+      getChatGptStatus: async () => window.chatGptStatus,
+      getChatGptModels: async () => window.chatGptModels,
+      onChatGptStatusChanged: (callback) => { window.changeChatGptStatus = callback; },
+      onSelectedModelChanged: (callback) => { window.changeSelectedModel = callback; },
       templateSelected: (template) => window.executions.push(template?.name),
       templateSelectionCancelled: () => { throw new Error('Unexpected window dismissal'); }
     };
     await import('./template-selector.js?verification');
   })()`);
   await settle(window);
+}
+
+/** Exercise the real provider menu, persistence and account refreshes without executing an action. */
+async function verifyModels(window) {
+  const initial = await window.webContents.executeJavaScript(`(() => {
+    document.getElementById('selectorProviderPill').click();
+    return { items: [...document.querySelectorAll('.selector-provider-item')].map((item) => ({
+      id: item.dataset.modelId, label: item.textContent.trim()
+    })), label: document.getElementById('selectorProviderPillText').textContent };
+  })()`);
+  assert.ok(initial.items.some((item) => item.id === 'provider:anthropic' && item.label === 'Claude'),
+    'Quick Access must show the configured provider choices, not an empty group row');
+  assert.ok(initial.items.some((item) => item.id === 'chatgpt:plan-one' && item.label === 'Plan Model One'));
+  assert.ok(initial.items.every((item) => item.id && item.id !== 'undefined' && item.label));
+  assert.equal(initial.label, 'Free model');
+  const selected = await window.webContents.executeJavaScript(`(async () => {
+    document.querySelector('.selector-provider-item[data-model-id="chatgpt:plan-two"]').click();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    return { saved: window.savedModels, label: document.getElementById('selectorProviderPillText').textContent,
+      closed: !document.getElementById('selectorProviderDropdown').classList.contains('visible'),
+      focus: document.activeElement.id, executions: window.executions.length };
+  })()`);
+  assert.deepEqual(selected, { saved: ['chatgpt:plan-two'], label: 'Plan Model Two',
+    closed: true, focus: 'templateSearchInput', executions: 0 });
+  await window.webContents.executeJavaScript(`document.getElementById('selectorProviderPill').focus()`);
+  await pressKey(window, 'Down');
+  await pressKey(window, 'Return');
+  const keyboard = await window.webContents.executeJavaScript(`({
+    saved: window.savedModels.at(-1), label: document.getElementById('selectorProviderPillText').textContent,
+    focus: document.activeElement.id, executions: window.executions.length
+  })`);
+  assert.deepEqual(keyboard, { saved: 'chatgpt:plan-one', label: 'Plan Model One',
+    focus: 'templateSearchInput', executions: 0 });
+  await window.webContents.executeJavaScript(`(async () => {
+    window.chatGptStatus = { connected: false, accounts: [] };
+    await window.changeChatGptStatus();
+    window.changeSelectedModel('provider:anthropic');
+  })()`);
+  const disconnected = await window.webContents.executeJavaScript(`({
+    ids: [...document.querySelectorAll('.selector-provider-item')].map((item) => item.dataset.modelId),
+    label: document.getElementById('selectorProviderPillText').textContent
+  })`);
+  assert.ok(!disconnected.ids.some((id) => id.startsWith('chatgpt:')));
+  assert.ok(disconnected.ids.includes('openrouter/free') && disconnected.ids.includes('provider:google'));
+  assert.equal(disconnected.label, 'Claude');
+  await window.webContents.executeJavaScript(`(async () => {
+    window.chatGptStatus = { connected: true, hasPlanUse: true, activeAccountId: 'other-fixture' };
+    window.chatGptModels = [{ slug: 'other-plan', displayName: 'Other Account Model' }];
+    await window.changeChatGptStatus();
+    window.changeSelectedModel('chatgpt:other-plan');
+  })()`);
+  const switched = await window.webContents.executeJavaScript(`({
+    ids: [...document.querySelectorAll('.selector-provider-item')].map((item) => item.dataset.modelId),
+    label: document.getElementById('selectorProviderPillText').textContent
+  })`);
+  assert.ok(switched.ids.includes('chatgpt:other-plan') && !switched.ids.includes('chatgpt:plan-one'));
+  assert.equal(switched.label, 'Other Account Model');
+  const custom = await window.webContents.executeJavaScript(`(() => {
+    window.changeSelectedModel('vendor/custom-model');
+    return [...document.querySelectorAll('.selector-provider-item')].map((item) => item.dataset.modelId);
+  })()`);
+  assert.ok(custom.includes('vendor/custom-model') && custom.includes('provider:anthropic'));
+}
+
+/** Verify shared fonts and pointer feedback on both selected and ordinary action rows. */
+async function verifyStyles(window) {
+  for (const theme of ['light', 'dark']) {
+    await window.webContents.executeJavaScript(`document.documentElement.dataset.theme = ${JSON.stringify(theme)}`);
+    const backgrounds = [];
+    for (const selector of ['.selector-item:not(.is-selected)', '.selector-item.is-selected']) {
+      const point = await window.webContents.executeJavaScript(`(() => {
+        const rect = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
+        return { x: Math.round(rect.left + 60), y: Math.round(rect.top + rect.height / 2) };
+      })()`);
+      window.webContents.sendInputEvent({ type: 'mouseMove', ...point });
+      await window.webContents.executeJavaScript('new Promise((resolve) => setTimeout(resolve, 200))');
+      const style = await window.webContents.executeJavaScript(`(() => {
+        const row = document.querySelector(${JSON.stringify(selector)});
+        return { hovered: row.matches(':hover'), background: getComputedStyle(row).backgroundColor,
+          font: getComputedStyle(row.querySelector('.selector-item-name')).fontFamily };
+      })()`);
+      assert.ok(style.hovered);
+      assert.ok(style.font.includes('Inter'));
+      backgrounds.push(style.background);
+    }
+    assert.equal(backgrounds[0], backgrounds[1], theme + ' selection must not mask action hover');
+  }
+  window.webContents.sendInputEvent({ type: 'mouseMove', x: 1, y: 1 });
+  await window.webContents.executeJavaScript('document.documentElement.dataset.theme = "light"');
 }
 
 /** Verify hover editing, focus handoff and sidebar ordering with production markup. */
@@ -67,6 +168,8 @@ async function verify() {
     webPreferences: { partition: 'quick-access-verification', offscreen: true, backgroundThrottling: false }
   });
   await initialize(window);
+  await verifyModels(window);
+  await verifyStyles(window);
   const names = await window.webContents.executeJavaScript(`[...document.querySelectorAll('.selector-item-name')].map((item) => item.textContent)`);
   assert.deepEqual(names, ['Pinned Research', 'Chat', 'Zeta Action', 'Translation Service', 'Alpha Action']);
   assert.equal(await window.webContents.executeJavaScript(`document.querySelector('.selector-item-shortcut').textContent`), '| Ctrl+Shift+T');
@@ -136,7 +239,7 @@ async function verify() {
   await settle(window);
   const unpinnedNames = await window.webContents.executeJavaScript(`[...document.querySelectorAll('.selector-item-name')].map((item) => item.textContent)`);
   assert.deepEqual(unpinnedNames, ['Chat', 'Zeta Action', 'Translation Service', 'Alpha Action', 'Pinned Research']);
-  console.log('Quick Access passed: hover editing, mouse and keyboard selection, focus handoff, Enter execution, sidebar order, search order, and unpin order.');
+  console.log('Quick Access passed: grouped model options, labels, mouse/keyboard model selection and persistence, account refresh/sign-out, custom current model, hover editing, focus handoff, action execution and sidebar ordering.');
   window.destroy();
   app.quit();
 }
