@@ -1,6 +1,7 @@
 # Active Context: PromptCatcher
 
 ## Current Focus
+- UI regression fixes (October 28): closing inline history search now restores the recent conversation list through the existing refresh method instead of calling nonexistent `searchHistory`. Refresh IDs also prevent late search/pagination results from overwriting restored history. Settings provider menus retain their flex layout and bounded scrolling rather than clipping later options. Production renderer checks pass close/Escape/erase, delayed responses and real mouse-wheel selection of the final model in both themes at 700px/1200px; 230/230 tests and targeted lint pass. See [rendererInterface.md](rendererInterface.md).
 - Default reasoning compatibility follow-up: the user reported HTTP 400 for `reasoning.effort: "none"` with `gpt-6.1-sol`. Both providers now present the former Off/None choice as Default and omit explicit effort for the legacy `none` setting. ChatGPT keeps `reasoning.summary: "auto"`; OpenRouter continues omitting the entire reasoning parameter. Low/Medium/High remain explicit. Composer/popup/slider labels and the single Add/Edit Action default option agree; legacy empty/null action settings load as Default without migration. The exact live rejection was reproduced by failing regressions before the provider correction; 230/230 tests, targeted lint and in-memory renderer label verification pass. A live retry remains pending.
 - Web search status accuracy: removed the shared consumer's guessed `Running web search...` status based on enabled Web Access. ChatGPT now forwards sanitized native search execution/completion events through SDK raw parts; the consumer tracks active search IDs and updates the existing status only during confirmed execution, clearing on completion or stream termination. OpenRouter keeps Preparing during planning and shows Running when dispatching the actual search-enabled pass. Six new regressions verify no-search answers, search lifecycles and termination, concurrent calls, and unrelated status preservation; 230/230 tests and targeted lint pass. Live search-label timing still needs a user retry.
 - ChatGPT titles and reasoning follow-up: fixed the title call's credential-field mismatch so it reaches the real shared AI client with the subscriber token and selected ChatGPT model. ChatGPT forwards explicit effort levels, requests reasoning summaries, and translates summary SSE events into the existing transient Thinking display. The initial explicit-none handling was superseded by Default reasoning above. SSE parsing retains fragmented events and summary parts have separate SDK lifecycles. Seven original regressions covered these boundaries; subsequent checks pass 230/230 tests.
@@ -25,7 +26,7 @@
 - Expanding web fetch capabilities to automatically detect and extract PDF and image file URLs using OpenRouter multimodal vision.
 - Verifying packaged macOS application functionality, including Keychain secure storage permissions and Accessibility assistive automation permissions.
 
-**Last Updated**: October 25, 2026
+**Last Updated**: October 28, 2026
 
 ## Active Task
 - [x] Replace paid access with optional project support, retain `POLAR_CHECKOUT_URL`, and apply GPLv3. Earlier trial/license milestones below are historical and superseded by [licensingSpec.md](licensingSpec.md).

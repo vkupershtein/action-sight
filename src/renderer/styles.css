@@ -589,6 +589,10 @@ body:not(.platform-win32) .custom-titlebar {
   color: var(--text-muted);
 }
 
+.chat-search-input-inline::-webkit-search-cancel-button {
+  display: none;
+}
+
 .sidebar-search-inline-close,
 .chat-search-close-btn {
   background: transparent;

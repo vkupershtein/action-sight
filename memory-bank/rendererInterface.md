@@ -1,5 +1,14 @@
 # Renderer Interface: Phase 5 Follow-up
 
+## History Search and Settings Model Scrolling (October 28, 2026)
+
+- Inline history search dismissal previously called nonexistent `searchHistory`, clearing the input before throwing and leaving the sidebar filtered. Close and Escape now hide the search UI and call `refreshHistoryList('')` unconditionally, including when the field is already empty.
+- Hide Chromium's native `::-webkit-search-cancel-button` specifically for `.chat-search-input-inline`. The existing custom close button is the single visible dismissal control for both empty and populated history searches; preserve the input's search semantics.
+- Each history refresh increments the controller's `historyRequestId`. Count, search, metadata and pagination responses check this ID before mutating state; superseded failures are ignored too. Starting a refresh resets the pagination loading flag, while an older pagination request cannot clear a newer request's flag. This prevents delayed search results from restoring filters or appending stale conversations after dismissal.
+- Settings provider model menus must open with `display: flex`, matching their column layout. The former inline `display: block` overrode CSS and let the inner list grow beyond the menu's 280px clipping boundary. Keep the header and option cards from shrinking and give the list `min-height: 0` so it scrolls within the available space.
+- Regression command: `node node_modules/electron/cli.js scripts/verify-history-settings-ui.js`. It loads production HTML/CSS, navigation/controller and Settings listeners with isolated IPC fixtures, checks rendered chat rows after close/Escape/erasing and delayed search/pagination, and uses actual mouse-wheel/click events to reach and persist the 24th model. Verified in both themes at 700px/1200px. Initial checks reproduced both reported defects; a separate delayed-response regression failed before the request-ID guard.
+- Verification: 230/230 existing tests and targeted ESLint pass. Hidden Electron UI checks require escalation on this Windows sandbox because Chromium IPC startup is blocked. No real user database, credentials or network requests are used.
+
 ## Default Reasoning Mode (October 25, 2026)
 
 - Composer pill, popup title and zero-step slider tooltip display Default for both ChatGPT and OpenRouter. The description is `Default reasoning effort`; it no longer promises disabled reasoning. Explicit Low/Medium/High labels and interactions are unchanged.

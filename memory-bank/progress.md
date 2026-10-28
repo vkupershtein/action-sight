@@ -3,9 +3,15 @@
 ## Current Status
 - **Current Version**: 1.0.5
 - **Build Quality**: Stable and functional cross-platform build (macOS and Windows) with robust automated test coverage.
-- **Last Updated**: October 25, 2026
+- **Last Updated**: October 28, 2026
 
 ## Milestones Completed
+
+### History Search Reset and Scrollable Settings Model Picker (October 28, 2026)
+- Reproduced both reported redesign regressions in production Electron markup/controllers: closing history search threw `this.searchHistory is not a function`, and the model list grew outside its clipped menu because inline `display: block` disabled the CSS flex column.
+- Dismissal now clears the query, hides search and reloads recent conversations even if the input is already blank. Refresh IDs prevent stale count/search/metadata/pagination results and failures from modifying a newer history view.
+- Model menus open as flex columns with a nonshrinking header/options and a shrinkable, vertically scrollable list. Mouse-wheel input reaches and selects the last of 24 fixture models.
+- Retained `scripts/verify-history-settings-ui.js` to check actual sidebar DOM, close/Escape/erase, delayed search/pagination and real scrolling/selection across light/dark themes at 700px/1200px. Both original bugs and the response race failed before their fixes. Existing suite passes 230/230 tests; targeted ESLint passes. Isolated UI checks use mocked IPC and require escalation for Windows Chromium startup. See [rendererInterface.md](rendererInterface.md).
 
 ### Default Reasoning Mode Across Providers (October 25, 2026)
 - Reproduced the reported `gpt-6.1-sol` HTTP 400 (`unsupported_value`, `reasoning.effort`) using a contract-enforcing fake endpoint through the real shared client and installed SDK. The model rejects `none`; the original explicit-Off behavior is superseded by this correction.
