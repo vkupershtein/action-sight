@@ -327,3 +327,19 @@ test('successful sign-in exposes discovered slug models in the renderer selector
   const { loadDiscoveredChatGptModels } = await import(pathToFileURL(path.join(__dirname, '../../src/renderer/modules/models.js')).href);
   assert.deepEqual(await loadDiscoveredChatGptModels(), [{ id: 'chatgpt:plan-model', label: 'Plan Model' }]);
 });
+
+/** Unreadable encrypted account state must still allow fresh sign-in and disconnect. */
+test('unreadable encrypted account store recovers on fresh sign-in and disconnect', async () => {
+  const harness = createHarness();
+  harness.db.setSetting('chatgpt_accounts_encrypted', Buffer.from('corrupted-or-old-key-bytes').toString('base64'));
+  assert.match(harness.manager.getStatus().error, /could not be decrypted/i);
+
+  const status = await signIn(harness);
+  assert.equal(status.connected, true);
+  assert.equal(status.email, 'test@example.com');
+
+  harness.db.setSetting('chatgpt_accounts_encrypted', Buffer.from('corrupted-again').toString('base64'));
+  const disconnected = await harness.manager.disconnect();
+  assert.equal(disconnected.connected, false);
+  assert.equal(disconnected.error, null);
+});

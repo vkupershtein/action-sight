@@ -76,7 +76,14 @@ class ChatGptSessionManager {
     if (!isEncryptionAvailable()) throw makeOAuthError('Secure encryption is not available on this platform.', 'ENCRYPTION_UNAVAILABLE');
     if (this.disconnecting) throw makeOAuthError('ChatGPT is signing out. Please wait.', 'SESSION_BUSY');
     this.cancelAuthorization();
-    const state = this.store.load();
+    let state;
+    try {
+      state = this.store.load();
+    } catch (error) {
+      if (error?.code !== 'CREDENTIAL_STORAGE_ERROR') throw error;
+      this.store.reset();
+      state = { version: 1, activeId: null, accounts: [] };
+    }
     const selectedId = newAccount ? null : accountId || state.activeId || state.pendingId;
     const selected = selectedId ? state.accounts.find((item) => item.id === selectedId) : null;
     if (selectedId && !selected) throw makeOAuthError('The selected ChatGPT account is unavailable.', 'ACCOUNT_NOT_FOUND');
@@ -212,7 +219,17 @@ class ChatGptSessionManager {
   async disconnect({ revoke = true } = {}) {
     this.cancelAuthorization();
     if (this.disconnecting) throw makeOAuthError('ChatGPT is already signing out.', 'SESSION_BUSY');
-    const account = this.store.active();
+    let account = null;
+    try {
+      account = this.store.active();
+    } catch (error) {
+      if (error?.code !== 'CREDENTIAL_STORAGE_ERROR') throw error;
+      this.store.reset();
+      this.lastError = null;
+      this.onSessionChanged?.();
+      this.notify();
+      return { ...this.getStatus(), revocationConfirmed: false };
+    }
     this.disconnecting = true;
     this.onSessionChanged?.();
     this.notify();
@@ -223,7 +240,7 @@ class ChatGptSessionManager {
       const latest = this.store.active();
       if (revoke && latest?.credentials?.refreshToken) revoked = await this.authClient.revokeToken({ clientId: latest.id, token: latest.credentials.refreshToken });
       if (account) this.store.put({ ...account, credentials: null, session: null, sessionId: crypto.randomUUID(), modelCache: null });
-      this.lastError = revoked ? null : 'Signed out locally. Remote revocation was not confirmed; disconnect PromptCatcher in ChatGPT Settings.';
+      this.lastError = revoked ? null : 'Signed out locally. Remote revocation was not confirmed; disconnect ActionSight in ChatGPT Settings.';
     } finally { this.disconnecting = false; this.notify(); }
     return { ...this.getStatus(), revocationConfirmed: revoked };
   }

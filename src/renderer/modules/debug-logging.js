@@ -14,8 +14,8 @@ export function setupDebugLogging(opts = {}) {
   if (!window.electronAPI?.isDebugLogEnabled) return;
 
   // Prevent double-patching in case multiple modules call it.
-  if (window.__promptCatcherDebugLoggingInstalled) return;
-  window.__promptCatcherDebugLoggingInstalled = true;
+  if (window.__actionSightDebugLoggingInstalled) return;
+  window.__actionSightDebugLoggingInstalled = true;
 
   const label = opts.label ? String(opts.label) : 'Renderer';
 

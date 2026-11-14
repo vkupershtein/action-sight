@@ -589,9 +589,9 @@ function extractReadableDocument(snapshot, options = {}) {
 function buildPageSnapshotScript(options = {}) {
   const injectToolbar = !!options.injectToolbar;
   return `(() => {
-    if (${injectToolbar} && !document.getElementById('prompt-catcher-capture-toolbar-host')) {
+    if (${injectToolbar} && !document.getElementById('action-sight-capture-toolbar-host')) {
       const host = document.createElement('div');
-      host.id = 'prompt-catcher-capture-toolbar-host';
+      host.id = 'action-sight-capture-toolbar-host';
       host.style.position = 'fixed';
       host.style.top = '15px';
       host.style.left = '50%';
@@ -604,7 +604,7 @@ function buildPageSnapshotScript(options = {}) {
       const shadowRoot = host.attachShadow({ mode: 'open' });
 
       const toolbar = document.createElement('div');
-      toolbar.id = 'prompt-catcher-capture-toolbar';
+      toolbar.id = 'action-sight-capture-toolbar';
       toolbar.style.pointerEvents = 'auto';
       toolbar.style.width = 'auto';
       toolbar.style.maxWidth = '90vw';
@@ -668,7 +668,7 @@ function buildPageSnapshotScript(options = {}) {
       btn.onclick = (e) => {
         e.preventDefault();
         e.stopPropagation();
-        window.__promptCatcherForceCapture = true;
+        window.__actionSightForceCapture = true;
       };
 
       toolbar.appendChild(text);
@@ -683,7 +683,7 @@ function buildPageSnapshotScript(options = {}) {
       url: window.location.href,
       title: document.title || '',
       description: metaDescription ? (metaDescription.getAttribute('content') || '') : '',
-      forceCapture: !!window.__promptCatcherForceCapture
+      forceCapture: !!window.__actionSightForceCapture
     };
   })();`;
 }

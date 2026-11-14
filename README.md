@@ -1,6 +1,6 @@
-﻿# PromptCatcher
+﻿# ActionSight
 
-PromptCatcher is a Windows desktop app that applies reusable actions to selected text and streams responses from OpenRouter. It runs in the background, surfaces a lightweight modal workflow, and lets you review or replace text without leaving your current app.
+ActionSight is a Windows desktop app that applies reusable actions to selected text and streams responses from OpenRouter. It runs in the background, surfaces a lightweight modal workflow, and lets you review or replace text without leaving your current app.
 
 ## Features
 
@@ -60,7 +60,7 @@ npx electron-rebuild
 
 ### One-time setup
 
-1. Open PromptCatcher from the system tray.
+1. Open ActionSight from the system tray.
 2. Open Settings and connect ChatGPT under **ChatGPT Plan**, or add your OpenRouter API key (stored locally and encrypted).
 3. Pick a default model from the Model dropdown.
 4. Create or customize actions.
@@ -130,7 +130,7 @@ Workflow triggers:
 
 ## Project history
 
-PromptCatcher started as a WebView automation tool for ChatGPT and Gemini in 2025. In February 2026 it moved to OpenRouter API streaming for reliability, follow-ups, and attachments. In May 2026 the chat-completion path migrated to Vercel AI SDK with the OpenRouter community provider while OAuth and model-catalog endpoints remained direct OpenRouter API integrations.
+ActionSight started as a WebView automation tool for ChatGPT and Gemini in 2025. In February 2026 it moved to OpenRouter API streaming for reliability, follow-ups, and attachments. In May 2026 the chat-completion path migrated to Vercel AI SDK with the OpenRouter community provider while OAuth and model-catalog endpoints remained direct OpenRouter API integrations.
 
 ## License
 
@@ -138,4 +138,4 @@ Copyright (c) 2026 Vladimir Kupershtein. Licensed under [GNU GPL version 3](LICE
 
 ## Support the Project
 
-PromptCatcher is free and open source. All app features are available without a trial, activation key, or paid plan. Choose **Support the Project** in the status bar, Settings, or the right side of an assistant message toolbar on hover, or **Sponsor the Development** during onboarding, to open the configured Polar checkout in your browser. Sponsorship is optional and does not change app access. OpenRouter usage remains subject to your provider's charges.
+ActionSight is free and open source. All app features are available without a trial, activation key, or paid plan. Choose **Support the Project** in the status bar, Settings, or the right side of an assistant message toolbar on hover, or **Sponsor the Development** during onboarding, to open the configured Polar checkout in your browser. Sponsorship is optional and does not change app access. OpenRouter usage remains subject to your provider's charges.

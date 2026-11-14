@@ -382,8 +382,8 @@ async function handleLaunchAtLoginToggle() {
     } else {
       showNotification(
         result.enabled
-          ? 'PromptCatcher will launch at sign-in.'
-          : 'PromptCatcher will no longer launch at sign-in.',
+          ? 'ActionSight will launch at sign-in.'
+          : 'ActionSight will no longer launch at sign-in.',
         'info'
       );
     }

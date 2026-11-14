@@ -1,7 +1,7 @@
 const { shell } = require('electron');
 
 const TRUSTED_PROTOCOLS = new Set(['http:', 'https:']);
-const INTERNAL_NAVIGATION_FLAG = '__promptCatcherAllowInternalNavigation';
+const INTERNAL_NAVIGATION_FLAG = '__actionSightAllowInternalNavigation';
 
 /**
  * Normalize and validate a URL for external browser handling.
@@ -65,9 +65,9 @@ function allowsInternalNavigation(webContents) {
 function attachExternalNavigationGuards(webContents) {
   if (!webContents) return;
   if (typeof webContents.setWindowOpenHandler !== 'function') return;
-  if (webContents.__promptCatcherExternalNavGuardAttached) return;
+  if (webContents.__actionSightExternalNavGuardAttached) return;
 
-  webContents.__promptCatcherExternalNavGuardAttached = true;
+  webContents.__actionSightExternalNavGuardAttached = true;
 
   webContents.setWindowOpenHandler(({ url }) => {
     if (allowsInternalNavigation(webContents)) {

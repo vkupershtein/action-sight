@@ -58,7 +58,7 @@ function writeHtmlResponse(response, statusCode, title, message) {
   <body style="font-family:Segoe UI,Arial,sans-serif;padding:24px;background:#111;color:#f1f1f1;">
     <h2 style="margin:0 0 10px 0;">${title}</h2>
     <p style="margin:0;color:#d0d0d0;">${message}</p>
-    <p style="margin-top:14px;color:#a0a0a0;">You can close this tab and return to PromptCatcher.</p>
+    <p style="margin-top:14px;color:#a0a0a0;">You can close this tab and return to ActionSight.</p>
   </body>
 </html>`);
 }
@@ -212,7 +212,7 @@ function startOpenRouterOAuthFlow({ timeoutMs = DEFAULT_TIMEOUT_MS, scope = DEFA
 
     server = http.createServer((request, response) => {
       if (!callbackUrl) {
-        writeHtmlResponse(response, 503, 'PromptCatcher', 'OAuth callback is not ready yet.');
+        writeHtmlResponse(response, 503, 'ActionSight', 'OAuth callback is not ready yet.');
         return;
       }
 
@@ -250,7 +250,7 @@ function startOpenRouterOAuthFlow({ timeoutMs = DEFAULT_TIMEOUT_MS, scope = DEFA
         return;
       }
 
-      writeHtmlResponse(response, 200, 'Authentication complete', 'Returning to PromptCatcher...');
+      writeHtmlResponse(response, 200, 'Authentication complete', 'Returning to ActionSight...');
       void (async () => {
         try {
           const apiKey = await exchangeCodeForKey({

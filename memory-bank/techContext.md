@@ -1,4 +1,4 @@
-# Technical Context: PromptCatcher
+# Technical Context: ActionSight
 
 ## Technology Stack
 - **Desktop Runtime**: Electron 28

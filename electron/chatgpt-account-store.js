@@ -48,6 +48,12 @@ class ChatGptAccountStore {
     }
   }
 
+  /** Clear unreadable encrypted account state so a fresh sign-in can proceed. */
+  reset() {
+    this.db.setSetting(ACCOUNTS_KEY, '');
+    this.clearLegacyRecords();
+  }
+
   /** Read the selected registration without returning secrets to the renderer. */
   active() {
     const state = this.load();

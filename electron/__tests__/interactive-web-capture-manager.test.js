@@ -99,7 +99,7 @@ test('InteractiveWebCaptureManager opens one visible window with persistent part
   // Verify partition and visible options
   assert.equal(MockBrowserWindow.lastOptions.webPreferences.partition, 'persist:web-fetch-interactive');
   const win = MockBrowserWindow.instances[0];
-  assert.equal(win.webContents.__promptCatcherAllowInternalNavigation, true);
+  assert.equal(win.webContents.__actionSightAllowInternalNavigation, true);
   assert.equal(win.visible, true);
   assert.equal(win.focused, true);
 

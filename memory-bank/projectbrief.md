@@ -1,10 +1,10 @@
-# Project Brief: PromptCatcher
+# Project Brief: ActionSight
 
 ## Overview
-PromptCatcher is a Windows and macOS desktop application built with Electron. It lets users apply reusable prompt templates (actions) or start open-ended AI chats, process selected text from any application, capture voice/screenshot inputs, and stream responses from LLM providers via OpenRouter. The result can replace the original text or be continued in the main review workspace.
+ActionSight is a Windows and macOS desktop application built with Electron. It lets users apply reusable prompt templates (actions) or start open-ended AI chats, process selected text from any application, capture voice/screenshot inputs, and stream responses from LLM providers via OpenRouter. The result can replace the original text or be continued in the main review workspace.
 
 ## Core Concept
-PromptCatcher acts as a fast bridge between a user's current workflow and LLMs:
+ActionSight acts as a fast bridge between a user's current workflow and LLMs:
 - Select text in any application or speak a prompt using integrated voice transcription.
 - Press a global hotkey.
 - Apply a prompt action (or run a pinned default action / built-in Chat action).

@@ -463,7 +463,7 @@ class GoogleDriveSyncProvider {
         }
 
         response.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
-        response.end('PromptCatcher is connected to Google Drive. You can close this tab.');
+        response.end('ActionSight is connected to Google Drive. You can close this tab.');
 
         void this.exchangeAuthorizationCode({
           code: authCode,
@@ -630,7 +630,7 @@ class GoogleDriveSyncProvider {
    */
   async writeJsonFile(fileName, data, accessToken) {
     const existing = await this.findDriveFile(fileName, accessToken);
-    const boundary = `promptcatcher-${crypto.randomBytes(8).toString('hex')}`;
+    const boundary = `actionsight-${crypto.randomBytes(8).toString('hex')}`;
     const metadata = existing?.id
       ? { name: fileName }
       : { name: fileName, parents: ['appDataFolder'] };

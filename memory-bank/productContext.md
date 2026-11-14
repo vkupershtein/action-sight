@@ -1,4 +1,4 @@
-# Product Context: PromptCatcher
+# Product Context: ActionSight
 
 ## Why This Project Exists
 Users often need to improve, rewrite, translate, analyze, or process text while working in other apps. The traditional workflow is slow and disruptive:
@@ -9,7 +9,7 @@ Users often need to improve, rewrite, translate, analyze, or process text while 
 5. Copy the output.
 6. Switch back to the original application and paste.
 
-PromptCatcher removes this friction with a global hotkey, an embedded modal workspace, and instant action templates so users can query LLMs, transcribe voice, inspect web pages, and replace selected text without leaving their active application.
+ActionSight removes this friction with a global hotkey, an embedded modal workspace, and instant action templates so users can query LLMs, transcribe voice, inspect web pages, and replace selected text without leaving their active application.
 
 ## Current Approach
 - Direct API streaming via OpenRouter and Vercel AI SDK (no browser automation latency).
@@ -30,7 +30,7 @@ PromptCatcher removes this friction with a global hotkey, an embedded modal work
 ## How It Works
 
 ### Setup & Onboarding Phase
-1. Launch PromptCatcher to enter the 4-step Setup Wizard.
+1. Launch ActionSight to enter the 4-step Setup Wizard.
 2. Connect OpenRouter API key (or validate inline connection).
 3. Optionally configure 1-click Google Drive cloud sync.
 4. Explore key app capabilities or launch the 8-step interactive Guided UI Tour (revisitable anytime via Settings).

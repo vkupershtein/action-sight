@@ -1,5 +1,5 @@
 const OPENAI_RESPONSES_URL = 'https://api.openai.com/v1/responses';
-const LOCAL_TOOL_NAMESPACE = 'promptcatcher';
+const LOCAL_TOOL_NAMESPACE = 'actionsight';
 const UNSUPPORTED_GENERATION_SETTINGS = [
   'temperature', 'maxOutputTokens', 'topP', 'topK', 'presencePenalty',
   'frequencyPenalty', 'seed', 'stopSequences'
@@ -163,7 +163,7 @@ function translateToolsToResponsesFormat(tools, enableNativeWebSearch = false) {
         });
       }
     }
-    if (localTools.length) result.push({ type: 'namespace', name: LOCAL_TOOL_NAMESPACE, description: 'Local tools provided by PromptCatcher.', tools: localTools });
+    if (localTools.length) result.push({ type: 'namespace', name: LOCAL_TOOL_NAMESPACE, description: 'Local tools provided by ActionSight.', tools: localTools });
   }
 
   return result.length > 0 ? result : undefined;
