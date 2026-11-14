@@ -87,8 +87,8 @@ function buildOpenRouterHttpErrorMessage(statusCode, rawBody) {
  */
 function buildProviderHeaders() {
   return {
-    'X-Title': 'PromptCatcher',
-    'HTTP-Referer': 'https://promptcatcher.local'
+    'X-Title': 'ActionSight',
+    'HTTP-Referer': 'https://actionsight.local'
   };
 }
 
@@ -1274,8 +1274,8 @@ async function transcribeAudio(apiKey, arrayBuffer, model = 'openai/whisper-1') 
       headers: {
         'Authorization': `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
-        'HTTP-Referer': 'https://promptcatcher.local',
-        'X-Title': 'PromptCatcher'
+        'HTTP-Referer': 'https://actionsight.local',
+        'X-Title': 'ActionSight'
       },
       body: JSON.stringify({
         model: modelToUse,

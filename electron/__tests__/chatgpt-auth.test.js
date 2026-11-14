@@ -107,7 +107,7 @@ test('buildAuthorizationUrl contains required parameters', () => {
   assert.equal(url.searchParams.get('nonce'), 'test-nonce');
   assert.equal(url.searchParams.get('ext_agent_host_id'), hostId);
   assert.match(url.searchParams.get('ext_agent_host_id'), /^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
-  assert.equal(url.searchParams.get('agent_name_hint'), 'PromptCatcher');
+  assert.equal(url.searchParams.get('agent_name_hint'), 'ActionSight');
 });
 
 test('validateIdToken passes valid token and rejects mismatched nonce or expired token', () => {

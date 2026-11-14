@@ -101,7 +101,7 @@ test('translateToolsToResponsesFormat includes function tools and native web sea
   assert.equal(translated.length, 2);
   assert.equal(translated[0].type, 'web_search');
   assert.equal(translated[1].type, 'namespace');
-  assert.equal(translated[1].name, 'promptcatcher');
+  assert.equal(translated[1].name, 'actionsight');
   assert.equal(translated[1].tools[0].type, 'function');
   assert.equal(translated[1].tools[0].name, 'get_weather');
 });
@@ -406,10 +406,10 @@ test('ChatGPT Web Access namespaces local tools and resumes with their results',
     if (invalidTool) return new Response(JSON.stringify({ detail: `Unsupported tool type: ${invalidTool.type}` }), { status: 400 });
     assert.equal(body.tools[0].type, 'web_search');
     const namespace = body.tools.find((item) => item.type === 'namespace');
-    assert.equal(namespace.name, 'promptcatcher');
+    assert.equal(namespace.name, 'actionsight');
     assert.equal(namespace.tools[0].parameters.properties.url.type, 'string');
     if (requests.length === 1) {
-      const item = { type: 'function_call', id: 'item-fetch', call_id: 'call-fetch', namespace: 'promptcatcher', name: 'fetch_web_page', arguments: '{"url":"https://example.com"}' };
+      const item = { type: 'function_call', id: 'item-fetch', call_id: 'call-fetch', namespace: 'actionsight', name: 'fetch_web_page', arguments: '{"url":"https://example.com"}' };
       return sseResponse([
         { type: 'response.output_item.added', item: { ...item, arguments: '' } },
         { type: 'response.function_call_arguments.delta', item_id: 'item-fetch', delta: item.arguments },
@@ -420,7 +420,7 @@ test('ChatGPT Web Access namespaces local tools and resumes with their results',
     }
     assert.equal(requests.length, 2);
     const call = body.input.find((item) => item.type === 'function_call');
-    assert.equal(call.namespace, 'promptcatcher');
+    assert.equal(call.namespace, 'actionsight');
     assert.equal(call.name, 'fetch_web_page');
     const output = body.input.find((item) => item.type === 'function_call_output');
     assert.equal(output.call_id, 'call-fetch');

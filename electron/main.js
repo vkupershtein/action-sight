@@ -8,6 +8,7 @@ const fs = require('fs');
 const { randomUUID } = require('crypto');
 const log = require('electron-log');
 const Database = require('./database');
+const { migrateLegacyUserDataDatabase } = require('./user-data-migration');
 const { AppDataTransferService } = require('./app-data-transfer');
 const HistorySearchService = require('./history-search');
 const ClipboardManager = require('./clipboard');
@@ -627,12 +628,12 @@ function parseAppDataScope(payload = {}) {
 function buildDefaultSyncFilename(scope) {
   const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
   if (scope.includeTemplates && scope.includeHistory) {
-    return `promptcatcher-data-${timestamp}${APP_SYNC_FILE_SUFFIX}`;
+    return `actionsight-data-${timestamp}${APP_SYNC_FILE_SUFFIX}`;
   }
   if (scope.includeTemplates) {
-    return `promptcatcher-templates-${timestamp}${APP_SYNC_FILE_SUFFIX}`;
+    return `actionsight-templates-${timestamp}${APP_SYNC_FILE_SUFFIX}`;
   }
-  return `promptcatcher-history-${timestamp}${APP_SYNC_FILE_SUFFIX}`;
+  return `actionsight-history-${timestamp}${APP_SYNC_FILE_SUFFIX}`;
 }
 
 /**
@@ -1145,7 +1146,7 @@ function createWindow(options = {}) {
         if (!shown && tray && typeof tray.displayBalloon === 'function') {
           const hotkeyForTip = db?.getSetting('global_hotkey') || 'CommandOrControl+Space';
           tray.displayBalloon({
-            title: 'PromptCatcher is running in the tray',
+            title: 'ActionSight is running in the tray',
             content: `Use ${hotkeyForTip.replace('CommandOrControl', 'Ctrl')} to open the template selector. Right-click the tray icon to quit.`,
           });
           db?.setSetting(SETTINGS_KEYS.TRAY_TIP_SHOWN, 'true');
@@ -1277,7 +1278,7 @@ function createTray() {
   
   const contextMenu = Menu.buildFromTemplate([
     { 
-      label: 'Show PromptCatcher', 
+      label: 'Show ActionSight', 
       click: () => {
         showMainWindow();
       }
@@ -1292,7 +1293,7 @@ function createTray() {
     }
   ]);
   
-  tray.setToolTip('PromptCatcher - AI Text Assistant');
+  tray.setToolTip('ActionSight - AI Text Assistant');
   tray.setContextMenu(contextMenu);
   
   // Double-click to show main window
@@ -1318,7 +1319,15 @@ function validateTemplateHotkeyForSave(template, templateId = null) {
   });
 }
 
-app.setAppUserModelId("com.squirrel.PromptCatcher.PromptCatcher");
+app.setAppUserModelId("com.squirrel.ActionSight.ActionSight");
+
+if (typeof migrateLegacyUserDataDatabase === 'function') {
+  migrateLegacyUserDataDatabase({
+    userDataPath: app.getPath('userData'),
+    appDataPath: app.getPath('appData'),
+    logger: log
+  });
+}
 
 if (gotSingleInstanceLock) {
   app.on('second-instance', () => {
@@ -1532,10 +1541,10 @@ ipcMain.handle('pick-export-file', async (_event, payload) => {
 
     const defaultPath = path.join(app.getPath('documents'), buildDefaultSyncFilename(scope));
     const result = await dialog.showSaveDialog(mainWindow || undefined, {
-      title: 'Export PromptCatcher Data',
+      title: 'Export ActionSight Data',
       defaultPath,
       filters: [
-        { name: 'PromptCatcher Sync Files', extensions: ['json'] }
+        { name: 'ActionSight Sync Files', extensions: ['json'] }
       ]
     });
 
@@ -1560,10 +1569,10 @@ ipcMain.handle('pick-export-file', async (_event, payload) => {
 ipcMain.handle('pick-import-file', async () => {
   try {
     const result = await dialog.showOpenDialog(mainWindow || undefined, {
-      title: 'Import PromptCatcher Data',
+      title: 'Import ActionSight Data',
       properties: ['openFile'],
       filters: [
-        { name: 'PromptCatcher Sync Files', extensions: ['json'] }
+        { name: 'ActionSight Sync Files', extensions: ['json'] }
       ]
     });
 
@@ -1985,8 +1994,8 @@ ipcMain.handle('check-accessibility-permission', async () => {
       const result = await dialog.showMessageBox({
         type: 'info',
         title: 'Accessibility Permission Required',
-        message: 'PromptCatcher requires Accessibility permissions to capture text and paste responses in other applications.',
-        detail: 'Click "Open Settings" to enable it, toggle the switch for PromptCatcher, and restart the application.',
+        message: 'ActionSight requires Accessibility permissions to capture text and paste responses in other applications.',
+        detail: 'Click "Open Settings" to enable it, toggle the switch for ActionSight, and restart the application.',
         buttons: ['Open Settings', 'Later'],
         defaultId: 0,
         cancelId: 1

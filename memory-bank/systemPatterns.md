@@ -1,7 +1,7 @@
-# System Patterns: PromptCatcher
+# System Patterns: ActionSight
 
 ## Architecture Overview
-PromptCatcher uses a standard Electron separation between main (Node.js/native) and renderer (Web UI) processes, communicating via preload IPC.
+ActionSight uses a standard Electron separation between main (Node.js/native) and renderer (Web UI) processes, communicating via preload IPC.
 
 ```
 +-----------------------------------+

@@ -7,7 +7,7 @@ const {
 
 const OPENAI_AUTHORIZE_URL = `${OPENAI_AUTH_BASE}/api/accounts/authorize`;
 const DEFAULT_SCOPES = 'openid profile email offline_access resource.invoke chatgpt.tokens.use.direct';
-const AGENT_NAME_HINT = 'PromptCatcher';
+const AGENT_NAME_HINT = 'ActionSight';
 const DEFAULT_TIMEOUT_MS = 180000;
 const client = new ChatGptAuthClient();
 
@@ -56,7 +56,7 @@ function sendLoopbackHtml(response, statusCode, title, message) {
   });
   response.end(`<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title></head>
 <body style="font-family:system-ui;padding:40px;background:#1e202c;color:#f0f2f5"><h2>${escapeHtml(title)}</h2>
-<p>${escapeHtml(message)}</p><p>You can close this tab and return to PromptCatcher.</p></body></html>`);
+<p>${escapeHtml(message)}</p><p>You can close this tab and return to ActionSight.</p></body></html>`);
 }
 
 /** Receive one callback, retaining its response until session validation has completed. */

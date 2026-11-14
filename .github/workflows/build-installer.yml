@@ -37,7 +37,7 @@ jobs:
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4
         with:
-          name: promptcatcher-installer-${{ github.ref_name || github.run_number }}
+          name: actionsight-installer-${{ github.ref_name || github.run_number }}
           path: out/make/**
           if-no-files-found: error
           retention-days: 14

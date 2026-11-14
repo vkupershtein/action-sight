@@ -295,7 +295,7 @@ test('createWebPageExtractor extracts page successfully and classifies it as suc
   assert.equal(result.status, 'success');
   assert.equal(result.blockedReason, null);
   assert.equal(result.finalUrl, 'https://example.com/rendered');
-  assert.equal(browserWindowStub.lastInstance.webContents.__promptCatcherAllowInternalNavigation, true);
+  assert.equal(browserWindowStub.lastInstance.webContents.__actionSightAllowInternalNavigation, true);
   assert.match(result.markdown, /# Rendered Title/);
 });
 

@@ -31,7 +31,7 @@ module.exports = {
       identity: '-'
     },
     extendInfo: {
-      NSAppleEventsUsageDescription: 'PromptCatcher needs access to System Events to simulate Copy and Paste keystroke shortcuts in your active application.'
+      NSAppleEventsUsageDescription: 'ActionSight needs access to System Events to simulate Copy and Paste keystroke shortcuts in your active application.'
     },
     icon: process.platform === 'win32'
       ? path.join(process.cwd(), 'assets', 'icon.ico')
@@ -58,7 +58,7 @@ module.exports = {
       config: {
         authors: 'Vladimir Kupershtein',
         description: 'A desktop application that allows you to apply pre-created prompt templates to selected text from any application and get responses from web chatbots',
-        name: 'PromptCatcher',
+        name: 'ActionSight',
         setupIcon: path.join(process.cwd(), 'assets', 'icon.ico')
       }
     },
