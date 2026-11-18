@@ -1,5 +1,19 @@
 # Renderer Interface: Phase 5 Follow-up
 
+## Header, Footer and Flat Dropdowns (November 18, 2026)
+
+- First implementation pass from [design-discrepancy-review.md](design-discrepancy-review.md), covering header/footer, dropdowns and shadows. Windows title bar is 31px, workspace header and sidebar tabs share 46px, footer is 22px. Light chrome/footer use `#E1E6F1`; dark use `#242638`. Redundant horizontal chrome/header/footer borders are removed. Native macOS framing remains unchanged.
+- Title-bar ActionSight text is 13px regular, workspace title/hotkey 16px, footer counts 12px medium and version 10px. At compact widths the support action shows its heart with the existing accessible label/tooltip so counts and status controls do not collide.
+- Header model trigger stays 108x26px regardless of model label; ellipsis and a full-label tooltip preserve compact layout. Open grouped menus are 280px wide, viewport bounded and vertically scrollable to accommodate current discovered/provider names rather than copying Figma's short sample labels literally.
+- `parameter-dropdown.css` owns shared light/dark dropdown tokens for surfaces, neutral hover outlines, row dividers, text and narrow scrollbars. Main model/parameter menus, Quick Access, Settings provider picker and modal native-select triggers use them. Hover strokes are `#CBD5E9` to `#9FABC6` light and `#51587A` to `#647089` dark. Selected custom options use semibold text; hover and keyboard focus remain visible.
+- Original model chevrons downloaded from Figma are `assets/icons/{day,night}/ic_model-chevron.svg`, each naturally 11x6px. Header uses the correct theme export and reverses orientation on opening. Existing parameter and Quick Access icons retain their own assets.
+- Main model trigger/options are semantic buttons with listbox state; shared `setModelDropdownOpen` keeps visibility and `aria-expanded` synchronized. Arrow keys, Home/End, Enter/Space selection, Escape, outside click, persistence and focus return are supported. Model labels render with text nodes.
+- Removed shadows from composer (including focus), prompt preview, model/parameter menus, parameter flyout, attachment menu and Settings provider picker. Composer drag feedback uses an inset outline. Reasoning panel/modal shadows and the rest of the deferred design backlog are unchanged.
+- Focused hidden production-renderer review in `.artifacts/review-chrome-dropdowns.cjs` passes sizes, colors, borders, fixed width, local asset geometry, compact bounds, real pointer and keyboard selection/persistence, both themes, 700px/1440px and expanded/collapsed sidebars. Captures live in `.artifacts/chrome-dropdowns/`. macOS titlebar visibility was simulated on Windows; native macOS runtime was not exercised.
+- Existing Figma style checks, Quick Access checks and history/Settings model-wheel checks pass. Full suite passes 234/234; targeted ESLint and whitespace checks pass. Renderer checks use isolated sessions/mocked IPC, no user data or live provider calls. Windows Chromium startup requires escalation.
+
+The historical 38px shared header description below is superseded by this pass.
+
 ## Quick Access Model Catalog (October 28, 2026)
 
 - The provider menu still assumed `getModelOptionsWithCurrent()` returned flat `{id, label}` options after the shared helper changed to `{group, items}` groups. This produced blank options with an undefined model ID and unresolved pill labels. This contract mismatch predates the visual alignment changes.
