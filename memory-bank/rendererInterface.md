@@ -1,5 +1,13 @@
 # Renderer Interface: Phase 5 Follow-up
 
+## Original SVG restoration (November 18, 2026)
+
+Implemented the confirmed findings below. Parameters now loads the original day/night active and inactive exports, preserving all three outlined knobs, original fills and aspect ratio. Settings and Search load their original day/night exports directly. Theme switch loads the light/dark originals directly, correcting the light orientation; hover no longer scales or fades the mark and uses neutral control feedback. Local assets contain one theme-switch export per theme, so this does not claim verification of all four Figma hover variants.
+
+Microphone initial markup and dynamic state renderer now use original themed image assets: idle at 18x21px; hover/keyboard focus at the original 32px canvas; recording with day ic_mic_rec / night ic_mic-rec; transcription with day ic_send-message_thinking / night ic_send-m_thinking. Existing recording/processing classes, accessible labels, disabled state and spinner behavior remain. Shared renderThemeIcon handles theme changes without rewriting paths or fills. Files with matching artwork elsewhere remain unchanged.
+
+Verification: `.artifacts/verify-icon-fixes.cjs` passes original asset paths, image decoding, theme selection, Parameters active/disabled state, and microphone idle/real pointer hover/recording/transcription in both themes at 700px/1440px. Production captures in `.artifacts/icon-fixed-{theme}-{width}.png`; compact dark capture visually reviewed. 234/234 automated tests, targeted renderer ESLint and git diff --check pass. Isolated fixtures test renderer states without live microphone hardware, provider calls or user data.
+
 ## Workspace Spacing, Composer and Reasoning (November 18, 2026)
 
 Completed the F/H workspace pass in [design-discrepancy-review.md](design-discrepancy-review.md): larger spaced header hit areas, separate neutral outlined 74px input and external toolbar, 26px reasoning button with original 16px brain artwork, centered 194px panel and 16px track/32px thumb. Panel follows its button with an 8px gap, viewport clamping/flip and resize/growth updates. Keyboard slider controls preserve Default/Low/Medium/High; accessible labels/tooltips retain effort explanations. Composer resize observation disconnects with binder teardown. Changed solid colors use the recorded theme palettes; untouched palette exceptions remain in the audit.
