@@ -7,6 +7,10 @@
 
 ## Milestones Completed
 
+### Typography and General Hover States (November 18, 2026)
+- Completed G/D from [design-discrepancy-review.md](design-discrepancy-review.md) against fresh Figma component context and read-only fill inspection. Preserved existing Action/Chat sizes and helper roles; corrected muted Action/shortcut colors, reasoning/pagination/Settings roles, neutral hover/focus tokens and main sidebar/chat scrollbars.
+- Focused production renderer checks pass both themes, 700px/1440px, rail states, empty/populated chats, long labels, pinned/selected/disabled/focus feedback, actual painted scrollbar hover colors, wheel scrolling and 100%/125% zoom at Windows 125% display scale. Existing Figma, chrome/dropdown, Quick Access and history/Settings renderer checks pass. Unit suite was not rerun for CSS-only changes; native macOS remains unverified. See [rendererInterface.md](rendererInterface.md).
+
 ### Quick Access Grouped Model Dropdown (October 28, 2026)
 - Reproduced blank provider options in production Quick Access: its rendering/label code treated the shared grouped catalog as a flat array and never loaded discovered ChatGPT models. The mismatch existed before the Figma style corrections.
 - Render actual grouped options, share model labels and discovery with the main window, and refresh the Quick Access catalog when ChatGPT account status changes.

@@ -1,8 +1,8 @@
 # ActionSight design discrepancy review
 
-Updated November 18, 2026 after the header/footer, shadow and dropdown implementation pass. This document tracks completed work and the remaining design backlog. Original work-item letters and note numbers stay stable for cross-referencing.
+Updated November 18, 2026 after the typography and general hover/focus/scrollbar pass. This document tracks completed work and the remaining design backlog. Original work-item letters and note numbers stay stable for cross-referencing.
 
-Checked boxes mean implemented and verified in the first pass. Unchecked boxes are remaining work; partial sections contain both.
+Checked boxes mean implemented and verified. Unchecked boxes are remaining work; partial sections contain both.
 
 ## Implementation status
 
@@ -11,8 +11,8 @@ Checked boxes mean implemented and verified in the first pass. Unchecked boxes a
 | A. Header/footer | 1, 2, 8, 9 | Complete | Preserve during later layout changes. |
 | B. Shadows | 3 | Complete | Reasoning panel treatment belongs to H. |
 | C. Dropdowns | 4, 24 | Complete | Native select popup internals remain platform-rendered. |
-| G. Typography | 10, 22; overlaps 8 | Partial | Remaining sidebar, reasoning and Settings text roles. |
-| D. Hover/scrollbars | 5 | Partial | Non-dropdown controls and sidebar/chat scrollbars. |
+| G. Typography | 10, 22; overlaps 8 | Complete | Preserve text roles during component layout work. |
+| D. Hover/scrollbars | 5 | Complete | General states complete; dedicated component variants remain in E/H/I/J/K/L/M. |
 | F. Header tool spacing | 7 | Planned | Gaps and hit areas for New Chat/Parameters. |
 | H. Composer/reasoning | 11–15 | Partial | Composer layout, focus treatment, controls and reasoning panel. |
 | I. History search | 16, 17 | Planned | Glyph, transition and unboxed input. |
@@ -24,6 +24,10 @@ Checked boxes mean implemented and verified in the first pass. Unchecked boxes a
 | M. Settings modal | 23 | Partial | Full modal visual pass; dropdown work is complete. |
 
 The completed pass uses a fixed 108x26px main model trigger and viewport-bounded 280px grouped menus for real model names. Header/footer typography is complete. Shared dropdown tokens, neutral hover outlines, selected states and narrow scrollbars are implemented across the main window, Quick Access and Settings model picker; native-select triggers use the neutral palette.
+
+The second pass completes G/D: muted resting Action names and shortcuts, 13px reasoning/pagination/Settings-navigation text, 14px Settings entry text, neutral header/row/message controls and focus cues, and shared sidebar/chat scrollbars. Figma main scrollbar fills differ from mini dropdown scrollbars: light `#D4DCED` to `#CBD5E9`, dark `#58637B` to `#647089`, with a 14px track and nominal 8px thumb (3px transparent side insets). Existing 13px Action/Chat sizes and 9px chat metadata remain unchanged. Source cap-trimmed line boxes are implemented through existing flex centering, retaining the measured 19.5px Action line-height rather than copying Figma's 33.566px trimmed line-height into ordinary CSS text.
+
+Second-pass verification: focused production renderer review in `.artifacts/review-typography-hover.cjs`, captures in `.artifacts/typography-hover/`, both themes at 700px/1440px, expanded/collapsed rails, long labels, empty/populated chats, pinned/selected/disabled/focus states, real painted scrollbar hover colors and wheel scrolling. Checked 100%/125% Electron zoom on the Windows 125% display scale; device-pixel rounding affects nominal border widths. Existing Figma styles, chrome/dropdowns, Quick Access and history/Settings checks pass. Isolated fixtures use no real accounts or network requests; hidden keyboard checks use Chromium focus emulation. Native macOS was not exercised.
 
 Verification for that pass: 234/234 automated tests, targeted ESLint, existing Figma/Quick Access/history–Settings renderer checks, and focused production-renderer captures at 700px/1440px in both themes with expanded/collapsed sidebars. Captures are in `.artifacts/chrome-dropdowns/`; details are in [rendererInterface.md](rendererInterface.md). Checks use isolated sessions and mocked IPC. macOS titlebar visibility was simulated on Windows; native macOS was not exercised.
 
@@ -38,6 +42,7 @@ Verification for that pass: 234/234 automated tests, targeted ESLint, existing F
 
 ## Product constraints
 
+- The designer-approved palette boards are authoritative: light [1178:3095](https://www.figma.com/design/XC1Sb9U3FMHW7pXkehI7jj/My-Project?node-id=1178-3095) and dark [1178:3117](https://www.figma.com/design/XC1Sb9U3FMHW7pXkehI7jj/My-Project?node-id=1178-3117). Component-specific verification does not establish app-wide palette compliance. See the audit below before further color work.
 - Keep ActionSight naming and current real version. Do not restore PromptCatcher text or Figma's sample version.
 - Preserve New Chat and Action Parameters in the top workspace header, as previously agreed. Transfer visual treatment without moving them back to the prototype's right-hand panel.
 - Keep ChatGPT Plan, provider grouping/account controls, optional Project Support and guided setup. Do not restore licensing or remove newer features to copy older frames.
@@ -45,6 +50,15 @@ Verification for that pass: 234/234 automated tests, targeted ESLint, existing F
 - Use light and dark component variants. Do not copy light surface colors into dark mode.
 
 ## Work items in implementation order
+
+### Palette compliance audit (November 18, 2026)
+
+The user clarified that each theme must use its agreed palette board. A fresh read-only Figma inspection and renderer source audit confirms that the current app does **not** use only those colors. G/D completion describes scoped typography/general-state changes, not app-wide palette enforcement. This audit changed no application styles.
+
+- Light swatches: `#2F334B`, `#647089`, `#9FABC6`, `#FFFFFF`, `#D4DCED`, `#E1E6F1`, `#F1F3F9`, `#F7F8F9`, `#7F8FB3`, `#CBD5E9`, `#FFE6D5`, `#FF822E`, `#F86807`, `#53C657`, `#EB4C4C`.
+- Dark swatches: `#2F334B`, `#647089`, `#58637B`, `#272B3F`, `#242638`, `#51587A`, `#6B78C7`, `#394060`, `#353A50`, `#FFFFFF`, `#CBD5E9`, `#E1E6F1`, `#8993A9`, `#5D4849`, `#965C40`, `#F86807`, `#FF822E`, `#53C657`, `#EB4C4C`, `#FFE6D5`. Both groups also contain red annotation dots (`#FF2727`); these are separate from rectangular palette swatches.
+- Confirmed source exceptions include shared accent hover `#FF944D` in both themes; green/red state tokens `#22C55E` / `#EF4444` plus dark `--green` / `--red` overrides `#4ADE80` / `#F87171`; Settings chrome `#ECEEF2` light / `#1E2130` dark; many other modal borders/surfaces; Quick Access borders/text/surfaces; dropdown scrollbar hover `#B3C1DD` light and `#7F8FB3` dark (the latter belongs to the light palette only); light reasoning icon ring `#EDF0F7`.
+- Further normalization must cover main styles, modal styles, Quick Access, inline/injected styles and theme-specific assets. Resolve colors against the correct theme, not the union of both palettes. Treat translucent overlays, shadows, opacity, antialiasing and user content separately from solid UI color tokens; this source audit is sufficient to disprove exclusivity, not an exhaustive computed-color/asset inventory.
 
 A–C are complete. Remaining sections follow the revised sequence below; partial sections explicitly separate completed work from pending work.
 
@@ -72,22 +86,22 @@ A–C are complete. Remaining sections follow the revised sequence below; partia
 - [x] Reuse dropdown tokens across main model/parameter controls, Quick Access, Settings model picker and modal native-select triggers. Native popup internals remain platform-rendered.
 - [x] Preserve provider grouping/discovery and selection persistence; support main model menu arrows, Home/End, Enter/Space, Escape, outside dismissal and focus return.
 
-### G. Typography consistency — notes 10, 22; complements note 8 — PARTIAL
+### G. Typography consistency — notes 10, 22; complements note 8 — COMPLETE
 
 - [x] Retain Inter and verify the loaded local 100–900 weight range and existing form-control inheritance. Both current code and Figma specify 13px semibold Action names and 13px regular Chat titles; a font-family replacement or blanket scaling is not justified.
-- [ ] Compare remaining sidebar text color, line-height and apparent size under actual zoom/device scaling before changing already matching font sizes.
+- [x] Compare sidebar text color, line-height and apparent size under actual Windows 125% display scaling and 100%/125% Electron zoom; retain already matching Action/Chat sizes and flex-centered line boxes.
 - [x] Correct footer counts to 12px, workspace title to 16px and header model trigger to 14px. Dropdown text was aligned in C.
-- [ ] Correct remaining roles: reasoning pill 13px (H), Settings button 14px (L) and Settings navigation 13px (M). Verify helper/meta text separately; several reference labels intentionally remain 9–12px.
-- [ ] Match resting Action name color `#647089` in light mode and darker text on hover; current Action names inherit the darker primary sidebar color even at rest.
+- [x] Correct remaining roles: reasoning pill 13px semibold (H), Settings button 14px (L), Settings navigation 13px (M), and pagination 13px. Preserve 9px chat metadata and 12px shortcuts; shortcuts use `#9FABC6` light / `#8993A9` dark.
+- [x] Match resting Action name color `#647089` light / `#CBD5E9` dark and primary text on hover/focus. Chat title colors remain independent.
 
-### D. Neutral hover system and scrollbars — note 5 — PARTIAL
+### D. Neutral hover system and scrollbars — note 5 — COMPLETE
 
 - [x] Apply neutral dropdown hover strokes: light `#CBD5E9` to `#9FABC6`, dark `#51587A` to `#647089`; retain visible dropdown selection and keyboard focus.
 - [x] Match custom dropdown scrollbar palette, hover and narrow tracks.
-- [ ] Audit remaining neutral controls. The note's "C6 -> B3" is shorthand, not a complete color specification to apply globally.
-- [ ] Audit default, hover, open, selected, disabled and keyboard-focus states independently. Orange remains appropriate for selected/action states and brand buttons.
-- [ ] Match remaining scrollbar thumb palette, hover, width and track spacing in sidebar and chat. Current sidebar scrollbar is 5px; the reference has a 14px track with an approximately 8px thumb. Do not turn scrollbar hover orange.
-- [ ] Verify keyboard focus and selected/hover precedence on the remaining controls; dropdown behavior is already covered.
+- [x] Audit general neutral controls: header tools no longer scale or recolor orange on hover; row tools, context and message buttons share neutral text/fills. Footer status focus uses a neutral ring. Dedicated composer/search/tab/Settings-gear/theme variants remain in their named later phases.
+- [x] Audit default, hover, open, selected, disabled and keyboard-focus states independently. Preserve existing row hover versus selection precedence, pinned stars, active message actions, disabled header opacity and orange brand/operational states.
+- [x] Match sidebar/chat scrollbar palette, hover, width and track spacing using the source's 14px track with 3px side insets and approximately 8px thumb. Real pointer capture verifies the painted slate hover colors, with native wheel scrolling retained.
+- [x] Add explicit neutral keyboard-focus rings to remaining sidebar/context/message/reasoning controls and Settings navigation; selected hover states retain visible feedback. Dedicated component geometry/artwork remains deferred.
 
 ### F. Workspace tool spacing — note 7 — PLANNED
 
@@ -100,7 +114,7 @@ A–C are complete. Remaining sections follow the revised sequence below; partia
 - [ ] Match the empty input's 74px height, 10px radius, 14px placeholder text and 1px light outline: `#E1E6F1` resting, `#CBD5E9` focused. Apply the requested subtle darkening on hover. Replace the remaining orange focus border with the source's neutral treatment; shadows are already removed.
 - [ ] Put the tool row below the outlined input, as in the reference. Current markup places it inside the same card with an extra horizontal divider. Keep attachments and textarea growth functional and retain the review Replace action.
 - [ ] Match neutral button hover backgrounds and authentic icons rather than relying on orange recoloring and scale. The microphone reference is a 32px hit area with a rounded slate hover background; recording remains a distinct operational state.
-- [ ] Correct the reasoning pill to a 26px-high, 6px-radius control with 13px label, source default/hover/active fills. Current pill is outlined, fully rounded and uses 11px text.
+- [ ] Correct the reasoning pill to a 26px-high, 6px-radius control with source default/hover/active fills. G has corrected its label to 13px semibold; it remains outlined and fully rounded.
 - [ ] Compare visible brain artwork, not only its SVG box: current pill uses 16px around a 32-unit viewBox; reference visible pill artwork is approximately 15.5px. Use the original asset at its natural proportions; the slider thumb is a separate, larger brain treatment.
 - [ ] Change reasoning panel from current 240px width/12px corners to the reference 194x102px baseline, with centered level and model text, light `#F1F3F9` fill/10px corners and dark `#51587A` fill/6px corners. Adapt height if real dynamic model text requires wrapping; preserve model switching and explain Default accessibly.
 - [ ] Match the reference's approximately 16px slider track and larger thumb rather than the current 24px track. Retain four functional steps until a separate reasoning-level change is authorized.
@@ -127,7 +141,8 @@ A–C are complete. Remaining sections follow the revised sequence below; partia
 ### L. Settings entry icon — note 21 — PLANNED
 
 - [ ] Use original default/hover gear variants rather than a generic gear or color/scale-only approximation. Expanded reference gear is approximately 18.3px; collapsed rail uses a distinct 26px treatment.
-- [ ] Match label transition from muted to primary and 14px semibold type. Verify both hover transition and the expanded/collapsed transition because "on transition" is ambiguous.
+- [x] Set Settings label to 14px semibold through G.
+- [ ] Match label transition from muted to primary. Verify both hover transition and the expanded/collapsed transition because "on transition" is ambiguous.
 
 ### E. Theme switcher — note 6 — PLANNED
 
@@ -152,7 +167,7 @@ A–C are complete. Remaining sections follow the revised sequence below; partia
 ## Revised sequence and acceptance
 
 1. **Complete — foundation (A, B, C).** Header/footer, named shadow removal and dropdowns are implemented and verified. Avoid reopening this work unless a later change causes a regression.
-2. **Next — remaining typography and general states (G, D).** Establish the remaining text roles and non-dropdown hover/focus/scrollbar tokens before styling dependent components. Implement component-specific typography in H/L/M as those components are updated.
+2. **Complete — typography and general states (G, D).** Remaining text roles and general non-dropdown hover/focus/scrollbar tokens are implemented. Preserve them through the component-specific layout/artwork passes below.
 3. **Workspace — header spacing, composer and reasoning (F, H).** Resolve header-tool spacing, then composer geometry/tool placement and the reasoning panel's size, centering, slider and button anchoring.
 4. **Sidebar — search, selection and actions (I, J, K, L).** Group these changes so search motion, selected/hover states, row-tool spacing, tab hovers and Settings entry treatment can be reviewed together.
 5. **Theme and brand assets (E, N).** Match theme-switcher variants and verify motion timing. Review application-logo geometry; replace artwork only once the intended asset is identified. N must not block the other phases.
