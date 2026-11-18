@@ -2509,6 +2509,7 @@ export class MainWindowController {
       positionAttachOptionsPopover: () => this.positionAttachOptionsPopover(),
       renderComposerSendButton: () => this.renderComposerSendButton(),
       renderReviewReplaceBar: () => this.renderReviewReplaceBar(),
+      renderReasoningEffort: () => this.renderReasoningEffort(),
       toggleReasoningPopover: () => this.toggleReasoningPopover(),
       closeReasoningPopover: () => this.closeReasoningPopover(),
       toggleReasoningModelDropdown: () => this.toggleReasoningModelDropdown(),

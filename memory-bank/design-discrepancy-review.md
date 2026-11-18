@@ -13,8 +13,8 @@ Checked boxes mean implemented and verified. Unchecked boxes are remaining work;
 | C. Dropdowns | 4, 24 | Complete | Native select popup internals remain platform-rendered. |
 | G. Typography | 10, 22; overlaps 8 | Complete | Preserve text roles during component layout work. |
 | D. Hover/scrollbars | 5 | Complete | General states complete; dedicated component variants remain in E/H/I/J/K/L/M. |
-| F. Header tool spacing | 7 | Planned | Gaps and hit areas for New Chat/Parameters. |
-| H. Composer/reasoning | 11–15 | Partial | Composer layout, focus treatment, controls and reasoning panel. |
+| F. Header tool spacing | 7 | Complete | 30px hit areas, 6px group gap and 4px title inset. |
+| H. Composer/reasoning | 11–15 | Complete | Workspace layout and controls verified; four effort levels preserved. |
 | I. History search | 16, 17 | Planned | Glyph, transition and unboxed input. |
 | J. Sidebar selection/tools | 18, 19 | Planned | Orange selection and tool spacing. |
 | K. New Action/Library | 20 | Planned | Correct hover variants. |
@@ -103,22 +103,22 @@ A–C are complete. Remaining sections follow the revised sequence below; partia
 - [x] Match sidebar/chat scrollbar palette, hover, width and track spacing using the source's 14px track with 3px side insets and approximately 8px thumb. Real pointer capture verifies the painted slate hover colors, with native wheel scrolling retained.
 - [x] Add explicit neutral keyboard-focus rings to remaining sidebar/context/message/reasoning controls and Settings navigation; selected hover states retain visible feedback. Dedicated component geometry/artwork remains deferred.
 
-### F. Workspace tool spacing — note 7 — PLANNED
+### F. Workspace tool spacing — note 7 — COMPLETE
 
-- [ ] Increase space around New Chat and Action Parameters and between their group and the active title. Keep them in the header.
-- [ ] Fit their original icon proportions inside stable hit areas. Determine the final gap from a rendered compact/wide comparison because the prototype places these tools elsewhere and cannot supply a literal header gap.
+- [x] Increase space around New Chat and Action Parameters and between their group and the active title. Keep them in the header.
+- [x] Fit their original icon proportions inside stable hit areas. Determine the final gap from a rendered compact/wide comparison because the prototype places these tools elsewhere and cannot supply a literal header gap.
 
-### H. Composer and reasoning controls — notes 11, 12, 13, 14, 15 — PARTIAL
+### H. Composer and reasoning controls — notes 11, 12, 13, 14, 15 — COMPLETE
 
 - [x] Remove composer resting/focus shadows and flatten the reasoning model dropdown through B/C. The reasoning panel itself is still pending.
-- [ ] Match the empty input's 74px height, 10px radius, 14px placeholder text and 1px light outline: `#E1E6F1` resting, `#CBD5E9` focused. Apply the requested subtle darkening on hover. Replace the remaining orange focus border with the source's neutral treatment; shadows are already removed.
-- [ ] Put the tool row below the outlined input, as in the reference. Current markup places it inside the same card with an extra horizontal divider. Keep attachments and textarea growth functional and retain the review Replace action.
-- [ ] Match neutral button hover backgrounds and authentic icons rather than relying on orange recoloring and scale. The microphone reference is a 32px hit area with a rounded slate hover background; recording remains a distinct operational state.
-- [ ] Correct the reasoning pill to a 26px-high, 6px-radius control with source default/hover/active fills. G has corrected its label to 13px semibold; it remains outlined and fully rounded.
-- [ ] Compare visible brain artwork, not only its SVG box: current pill uses 16px around a 32-unit viewBox; reference visible pill artwork is approximately 15.5px. Use the original asset at its natural proportions; the slider thumb is a separate, larger brain treatment.
-- [ ] Change reasoning panel from current 240px width/12px corners to the reference 194x102px baseline, with centered level and model text, light `#F1F3F9` fill/10px corners and dark `#51587A` fill/6px corners. Adapt height if real dynamic model text requires wrapping; preserve model switching and explain Default accessibly.
-- [ ] Match the reference's approximately 16px slider track and larger thumb rather than the current 24px track. Retain four functional steps until a separate reasoning-level change is authorized.
-- [ ] Anchor the panel to the reasoning button with a proposed 6–8px gap and viewport clamping. Current CSS anchors above the entire composer (`bottom: calc(100% + 8px); left: 12px`), causing the excessive distance. Flip only if the available space requires it and update on resizing/input growth.
+- [x] Match the empty input's 74px height, 10px radius, 14px placeholder text and 1px light outline: `#E1E6F1` resting, `#CBD5E9` focused. Apply the requested subtle darkening on hover. Replace the remaining orange focus border with the source's neutral treatment; shadows are already removed.
+- [x] Put the tool row below the outlined input, as in the reference. Current markup places it inside the same card with an extra horizontal divider. Keep attachments and textarea growth functional and retain the review Replace action.
+- [x] Match neutral button hover backgrounds and authentic icons rather than relying on orange recoloring and scale. The microphone reference is a 32px hit area with a rounded slate hover background; recording remains a distinct operational state.
+- [x] Correct the reasoning pill to a 26px-high, 6px-radius control with source default/hover/active fills. G has corrected its label to 13px semibold; it remains outlined and fully rounded.
+- [x] Compare visible brain artwork, not only its SVG box: current pill uses 16px around a 32-unit viewBox; reference visible pill artwork is approximately 15.5px. Use the original asset at its natural proportions; the slider thumb is a separate, larger brain treatment.
+- [x] Change reasoning panel from current 240px width/12px corners to the reference 194x102px baseline, with centered level and model text, light `#F1F3F9` fill/10px corners and dark `#51587A` fill/6px corners. Adapt height if real dynamic model text requires wrapping; preserve model switching and explain Default accessibly.
+- [x] Match the reference's approximately 16px slider track and larger thumb rather than the current 24px track. Retain four functional steps until a separate reasoning-level change is authorized.
+- [x] Anchor the panel to the reasoning button with a proposed 6–8px gap and viewport clamping. Current CSS anchors above the entire composer (`bottom: calc(100% + 8px); left: 12px`), causing the excessive distance. Flip only if the available space requires it and update on resizing/input growth.
 
 ### I. History search — notes 16, 17 — PLANNED
 
@@ -185,3 +185,11 @@ For workspace/sidebar changes, additionally exercise empty/populated chats, atta
 - "Main icon" still needs an unambiguous asset reference before artwork replacement.
 - The model-width decision is resolved for this pass: 108px trigger, 280px grouped menu, both verified at compact/wide sizes.
 - Native select popup internals remain OS-rendered; native macOS runtime appearance has not been verified.
+
+## Workspace implementation (November 18, 2026)
+
+F/H workspace pass: header controls use 30px hit areas, 6px group gap and an extra 4px title inset. The input is a separate 74px minimum-height card with a 10px radius, neutral theme outlines and a toolbar below it. Empty attachments no longer reserve space; populated attachments and textarea growth expand the input. Neutral microphone/send/tool hover feedback preserves recording, stop, Web Access and Replace states. Pill uses original 16px brain exports, 26px height and 6px corners. Panel has a 194x102px baseline, centered text, theme fill/radius, a 16px track and 32px thumb. Default explanation remains available through accessible labels/tooltips. Four levels and model switching remain unchanged. Fixed positioning anchors the panel 8px above its button, clamps viewport bounds and flips below when needed; composer ResizeObserver and window resize update it. Slider supports arrows/Home/End and reports its value accessibly.
+
+Verification: 234/234 automated tests, targeted ESLint, existing chrome/dropdown checks and `.artifacts/review-composer.cjs` pass. Focused checks exercise actual composer listeners, both themes at 700px/1440px, both rail states, separate toolbar, empty height, attachment/input growth, panel bounds and keyboard Default/High selection. Captures in `.artifacts/composer-review/`; dark compact capture visually inspected. Fixtures use isolated IPC without real accounts or inference. Native macOS, live microphone/capture and provider calls were not exercised. Changed solid workspace colors use the theme-specific palette; this pass does not establish global palette compliance. The earlier audit remains applicable to untouched surfaces.
+
+Workspace refinement: per user feedback, header gaps are now 6px between tool hit areas and 4px extra before the title. Reasoning effort selection uses neutral label and slider fill colors at every level, including Default. This supersedes the historical orange non-default effort treatment.
