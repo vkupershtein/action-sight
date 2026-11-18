@@ -417,7 +417,8 @@ body:not(.platform-win32) .custom-titlebar {
 .sidebar-collapse-toggle {
   position: absolute;
   right: 0;
-  bottom: 4px;
+  top: 50%;
+  transform: translateY(-50%);
   width: 18px;
   height: 30px;
   background: transparent;
@@ -999,7 +1000,7 @@ body:not(.platform-win32) .custom-titlebar {
 .active-chat-header {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   min-width: 0;
   overflow: hidden;
   user-select: none;
@@ -1451,16 +1452,8 @@ body:not(.platform-win32) .custom-titlebar {
 }
 
 /* Header Action Tools & Icon Buttons */
-.header-action-tools {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-right: 4px;
-  flex-shrink: 0;
-}
-
 .header-icon-btn {
-  width: 30px;
+  width: 28px;
   height: 30px;
   background: transparent !important;
   border: none !important;
@@ -2482,8 +2475,8 @@ body:not(.platform-win32) .custom-titlebar {
   --reasoning-track-bg: #D4DCED;
 }
 :root[data-theme="dark"] {
-  --composer-border: #51587A;
-  --composer-focus-border: #647089;
+  --composer-border: transparent;
+  --composer-focus-border: #51587A;
   --reasoning-pill-bg: #353A50;
   --reasoning-panel-bg: #51587A;
   --reasoning-panel-radius: 6px;
