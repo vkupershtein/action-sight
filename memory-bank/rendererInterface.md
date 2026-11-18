@@ -1,5 +1,11 @@
 # Renderer Interface: Phase 5 Follow-up
 
+## Workspace Spacing, Composer and Reasoning (November 18, 2026)
+
+Completed the F/H workspace pass in [design-discrepancy-review.md](design-discrepancy-review.md): larger spaced header hit areas, separate neutral outlined 74px input and external toolbar, 26px reasoning button with original 16px brain artwork, centered 194px panel and 16px track/32px thumb. Panel follows its button with an 8px gap, viewport clamping/flip and resize/growth updates. Keyboard slider controls preserve Default/Low/Medium/High; accessible labels/tooltips retain effort explanations. Composer resize observation disconnects with binder teardown. Changed solid colors use the recorded theme palettes; untouched palette exceptions remain in the audit.
+
+234/234 tests, targeted ESLint, chrome/dropdown regression and focused production composer review pass. Both themes at 700px/1440px and both rail states checked, including empty height, external toolbar, attachment/input growth, panel bounds and keyboard effort changes. Captures: `.artifacts/composer-review/`. Isolated fixtures; native macOS, live voice/capture and provider inference remain unverified.
+
 ## Typography and General Hover States (November 18, 2026)
 
 - Second implementation pass from [design-discrepancy-review.md](design-discrepancy-review.md), completing G/D. Fresh Figma context/screenshots: light/dark Action rows `1092:339` / `1211:1652`, main scrollbars `1092:206` / `1178:6821`, pagination `1137:998`, Settings entry `953:131` and reasoning button `1162:542`. Read-only Plugin API inspection confirms exact main scrollbar fills, which differ from the mini dropdown palette.

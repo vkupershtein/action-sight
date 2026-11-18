@@ -472,6 +472,7 @@ export class MainWindowRenderer {
     }
     if (pillBtn) {
       pillBtn.title = `Reasoning Effort: ${title}`;
+      pillBtn.setAttribute('aria-expanded', String(viewModel?.visible ?? !popover?.classList.contains('hidden')));
     }
 
     if (titleEl) titleEl.textContent = title;
@@ -491,7 +492,12 @@ export class MainWindowRenderer {
     }
 
     const fillWidths = ['0%', '33.3%', '66.6%', '100%'];
-    const thumbLefts = ['1px', 'calc(33.3% - 11px)', 'calc(66.6% - 11px)', 'calc(100% - 23px)'];
+    const thumbLefts = ['0px', 'calc(33.333% - 10.667px)', 'calc(66.667% - 21.333px)', 'calc(100% - 32px)'];
+    const track = this.documentRef.getElementById('reasoningTrack');
+    track?.setAttribute('aria-valuenow', String(levelIndex));
+    track?.setAttribute('aria-valuetext', label);
+    if (track) track.title = subtitle;
+    if (popover) popover.setAttribute('aria-label', `${title}: ${subtitle}`);
 
     if (fillEl) fillEl.style.width = fillWidths[levelIndex];
     if (thumbEl) thumbEl.style.left = thumbLefts[levelIndex];
@@ -499,6 +505,21 @@ export class MainWindowRenderer {
     if (popover && typeof viewModel?.visible === 'boolean') {
       popover.classList.toggle('hidden', !viewModel.visible);
     }
+    this.positionReasoningPopover();
+  }
+
+  /** Keep the reasoning panel beside its trigger and inside the viewport. */
+  positionReasoningPopover() {
+    const panel = this.documentRef.getElementById('reasoningEffortPopover');
+    const trigger = this.documentRef.getElementById('reasoningEffortPillBtn');
+    if (!panel || !trigger || panel.classList.contains('hidden')) return;
+    const rect = trigger.getBoundingClientRect();
+    const view = this.documentRef.defaultView;
+    const left = Math.max(8, Math.min(rect.left, view.innerWidth - panel.offsetWidth - 8));
+    const above = rect.top - panel.offsetHeight - 8;
+    const top = above >= 8 ? above : Math.min(rect.bottom + 8, view.innerHeight - panel.offsetHeight - 8);
+    panel.style.left = `${left}px`;
+    panel.style.top = `${Math.max(8, top)}px`;
   }
 
   /**

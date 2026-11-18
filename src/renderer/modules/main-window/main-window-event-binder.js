@@ -108,7 +108,23 @@ export class MainWindowEventBinder {
         });
       }
 
+      const repositionReasoning = () => deps.renderReasoningEffort?.();
+      this._listen(this.documentRef.defaultView, 'resize', repositionReasoning);
+      if (composer && this.documentRef.defaultView.ResizeObserver) {
+        const observer = new this.documentRef.defaultView.ResizeObserver(repositionReasoning);
+        observer.observe(composer);
+        this.teardownCallbacks.push(() => observer.disconnect());
+      }
+
       if (reasoningTrack) {
+        this._listen(reasoningTrack, 'keydown', (event) => {
+          const current = Number(reasoningTrack.getAttribute('aria-valuenow') || 0);
+          const next = { ArrowRight: current + 1, ArrowUp: current + 1,
+            ArrowLeft: current - 1, ArrowDown: current - 1, Home: 0, End: 3 }[event.key];
+          if (next === undefined) return;
+          event.preventDefault();
+          deps.setReasoningEffortIndex(Math.max(0, Math.min(3, next)));
+        });
         let isDragging = false;
 
         const resolveStepFromEvent = (event) => {
