@@ -3,6 +3,7 @@
  */
 import { UITourRunner } from './ui-tour-runner.js';
 import { openProjectSupport } from '../project-support.js';
+import { setModelDropdownOpen } from '../models.js';
 
 export class MainWindowEventBinder {
   /**
@@ -468,7 +469,7 @@ export class MainWindowEventBinder {
         event.stopPropagation();
         if (!modelDropdown) return;
         const isVisible = modelDropdown.classList.contains('visible');
-        modelDropdown.classList.toggle('visible', !isVisible);
+        setModelDropdownOpen(!isVisible);
       });
 
       this._listen(toolsList, 'click', (event) => {
@@ -554,7 +555,7 @@ export class MainWindowEventBinder {
         if (!(target instanceof Element)) return;
         if (target.closest('#modelDropdown') || target.closest('#modelPill')) return;
         const dropdown = this.documentRef.getElementById('modelDropdown');
-        if (dropdown) dropdown.classList.remove('visible');
+        if (dropdown) setModelDropdownOpen(false);
       });
 
       this._listen(this.documentRef, 'click', (event) => {

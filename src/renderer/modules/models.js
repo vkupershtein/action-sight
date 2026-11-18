@@ -57,12 +57,16 @@ export function populateDropdown(dropdownEl, groupedOptions, currentModel) {
     }
 
     groupObj.items.forEach((option) => {
-      const item = document.createElement('div');
+      const item = document.createElement('button');
+      item.type = 'button';
       item.className = `model-dropdown-item${option.id === currentModel ? ' active' : ''}`;
-      item.innerHTML = `
-        <span class="check">${option.id === currentModel ? '&#10003;' : ''}</span>
-        <span class="label">${option.label}</span>
-      `;
+      item.setAttribute('role', 'option');
+      item.setAttribute('aria-selected', String(option.id === currentModel));
+      const label = document.createElement('span');
+      label.className = 'label';
+      label.textContent = option.label;
+      item.appendChild(label);
+      item.title = option.label;
       item.dataset.modelId = option.id;
       dropdownEl.appendChild(item);
     });
@@ -143,11 +147,49 @@ function renderModelSelectionUi(modelId) {
   if (!modelSelectorRefs?.modelPillText || !modelSelectorRefs?.modelDropdown) return;
   const normalizedModelId = String(modelId || '').trim();
   modelSelectorRefs.modelPillText.textContent = resolveModelLabel(normalizedModelId);
+  modelSelectorRefs.modelPill.title = resolveModelLabel(normalizedModelId);
   populateDropdown(
     modelSelectorRefs.modelDropdown,
     getModelOptionsWithCurrent(normalizedModelId),
     normalizedModelId
   );
+}
+
+/** Open or close the header model list and synchronize its accessible trigger state. */
+export function setModelDropdownOpen(open) {
+  const trigger = document.getElementById('modelPill');
+  const dropdown = document.getElementById('modelDropdown');
+  if (!trigger || !dropdown) return;
+  dropdown.classList.toggle('visible', open);
+  trigger.setAttribute('aria-expanded', String(open));
+}
+
+/** Navigate model options with arrow keys and return focus to the trigger on Escape. */
+function handleModelMenuKeydown(event) {
+  const dropdown = modelSelectorRefs?.modelDropdown;
+  if (!dropdown) return;
+  const options = [...dropdown.querySelectorAll('.model-dropdown-item')];
+  if (['Enter', ' '].includes(event.key) && options.includes(event.target)) {
+    event.preventDefault();
+    event.target.click();
+    return;
+  }
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    event.stopPropagation();
+    setModelDropdownOpen(false);
+    modelSelectorRefs.modelPill.focus();
+    return;
+  }
+  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key) || !options.length) return;
+  event.preventDefault();
+  setModelDropdownOpen(true);
+  const current = options.indexOf(document.activeElement);
+  const initial = Math.max(0, options.findIndex((option) => option.classList.contains('active')));
+  let next = current < 0 ? initial : (current + (event.key === 'ArrowUp' ? -1 : 1) + options.length) % options.length;
+  if (event.key === 'Home') next = 0;
+  if (event.key === 'End') next = options.length - 1;
+  options[next].focus();
 }
 
 /**
@@ -163,12 +205,14 @@ export async function applyModelSelection(modelId, options = {}) {
   const persist = options.persist !== false;
   const emitEvent = options.emitEvent !== false;
   const closeDropdown = options.closeDropdown !== false;
+  const restoreFocus = modelSelectorRefs?.modelDropdown?.contains(document.activeElement);
 
   setSelectedModel(normalizedModelId);
   renderModelSelectionUi(normalizedModelId);
 
   if (modelSelectorRefs?.modelDropdown && closeDropdown) {
-    modelSelectorRefs.modelDropdown.classList.remove('visible');
+    setModelDropdownOpen(false);
+    if (restoreFocus) modelSelectorRefs.modelPill.focus();
   }
 
   if (emitEvent) {
@@ -202,6 +246,8 @@ export async function initModelSelector() {
 
   if (!modelPill || !modelPillText || !modelDropdown) return;
   modelSelectorRefs = { modelPill, modelPillText, modelDropdown };
+  modelPill.addEventListener('keydown', handleModelMenuKeydown);
+  modelDropdown.addEventListener('keydown', handleModelMenuKeydown);
 
   await loadDiscoveredChatGptModels();
 

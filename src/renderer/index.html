@@ -160,11 +160,14 @@
                 <span id="hotkeyChipText"></span>
               </span>
               <div class="model-dropdown-wrap">
-                <div class="model-pill" id="modelPill">
+                <button class="model-pill" id="modelPill" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="modelDropdown" aria-label="Select model">
                   <span id="modelPillText">Select Model</span>
-                  <svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
-                </div>
-                <div class="model-dropdown" id="modelDropdown"></div>
+                  <span class="model-chevron" aria-hidden="true">
+                    <img class="theme-icon-light" src="../../assets/icons/day/ic_model-chevron.svg" alt="">
+                    <img class="theme-icon-dark" src="../../assets/icons/night/ic_model-chevron.svg" alt="">
+                  </span>
+                </button>
+                <div class="model-dropdown" id="modelDropdown" role="listbox" aria-label="Models"></div>
               </div>
               <button id="themeToggleBtn" class="theme-toggle-btn" type="button" title="Switch to dark mode" aria-label="Switch to dark mode" aria-pressed="false">
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">

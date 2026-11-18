@@ -18,7 +18,9 @@
   --bg: #F7F8F9;
   --bg-sidebar: #ffffff;
   --bg-surface: #ffffff;
-  --bg-titlebar: #f5f6fa;
+  --bg-titlebar: #E1E6F1;
+  --bg-statusbar: #E1E6F1;
+  --statusbar-text: #647089;
   --bg-hover: #E1E6F1;
   --bg-active: rgba(255, 130, 46, 0.08);
   --text: #2F334B;
@@ -69,6 +71,8 @@
   --bg-sidebar: #353A50;
   --bg-surface: #353A50;
   --bg-titlebar: #242638;
+  --bg-statusbar: #242638;
+  --statusbar-text: #CBD5E9;
   --bg-hover: #51587A;
   --bg-active: rgba(255, 130, 46, 0.12);
   --text: #E1E6F1;
@@ -128,13 +132,13 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 32px;
+  height: 31px;
   background-color: var(--bg-titlebar);
   color: var(--text);
   user-select: none;
   -webkit-app-region: drag;
   padding: 0 0 0 12px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: none;
   font-family: inherit;
   font-size: 12px;
   z-index: 100;
@@ -156,10 +160,8 @@ body {
 }
 
 .titlebar-title {
-  font-weight: 600;
-  font-size: 12px;
-  opacity: 0.85;
-  letter-spacing: 0.2px;
+  font-weight: 400;
+  font-size: 13px;
 }
 
 .titlebar-drag-region {
@@ -330,10 +332,10 @@ body:not(.platform-win32) .custom-titlebar {
 
 .sidebar-header-tabs,
 .menubar {
-  height: 38px;
+  height: 46px;
   flex-shrink: 0;
   background: var(--bg-sidebar);
-  border-bottom: 1px solid var(--border);
+  border-bottom: none;
 }
 
 .sidebar-header-tabs {
@@ -966,6 +968,7 @@ body:not(.platform-win32) .custom-titlebar {
 .menubar-left {
   display: inline-flex;
   align-items: center;
+  flex: 1;
   min-width: 0;
   overflow: hidden;
 }
@@ -993,7 +996,7 @@ body:not(.platform-win32) .custom-titlebar {
 }
 
 .active-chat-title {
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
   color: var(--heading-text);
   white-space: nowrap;
@@ -1010,8 +1013,8 @@ body:not(.platform-win32) .custom-titlebar {
 }
 
 .action-hotkey-label {
-  font-size: 13px;
-  font-weight: 500;
+  font-size: 16px;
+  font-weight: 400;
   color: var(--text-subtle);
   flex-shrink: 0;
 }
@@ -1020,6 +1023,8 @@ body:not(.platform-win32) .custom-titlebar {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
+  margin-left: 14px;
 }
 
 .model-row {
@@ -1053,45 +1058,57 @@ body:not(.platform-win32) .custom-titlebar {
 .model-pill {
   display: inline-flex;
   align-items: center;
+  justify-content: space-between;
+  width: 108px;
   gap: 6px;
   height: 26px;
-  padding: 0 12px;
-  border: 1px solid var(--border);
+  padding: 0 7px;
+  border: 1px solid var(--dropdown-border);
   border-radius: 6px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
-  color: var(--text);
-  background: var(--bg-surface);
+  color: var(--dropdown-trigger-text);
+  background: var(--dropdown-bg);
   cursor: pointer;
   position: relative;
   transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
-.model-pill:hover {
-  border-color: var(--accent);
+.model-pill:hover,
+.model-pill[aria-expanded="true"] {
+  border-color: var(--dropdown-border-hover);
 }
 
-.model-pill svg {
-  width: 10px;
-  height: 10px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  opacity: 0.8;
+#modelPillText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.model-pill .model-chevron {
+  display: flex;
+  flex-shrink: 0;
+  transform: rotate(180deg);
+  transition: transform 0.15s ease;
+}
+
+.model-pill[aria-expanded="true"] .model-chevron {
+  transform: none;
 }
 
 .model-dropdown {
   position: absolute;
-  top: calc(100% + 6px);
+  top: calc(100% - 1px);
   right: 0;
-  min-width: 200px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3);
-  padding: 6px;
+  width: 280px;
+  max-width: calc(100vw - 32px);
+  max-height: min(320px, calc(100vh - 110px));
+  overflow-y: auto;
+  background: var(--dropdown-bg);
+  border: 1px solid var(--dropdown-border-hover);
+  border-radius: 6px;
+  padding: 0;
   z-index: 1000;
   display: none;
 }
@@ -1114,29 +1131,38 @@ body:not(.platform-win32) .custom-titlebar {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 7px 10px;
-  border-radius: 5px;
-  font-size: 12px;
-  color: var(--text-subtle);
+  width: 100%;
+  min-height: 26px;
+  padding: 4px 7px;
+  border: none;
+  border-bottom: 1px solid var(--dropdown-row-border);
+  background: transparent;
+  text-align: left;
+  font-size: 14px;
+  line-height: 18px;
+  color: var(--dropdown-text);
   cursor: pointer;
   transition: all 0.1s ease;
 }
 
 .model-dropdown-item.active {
-  background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--dropdown-selected-text);
   font-weight: 600;
 }
 
 .model-dropdown-item:is(:hover, :focus-visible) {
-  background: var(--bg-hover);
-  color: var(--heading-text);
+  background: var(--dropdown-hover-bg);
+  color: var(--dropdown-selected-text);
 }
 
-.model-dropdown-item .check {
-  width: 14px;
-  text-align: center;
-  font-size: 12px;
+.model-dropdown-item .label {
+  overflow-wrap: anywhere;
+}
+
+.model-pill:focus-visible,
+.model-dropdown-item:focus-visible {
+  outline: 2px solid var(--dropdown-border-hover);
+  outline-offset: -2px;
 }
 
 /* Status Pill */
@@ -1284,7 +1310,6 @@ body:not(.platform-win32) .custom-titlebar {
   background: var(--prompt-preview-bg);
   border: 1px solid var(--border);
   border-radius: 12px;
-  box-shadow: var(--shadow);
   max-height: 400px;
   overflow-y: auto;
   opacity: 1;
@@ -1695,22 +1720,21 @@ body:not(.platform-win32) .custom-titlebar {
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 10px 14px 8px 14px;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.12);
   display: flex;
   flex-direction: column;
   gap: 8px;
   position: relative;
-  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+  transition: border-color 0.18s ease;
 }
 
 .floating-composer-card:focus-within {
   border-color: var(--accent);
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.16), 0 0 0 1px var(--accent);
 }
 
 .panel-composer.is-drag-active .floating-composer-card {
   border-color: var(--accent);
-  box-shadow: inset 0 0 0 2px var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .composer-input-row {
@@ -2019,11 +2043,10 @@ body:not(.platform-win32) .custom-titlebar {
   top: calc(100% + 4px);
   left: 0;
   right: 0;
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.4);
-  padding: 6px;
+  background: var(--dropdown-bg);
+  border: 1px solid var(--dropdown-border);
+  border-radius: 6px;
+  padding: 0;
   max-height: 180px;
   overflow-y: auto;
   z-index: 150;
@@ -2138,7 +2161,6 @@ body:not(.platform-win32) .custom-titlebar {
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--bg-surface);
-  box-shadow: var(--shadow);
   padding: 6px;
   z-index: 35;
   display: none;
@@ -2171,12 +2193,11 @@ body:not(.platform-win32) .custom-titlebar {
 
 .param-popover {
   position: fixed;
-  min-width: 220px;
-  max-width: 320px;
+  width: 240px;
+  max-width: calc(100vw - 16px);
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--bg-surface);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
   padding: 14px 16px;
   z-index: 100;
   display: none;
@@ -2210,23 +2231,22 @@ body:not(.platform-win32) .custom-titlebar {
 
 .param-select {
   width: 100%;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--bg-surface);
-  color: var(--text);
+  border: 1px solid var(--dropdown-border);
+  border-radius: 6px;
+  background: var(--dropdown-bg);
+  color: var(--dropdown-trigger-text);
   font-family: inherit;
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 500;
   padding: 6px 12px;
   outline: none;
   cursor: pointer;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: border-color 0.15s ease;
 }
 
 .param-select:hover,
 .param-select:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-soft);
+  border-color: var(--dropdown-border-hover);
 }
 
 .main-root .btn {
@@ -2328,9 +2348,9 @@ body:not(.platform-win32) .custom-titlebar {
   align-items: center;
   justify-content: space-between;
   padding: 0 12px;
-  height: 24px;
-  background: var(--bg-sidebar);
-  border-top: 1px solid var(--border);
+  height: 22px;
+  background: var(--bg-statusbar);
+  border-top: none;
   flex-shrink: 0;
 }
 
@@ -2342,11 +2362,28 @@ body:not(.platform-win32) .custom-titlebar {
 }
 
 .statusbar-item {
-  font-size: 10px;
-  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--statusbar-text);
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
+}
+
+#statusbarVersion {
+  font-size: 10px;
+  color: var(--text-subtle);
+}
+
+@media (max-width: 900px) {
+  .statusbar-left,
+  .statusbar-right {
+    gap: 6px;
+  }
+
+  #supportProjectPill span:last-child {
+    display: none;
+  }
 }
 
 .statusbar-item-icon {

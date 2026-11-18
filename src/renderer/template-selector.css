@@ -170,23 +170,27 @@ html, body {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--ts-border);
-  background-color: var(--ts-surface);
-  color: var(--ts-text);
-  font-size: 12px;
-  font-weight: 500;
+  justify-content: space-between;
+  width: 108px;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 6px;
+  border: 1px solid var(--dropdown-border);
+  background-color: var(--dropdown-bg);
+  color: var(--dropdown-trigger-text);
+  font-size: 14px;
+  font-weight: 600;
   cursor: pointer;
   transition: all 0.15s ease;
-  max-width: 140px;
 }
 
-.selector-provider-pill:hover {
-  border-color: var(--ts-accent);
+.selector-provider-pill:hover,
+.selector-provider-pill[aria-expanded="true"] {
+  border-color: var(--dropdown-border-hover);
 }
 
 .selector-provider-pill-text {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -196,22 +200,22 @@ html, body {
   display: none;
   position: absolute;
   right: 0;
-  top: calc(100% + 4px);
-  width: 200px;
+  top: calc(100% - 1px);
+  width: 280px;
+  max-width: calc(100vw - 48px);
   max-height: 220px;
   overflow-y: auto;
-  background-color: var(--ts-surface-2);
-  border: 1px solid var(--ts-border);
-  border-radius: 8px;
-  box-shadow: var(--ts-shadow);
+  background-color: var(--dropdown-bg);
+  border: 1px solid var(--dropdown-border-hover);
+  border-radius: 6px;
   z-index: 100;
-  padding: 4px;
+  padding: 0;
 }
 
 .selector-provider-dropdown.visible {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 0;
 }
 
 .selector-provider-item {
@@ -219,13 +223,18 @@ html, body {
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  padding: 6px 10px;
+  min-height: 26px;
+  flex-shrink: 0;
+  padding: 4px 7px;
   border: none;
+  border-bottom: 1px solid var(--dropdown-row-border);
   background: transparent;
-  color: var(--ts-text);
-  font-size: 12px;
+  color: var(--dropdown-text);
+  font-size: 14px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
   text-align: left;
-  border-radius: 4px;
+  border-radius: 0;
   cursor: pointer;
 }
 
@@ -238,10 +247,20 @@ html, body {
   letter-spacing: 0.05em;
 }
 
-.selector-provider-item:hover,
 .selector-provider-item.selected {
-  background-color: var(--ts-item-hover);
-  color: var(--ts-accent);
+  color: var(--dropdown-selected-text);
+  font-weight: 600;
+}
+
+.selector-provider-item:is(:hover, :focus-visible) {
+  background-color: var(--dropdown-hover-bg);
+  color: var(--dropdown-selected-text);
+}
+
+.selector-provider-pill:focus-visible,
+.selector-provider-item:focus-visible {
+  outline: 2px solid var(--dropdown-border-hover);
+  outline-offset: -2px;
 }
 
 /* Actions List */
@@ -348,14 +367,13 @@ html, body {
 }
 
 .selector-inline-param .param-dropdown-wrap {
-  width: auto;
-  min-width: 90px;
-  max-width: 150px;
+  width: 150px;
+  max-width: 100%;
 }
 
 .selector-inline-param .param-dropdown-pill {
   border-radius: 6px;
-  height: 28px;
+  height: 26px;
 }
 
 .selector-inline-param .param-dropdown-menu {
@@ -365,21 +383,17 @@ html, body {
 }
 
 .selector-inline-param .param-dropdown-item {
-  border: none;
-  background: transparent;
   font-family: inherit;
   text-align: left;
 }
 
 .selector-inline-param .param-dropdown-item.is-selected {
-  background: var(--ts-item-hover);
-  color: var(--ts-accent);
+  color: var(--dropdown-selected-text);
 }
 
 .selector-inline-param .param-dropdown-item:is(:hover, :focus-visible) {
-  background: var(--ts-item-hover);
-  color: var(--ts-accent);
-  outline: none;
+  background: var(--dropdown-hover-bg);
+  color: var(--dropdown-selected-text);
 }
 
 .selector-empty {
@@ -404,9 +418,8 @@ html, body {
 }
 
 .selector-provider-item-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .selector-provider-item-badge {
