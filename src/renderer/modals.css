@@ -1195,7 +1195,7 @@
 .modal-root .settings-nav-item {
   width: 100%;
   padding: 8px 12px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--pc-muted-2);
   background: transparent;
@@ -1220,6 +1220,11 @@
 :root[data-theme="dark"] .modal-root .settings-nav-item:is(:hover, :focus-visible) {
   background-color: var(--bg-hover);
   color: var(--heading-text);
+}
+
+.modal-root .settings-nav-item:focus-visible {
+  outline: 2px solid var(--control-focus-ring);
+  outline-offset: -2px;
 }
 
 .modal-root .settings-content {
