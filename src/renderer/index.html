@@ -77,7 +77,7 @@
 
             <!-- CHATS SECTION -->
             <section class="sidebar-section" id="historyTabPanel">
-              <div class="sidebar-section-header" id="chatsHeaderWrap">
+              <div class="sidebar-section-header chat-search-header" id="chatsHeaderWrap">
                 <div class="section-title-wrap">
                   <span class="section-icon">
                     <svg width="17" height="16" viewBox="0 0 17 16" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -89,15 +89,14 @@
                   </span>
                   <span class="section-title">Chats</span>
                 </div>
-                <button class="section-search-trigger" id="sidebarHistorySearchBtn" type="button" title="Search chats" aria-label="Search chats">
-                  <img class="theme-icon-light" src="../../assets/icons/day/ic_search.svg" alt="" aria-hidden="true" /><img class="theme-icon-dark" src="../../assets/icons/night/ic_search.svg" alt="" aria-hidden="true" />
+                <button class="section-search-trigger" id="sidebarHistorySearchBtn" type="button" title="Search chats" aria-label="Search chats" aria-expanded="false" aria-controls="chatSearchInlineWrap">
+                  <span class="search-icon-default"><img class="theme-icon-light" src="../../assets/icons/day/ic_search.svg" alt="" aria-hidden="true" /><img class="theme-icon-dark" src="../../assets/icons/night/ic_search.svg" alt="" aria-hidden="true" /></span>
+                  <span class="search-icon-hover"><img class="theme-icon-light" src="../../assets/icons/day/ic_search-hover.svg" alt="" aria-hidden="true" /><img class="theme-icon-dark" src="../../assets/icons/night/ic_search-hover.svg" alt="" aria-hidden="true" /></span>
                 </button>
-              </div>
-
-              <!-- Inline Search Bar Swap -->
-              <div class="chat-search-bar-inline hidden" id="chatSearchInlineWrap">
-                <input id="railHistorySearchInput" class="chat-search-input-inline" type="search" placeholder="Search chats..." aria-label="Search chats">
-                <button id="chatSearchCloseBtn" class="chat-search-close-btn" type="button" title="Close search" aria-label="Close search">&#10005;</button>
+                <div class="chat-search-bar-inline hidden" id="chatSearchInlineWrap">
+                  <input id="railHistorySearchInput" class="chat-search-input-inline" type="search" placeholder="Search chats..." aria-label="Search chats">
+                  <button id="chatSearchCloseBtn" class="chat-search-close-btn" type="button" title="Close search" aria-label="Close search">&#10005;</button>
+                </div>
               </div>
 
               <div id="railHistoryList" class="sidebar-list"></div>

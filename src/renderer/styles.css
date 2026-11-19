@@ -57,6 +57,8 @@
   --chat-hover-bg: #E1E6F1;
   --chat-hover-meta: #647089;
   --selected-highlight: #E1E6F1;
+  --sidebar-selected-bg: #FFE6D5;
+  --sidebar-accent-hover: #F86807;
   --theme-icon-left: #2F334B;
   --theme-icon-right: #FF822E;
   --prompt-preview-bg: #D4DCED;
@@ -114,6 +116,7 @@
   --chat-hover-bg: #51587A;
   --chat-hover-meta: #CBD5E9;
   --selected-highlight: #394060;
+  --sidebar-selected-bg: #5D4849;
   --theme-icon-left: #6B78C7;
   --theme-icon-right: #FF822E;
   --prompt-preview-bg: #2F334B;
@@ -387,8 +390,9 @@ body:not(.platform-win32) .custom-titlebar {
   white-space: nowrap;
 }
 
-.tab-btn-new-action:hover {
-  background: var(--accent-hover);
+.tab-btn-new-action:is(:hover, :focus-visible) {
+  background: var(--sidebar-accent-hover);
+  color: #FFE6D5;
 }
 
 .tab-btn-library {
@@ -410,8 +414,10 @@ body:not(.platform-win32) .custom-titlebar {
   white-space: nowrap;
 }
 
-.tab-btn-library:hover {
-  background: var(--accent-soft);
+.tab-btn-library:is(:hover, :focus-visible) {
+  background: var(--action-hover-bg);
+  border-color: var(--sidebar-accent-hover);
+  color: var(--sidebar-accent-hover);
 }
 
 .sidebar-collapse-toggle {
@@ -551,22 +557,70 @@ body:not(.platform-win32) .custom-titlebar {
 
 .section-search-trigger svg,
 .section-search-trigger img {
-  width: 14px;
-  height: 14px;
+  flex-shrink: 0;
 }
 
-/* INLINE CHAT SEARCH BAR SWAP */
+.section-search-trigger > span {
+  line-height: 0;
+}
+
+.search-icon-hover,
+.section-search-trigger:is(:hover, :focus-visible) .search-icon-default {
+  display: none;
+}
+
+.section-search-trigger:is(:hover, :focus-visible) .search-icon-hover {
+  display: block;
+}
+
+.chat-search-header {
+  position: relative;
+  height: 30px;
+}
+
+.chat-search-header .section-search-trigger {
+  position: absolute;
+  left: calc(100% - 29px);
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 1;
+  transition: left 180ms ease;
+}
+
+.chat-search-header.is-searching .section-search-trigger {
+  left: 6px;
+}
+
+.chat-search-header.is-searching .section-title-wrap {
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-search-header .section-search-trigger {
+    transition: none;
+  }
+}
+
 .sidebar-search-inline,
 .chat-search-bar-inline {
   display: flex;
   align-items: center;
   gap: 6px;
   width: 100%;
-  background: var(--input-bg);
-  border: 1px solid var(--accent);
-  border-radius: 6px;
+  background: transparent;
+  border: none;
   padding: 4px 8px;
   box-sizing: border-box;
+}
+
+.chat-search-bar-inline {
+  position: absolute;
+  inset: 0;
+  padding: 0 6px 0 34px;
+}
+
+.chat-search-input-inline:focus-visible {
+  box-shadow: 0 1px 0 var(--control-focus-ring);
 }
 
 .sidebar-search-inline.hidden,
@@ -638,7 +692,7 @@ body:not(.platform-win32) .custom-titlebar {
   align-items: center;
   justify-content: space-between;
   min-height: 34px;
-  padding: 7px 14px;
+  padding: 6px 14px;
   border-radius: 0 0 10px 0;
   font-size: 13px;
   color: var(--sidebar-text);
@@ -650,10 +704,6 @@ body:not(.platform-win32) .custom-titlebar {
   min-width: 0;
   max-width: 100%;
   box-sizing: border-box;
-}
-
-.tool-item.is-active {
-  background: var(--selected-highlight);
 }
 
 .tool-item:hover,
@@ -703,7 +753,7 @@ body:not(.platform-win32) .custom-titlebar {
   align-items: center;
   gap: 4px;
   flex-shrink: 0;
-  padding-right: 14px;
+  padding-right: 0;
 }
 
 /* SHOW HOVER TOOLS STRICTLY ON ROW HOVER */
@@ -753,10 +803,10 @@ body:not(.platform-win32) .custom-titlebar {
 
 .tool-delete-btn {
   position: absolute;
-  right: 6px;
-  bottom: 5px;
-  width: 14px;
-  height: 14px;
+  right: 4px;
+  bottom: 4px;
+  width: 10px;
+  height: 10px;
   padding: 0;
   display: none;
   align-items: center;
@@ -802,10 +852,6 @@ body:not(.platform-win32) .custom-titlebar {
   box-sizing: border-box;
 }
 
-.history-item.is-active {
-  background: var(--selected-highlight);
-}
-
 .history-item:hover,
 .history-item:focus-within {
   background: var(--chat-hover-bg);
@@ -814,6 +860,15 @@ body:not(.platform-win32) .custom-titlebar {
 .history-item:hover .history-item-meta,
 .history-item:focus-within .history-item-meta {
   color: var(--chat-hover-meta);
+}
+
+:is(.tool-item, .history-item).is-active {
+  background: var(--sidebar-selected-bg);
+}
+
+.tool-item.is-active .tool-item-name,
+.history-item.is-active .history-item-title {
+  color: var(--accent);
 }
 
 .history-item-top {
@@ -1700,7 +1755,7 @@ body:not(.platform-win32) .custom-titlebar {
   color: var(--accent);
 }
 
-:is(.sidebar-collapse-toggle, .section-search-trigger, .chat-search-close-btn,
+:is(.tab-btn-new-action, .tab-btn-library, .sidebar-collapse-toggle, .section-search-trigger, .chat-search-close-btn,
   .sidebar-search-inline-close, .tool-item-icon-btn, .tool-delete-btn,
   .history-item-dismiss, .sidebar-more-link, .sidebar-less-link, .settings-btn,
   .context-toggle-btn, .msg-toolbar-btn, .msg-support-btn, .reasoning-pill-btn):focus-visible {

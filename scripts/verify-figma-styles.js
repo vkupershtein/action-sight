@@ -206,7 +206,7 @@ async function verify() {
           ['action hover', () => assert.equal(action.background, theme === 'dark' ? 'rgb(93, 72, 73)' : 'rgb(255, 230, 213)')],
           ['active action hover', () => assert.equal(activeAction.background, action.background)],
           ['chat hover', () => assert.equal(chat.background, theme === 'dark' ? 'rgb(81, 88, 122)' : 'rgb(225, 230, 241)')],
-          ['active chat hover', () => assert.equal(activeChat.background, chat.background)],
+          ['active chat hover', () => assert.equal(activeChat.background, theme === 'dark' ? 'rgb(93, 72, 73)' : 'rgb(255, 230, 213)')],
           ['selected menu hover', () => menus.forEach((menu) => {
             assert.ok(menu.normal.hovered && menu.selected.hovered, menu.menu + ' must receive actual pointer input');
             assert.equal(menu.selected.background, menu.normal.background, menu.menu + ' selection must not mask hover');

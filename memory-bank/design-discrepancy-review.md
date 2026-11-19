@@ -1,6 +1,6 @@
 # ActionSight design discrepancy review
 
-Updated November 18, 2026 after the typography and general hover/focus/scrollbar pass. This document tracks completed work and the remaining design backlog. Original work-item letters and note numbers stay stable for cross-referencing.
+Updated November 19, 2026 after completing history search, sidebar selection/tool spacing and New Action/Library hover. This document tracks completed work and the remaining design backlog. Original work-item letters and note numbers stay stable for cross-referencing.
 
 Checked boxes mean implemented and verified. Unchecked boxes are remaining work; partial sections contain both.
 
@@ -15,9 +15,9 @@ Checked boxes mean implemented and verified. Unchecked boxes are remaining work;
 | D. Hover/scrollbars | 5 | Complete | General states complete; dedicated component variants remain in E/H/I/J/K/L/M. |
 | F. Header tool spacing | 7 | Complete | 30px hit areas, 6px group gap and 4px title inset. |
 | H. Composer/reasoning | 11–15 | Complete | Workspace layout and controls verified; four effort levels preserved. |
-| I. History search | 16, 17 | Planned | Glyph, transition and unboxed input. |
-| J. Sidebar selection/tools | 18, 19 | Planned | Orange selection and tool spacing. |
-| K. New Action/Library | 20 | Planned | Correct hover variants. |
+| I. History search | 16, 17 | Complete | Implemented motion timing is a refinement; prototype playback timing remains unverified. |
+| J. Sidebar selection/tools | 18, 19 | Complete | Preserve persistent selection and nonoverlapping row tools. |
+| K. New Action/Library | 20 | Complete | Both theme variants verified. |
 | L. Settings entry icon | 21 | Planned | Gear variants and label treatment. |
 | E. Theme switcher | 6 | Planned | Shared colors, swapped sides and hover variants. |
 | N. Application icon | 25 | Needs reference confirmation | Identify the intended mark before replacing artwork. |
@@ -120,23 +120,23 @@ A–C are complete. Remaining sections follow the revised sequence below; partia
 - [x] Match the reference's approximately 16px slider track and larger thumb rather than the current 24px track. Retain four functional steps until a separate reasoning-level change is authorized.
 - [x] Anchor the panel to the reasoning button with a proposed 6–8px gap and viewport clamping. Current CSS anchors above the entire composer (`bottom: calc(100% + 8px); left: 12px`), causing the excessive distance. Flip only if the available space requires it and update on resizing/input growth.
 
-### I. History search — notes 16, 17 — PLANNED
+### I. History search — notes 16, 17 — COMPLETE
 
-- [ ] Use the original approximately 14.24x14.6px search glyph and its darker hover variant; remove the current filled hover tile.
-- [ ] Keep the search icon mounted and move it from the right of CHATS to the left of the inline search field when activated, rather than simply swapping hidden containers. Preserve focus, Escape/close and recent-history restoration.
-- [ ] Remove fill and border from the activated inline search wrapper, as explicitly requested. This is a deliberate refinement: Figma's standalone Search_Input sample still shows a subtle outline. Retain a keyboard-focus cue without reintroducing the permanent box.
-- [ ] Treat motion duration/easing as unverified until prototype playback is checked; provide reduced-motion behavior.
+- [x] Retain original local search artwork at natural dimensions (15px export canvas around the approximately 14.24x14.6px glyph), add original light/dark hover exports, and keep the trigger unfilled.
+- [x] Keep the search icon mounted and move it from the right of CHATS to the left of the inline search field when activated. Preserve input focus, Escape/close, focus return and recent-history restoration.
+- [x] Remove fill and border from the activated inline search wrapper, as explicitly requested. This is a deliberate refinement: Figma's standalone Search_Input sample still shows a subtle outline. Retain a neutral keyboard-focus underline without reintroducing the permanent box.
+- [x] Provide reduced-motion behavior. The implemented 180ms ease transition is a refinement; exact prototype playback duration/easing remains unverified.
 
-### J. Selected sidebar rows and row-tool spacing — notes 18, 19 — PLANNED
+### J. Selected sidebar rows and row-tool spacing — notes 18, 19 — COMPLETE
 
-- [ ] Treat orange selection as a requested persistent state distinct from hover: use the established theme-specific orange-tinted row fill and orange selected label/accent, rather than applying saturated orange to every icon. Current selected rows use a slate highlight.
-- [ ] Preserve Action versus Chat hover differences, pinned state and built-in Chat protection. The inspected Action component supplies default/hover variants, so exact persistent selection styling is an interpretation of the note, not a fully specified Figma state.
-- [ ] Reduce the extra right inset of Action hover tools: current `.tool-item-actions` adds 14px inside an already padded row. Align the final tool near the reference right edge while reserving the small lower-right delete control. Verify no icon overlap or label collision in narrow mode.
+- [x] Persist orange selected labels with theme-tinted fills (`#FFE6D5` light / `#5D4849` dark), including on hover/focus. Tool icons retain their original neutral/pinned artwork.
+- [x] Preserve unselected Action versus Chat hover differences, pinned state and built-in Chat protection. The inspected Action component supplies default/hover variants, so persistent selection styling is a requested refinement, not a fully specified Figma state.
+- [x] Remove the extra 14px tool inset, retain the row's 14px padding, and keep rows at 34px even when tools appear. Reserve a separate lower-right 10px delete hit area with original 6px artwork; verify tool/delete bounds and long-label truncation at narrow/wide sizes.
 
-### K. New Action and Library hover — note 20 — PLANNED
+### K. New Action and Library hover — note 20 — COMPLETE
 
-- [ ] New Action: use `#FF822E` at rest and darker `#F86807` on hover, with the source light text treatment. Current accent-hover is lighter `#FF944D`.
-- [ ] Library: on light hover use `#FFE6D5` fill with `#F86807` border/text; use the corresponding dark source variant. Keep 28px height, top-only rounded corners and aligned baselines.
+- [x] New Action: `#FF822E` and white text at rest, `#F86807` and `#FFE6D5` text on hover/keyboard focus in both themes. Scoped sidebar token leaves unrelated accent controls unchanged.
+- [x] Library: `#FFE6D5` light / `#5D4849` dark hover fill with `#F86807` border/text. Keep 28px height, top-only rounded corners and aligned baselines; provide neutral keyboard-focus outlines on both tabs.
 
 ### L. Settings entry icon — note 21 — PLANNED
 
@@ -185,6 +185,12 @@ For workspace/sidebar changes, additionally exercise empty/populated chats, atta
 - "Main icon" still needs an unambiguous asset reference before artwork replacement.
 - The model-width decision is resolved for this pass: 108px trigger, 280px grouped menu, both verified at compact/wide sizes.
 - Native select popup internals remain OS-rendered; native macOS runtime appearance has not been verified.
+
+## Sidebar implementation (November 19, 2026)
+
+I/J/K completed against fresh Figma component context and screenshots: light/dark Search `1020:49` / `1211:1517`, Action rows `1092:339` / `1211:1652`, New Action `953:81` / `1211:2033`, and Library `953:80` / `1211:2028`. Default search artwork and transparent hover background were already correct. Added original hover SVGs, mounted icon movement and unboxed input with focus return/reduced motion. Persistent orange selection is the requested refinement; exact search prototype timing remains unverified. All changed solid colors belong to the corresponding recorded theme palette; unrelated global palette exceptions remain open.
+
+Verification: 234/234 tests, targeted ESLint, existing Figma styles/history-Settings renderer checks and focused `.artifacts/review-sidebar.cjs` pass. Focused production checks exercise both themes at 700px/1440px, actual pointer hover, natural local asset geometry, animation, focus return, reduced motion, selected rows, rail collapse and long-label/tool/delete bounds. Captures in `.artifacts/sidebar-review/`; compact light/dark row and dark search captures visually inspected. Isolated fixtures use no real data/accounts or provider calls; native macOS remains unverified.
 
 ## Workspace implementation (November 18, 2026)
 
