@@ -59,6 +59,8 @@
   --selected-highlight: #E1E6F1;
   --sidebar-selected-bg: #FFE6D5;
   --sidebar-accent-hover: #F86807;
+  --settings-entry-text: #647089;
+  --settings-entry-hover-text: #2F334B;
   --theme-icon-left: #2F334B;
   --theme-icon-right: #FF822E;
   --prompt-preview-bg: #D4DCED;
@@ -117,6 +119,8 @@
   --chat-hover-meta: #CBD5E9;
   --selected-highlight: #394060;
   --sidebar-selected-bg: #5D4849;
+  --settings-entry-text: #FFFFFF;
+  --settings-entry-hover-text: #CBD5E9;
   --theme-icon-left: #6B78C7;
   --theme-icon-right: #FF822E;
   --prompt-preview-bg: #2F334B;
@@ -994,38 +998,49 @@ body:not(.platform-win32) .custom-titlebar {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 4.272px;
   width: 100%;
   background: transparent;
   border: none;
-  color: var(--text);
+  color: var(--settings-entry-text);
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
   padding: 8px 10px;
   border-radius: 8px;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition: color 0.15s ease;
 }
 
-.settings-btn:hover {
-  background: var(--bg-hover);
-  color: var(--accent);
+.settings-btn:is(:hover, :focus-visible) {
+  color: var(--settings-entry-hover-text);
 }
 
 .settings-btn-icon {
-  width: 18px;
-  height: 18px;
-  color: var(--accent);
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
 }
 
-.settings-btn-icon svg,
 .settings-btn-icon img {
-  width: 18px;
-  height: 18px;
+  flex-shrink: 0;
+}
+
+.settings-icon-expanded,
+.settings-icon-default {
+  display: inline-flex;
+}
+
+.settings-icon-collapsed,
+.settings-icon-hover,
+.sidebar[data-collapsed="true"] .settings-icon-expanded,
+.settings-btn:is(:hover, :focus-visible) .settings-icon-default {
+  display: none;
+}
+
+.sidebar[data-collapsed="true"] .settings-icon-collapsed,
+.settings-btn:is(:hover, :focus-visible) .settings-icon-hover {
+  display: inline-flex;
 }
 
 .panel {

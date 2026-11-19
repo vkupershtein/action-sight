@@ -1,24 +1,26 @@
 # ActionSight design discrepancy review
 
-Updated November 19, 2026 after completing the Settings modal visual pass. This document tracks completed work and the remaining design backlog. Original work-item letters and note numbers stay stable for cross-referencing.
+Updated November 19, 2026 after completing the Settings sidebar entry states and geometry. This document tracks completed work and the remaining design backlog. Original work-item letters and note numbers stay stable for cross-referencing.
 
 Checked boxes mean implemented and verified. Unchecked boxes are remaining work; partial sections contain both.
+
+Completed work items: **A, B, C, D, F, G, H, I, J, K, L and M**. The latest completed passes are **I/J/K** (history search, sidebar selection/spacing and New Action/Library hover), **M** (Settings modal) and **L** (Settings sidebar entry states). Remaining items are **E** (theme-switcher variants) and **N** (application icon reference confirmation); global palette normalization and the verification limits below remain open.
 
 ## Implementation status
 
 | Item | Original notes | Status | Remaining work |
 | --- | --- | --- | --- |
 | A. Header/footer | 1, 2, 8, 9 | Complete | Preserve during later layout changes. |
-| B. Shadows | 3 | Complete | Reasoning panel treatment belongs to H. |
+| B. Shadows | 3 | Complete | Reasoning panel treatment is also complete through H. |
 | C. Dropdowns | 4, 24 | Complete | Native select popup internals remain platform-rendered. |
 | G. Typography | 10, 22; overlaps 8 | Complete | Preserve text roles during component layout work. |
-| D. Hover/scrollbars | 5 | Complete | General states complete; dedicated component variants remain in E/H/I/J/K/L/M. |
-| F. Header tool spacing | 7 | Complete | 30px hit areas, 6px group gap and 4px title inset. |
+| D. Hover/scrollbars | 5 | Complete | General states complete; remaining dedicated component variants are in E. |
+| F. Header tool spacing | 7 | Complete | Final refinement: 28x30px tool hit areas, 4px header gap and vertically centered sidebar toggle. |
 | H. Composer/reasoning | 11–15 | Complete | Workspace layout and controls verified; four effort levels preserved. |
 | I. History search | 16, 17 | Complete | Implemented motion timing is a refinement; prototype playback timing remains unverified. |
 | J. Sidebar selection/tools | 18, 19 | Complete | Preserve persistent selection and nonoverlapping row tools. |
 | K. New Action/Library | 20 | Complete | Both theme variants verified. |
-| L. Settings entry icon | 21 | Planned | Gear variants and label treatment. |
+| L. Settings entry icon | 21 | Complete | Original themed default/hover artwork, expanded/collapsed sizing and neutral label states verified. |
 | E. Theme switcher | 6 | Planned | Shared colors, swapped sides and hover variants. |
 | N. Application icon | 25 | Needs reference confirmation | Identify the intended mark before replacing artwork. |
 | M. Settings modal | 23 | Complete | Preserve current providers/accounts, support, responsive controls and continuous scrolling. |
@@ -138,11 +140,15 @@ A–C are complete. Remaining sections follow the revised sequence below; partia
 - [x] New Action: `#FF822E` and white text at rest, `#F86807` and `#FFE6D5` text on hover/keyboard focus in both themes. Scoped sidebar token leaves unrelated accent controls unchanged.
 - [x] Library: `#FFE6D5` light / `#5D4849` dark hover fill with `#F86807` border/text. Keep 28px height, top-only rounded corners and aligned baselines; provide neutral keyboard-focus outlines on both tabs.
 
-### L. Settings entry icon — note 21 — PLANNED
+### L. Settings entry icon — note 21 — COMPLETE
 
-- [ ] Use original default/hover gear variants rather than a generic gear or color/scale-only approximation. Expanded reference gear is approximately 18.3px; collapsed rail uses a distinct 26px treatment.
+- [x] Restore original themed default gear artwork. Entry now uses exact-sized Figma exports for both expanded and collapsed states; the earlier original `ic_settings-section.svg` restoration is superseded for this callsite.
+- [x] Add original light/dark hover gear variants, also used for keyboard focus. Eight local exports cover theme, rail and interaction states without scaling or redrawing artwork.
+- [x] Match expanded/collapsed geometry: approximately 18.309px expanded, distinct 26px collapsed exports, and a 4.272px icon/label gap. Natural asset dimensions are preserved.
 - [x] Set Settings label to 14px semibold through G.
-- [ ] Match label transition from muted to primary. Verify both hover transition and the expanded/collapsed transition because "on transition" is ambiguous.
+- [x] Match source label/hover treatment: light #647089 to #2F334B; dark #FFFFFF to #CBD5E9. Hover/focus keeps a transparent background with a neutral keyboard outline. Collapsed button retains an explicit Settings accessible name and tooltip. Exact prototype transition timing remains unverified.
+
+Implementation/verification (November 19): Figma context/screenshots `953:131`, `1211:2048`, `1202:291`, `1211:1703`. Downloaded original default/hover exports for both themes and rail states as `assets/icons/{day,night}/ic_settings-entry*.svg`. Expanded hover exports use off-palette #F96806 in Figma; mapped only that fill to approved #F86807, preserving geometry. Focused production checks pass at 700px/1440px in both themes/rail states, including real pointer hover, keyboard focus, local decoding/natural sizing, neutral text, transparent backgrounds, focus outline and accessible name. Captures/computed styles: `.artifacts/settings-entry-audit/`, harness `.artifacts/audit-settings-entry.cjs`. Compact expanded light and collapsed dark captures visually inspected. CSS/markup-only pass; unit suite was not rerun. Native macOS and exact prototype timing remain unverified.
 
 ### E. Theme switcher — note 6 — PLANNED
 
@@ -168,10 +174,10 @@ A–C are complete. Remaining sections follow the revised sequence below; partia
 
 1. **Complete — foundation (A, B, C).** Header/footer, named shadow removal and dropdowns are implemented and verified. Avoid reopening this work unless a later change causes a regression.
 2. **Complete — typography and general states (G, D).** Remaining text roles and general non-dropdown hover/focus/scrollbar tokens are implemented. Preserve them through the component-specific layout/artwork passes below.
-3. **Workspace — header spacing, composer and reasoning (F, H).** Resolve header-tool spacing, then composer geometry/tool placement and the reasoning panel's size, centering, slider and button anchoring.
-4. **Sidebar — search, selection and actions (I, J, K, L).** Group these changes so search motion, selected/hover states, row-tool spacing, tab hovers and Settings entry treatment can be reviewed together.
-5. **Theme and brand assets (E, N).** Match theme-switcher variants and verify motion timing. Review application-logo geometry; replace artwork only once the intended asset is identified. N must not block the other phases.
-6. **Settings modal — remaining visual pass (M).** Use the established typography/state tokens and completed dropdown controls. Rework modal geometry, sections and controls while preserving ChatGPT, Project Support, real connection states and scroll-spy behavior.
+3. **Complete — workspace (F, H).** Header-tool spacing, composer geometry/tool placement and reasoning panel sizing/anchoring are implemented. Preserve the final header refinement recorded below.
+4. **Complete — sidebar (I, J, K, L).** History search, persistent selection, row-tool spacing, tab hover states and Settings entry variants/geometry are complete. Exact prototype transition timing remains a verification limit.
+5. **Pending — theme and brand assets (E, N).** Match theme-switcher variants and verify motion timing. Review application-logo geometry; replace artwork only once the intended asset is identified. N must not block the other phases.
+6. **Complete — Settings modal (M).** Geometry, section surfaces, controls, artwork, responsive scrolling and dynamic scroll-spy are implemented while preserving current providers/accounts, Project Support and real connection states.
 
 After **each phase**, compare the affected production renderer at 1440x900 and a compact supported window in both themes. Check expanded/collapsed sidebars where relevant, long labels, hover/selection/focus, keyboard operation and viewport bounds. Reuse the existing isolated renderer checks and run checks appropriate to the changes; do not postpone validation until all phases are complete.
 
