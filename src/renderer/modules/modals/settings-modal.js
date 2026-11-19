@@ -12,6 +12,7 @@ import { setCurrentSavedHotkey, setRecordedHotkey } from '../state.js';
 import { PROVIDER_CATALOG } from '../../config/providers.js';
 import { applyThemeToDocument, normalizeTheme } from '../theme.js';
 import { formatHotkeyForDisplay } from '../utils.js';
+import { renderThemeIcon } from '../theme-assets.js';
 
 let authStatusListenerAttached = false;
 let launchAtLoginUpdateInProgress = false;
@@ -26,6 +27,7 @@ let manualSyncOverlayVisible = false;
 let currentSyncStatus = null;
 let pendingHistoryBulkDeleteRange = null;
 let settingsNavListenersAttached = false;
+let settingsContentResizeObserver = null;
 
 const PROVIDER_OVERRIDE_ROWS = PROVIDER_CATALOG.map((provider) => ({
   key: provider.key,
@@ -115,6 +117,10 @@ function getActiveSettingsSectionFromScroll() {
     return '';
   }
 
+  if (container.scrollTop > 0 && container.scrollTop + container.clientHeight >= container.scrollHeight - 1) {
+    return String(sections[sections.length - 1].dataset.settingsSection || '');
+  }
+
   const marker = container.scrollTop + 40;
   let activeSection = sections[0];
 
@@ -143,7 +149,10 @@ function setActiveSettingsNavItem(section) {
   navItems.forEach((item) => {
     if (!(item instanceof HTMLElement)) return;
     const target = normalizeSettingsSectionKey(item.dataset.settingsNavTarget);
-    item.classList.toggle('is-active', Boolean(normalized) && target === normalized);
+    const active = Boolean(normalized) && target === normalized;
+    item.classList.toggle('is-active', active);
+    if (active) item.setAttribute('aria-current', 'location');
+    else item.removeAttribute('aria-current');
   });
 }
 
@@ -162,8 +171,8 @@ function focusSettingsSection(section, options = {}) {
   if (!(target instanceof HTMLElement)) return;
   const container = dom.settingsContent;
   if (container instanceof HTMLElement) {
-    const behavior = options.behavior || 'smooth';
-    container.scrollTo({ top: Math.max(0, target.offsetTop - 8), behavior });
+    const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : options.behavior || 'smooth';
+    container.scrollTo({ top: Math.max(0, target.offsetTop), behavior });
   } else {
     const behavior = options.behavior || 'smooth';
     target.scrollIntoView({ behavior, block: 'start' });
@@ -205,6 +214,11 @@ function ensureSettingsNavListeners() {
 
   if (content instanceof HTMLElement) {
     content.addEventListener('scroll', syncActiveSettingsNavFromScroll, { passive: true });
+    settingsContentResizeObserver = new ResizeObserver(() => {
+      if (dom.settingsModal?.classList.contains('active')) syncActiveSettingsNavFromScroll();
+    });
+    settingsContentResizeObserver.observe(content);
+    getOrderedSettingsSections().forEach((section) => settingsContentResizeObserver.observe(section));
   }
 
   settingsNavListenersAttached = true;
@@ -289,10 +303,12 @@ function updateThemeSegmentButtons(theme) {
   if (dom.themeSegmentLightBtn) {
     dom.themeSegmentLightBtn.classList.toggle('is-active', !isDark);
     dom.themeSegmentLightBtn.setAttribute('aria-checked', String(!isDark));
+    dom.themeSegmentLightBtn.tabIndex = isDark ? -1 : 0;
   }
   if (dom.themeSegmentDarkBtn) {
     dom.themeSegmentDarkBtn.classList.toggle('is-active', isDark);
     dom.themeSegmentDarkBtn.setAttribute('aria-checked', String(isDark));
+    dom.themeSegmentDarkBtn.tabIndex = isDark ? 0 : -1;
   }
 }
 
@@ -685,7 +701,7 @@ function applySyncStatusToUi(status) {
 
   const disableAll = syncActionInProgress || Boolean(status?.syncing);
   if (dom.connectGoogleSyncBtn) {
-    dom.connectGoogleSyncBtn.disabled = disableAll || Boolean(status?.connected);
+    dom.connectGoogleSyncBtn.disabled = disableAll || Boolean(status?.connected && !status?.lastError);
     dom.connectGoogleSyncBtn.textContent = status?.lastError ? 'Reconnect' : 'Connect Google Drive';
   }
   if (dom.disconnectGoogleSyncBtn) {
@@ -1211,9 +1227,18 @@ function renderProviderOverrideRows() {
     modelButton.type = 'button';
     modelButton.className = 'btn btn-secondary provider-override-model-btn';
     modelButton.dataset.providerPicker = row.key;
-    modelButton.textContent = selectedModelId
+    const modelLabel = document.createElement('span');
+    modelLabel.className = 'provider-override-model-label';
+    modelLabel.textContent = selectedModelId
       ? getOverrideModelLabel(row.key, selectedModelId)
       : 'Automatic';
+    modelButton.title = `${row.label}: ${modelLabel.textContent}`;
+    modelButton.setAttribute('aria-label', `${row.label} model: ${modelLabel.textContent}`);
+    const modelArrow = document.createElement('span');
+    modelArrow.className = 'provider-override-model-arrow';
+    modelArrow.setAttribute('aria-hidden', 'true');
+    modelArrow.innerHTML = renderThemeIcon('ic_arrow_list-open');
+    modelButton.append(modelLabel, modelArrow);
 
     rowEl.appendChild(labelEl);
     rowEl.appendChild(modelButton);
@@ -1232,8 +1257,7 @@ function positionProviderModelPopover(triggerButton) {
   if (!popover || !triggerButton) return;
 
   const triggerRect = triggerButton.getBoundingClientRect();
-  const maxWidth = Math.min(720, window.innerWidth - 32);
-  const desiredWidth = Math.max(320, maxWidth);
+  const desiredWidth = Math.min(280, window.innerWidth - 32);
   popover.style.width = `${desiredWidth}px`;
 
   const popoverRect = popover.getBoundingClientRect();
@@ -1496,6 +1520,15 @@ export function setupSettingsModalListeners() {
   });
   dom.themeSegmentDarkBtn?.addEventListener('click', () => {
     void handleAppThemeChange('dark');
+  });
+  dom.themeSegmentLightBtn?.parentElement?.addEventListener('keydown', (event) => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    const theme = event.key === 'Home' ? 'light' : event.key === 'End' ? 'dark'
+      : dom.themeSegmentLightBtn?.getAttribute('aria-checked') === 'true' ? 'dark' : 'light';
+    const target = theme === 'dark' ? dom.themeSegmentDarkBtn : dom.themeSegmentLightBtn;
+    target?.focus();
+    void handleAppThemeChange(theme);
   });
   dom.appThemeSelect?.addEventListener('change', () => {
     void handleAppThemeChange();

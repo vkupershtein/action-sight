@@ -1,6 +1,6 @@
 # ActionSight design discrepancy review
 
-Updated November 19, 2026 after completing history search, sidebar selection/tool spacing and New Action/Library hover. This document tracks completed work and the remaining design backlog. Original work-item letters and note numbers stay stable for cross-referencing.
+Updated November 19, 2026 after completing the Settings modal visual pass. This document tracks completed work and the remaining design backlog. Original work-item letters and note numbers stay stable for cross-referencing.
 
 Checked boxes mean implemented and verified. Unchecked boxes are remaining work; partial sections contain both.
 
@@ -21,7 +21,7 @@ Checked boxes mean implemented and verified. Unchecked boxes are remaining work;
 | L. Settings entry icon | 21 | Planned | Gear variants and label treatment. |
 | E. Theme switcher | 6 | Planned | Shared colors, swapped sides and hover variants. |
 | N. Application icon | 25 | Needs reference confirmation | Identify the intended mark before replacing artwork. |
-| M. Settings modal | 23 | Partial | Full modal visual pass; dropdown work is complete. |
+| M. Settings modal | 23 | Complete | Preserve current providers/accounts, support, responsive controls and continuous scrolling. |
 
 The completed pass uses a fixed 108x26px main model trigger and viewport-bounded 280px grouped menus for real model names. Header/footer typography is complete. Shared dropdown tokens, neutral hover outlines, selected states and narrow scrollbars are implemented across the main window, Quick Access and Settings model picker; native-select triggers use the neutral palette.
 
@@ -156,13 +156,13 @@ A–C are complete. Remaining sections follow the revised sequence below; partia
 - [ ] Compare the current approved ActionSight mark against the source eye-logo geometry; correct sharpness, aspect ratio, baseline and theme rendering using approved assets. Do not automatically restore old branding, replace installer/tray icons, or alter the rocket based on this ambiguous note.
 - [ ] If "main icon" means a different asset or a new ActionSight symbol, obtain that specific reference before replacing artwork. Spacing and sizing review can proceed meanwhile.
 
-### M. Settings modal visual pass — note 23 — PARTIAL
+### M. Settings modal visual pass — note 23 — COMPLETE
 
 - [x] Align provider model picker and native-select trigger styling through C, including flat menus, neutral outlines, typography and scroll behavior. Preserve this during the modal pass.
-- [ ] Rework the existing modal in place: source baseline width 590px versus current maximum 760px; approximately 164px navigation, 412px content column, 43px header and 14px content insets. Use viewport-bounded height with internal scrolling, not the tall documentation frame height.
-- [ ] Match light chrome `#E1E6F1`, light section surface `#F7F8F9`, dark chrome `#242638`, dark sections `#353A50`, source corner radii and flat dividers. Current surfaces include `#ECEEF2`/white and `#1E2130`/`#272B3E`.
-- [ ] Correct header, nav, orange section headings, descriptions, compact button geometry, bracket shortcut recorder, startup checkbox, theme segments, provider/model row layout, connection status and cleanup controls. Preserve real status/error states and responsive wrapping.
-- [ ] Keep the existing continuous scroll and scroll-spy behavior. Do not duplicate the three Cloud Sync examples as three actual sections; they illustrate connected/disconnected/error states. Keep current ChatGPT and Support sections styled consistently and retain all current functionality.
+- [x] Rework the existing modal in place: 590px baseline, 164px navigation, 412px usable section column plus 14px scrollbar, 43px header and 14px section insets. Height is bounded to 88vh/760px with internal scrolling. Below 560px, navigation becomes a horizontal scroll strip.
+- [x] Match light chrome `#E1E6F1`, light sections `#F7F8F9`, dark chrome `#242638`, dark sections `#353A50`, 10px corners and flat dividers. Scoped Settings tokens correct the earlier palette exceptions without changing other modal palettes.
+- [x] Correct header/nav/text roles, 26px controls, original bracket/checkbox/header/chevron artwork, keyboard-accessible startup checkbox/theme segments, model row labels/ellipsis and neutral control states. Native select/date popup internals remain platform-rendered.
+- [x] Keep continuous scrolling and scroll-spy, including the last section and reduced-motion navigation. Retain one Cloud Sync section with real status states, ChatGPT account controls, manual keys, guided setup and optional project support. Reconnect remains enabled on sync errors even when connected is still true. Cleanup labels now accurately say Last 30/90 days, preserving the existing recent-date filter and confirmation requirement.
 
 ## Revised sequence and acceptance
 
@@ -185,6 +185,12 @@ For workspace/sidebar changes, additionally exercise empty/populated chats, atta
 - "Main icon" still needs an unambiguous asset reference before artwork replacement.
 - The model-width decision is resolved for this pass: 108px trigger, 280px grouped menu, both verified at compact/wide sizes.
 - Native select popup internals remain OS-rendered; native macOS runtime appearance has not been verified.
+
+## Settings implementation (November 19, 2026)
+
+M completed from fresh light `849:1003` / dark `912:1490` context/screenshots. Scoped Settings tokens follow the recorded theme palettes, original local assets replace approximate controls, and the 590px dialog retains all current product sections with adaptive internal scrolling. Its provider picker is 280px and supports existing persistence/wheel scrolling. Section resize observation keeps scroll-spy current as account/status details grow. Fixed modal stacking above the sidebar search icon and the disabled sync Reconnect error state. Cleanup labels now match the unchanged Last 30/90 days filter. The dark close export's #66728B fill is explicitly mapped to approved #647089 with geometry intact; the light theme's off-palette inactive theme color is mapped to #9FABC6.
+
+Verification: 234/234 tests, targeted lint and existing Figma styles/history-Settings/ChatGPT Settings/support renderer checks pass. `.artifacts/review-settings.cjs` verifies both themes at 1440x900, 700x900, 700x500 and 480x600, including visible solid palette colors, local asset loading/natural geometry, scroll-spy after account expansion, connected/disconnected/error states, long labels, hover/focus, modal stacking, model bounds, keyboard startup/theme, shortcut saving, manual keys, support and cleanup confirmation. Captures in `.artifacts/settings-review/`; compact top/account views in both themes and the short dark sync-error view visually inspected. Isolated fixtures use no real accounts/data/provider calls. Native macOS, native popup interiors and live OAuth/sync remain unverified; other modal/global palette exceptions remain open.
 
 ## Sidebar implementation (November 19, 2026)
 
