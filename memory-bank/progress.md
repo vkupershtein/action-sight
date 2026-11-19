@@ -1,5 +1,11 @@
 # Progress: PromptCatcher
 
+## History Search and Sidebar I/J/K (November 19, 2026)
+
+Completed history search, persistent orange sidebar selection/tool spacing and New Action/Library hover from [design-discrepancy-review.md](design-discrepancy-review.md), using fresh light/dark Figma context/screenshots and the recorded palettes. Retained already-correct default artwork and transparent search trigger; downloaded original hover variants. Search moves the same trigger into an unboxed field, returns focus on close and respects reduced motion. Row tools fit 34px rows without colliding with long labels or delete hit areas. Selected labels remain orange with theme-tinted fills; unselected Action/Chat hover differences and built-in Chat protection remain.
+
+234/234 automated tests, targeted ESLint, existing Figma style/history-Settings renderer checks and focused `.artifacts/review-sidebar.cjs` pass. Both themes at 700px/1440px checked with real pointer input, mounted search motion, focus, decoded local assets/natural geometry, reduced motion and rail collapse. Captures in `.artifacts/sidebar-review/`; light/dark compact row captures and dark compact search visually inspected. Isolated fixtures use no user data or live services. Implemented 180ms ease is a refinement; prototype playback timing and native macOS remain unverified.
+
 ## Workspace Spacing, Composer and Reasoning (November 18, 2026)
 
 Completed the F/H workspace pass in [design-discrepancy-review.md](design-discrepancy-review.md): larger spaced header hit areas, separate neutral outlined 74px input and external toolbar, 26px reasoning button with original 16px brain artwork, centered 194px panel and 16px track/32px thumb. Panel follows its button with an 8px gap, viewport clamping/flip and resize/growth updates. Keyboard slider controls preserve Default/Low/Medium/High; accessible labels/tooltips retain effort explanations. Composer resize observation disconnects with binder teardown. Changed solid colors use the recorded theme palettes; untouched palette exceptions remain in the audit.

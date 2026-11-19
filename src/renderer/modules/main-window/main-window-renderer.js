@@ -354,7 +354,7 @@ export class MainWindowRenderer {
   }
 
   /**
-   * Toggle inline chat search bar visibility.
+   * Reveal inline search while keeping its trigger mounted and returning focus on close.
    * @param {boolean} visible
    * @returns {void}
    */
@@ -362,10 +362,15 @@ export class MainWindowRenderer {
     const wrap = this.documentRef.getElementById('chatSearchInlineWrap');
     const header = this.documentRef.getElementById('chatsHeaderWrap');
     const input = this.documentRef.getElementById('railHistorySearchInput');
+    const trigger = this.documentRef.getElementById('sidebarHistorySearchBtn');
+    const wasVisible = header?.classList.contains('is-searching');
     if (wrap) wrap.classList.toggle('hidden', !visible);
-    if (header) header.style.display = visible ? 'none' : 'flex';
+    if (header) header.classList.toggle('is-searching', visible);
+    if (trigger) trigger.setAttribute('aria-expanded', String(visible));
     if (visible && input instanceof HTMLInputElement) {
       input.focus();
+    } else if (wasVisible) {
+      trigger?.focus();
     }
   }
 
