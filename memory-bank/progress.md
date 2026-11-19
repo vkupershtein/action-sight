@@ -1,5 +1,13 @@
 # Progress: PromptCatcher
 
+## Settings Modal Visual Pass M (November 19, 2026)
+
+Completed M from [design-discrepancy-review.md](design-discrepancy-review.md) using fresh light/dark Figma `849:1003` / `912:1490` context and screenshots. Modal uses the 590px baseline, 164px navigation, 43px header, 14px content insets, flat palette surfaces, original icon/bracket/checkbox/chevron exports and compact 26px controls. Height is viewport bounded; below 560px, navigation scrolls horizontally. Provider names/model labels, account details, status errors and custom cleanup dates wrap without horizontal content overflow. All current providers, ChatGPT accounts, manual keys, guided setup, optional project support and cleanup confirmation remain.
+
+Corrected modal stacking above the sidebar search trigger, content-relative scroll-spy/last-section selection and sync Reconnect disabled on errors. Added accessible checkbox focus and theme radio keyboard navigation. Cleanup labels now describe the unchanged recent-date filter as Last 30/90 days. The dark Figma close icon's #66728B fill is deliberately mapped to palette #647089; its geometry is preserved. See [rendererInterface.md](rendererInterface.md) for verification and boundaries.
+
+Verification: 234/234 automated tests, targeted ESLint and existing Figma styles/history-Settings/ChatGPT Settings/project-support renderer checks pass. Focused production checks in `.artifacts/review-settings.cjs` pass both themes at 1440x900, 700x900, 700x500 and 480x600, including palette/asset geometry, section growth/scroll-spy, hover/focus, account/status/error/reconnect states, keyboard startup/theme, shortcut saving, manual key, support and cleanup confirmation. Captures in `.artifacts/settings-review/`. Fixtures use no real data or live services; native macOS and live account/sync flows remain unverified.
+
 ## History Search and Sidebar I/J/K (November 19, 2026)
 
 Completed history search, persistent orange sidebar selection/tool spacing and New Action/Library hover from [design-discrepancy-review.md](design-discrepancy-review.md), using fresh light/dark Figma context/screenshots and the recorded palettes. Retained already-correct default artwork and transparent search trigger; downloaded original hover variants. Search moves the same trigger into an unboxed field, returns focus on close and respects reduced motion. Row tools fit 34px rows without colliding with long labels or delete hit areas. Selected labels remain orange with theme-tinted fills; unselected Action/Chat hover differences and built-in Chat protection remain.
