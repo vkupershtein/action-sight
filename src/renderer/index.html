@@ -109,9 +109,16 @@
           </div>
 
           <div class="sidebar-bottom">
-            <button id="settingsBtn" class="settings-btn" type="button">
-              <span class="settings-btn-icon">
-                <img class="theme-icon-light" src="../../assets/icons/day/ic_settings-section.svg" alt="" aria-hidden="true" /><img class="theme-icon-dark" src="../../assets/icons/night/ic_settings-section.svg" alt="" aria-hidden="true" />
+            <button id="settingsBtn" class="settings-btn" type="button" aria-label="Settings" title="Settings">
+              <span class="settings-btn-icon" aria-hidden="true">
+                <span class="settings-icon-expanded">
+                  <span class="settings-icon-default"><img class="theme-icon-light" src="../../assets/icons/day/ic_settings-entry.svg" alt=""><img class="theme-icon-dark" src="../../assets/icons/night/ic_settings-entry.svg" alt=""></span>
+                  <span class="settings-icon-hover"><img class="theme-icon-light" src="../../assets/icons/day/ic_settings-entry-hover.svg" alt=""><img class="theme-icon-dark" src="../../assets/icons/night/ic_settings-entry-hover.svg" alt=""></span>
+                </span>
+                <span class="settings-icon-collapsed">
+                  <span class="settings-icon-default"><img class="theme-icon-light" src="../../assets/icons/day/ic_settings-entry-collapsed.svg" alt=""><img class="theme-icon-dark" src="../../assets/icons/night/ic_settings-entry-collapsed.svg" alt=""></span>
+                  <span class="settings-icon-hover"><img class="theme-icon-light" src="../../assets/icons/day/ic_settings-entry-collapsed-hover.svg" alt=""><img class="theme-icon-dark" src="../../assets/icons/night/ic_settings-entry-collapsed-hover.svg" alt=""></span>
+                </span>
               </span>
               <span class="settings-btn-text">Settings</span>
             </button>

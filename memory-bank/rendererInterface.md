@@ -1,5 +1,11 @@
 # Renderer Interface: Phase 5 Follow-up
 
+## Settings Sidebar Entry L (November 19, 2026)
+
+Completed the three confirmed entry findings from Figma `953:131`, `1211:2048`, `1202:291`, `1211:1703`. Eight `assets/icons/{day,night}/ic_settings-entry*.svg` exports supply exact expanded/collapsed default/hover artwork. CSS selects existing mounted images by theme, rail and hover/focus state without changing their natural 18.309px/26px dimensions. Icon/label gap is 4.272px. Labels use #647089 to #2F334B in light and #FFFFFF to #CBD5E9 in dark; background remains transparent. Focus retains a neutral ring, and collapsed Settings has an explicit accessible name and tooltip. Source expanded-hover fill #F96806 is deliberately mapped to palette #F86807 while geometry is preserved.
+
+`.artifacts/audit-settings-entry.cjs` passes original paths/decoding/sizing, real pointer hover, keyboard focus artwork/ring, label colors, transparent background, gap and accessible name in both themes and rail states at 700px/1440px. Captures/computed states in `.artifacts/settings-entry-audit/`; compact light expanded and dark collapsed captures visually inspected. Whitespace checks pass. CSS/markup-only change; unit suite not rerun. Native macOS and exact prototype transition timing remain unverified.
+
 ## Settings Modal Visual Pass M (November 19, 2026)
 
 - Source: fresh light `849:1003` / dark `912:1490` context/screenshots. The tall frames illustrate full scroll content and alternate sync states; runtime retains one continuous content area and one Cloud Sync section. Preserve ChatGPT accounts, all current provider routes, manual keys, guided setup and optional support.

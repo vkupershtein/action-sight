@@ -1,5 +1,9 @@
 # Progress: PromptCatcher
 
+## Settings Sidebar Entry L (November 19, 2026)
+
+Completed L's three confirmed findings: original themed hover variants, distinct natural 26px collapsed gear versus 18.309px expanded artwork, and neutral source label states with no filled hover tile. Restored the 4.272px icon/label gap. Keyboard focus uses hover artwork plus the neutral ring; collapsed button retains a Settings accessible name/tooltip. Expanded-hover source #F96806 is mapped to approved #F86807 without changing geometry. Both-theme/rail production pointer and keyboard checks pass at 700px/1440px; captures in `.artifacts/settings-entry-audit/`. CSS/markup-only pass, no unit rerun; native macOS and exact prototype timing remain unverified. Plan marks L complete.
+
 ## Settings Modal Visual Pass M (November 19, 2026)
 
 Completed M from [design-discrepancy-review.md](design-discrepancy-review.md) using fresh light/dark Figma `849:1003` / `912:1490` context and screenshots. Modal uses the 590px baseline, 164px navigation, 43px header, 14px content insets, flat palette surfaces, original icon/bracket/checkbox/chevron exports and compact 26px controls. Height is viewport bounded; below 560px, navigation scrolls horizontally. Provider names/model labels, account details, status errors and custom cleanup dates wrap without horizontal content overflow. All current providers, ChatGPT accounts, manual keys, guided setup, optional project support and cleanup confirmation remain.
