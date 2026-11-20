@@ -1,5 +1,9 @@
 # Renderer Interface: Phase 5 Follow-up
 
+## History Cleanup Custom Dates (November 20, 2026)
+
+Cleanup uses a nonwrapping preset/Preview row and a separate date container below. Existing disabled-date visibility keeps dates hidden for preset periods, with spacing applied only to visible date inputs. No cleanup range or confirmation behavior changed. `scripts/verify-history-settings-ui.js` reproduced the original split rows before the fix and now verifies shared dropdown/button alignment, both custom dates below on one row within section bounds, and hidden dates after switching back to a preset, in both themes at 700px/1200px. Existing history/model checks, targeted ESLint and whitespace checks pass.
+
 ## Theme Switcher E (November 20, 2026)
 
 Fresh Figma context/screenshot `953:175` supplies four original 24px `assets/icons/{day,night}/ic_theme-switcher{,-hover}.svg` exports, mounted once in the main header. Default orange sits left in light mode and right in dark; both use #FF822E/#6B78C7. The user explicitly requested the shared colors, making this light-mode blue a deliberate component exception to the light palette board. No recoloring, scaling, fading, filled hover tile or invented motion timing is applied.

@@ -155,7 +155,32 @@ async function verifyModels(window) {
   return { before, after, selected };
 }
 
-/** Report both independent regressions for light/dark and narrow/wide production layouts. */
+/** Check cleanup controls stay on two deliberate rows when custom dates are enabled. */
+async function verifyCleanupLayout(window) {
+  return window.webContents.executeJavaScript(`(async () => {
+    await window.settings.openSettingsModal({ section: 'history-cleanup' });
+    const preset = document.getElementById('settingsHistoryBulkPreset');
+    const preview = document.getElementById('settingsHistoryBulkPreviewBtn');
+    const from = document.getElementById('settingsHistoryBulkFromDate');
+    const to = document.getElementById('settingsHistoryBulkToDate');
+    const results = [];
+    for (const value of ['30d', 'custom', '7d']) {
+      preset.value = value;
+      preset.dispatchEvent(new Event('change', { bubbles: true }));
+      const section = preset.closest('.settings-section');
+      section.scrollIntoView({ block: 'end' });
+      const rects = [preset, preview, from, to].map((element) => {
+        const rect = element.getBoundingClientRect();
+        return { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right, height: rect.height };
+      });
+      results.push({ value, rects, right: section.getBoundingClientRect().right });
+    }
+    document.getElementById('settingsModal').classList.remove('active');
+    return results;
+  })()`);
+}
+
+/** Report history, model menu and cleanup regressions in both production themes and sizes. */
 async function verify() {
   await app.whenReady();
   const window = new BrowserWindow({ show: false, width: 1100, height: 900,
@@ -171,6 +196,20 @@ async function verify() {
         const history = await verifyHistory(window);
         const historyRequests = await verifyHistoryRequests(window);
         const models = await verifyModels(window);
+        const cleanup = await verifyCleanupLayout(window);
+        try {
+          for (const { value, rects: [preset, preview, from, to], right } of cleanup) {
+            assert.ok(Math.abs(preset.top - preview.top) < 1, 'cleanup preset and Preview must share a row');
+            if (value === 'custom') {
+              assert.ok(from.height > 0 && to.height > 0, 'custom date fields must be visible');
+              assert.ok(from.top > preset.bottom && to.top > preview.bottom, 'both custom dates must be below the controls');
+              assert.ok(Math.abs(from.top - to.top) < 1, 'custom dates must share a row');
+              assert.ok(from.right <= to.left && to.right <= right, 'custom dates must fit without overlapping');
+            } else {
+              assert.equal(from.height + to.height, 0, 'preset periods must hide custom dates');
+            }
+          }
+        } catch (error) { failures.push(`${theme} ${width}px cleanup: ${error.message}`); }
         try {
           for (const result of history.results) {
             assert.deepEqual(result.filtered, ['match']);
@@ -202,7 +241,7 @@ async function verify() {
     }
   } finally { window.destroy(); }
   assert.equal(failures.length, 0, failures.join('\n'));
-  console.log('History and Settings UI passed: close/Escape/erase restore history, delayed search/pagination cannot overwrite it; wheel reaches and selects the last model in both themes at 700px/1200px.');
+  console.log('History and Settings UI passed: history restoration, delayed responses, model menu scrolling and custom cleanup rows in both themes at 700px/1200px.');
 }
 
 verify().then(() => app.exit(0)).catch((error) => { console.error(error); app.exit(1); });

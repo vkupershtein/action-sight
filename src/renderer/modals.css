@@ -1799,7 +1799,7 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
 
 .modal-root .settings-history-preset-wrap {
@@ -1811,8 +1811,15 @@
   width: 100%;
 }
 
+.modal-root .settings-history-bulk-dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
 .modal-root #settingsModal .settings-history-bulk-date {
   max-width: 100%;
+  margin-top: 7px;
 }
 
 .modal-root #settingsModal .settings-history-bulk-date:disabled {
