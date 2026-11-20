@@ -1,5 +1,11 @@
 # Progress: PromptCatcher
 
+## Desktop, Dock and Tray Icons N (November 20, 2026)
+
+Resolved the last design-plan reference ambiguity with user-supplied Figma `2356:850`. Original revised full artwork now supplies desktop/app PNG/ICO/ICNS and macOS Dock (including explicit runtime Dock setup); Windows tray uses separate ICO representations of the existing blue/orange circular `top_left_blue.png` header mark in either theme. Header/rocket artwork remains unchanged. `npm run generate:icons` renders original sources without recoloring/distortion and creates standard/HiDPI Windows sizes plus macOS representations through 1024px. The existing macOS preparation script refreshes stale ICNS output when its source changes.
+
+234/234 tests, targeted lint, whitespace checks and `scripts/verify-app-icons.js` pass. Checks decode Windows icons natively, verify every PNG/ICNS representation and transparency, and invoke production tray setup with an isolated Tray stub. `.artifacts/app-icons/preview.png` was visually inspected on light/dark backgrounds. No real user app or live tray was opened. Native macOS Dock/installer appearance and installed Windows shortcut appearance remain unverified; rebuilding/reinstalling updates desktop artifacts and OS icon caches may retain earlier imagery. N and all named plan items are complete; global palette normalization and prior platform/motion limits remain open.
+
 ## Theme Switcher E (November 20, 2026)
 
 Completed E from fresh Figma `953:175` context/screenshot using all four original 24px SVG variants. Both themes share source orange/blue; hover swaps sides temporarily, click commits the theme while retaining that arrangement, and pointer leave preserves the committed default. Hover without click cancels. The user-requested shared blue is a documented light-palette exception. Neutral focus and native Enter/Space preserve accessible and persisted behavior; failed saves restore the current orientation. No motion duration/easing is invented.

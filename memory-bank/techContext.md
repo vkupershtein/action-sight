@@ -36,6 +36,9 @@ prompt-catcher/
 ```
 
 ## Build & Test Scripts
+- `npm run generate:icons` -> Regenerates desktop/app `assets/icon.png`/`icon.ico`/`icon.icns` from the original revised Figma `assets/icon.svg`, plus Windows `assets/tray.ico` from the existing blue/orange circular `top_left_blue.png`. Runs a hidden Electron canvas renderer, retaining source fills/aspect ratio and transparent square padding. Generated assets are checked in; ordinary package builds do not need Figma access. Windows ICO includes 16–256px representations; macOS ICNS includes PNG representations through 1024px Retina.
+- App/installer icon paths in Forge continue to consume `icon.ico`/`icon.icns`; Windows tray explicitly consumes `tray.ico`. macOS runtime sets the full PNG on `app.dock`; there is no macOS tray. `scripts/generate-icns.js` refreshes an older ICNS when its PNG source is newer. Native macOS/installed-shell appearance remains unverified from Windows.
+- `node node_modules/electron/cli.js scripts/verify-app-icons.js` checks native Windows decoding, all container representations, transparency and production tray setup with an isolated stub; writes light/dark background previews under `.artifacts/app-icons/`.
 - `npm start` -> Starts the application via `electron-forge`.
 - `npm run dev` -> Runs Electron locally in development mode.
 - `npm run test` -> Runs all `electron/__tests__/*.test.js` tests via Electron-as-Node (`ELECTRON_RUN_AS_NODE=1`).
