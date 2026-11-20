@@ -1,5 +1,11 @@
 # Progress: PromptCatcher
 
+## Theme Switcher E (November 20, 2026)
+
+Completed E from fresh Figma `953:175` context/screenshot using all four original 24px SVG variants. Both themes share source orange/blue; hover swaps sides temporarily, click commits the theme while retaining that arrangement, and pointer leave preserves the committed default. Hover without click cancels. The user-requested shared blue is a documented light-palette exception. Neutral focus and native Enter/Space preserve accessible and persisted behavior; failed saves restore the current orientation. No motion duration/easing is invented.
+
+234/234 unit tests, targeted ESLint and `scripts/verify-theme-switcher.js` pass. Focused checks cover both themes at 700px/1440px with both rail states, decoded original geometry, real pointer hover/click/cancel, stable color positions, saved-theme loading, keyboard focus/activation and rejected saves. Captures in `.artifacts/theme-switcher/`; compact light/dark captures visually inspected. No real settings/accounts or live services are used; native macOS and exact prototype timing remain unverified. N remains pending reference confirmation.
+
 ## Settings Sidebar Entry L (November 19, 2026)
 
 Completed L's three confirmed findings: original themed hover variants, distinct natural 26px collapsed gear versus 18.309px expanded artwork, and neutral source label states with no filled hover tile. Restored the 4.272px icon/label gap. Keyboard focus uses hover artwork plus the neutral ring; collapsed button retains a Settings accessible name/tooltip. Expanded-hover source #F96806 is mapped to approved #F86807 without changing geometry. Both-theme/rail production pointer and keyboard checks pass at 700px/1440px; captures in `.artifacts/settings-entry-audit/`. CSS/markup-only pass, no unit rerun; native macOS and exact prototype timing remain unverified. Plan marks L complete.

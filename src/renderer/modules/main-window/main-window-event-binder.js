@@ -468,13 +468,20 @@ export class MainWindowEventBinder {
         void openProjectSupport(this.electronAPI, deps.showNotification);
       });
 
+      this._listen(themeToggleBtn, 'pointerenter', () => {
+        themeToggleBtn.dataset.themePreview = this.documentRef.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+      });
+
+      this._listen(themeToggleBtn, 'pointerleave', () => {
+        delete themeToggleBtn.dataset.themePreview;
+      });
+
       this._listen(themeToggleBtn, 'click', () => {
         void deps.toggleHeaderTheme();
+      });
 
       this._listen(newChatToolbarBtn, 'click', () => {
         deps.onNewChatForActiveAction();
-      });
-
       });
 
       this._listen(contextToggleBtn, 'click', () => {

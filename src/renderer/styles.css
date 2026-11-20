@@ -61,8 +61,6 @@
   --sidebar-accent-hover: #F86807;
   --settings-entry-text: #647089;
   --settings-entry-hover-text: #2F334B;
-  --theme-icon-left: #2F334B;
-  --theme-icon-right: #FF822E;
   --prompt-preview-bg: #D4DCED;
   --rocket-body: #2F334B;
   --floating-icon-body: #9FABC6;
@@ -121,8 +119,6 @@
   --sidebar-selected-bg: #5D4849;
   --settings-entry-text: #FFFFFF;
   --settings-entry-hover-text: #CBD5E9;
-  --theme-icon-left: #6B78C7;
-  --theme-icon-right: #FF822E;
   --prompt-preview-bg: #2F334B;
   --rocket-body: #6B78C7;
   --floating-icon-body: #8993A9;
@@ -1363,22 +1359,21 @@ body:not(.platform-win32) .custom-titlebar {
   background: transparent;
   padding: 0;
   cursor: pointer;
-  transition: opacity 0.15s ease, transform 0.15s ease;
 }
 
-.theme-toggle-btn svg {
+.theme-toggle-btn img {
+  display: none;
+}
+
+:root:not([data-theme="dark"]) .theme-toggle-btn:not([data-theme-preview]) .theme-switcher-light,
+:root[data-theme="dark"] .theme-toggle-btn:not([data-theme-preview]) .theme-switcher-dark,
+.theme-toggle-btn[data-theme-preview="dark"] .theme-switcher-preview-dark,
+.theme-toggle-btn[data-theme-preview="light"] .theme-switcher-preview-light {
   display: block;
-  width: 24px;
-  height: 24px;
-}
-
-.theme-toggle-btn:hover {
-  background: var(--control-hover-bg);
-  border-radius: 50%;
 }
 
 .theme-toggle-btn:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--control-focus-ring);
   outline-offset: 2px;
   border-radius: 50%;
 }
@@ -2569,7 +2564,6 @@ body:not(.platform-win32) .custom-titlebar {
 .header-icon-btn .icon-disabled,
 .header-icon-btn:disabled .icon-enabled { display: none; }
 .header-icon-btn:disabled .icon-disabled { display: flex; }
-.theme-toggle-btn img { width: 24px; height: 24px; }
 .composer-mic-btn .mic-hover { display: none; }
 .composer-mic-btn:is(:hover, :focus-visible) .mic-idle { display: none; }
 .composer-mic-btn:is(:hover, :focus-visible) .mic-hover { display: flex; }

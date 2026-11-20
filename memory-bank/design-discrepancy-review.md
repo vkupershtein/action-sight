@@ -1,10 +1,10 @@
 # ActionSight design discrepancy review
 
-Updated November 19, 2026 after completing the Settings sidebar entry states and geometry. This document tracks completed work and the remaining design backlog. Original work-item letters and note numbers stay stable for cross-referencing.
+Updated November 20, 2026 after completing theme-switcher variants and hover/click persistence. This document tracks completed work and the remaining design backlog. Original work-item letters and note numbers stay stable for cross-referencing.
 
 Checked boxes mean implemented and verified. Unchecked boxes are remaining work; partial sections contain both.
 
-Completed work items: **A, B, C, D, F, G, H, I, J, K, L and M**. The latest completed passes are **I/J/K** (history search, sidebar selection/spacing and New Action/Library hover), **M** (Settings modal) and **L** (Settings sidebar entry states). Remaining items are **E** (theme-switcher variants) and **N** (application icon reference confirmation); global palette normalization and the verification limits below remain open.
+Completed work items: **A, B, C, D, E, F, G, H, I, J, K, L and M**. The latest completed pass is **E** (theme-switcher variants and hover/click persistence). Remaining item **N** requires application icon reference confirmation; global palette normalization and the verification limits below remain open.
 
 ## Implementation status
 
@@ -21,7 +21,7 @@ Completed work items: **A, B, C, D, F, G, H, I, J, K, L and M**. The latest comp
 | J. Sidebar selection/tools | 18, 19 | Complete | Preserve persistent selection and nonoverlapping row tools. |
 | K. New Action/Library | 20 | Complete | Both theme variants verified. |
 | L. Settings entry icon | 21 | Complete | Original themed default/hover artwork, expanded/collapsed sizing and neutral label states verified. |
-| E. Theme switcher | 6 | Planned | Shared colors, swapped sides and hover variants. |
+| E. Theme switcher | 6 | Complete | Original variants, shared colors and persistent click orientation verified. |
 | N. Application icon | 25 | Needs reference confirmation | Identify the intended mark before replacing artwork. |
 | M. Settings modal | 23 | Complete | Preserve current providers/accounts, support, responsive controls and continuous scrolling. |
 
@@ -150,11 +150,13 @@ A–C are complete. Remaining sections follow the revised sequence below; partia
 
 Implementation/verification (November 19): Figma context/screenshots `953:131`, `1211:2048`, `1202:291`, `1211:1703`. Downloaded original default/hover exports for both themes and rail states as `assets/icons/{day,night}/ic_settings-entry*.svg`. Expanded hover exports use off-palette #F96806 in Figma; mapped only that fill to approved #F86807, preserving geometry. Focused production checks pass at 700px/1440px in both themes/rail states, including real pointer hover, keyboard focus, local decoding/natural sizing, neutral text, transparent backgrounds, focus outline and accessible name. Captures/computed styles: `.artifacts/settings-entry-audit/`, harness `.artifacts/audit-settings-entry.cjs`. Compact expanded light and collapsed dark captures visually inspected. CSS/markup-only pass; unit suite was not rerun. Native macOS and exact prototype timing remain unverified.
 
-### E. Theme switcher — note 6 — PLANNED
+### E. Theme switcher — note 6 — COMPLETE
 
-- [ ] Replace current opacity/scale hover with the original four source variants: light default/hover and dark default/hover (`953:175`).
-- [ ] Use the same orange/blue pair in both themes, with their positions swapped. Current tokens instead change the non-orange half from `#2F334B` to `#6B78C7` while leaving orange on the same side.
-- [ ] Preserve persisted theme state and accessible labels; verify actual prototype transition behavior before assigning animation duration/easing.
+- [x] Use all four original 24px SVG exports from fresh context/screenshot `953:175`, with transparent backgrounds and no scale/fade treatment.
+- [x] Use source orange `#FF822E` and blue `#6B78C7` in both themes. Orange rests left in light and right in dark; hover previews the opposite arrangement. The user explicitly requested the shared pair, so this component deliberately retains Figma's blue in light mode despite its absence from the light palette board.
+- [x] Click persists the new theme and holds the preview orientation while the pointer remains over the control; leaving keeps the committed theme's default orientation. Leaving without clicking cancels the preview. Enter/Space, accessible labels/pressed state, saved-theme loading and rejected-save rollback are verified. No arbitrary motion timing is assigned; exact prototype playback timing remains unverified.
+
+Implementation/verification (November 20): mounted `assets/icons/{day,night}/ic_theme-switcher{,-hover}.svg` exports retain their original colors and natural dimensions. Pointer entry stores a preview target; rendering the persisted theme commits that preview, preventing a second inversion while hovered. Pointer leave clears the preview. Removed unused old theme-half tokens and changed keyboard focus to the neutral ring. Corrected an adjacent misplaced listener closure that registered the legacy New Chat toolbar listener inside theme clicks. `scripts/verify-theme-switcher.js` passes both themes at 700px/1440px with expanded/collapsed rails, real pointer input, artwork-side comparison across click, hover cancellation, saved-theme loading, native Enter/Space input and save rejection. Captures in `.artifacts/theme-switcher/`; compact light/dark captures visually inspected. 234/234 unit tests and targeted ESLint pass. Fixtures use no real user settings/accounts or network services; native macOS and prototype timing remain unverified.
 
 ### N. Main application icon — note 25 — NEEDS REFERENCE CONFIRMATION
 
@@ -176,7 +178,7 @@ Implementation/verification (November 19): Figma context/screenshots `953:131`, 
 2. **Complete — typography and general states (G, D).** Remaining text roles and general non-dropdown hover/focus/scrollbar tokens are implemented. Preserve them through the component-specific layout/artwork passes below.
 3. **Complete — workspace (F, H).** Header-tool spacing, composer geometry/tool placement and reasoning panel sizing/anchoring are implemented. Preserve the final header refinement recorded below.
 4. **Complete — sidebar (I, J, K, L).** History search, persistent selection, row-tool spacing, tab hover states and Settings entry variants/geometry are complete. Exact prototype transition timing remains a verification limit.
-5. **Pending — theme and brand assets (E, N).** Match theme-switcher variants and verify motion timing. Review application-logo geometry; replace artwork only once the intended asset is identified. N must not block the other phases.
+5. **Theme complete; brand pending (E, N).** Theme-switcher variants and requested hover/click behavior are complete; prototype timing remains unverified. Review application-logo geometry; replace artwork only once the intended asset is identified. N must not block the other phases.
 6. **Complete — Settings modal (M).** Geometry, section surfaces, controls, artwork, responsive scrolling and dynamic scroll-spy are implemented while preserving current providers/accounts, Project Support and real connection states.
 
 After **each phase**, compare the affected production renderer at 1440x900 and a compact supported window in both themes. Check expanded/collapsed sidebars where relevant, long labels, hover/selection/focus, keyboard operation and viewport bounds. Reuse the existing isolated renderer checks and run checks appropriate to the changes; do not postpone validation until all phases are complete.

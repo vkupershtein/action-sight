@@ -1,5 +1,13 @@
 # Renderer Interface: Phase 5 Follow-up
 
+## Theme Switcher E (November 20, 2026)
+
+Fresh Figma context/screenshot `953:175` supplies four original 24px `assets/icons/{day,night}/ic_theme-switcher{,-hover}.svg` exports, mounted once in the main header. Default orange sits left in light mode and right in dark; both use #FF822E/#6B78C7. The user explicitly requested the shared colors, making this light-mode blue a deliberate component exception to the light palette board. No recoloring, scaling, fading, filled hover tile or invented motion timing is applied.
+
+Navigation pointer entry stores the opposite theme in `data-theme-preview`; pointer leave removes it. `renderThemeToggle` commits an active preview to the persisted theme when updating accessible labels/pressed state, avoiding a second color swap after clicking. Failed saves restore the current orientation. Keyboard focus uses a neutral ring; native Enter/Space keep the existing persistence path. An adjacent misplaced closure was corrected so the legacy New Chat toolbar listener is registered once instead of from theme clicks.
+
+`scripts/verify-theme-switcher.js` exercises production controller/binder/renderer with isolated IPC, both themes at 700px/1440px and expanded/collapsed rails. It verifies all four decoded local originals/natural geometry, real hover cancellation, stable colored sides across click, committed state after pointer leave, saved-theme loading, native keyboard input/focus, accessible state and rejected saves. Captures in `.artifacts/theme-switcher/`; compact light/dark captures visually inspected. 234/234 unit tests and targeted ESLint pass. No real user settings/accounts or live services are used. Prototype timing and native macOS remain unverified.
+
 ## Settings Sidebar Entry L (November 19, 2026)
 
 Completed the three confirmed entry findings from Figma `953:131`, `1211:2048`, `1202:291`, `1211:1703`. Eight `assets/icons/{day,night}/ic_settings-entry*.svg` exports supply exact expanded/collapsed default/hover artwork. CSS selects existing mounted images by theme, rail and hover/focus state without changing their natural 18.309px/26px dimensions. Icon/label gap is 4.272px. Labels use #647089 to #2F334B in light and #FFFFFF to #CBD5E9 in dark; background remains transparent. Focus retains a neutral ring, and collapsed Settings has an explicit accessible name and tooltip. Source expanded-hover fill #F96806 is deliberately mapped to palette #F86807 while geometry is preserved.
