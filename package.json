@@ -1,6 +1,6 @@
 {
   "name": "action-sight",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "productName": "ActionSight",
   "description": "Desktop application to apply prompt templates to selected text and stream responses via OpenRouter",
   "main": "electron/main.js",
