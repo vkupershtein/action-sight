@@ -1260,19 +1260,15 @@ async function handleHotkeyAsync(options = {}) {
   }
 }
 
+/** Create the Windows tray with the blue/orange circular title-bar mark. */
 function createTray() {
   const { nativeImage } = require('electron');
-  
-  // Create tray icon (you'll need to add an icon file)
-  // For now using a simple approach - you can add a proper icon later
-  const iconPath = path.join(__dirname, '../assets/icon.ico'); // You'll need to create this
+  const iconPath = path.join(__dirname, '../assets/tray.ico');
   
   try {
     tray = new Tray(iconPath);
   } catch {
     console.log('[Tray] Icon not found, using default');
-    // Fallback: create tray without icon or skip
-    // On Windows, we can create empty tray
     tray = new Tray(nativeImage.createEmpty());
   }
   
@@ -1296,7 +1292,6 @@ function createTray() {
   tray.setToolTip('ActionSight - AI Text Assistant');
   tray.setContextMenu(contextMenu);
   
-  // Double-click to show main window
   tray.on('double-click', () => {
     showMainWindow();
   });
@@ -1361,6 +1356,7 @@ app.whenReady().then(() => {
 
   if (process.platform === 'darwin') {
     setupMacApplicationMenu();
+    app.dock.setIcon(getAppIconPath());
   }
 
   // Initialize database

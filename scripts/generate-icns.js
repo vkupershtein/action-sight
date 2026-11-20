@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { execSync } = require('child_process');
 
+/** Refresh the macOS icon when its full-artwork PNG source is newer than the existing container. */
 function generateIcns() {
   if (process.platform !== 'darwin') {
     console.log('[generate-icns] Skipping: Not on macOS');
@@ -17,7 +18,7 @@ function generateIcns() {
     process.exit(1);
   }
 
-  if (fs.existsSync(icnsPath)) {
+  if (fs.existsSync(icnsPath) && fs.statSync(icnsPath).mtimeMs >= fs.statSync(pngPath).mtimeMs) {
     console.log(`[generate-icns] icon.icns already exists at ${icnsPath}`);
     return;
   }

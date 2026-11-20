@@ -1,10 +1,10 @@
 # ActionSight design discrepancy review
 
-Updated November 20, 2026 after completing theme-switcher variants and hover/click persistence. This document tracks completed work and the remaining design backlog. Original work-item letters and note numbers stay stable for cross-referencing.
+Updated November 20, 2026 after completing theme-switcher behavior and the desktop/Dock versus Windows tray icon split. This document tracks completed work and remaining verification limits. Original work-item letters and note numbers stay stable for cross-referencing.
 
 Checked boxes mean implemented and verified. Unchecked boxes are remaining work; partial sections contain both.
 
-Completed work items: **A, B, C, D, E, F, G, H, I, J, K, L and M**. The latest completed pass is **E** (theme-switcher variants and hover/click persistence). Remaining item **N** requires application icon reference confirmation; global palette normalization and the verification limits below remain open.
+Completed work items: **A, B, C, D, E, F, G, H, I, J, K, L, M and N**. The latest completed passes are **E** (theme-switcher behavior) and **N** (revised full desktop/Dock icon and blue/orange circular Windows tray icon). Global palette normalization and the verification limits below remain open.
 
 ## Implementation status
 
@@ -14,7 +14,7 @@ Completed work items: **A, B, C, D, E, F, G, H, I, J, K, L and M**. The latest c
 | B. Shadows | 3 | Complete | Reasoning panel treatment is also complete through H. |
 | C. Dropdowns | 4, 24 | Complete | Native select popup internals remain platform-rendered. |
 | G. Typography | 10, 22; overlaps 8 | Complete | Preserve text roles during component layout work. |
-| D. Hover/scrollbars | 5 | Complete | General states complete; remaining dedicated component variants are in E. |
+| D. Hover/scrollbars | 5 | Complete | General states and dedicated E variants complete. |
 | F. Header tool spacing | 7 | Complete | Final refinement: 28x30px tool hit areas, 4px header gap and vertically centered sidebar toggle. |
 | H. Composer/reasoning | 11–15 | Complete | Workspace layout and controls verified; four effort levels preserved. |
 | I. History search | 16, 17 | Complete | Implemented motion timing is a refinement; prototype playback timing remains unverified. |
@@ -22,7 +22,7 @@ Completed work items: **A, B, C, D, E, F, G, H, I, J, K, L and M**. The latest c
 | K. New Action/Library | 20 | Complete | Both theme variants verified. |
 | L. Settings entry icon | 21 | Complete | Original themed default/hover artwork, expanded/collapsed sizing and neutral label states verified. |
 | E. Theme switcher | 6 | Complete | Original variants, shared colors and persistent click orientation verified. |
-| N. Application icon | 25 | Needs reference confirmation | Identify the intended mark before replacing artwork. |
+| N. Application icon | 25 | Complete | Revised desktop/Dock artwork and blue/orange circular Windows tray asset implemented; native macOS appearance remains unverified. |
 | M. Settings modal | 23 | Complete | Preserve current providers/accounts, support, responsive controls and continuous scrolling. |
 
 The completed pass uses a fixed 108x26px main model trigger and viewport-bounded 280px grouped menus for real model names. Header/footer typography is complete. Shared dropdown tokens, neutral hover outlines, selected states and narrow scrollbars are implemented across the main window, Quick Access and Settings model picker; native-select triggers use the neutral palette.
@@ -158,11 +158,13 @@ Implementation/verification (November 19): Figma context/screenshots `953:131`, 
 
 Implementation/verification (November 20): mounted `assets/icons/{day,night}/ic_theme-switcher{,-hover}.svg` exports retain their original colors and natural dimensions. Pointer entry stores a preview target; rendering the persisted theme commits that preview, preventing a second inversion while hovered. Pointer leave clears the preview. Removed unused old theme-half tokens and changed keyboard focus to the neutral ring. Corrected an adjacent misplaced listener closure that registered the legacy New Chat toolbar listener inside theme clicks. `scripts/verify-theme-switcher.js` passes both themes at 700px/1440px with expanded/collapsed rails, real pointer input, artwork-side comparison across click, hover cancellation, saved-theme loading, native Enter/Space input and save rejection. Captures in `.artifacts/theme-switcher/`; compact light/dark captures visually inspected. 234/234 unit tests and targeted ESLint pass. Fixtures use no real user settings/accounts or network services; native macOS and prototype timing remain unverified.
 
-### N. Main application icon — note 25 — NEEDS REFERENCE CONFIRMATION
+### N. Main application icon — note 25 — COMPLETE
 
-- [ ] Working interpretation: the small application logo in the title bar, not the empty-state rocket. Figma shows approximately 17x18px artwork; current code uses 16x16px PNGs with a dark-mode override.
-- [ ] Compare the current approved ActionSight mark against the source eye-logo geometry; correct sharpness, aspect ratio, baseline and theme rendering using approved assets. Do not automatically restore old branding, replace installer/tray icons, or alter the rocket based on this ambiguous note.
-- [ ] If "main icon" means a different asset or a new ActionSight symbol, obtain that specific reference before replacing artwork. Spacing and sizing review can proceed meanwhile.
+- [x] User clarified the intended artwork: revised full speech-bubble icon at [2356:850](https://www.figma.com/design/XC1Sb9U3FMHW7pXkehI7jj/My-Project?node-id=2356-850), for desktop/app icons and the macOS Dock. This supersedes the earlier tentative title-bar interpretation.
+- [x] Download the original SVG as `assets/icon.svg` and regenerate `icon.png`, `icon.ico` and `icon.icns`, retaining geometry, fills, transparency and aspect ratio on centered square canvases. Existing Forge app/installer icon references consume the updated containers. Explicit macOS `app.dock.setIcon` uses the full PNG in development and packaged runtime.
+- [x] Windows tray uses separate `assets/tray.ico` derived from the existing blue/orange `top_left_blue.png` circular header mark, at standard and scaled sizes. It stays blue/orange in either theme, per the latest user preference (superseding the earlier black version). Title-bar assets and the empty-state rocket are unchanged.
+
+Implementation/verification (November 20): `npm run generate:icons` uses Electron canvas rendering of original assets to build PNG-backed Windows ICO representations at 16/20/24/32/40/48/64/128/256px and macOS ICNS representations through 1024px Retina. `scripts/generate-icns.js` now refreshes an older ICNS when its PNG source is newer, rather than retaining stale artwork. `scripts/verify-app-icons.js` verifies native Windows ICO decoding, every embedded PNG size/transparency, ICNS signatures/element lengths and Retina representations, and the real tray setup function with an isolated Tray stub. Full and tray previews on light/dark backgrounds in `.artifacts/app-icons/preview.png` were visually inspected. 234/234 tests, targeted ESLint and whitespace checks pass. No live tray or real app/user data was launched; native macOS Dock/installer appearance and an installed Windows shortcut remain unverified. Rebuilding/reinstalling is required to update existing OS desktop shortcuts; shell icon caches can retain the prior image.
 
 ### M. Settings modal visual pass — note 23 — COMPLETE
 
@@ -178,7 +180,7 @@ Implementation/verification (November 20): mounted `assets/icons/{day,night}/ic_
 2. **Complete — typography and general states (G, D).** Remaining text roles and general non-dropdown hover/focus/scrollbar tokens are implemented. Preserve them through the component-specific layout/artwork passes below.
 3. **Complete — workspace (F, H).** Header-tool spacing, composer geometry/tool placement and reasoning panel sizing/anchoring are implemented. Preserve the final header refinement recorded below.
 4. **Complete — sidebar (I, J, K, L).** History search, persistent selection, row-tool spacing, tab hover states and Settings entry variants/geometry are complete. Exact prototype transition timing remains a verification limit.
-5. **Theme complete; brand pending (E, N).** Theme-switcher variants and requested hover/click behavior are complete; prototype timing remains unverified. Review application-logo geometry; replace artwork only once the intended asset is identified. N must not block the other phases.
+5. **Complete — theme and brand assets (E, N).** Theme-switcher behavior and desktop/Dock versus Windows tray artwork are implemented and verified within the recorded platform limits. Exact prototype timing and native macOS/installed-shell appearance remain unverified.
 6. **Complete — Settings modal (M).** Geometry, section surfaces, controls, artwork, responsive scrolling and dynamic scroll-spy are implemented while preserving current providers/accounts, Project Support and real connection states.
 
 After **each phase**, compare the affected production renderer at 1440x900 and a compact supported window in both themes. Check expanded/collapsed sidebars where relevant, long labels, hover/selection/focus, keyboard operation and viewport bounds. Reuse the existing isolated renderer checks and run checks appropriate to the changes; do not postpone validation until all phases are complete.
@@ -190,7 +192,7 @@ For workspace/sidebar changes, additionally exercise empty/populated chats, atta
 - Exact motion timing/easing for theme/search still requires prototype playback verification.
 - Header-tool gap needs a rendered compact/wide comparison because Figma places those controls elsewhere.
 - Persistent orange sidebar selection is a requested refinement; the inspected Action component only specifies default/hover variants.
-- "Main icon" still needs an unambiguous asset reference before artwork replacement.
+- Main-icon scope is resolved: revised full desktop/Dock artwork, existing blue/orange circular Windows tray mark, unchanged title-bar/rocket assets. Native macOS and installed-shell appearance remain unverified.
 - The model-width decision is resolved for this pass: 108px trigger, 280px grouped menu, both verified at compact/wide sizes.
 - Native select popup internals remain OS-rendered; native macOS runtime appearance has not been verified.
 
