@@ -11,7 +11,7 @@ import { openProjectSupport } from '../project-support.js';
 import { setCurrentSavedHotkey, setRecordedHotkey } from '../state.js';
 import { PROVIDER_CATALOG } from '../../config/providers.js';
 import { applyThemeToDocument, normalizeTheme } from '../theme.js';
-import { formatHotkeyForDisplay } from '../utils.js';
+import { formatHotkeyForDisplay, maskAccountLabel, maskEmail } from '../utils.js';
 import { renderThemeIcon } from '../theme-assets.js';
 
 let authStatusListenerAttached = false;
@@ -525,7 +525,7 @@ function applyChatGptStatusToUi(status) {
     dom.chatGptAccountSelect.replaceChildren(...accounts.map((account) => {
       const option = document.createElement('option');
       option.value = account.id;
-      option.textContent = account.label;
+      option.textContent = maskAccountLabel(account.label);
       return option;
     }));
     dom.chatGptAccountSelect.value = status?.activeAccountId || status?.pendingAccountId || '';
@@ -545,7 +545,7 @@ function applyChatGptStatusToUi(status) {
   if (dom.chatGptAccountDetails) {
     dom.chatGptAccountDetails.style.display = connected ? 'block' : 'none';
     if (dom.chatGptAccountEmail) {
-      dom.chatGptAccountEmail.textContent = status?.email ? `Account: ${status.email}` : '';
+      dom.chatGptAccountEmail.textContent = status?.email ? `Account: ${maskEmail(status.email)}` : '';
     }
     if (dom.chatGptAccountPlan) {
       dom.chatGptAccountPlan.textContent = status?.hasPlanUse ? 'ChatGPT plan usage enabled' : 'Plan usage permission required';

@@ -4,6 +4,7 @@
 import { UITourRunner } from './ui-tour-runner.js';
 import { openProjectSupport } from '../project-support.js';
 import { setModelDropdownOpen } from '../models.js';
+import { maskEmail } from '../utils.js';
 
 export class MainWindowEventBinder {
   /**
@@ -725,7 +726,7 @@ export class MainWindowEventBinder {
           const status = await this.electronAPI.getChatGptStatus?.();
           if (status?.connected) {
             chatGptBadge.style.display = 'inline-block';
-            chatGptBadge.textContent = status.hasPlanUse ? `Connected (${status.email || 'ChatGPT Plan'})` : 'Signed in (plan usage not enabled)';
+            chatGptBadge.textContent = status.hasPlanUse ? `Connected (${maskEmail(status.email) || 'ChatGPT Plan'})` : 'Signed in (plan usage not enabled)';
             chatGptBadge.className = 'status-badge connected';
             if (connectChatGptBtn) {
               connectChatGptBtn.textContent = status.hasPlanUse ? 'ChatGPT Connected' : 'Enable ChatGPT plan usage';
@@ -749,7 +750,7 @@ export class MainWindowEventBinder {
         try {
           const status = await this.electronAPI.getSyncStatus?.();
           if (status?.connected) {
-            syncBadge.textContent = `Connected (${status?.userEmail || 'Google Drive'})`;
+            syncBadge.textContent = `Connected (${maskEmail(status?.userEmail) || 'Google Drive'})`;
             syncBadge.className = 'status-badge connected';
           } else {
             syncBadge.textContent = 'Not Connected';
