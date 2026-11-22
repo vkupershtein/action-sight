@@ -85,8 +85,9 @@ async function verify() {
             accounts: [{ id: 'account-one', label: 'tester@example.com (Account 1)' }, { id: 'account-two', label: 'tester@example.com (Account 2)' }]
           };
           window.emitAuthStatus(status);
-          const accountVisible = document.getElementById('chatGptAccountEmail').textContent === 'Account: tester@example.com';
+          const accountVisible = document.getElementById('chatGptAccountEmail').textContent === 'Account: t*****@example.com';
           const select = document.getElementById('chatGptAccountSelect');
+          const accountOptionMasked = select.options[0]?.textContent === 't*****@example.com (Account 1)';
           select.value = 'account-two';
           document.getElementById('reconnectChatGptBtn').click();
           await Promise.resolve();
@@ -107,9 +108,9 @@ async function verify() {
           document.getElementById('disconnectChatGptBtn').click();
           await new Promise((resolve) => setTimeout(resolve, 10));
           const revocationVisible = document.getElementById('notification-banner')?.textContent.includes('Remote revocation was not confirmed');
-          return { pending, cancelled, failureVisible, accountVisible, selectedAccount, addingAccount, permissionVisible, signingOut, revocationVisible };
+          return { pending, cancelled, failureVisible, accountVisible, accountOptionMasked, selectedAccount, addingAccount, permissionVisible, signingOut, revocationVisible };
         })()`);
-        for (const key of ['pending', 'cancelled', 'failureVisible', 'accountVisible', 'addingAccount', 'permissionVisible', 'signingOut', 'revocationVisible']) {
+        for (const key of ['pending', 'cancelled', 'failureVisible', 'accountVisible', 'accountOptionMasked', 'addingAccount', 'permissionVisible', 'signingOut', 'revocationVisible']) {
           assert.equal(result[key], true, `${theme} ${width}px: ${key}`);
         }
         assert.equal(result.selectedAccount, 'account-two');

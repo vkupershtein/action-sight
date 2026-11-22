@@ -121,3 +121,26 @@ export function replaceParameters(prompt, paramValues) {
   
   return newPrompt;
 }
+
+/**
+ * Mask all characters before "@" in an email address except the first character.
+ * @param {string} email - Email address to mask.
+ * @returns {string} Masked email address, or empty string when invalid.
+ */
+export function maskEmail(email) {
+  if (typeof email !== 'string' || !email) return '';
+  const trimmed = email.trim();
+  const atIndex = trimmed.indexOf('@');
+  if (atIndex <= 1) return trimmed;
+  return `${trimmed[0]}${'*'.repeat(atIndex - 1)}${trimmed.slice(atIndex)}`;
+}
+
+/**
+ * Mask any email address appearing inside a saved account label.
+ * @param {string} label - Account display label.
+ * @returns {string} Label with masked email address, or empty string when invalid.
+ */
+export function maskAccountLabel(label) {
+  if (typeof label !== 'string' || !label) return '';
+  return label.replace(/([^\s@]+)@([^\s@]+)/g, (match) => maskEmail(match));
+}

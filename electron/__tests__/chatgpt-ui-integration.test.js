@@ -1,3 +1,5 @@
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
@@ -294,4 +296,17 @@ test('ChatGPT clears active search status when the response completes without a 
     { type: 'response.completed', response: {} }
   ]);
   assert.deepEqual(statuses, ['Running web search...', '']);
+});
+
+/** Email masking must hide all characters before "@" except the first character. */
+test('maskEmail and maskAccountLabel mask local-part characters except the first', async () => {
+  const { maskEmail, maskAccountLabel } = await import(pathToFileURL(path.join(__dirname, '../../src/renderer/modules/utils.js')).href);
+  assert.equal(maskEmail('tester@example.com'), 't*****@example.com');
+  assert.equal(maskEmail('john.doe@openai.com'), 'j*******@openai.com');
+  assert.equal(maskEmail('ab@example.com'), 'a*@example.com');
+  assert.equal(maskEmail('a@example.com'), 'a@example.com');
+  assert.equal(maskEmail(''), '');
+  assert.equal(maskEmail(null), '');
+  assert.equal(maskAccountLabel('tester@example.com (Account 1)'), 't*****@example.com (Account 1)');
+  assert.equal(maskAccountLabel('ChatGPT User (Account 1)'), 'ChatGPT User (Account 1)');
 });
