@@ -162,6 +162,87 @@ async function verifyStyles(window) {
   await window.webContents.executeJavaScript('document.documentElement.dataset.theme = "light"');
 }
 
+/** Verify long lists scroll inside selectorListContainer while keeping the search bar pinned in view. */
+async function verifyScrolling() {
+  const scrollWindow = new BrowserWindow({
+    width: 850,
+    height: 320,
+    show: false,
+    webPreferences: { partition: 'quick-access-scroll-verification', offscreen: true, backgroundThrottling: false }
+  });
+  try {
+    scrollWindow.webContents.session.webRequest.onBeforeRequest((details, callback) => {
+      const isInitialEntry = details.url.includes('/assets/template-selector-') && details.url.endsWith('.js');
+      callback({ cancel: isInitialEntry });
+    });
+    await scrollWindow.loadFile(path.join(__dirname, '../dist/renderer/template-selector.html'));
+    await scrollWindow.webContents.executeJavaScript(`(async () => {
+      const manyTemplates = Array.from({ length: 18 }, (_, index) => ({
+        id: index + 1,
+        name: 'Scroll Action ' + (index + 1),
+        prompt: 'Prompt ' + (index + 1)
+      }));
+      window.electronAPI = {
+        getAppTheme: async () => 'light',
+        getTemplates: async () => manyTemplates,
+        getDefaultTemplateId: async () => '',
+        setDefaultTemplateId: async () => ({ success: true, id: '' }),
+        getLlmSettings: async () => ({ selectedModel: 'openrouter/free' }),
+        setSelectedModel: async () => {},
+        getChatGptStatus: async () => ({ connected: false }),
+        getChatGptModels: async () => [],
+        onChatGptStatusChanged: () => {},
+        onSelectedModelChanged: () => {},
+        templateSelected: () => {},
+        templateSelectionCancelled: () => {}
+      };
+      const entryScript = document.querySelector('script[type="module"]')?.getAttribute('src');
+      await import(entryScript + '?scrollVerification');
+    })()`);
+    await settle(scrollWindow);
+
+    const before = await scrollWindow.webContents.executeJavaScript(`(() => {
+      const container = document.getElementById('selectorContainer');
+      const listContainer = document.getElementById('selectorListContainer');
+      const searchRect = document.querySelector('.selector-search-row').getBoundingClientRect();
+      return {
+        containerHeight: Math.round(container.getBoundingClientRect().height),
+        viewportHeight: window.innerHeight,
+        scrollable: listContainer.scrollHeight > listContainer.clientHeight,
+        searchTop: Math.round(searchRect.top)
+      };
+    })()`);
+    assert.equal(before.containerHeight, before.viewportHeight, 'Quick Access container must fit viewport height');
+    assert.ok(before.scrollable, 'Long action list must overflow inside selectorListContainer');
+    assert.ok(before.searchTop > 0, 'Search bar must start visible below nav bar');
+
+    for (let step = 0; step < 14; step += 1) {
+      await pressKey(scrollWindow, 'Down');
+    }
+
+    const after = await scrollWindow.webContents.executeJavaScript(`(() => {
+      const listContainer = document.getElementById('selectorListContainer');
+      const searchRect = document.querySelector('.selector-search-row').getBoundingClientRect();
+      const selectedRect = document.querySelector('.selector-item.is-selected').getBoundingClientRect();
+      const listRect = listContainer.getBoundingClientRect();
+      return {
+        listScrollTop: listContainer.scrollTop,
+        bodyScrollTop: document.body.scrollTop,
+        docScrollTop: document.documentElement.scrollTop,
+        searchTop: Math.round(searchRect.top),
+        selectedVisible: selectedRect.top >= listRect.top - 1 && selectedRect.bottom <= listRect.bottom + 1
+      };
+    })()`);
+    assert.ok(after.listScrollTop > 0, 'ArrowDown must scroll selectorListContainer');
+    assert.equal(after.bodyScrollTop, 0, 'Body must not scroll');
+    assert.equal(after.docScrollTop, 0, 'Document element must not scroll');
+    assert.equal(after.searchTop, before.searchTop, 'Search bar must remain pinned in place while scrolling');
+    assert.ok(after.selectedVisible, 'Selected action row must stay visible within list viewport');
+  } finally {
+    scrollWindow.destroy();
+  }
+}
+
 /** Verify hover editing, focus handoff and sidebar ordering with production markup. */
 async function verify() {
   await app.whenReady();
@@ -253,7 +334,8 @@ async function verify() {
   await settle(window);
   const unpinnedNames = await window.webContents.executeJavaScript(`[...document.querySelectorAll('.selector-item-name')].map((item) => item.textContent)`);
   assert.deepEqual(unpinnedNames, ['Chat', 'Zeta Action', 'Translation Service', 'Alpha Action', 'Pinned Research']);
-  console.log('Quick Access passed: grouped model options, labels, mouse/keyboard model selection and persistence, account refresh/sign-out, custom current model, hover editing, focus handoff, action execution and sidebar ordering.');
+  await verifyScrolling();
+  console.log('Quick Access passed: grouped model options, labels, mouse/keyboard model selection and persistence, account refresh/sign-out, custom current model, hover editing, focus handoff, action execution, sidebar ordering and list scrolling.');
   window.destroy();
   app.quit();
 }
