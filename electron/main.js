@@ -34,7 +34,17 @@ const {
 const { startOpenRouterOAuthFlow } = require('./openrouter-oauth');
 const { ChatGptSessionManager } = require('./chatgpt-session-manager');
 const { getSharedOpenRouterApiKey } = require('./openrouter-shared-key');
-const { transcribeAudio } = require('./ai-provider-client');
+const { transcribeAudio, streamChatCompletion, generateChatCompletion } = require('./ai-provider-client');
+const { createAiExecutionEngine } = require('../dist/electron/ai-execution');
+const {
+  createOpenRouterProviderAdapter,
+  createChatGptProviderAdapter
+} = require('../dist/electron/ai-provider-adapters');
+const { createWebSearchOrchestrator } = require('./web-search-orchestrator');
+const { createWebPageExtractor } = require('./web-page-extractor');
+const { createWebFetchTools } = require('./web-fetch-tool');
+const { WebFetchCache } = require('./web-fetch-cache');
+const { InteractiveWebCaptureManager } = require('./interactive-web-capture-manager');
 const {
   normalizeProvider,
   prewarmProviderSelections
@@ -62,6 +72,7 @@ if (!gotSingleInstanceLock) {
 let mainWindow;
 let supportConfig;
 let db;
+let aiExecutionEngine;
 let appDataTransfer;
 let historySearch;
 let clipboardManager;
@@ -720,146 +731,6 @@ function createCorrelationId() {
  * @param {string} [options.reasoningEffort] - Reasoning effort level (e.g. 'none', 'low', 'medium', 'high').
  * @returns {{model: string, fallbackModels: string[]|null, allowedModels: string[]|null, selectedModel: string, routingMode: string, localFallbackCandidates: string[]}}
  */
-function resolveRequestRouting(selectedModel, options = {}) {
-  if (typeof selectedModel === 'string' && selectedModel.startsWith('chatgpt:')) {
-    return {
-      model: selectedModel,
-      fallbackModels: null,
-      allowedModels: null,
-      localFallbackCandidates: [selectedModel],
-      costQualityTradeoff: undefined
-    };
-  }
-  const normalizedSelection = normalizeLegacyModelId(selectedModel);
-  const providerOverrides = getProviderModelOverrides(db);
-  const correlationId = options?.correlationId || null;
-  const userDataPath = app.getPath('userData');
-
-  if (normalizedSelection === 'openrouter/free') {
-    const freeOverride = providerOverrides?.free;
-    if (typeof freeOverride === 'string' && freeOverride.trim().length > 0) {
-      console.log('[Routing] free selection: user override enabled', {
-        event: 'routing.free.selected',
-        source: 'override',
-        model: freeOverride,
-        correlationId
-      });
-      return {
-        model: freeOverride,
-        fallbackModels: null,
-        allowedModels: null,
-        selectedModel: normalizedSelection,
-        routingMode: 'free-override-direct',
-        localFallbackCandidates: []
-      };
-    }
-
-    const globalDefault = getGlobalDefaultModel(userDataPath, 'free', options);
-    if (globalDefault) {
-      console.log('[Routing] free selection: global settings default', {
-        event: 'routing.free.selected',
-        source: 'global-settings',
-        model: globalDefault,
-        correlationId
-      });
-      return {
-        model: globalDefault,
-        fallbackModels: ['openrouter/free'],
-        allowedModels: null,
-        selectedModel: normalizedSelection,
-        routingMode: 'free-global-settings',
-        localFallbackCandidates: ['openrouter/free']
-      };
-    }
-
-    console.log('[Routing] free selection: fallback to openrouter/free', {
-      event: 'routing.free.selected',
-      source: 'router_fallback',
-      model: 'openrouter/free',
-      correlationId
-    });
-    return {
-      model: 'openrouter/free',
-      fallbackModels: null,
-      allowedModels: null,
-      selectedModel: normalizedSelection,
-      routingMode: 'free-router-fallback',
-      localFallbackCandidates: []
-    };
-  }
-
-  if (typeof normalizedSelection === 'string' && normalizedSelection.startsWith('provider:')) {
-    const providerRaw = normalizedSelection.split(':')[1];
-    const provider = normalizeProvider(providerRaw);
-    if (provider) {
-      const providerOverride = providerOverrides?.[provider];
-      if (typeof providerOverride === 'string' && providerOverride.trim().length > 0) {
-        console.log('[Routing] provider selection: user override enabled', {
-          event: 'routing.provider.selected',
-          source: 'override',
-          model: providerOverride,
-          provider,
-          correlationId
-        });
-        return {
-          model: providerOverride,
-          fallbackModels: null,
-          allowedModels: null,
-          selectedModel: normalizedSelection,
-          routingMode: 'provider-override-direct',
-          localFallbackCandidates: []
-        };
-      }
-
-      const globalDefault = getGlobalDefaultModel(userDataPath, provider, options);
-      if (globalDefault) {
-        console.log('[Routing] provider selection: global settings default', {
-          event: 'routing.provider.selected',
-          source: 'global-settings',
-          model: globalDefault,
-          provider,
-          correlationId
-        });
-        return {
-          model: globalDefault,
-          fallbackModels: ['openrouter/auto'],
-          allowedModels: [`${provider}/*`],
-          selectedModel: normalizedSelection,
-          routingMode: 'provider-global-settings',
-          localFallbackCandidates: [],
-          costQualityTradeoff: 9
-        };
-      }
-
-      console.log('[Routing] provider selection: fallback to openrouter/auto', {
-        event: 'routing.provider.selected',
-        source: 'router_fallback',
-        model: 'openrouter/auto',
-        provider,
-        correlationId
-      });
-      return {
-        model: 'openrouter/auto',
-        fallbackModels: null,
-        allowedModels: [`${provider}/*`],
-        selectedModel: normalizedSelection,
-        routingMode: 'provider-auto-fallback',
-        localFallbackCandidates: [],
-        costQualityTradeoff: 9
-      };
-    }
-  }
-
-  return {
-    model: normalizedSelection,
-    fallbackModels: null,
-    allowedModels: null,
-    selectedModel: normalizedSelection,
-    routingMode: 'direct',
-    localFallbackCandidates: []
-  };
-}
-
 function broadcastOpenRouterAuthChanged() {
   const payload = buildOpenRouterAuthStatusPayload();
   for (const window of BrowserWindow.getAllWindows()) {
@@ -885,9 +756,7 @@ function broadcastChatGptStatusChanged() {
 
 /** Stop active ChatGPT work before changing or disconnecting its authenticated account. */
 function stopChatGptSessionWork() {
-  if (!workflowManager?.currentAbortController || !workflowManager.currentInteractionId) return;
-  const interaction = db.getInteraction(workflowManager.currentInteractionId);
-  if (interaction?.model?.startsWith('chatgpt:')) workflowManager.abortCurrentRequest('cancelled');
+  aiExecutionEngine?.abortActive({ provider: 'chatgpt', reason: 'cancelled' });
 }
 
 function isLaunchAtLoginSupported() {
@@ -1384,9 +1253,48 @@ app.whenReady().then(() => {
 
   createWindow({ show: !shouldStartWindowHiddenAtLaunch() });
   
-  // Initialize workflow manager
-  workflowManager = new WorkflowManager(mainWindow, db, clipboardManager, screenshotCaptureService);
-  workflowManager.getChatGptAccessToken = () => chatGptSessionManager.getValidAccessToken();
+  const webPageExtractor = createWebPageExtractor();
+  const interactiveWebCaptureManager = new InteractiveWebCaptureManager(mainWindow);
+  const webFetchCache = new WebFetchCache();
+  aiExecutionEngine = createAiExecutionEngine({
+    providers: [
+      createOpenRouterProviderAdapter({
+        getApiKey: () => resolveOpenRouterApiKeyWithSource().apiKey,
+        getTitleModel: () => getGlobalTaskModel(app.getPath('userData'), 'title_generation'),
+        streamChatCompletion,
+        generateChatCompletion
+      }),
+      createChatGptProviderAdapter({
+        getAccessToken: () => chatGptSessionManager.getValidAccessToken(),
+        streamChatCompletion,
+        generateChatCompletion
+      })
+    ],
+    routing: {
+      normalizeLegacyModelId,
+      normalizeProvider,
+      getProviderOverrides: () => getProviderModelOverrides(db),
+      getGlobalDefaultModel: (providerKey, options) => getGlobalDefaultModel(app.getPath('userData'), providerKey, options)
+    },
+    webSearchOrchestrator: createWebSearchOrchestrator({ db }),
+    createWebFetchTools: ({ providerId, credential, model, onEscalationStart }) => createWebFetchTools({
+      extractor: webPageExtractor,
+      interactiveCaptureManager: interactiveWebCaptureManager,
+      cache: webFetchCache,
+      getOpenRouterKey: () => (providerId === 'openrouter' ? credential : resolveOpenRouterApiKeyWithSource().apiKey),
+      getChatGptAccessToken: () => (providerId === 'chatgpt' ? credential : null),
+      model,
+      onEscalationStart
+    })
+  });
+
+  workflowManager = new WorkflowManager(
+    mainWindow,
+    db,
+    clipboardManager,
+    screenshotCaptureService,
+    aiExecutionEngine
+  );
   hotkeyManager = new HotkeyManager({
     db,
     onGlobalHotkeyTriggered: () => {
@@ -2368,33 +2276,14 @@ ipcMain.handle('transcribe-audio', async (_event, arrayBuffer) => {
   }
 });
 
-// LLM request (renderer -> main)
 ipcMain.handle('llm-request', async (_event, payload) => {
-  const isChatGpt = typeof payload?.model === 'string' && payload.model.startsWith('chatgpt:');
-  let apiKey = null;
-
-  if (isChatGpt) {
-    if (chatGptSessionManager) {
-      try {
-        apiKey = await chatGptSessionManager.getValidAccessToken();
-      } catch (error) {
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.webContents.send('llm-request-error', { message: error.message });
-        }
-        return { success: false, error: error.message, code: error.code };
-      }
-    }
-  } else {
-    const keyInfo = resolveOpenRouterApiKeyWithSource();
-    apiKey = keyInfo.apiKey;
-  }
   const correlationId = createCorrelationId();
   const normalizedAttachments = normalizeRendererAttachmentParts(payload?.attachments);
   const normalizedPayload = {
     ...(payload && typeof payload === 'object' ? payload : {}),
     attachments: normalizedAttachments
   };
-  const routing = resolveRequestRouting(normalizedPayload?.model, {
+  const routing = aiExecutionEngine.resolveRoute(normalizedPayload?.model, {
     correlationId,
     reasoningEffort: normalizedPayload?.reasoning_effort || normalizedPayload?.reasoningEffort
   });
@@ -2403,27 +2292,26 @@ ipcMain.handle('llm-request', async (_event, payload) => {
     resolvedModel,
     ...(Array.isArray(routing.localFallbackCandidates) ? routing.localFallbackCandidates : [])
   ].filter((value, index, arr) => typeof value === 'string' && value.trim().length > 0 && arr.indexOf(value) === index);
-  const fallbackModels = routing.fallbackModels;
-  const allowedModels = routing.allowedModels;
-  const costQualityTradeoff = routing.costQualityTradeoff;
 
+  let errorResult = null;
   if (workflowManager) {
     await workflowManager.startLlmRequest({
       ...normalizedPayload,
       model: resolvedModel,
       modelCandidates,
-      fallbackModels,
-      allowedModels,
-      costQualityTradeoff,
-      apiKey,
-      onError: (message) => {
+      fallbackModels: routing.fallbackModels,
+      allowedModels: routing.allowedModels,
+      costQualityTradeoff: routing.costQualityTradeoff,
+      correlationId,
+      onError: (message, code) => {
+        errorResult = { success: false, error: message, code };
         if (mainWindow && !mainWindow.isDestroyed()) {
           mainWindow.webContents.send('llm-request-error', { message });
         }
       }
     });
   }
-  return true;
+  return errorResult || true;
 });
 
 // Interaction history

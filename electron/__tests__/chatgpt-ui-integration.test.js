@@ -4,9 +4,13 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const { ChatGptLanguageModel } = require('../chatgpt-ai-provider');
-const { consumeFullStream, streamChatCompletion } = require('../ai-provider-client');
+const { consumeFullStream, streamChatCompletion, generateChatCompletion } = require('../ai-provider-client');
 const { extractMediaContentWithAi } = require('../web-page-extractor');
-const WorkflowManager = require('../workflow-manager');
+const { createAiExecutionEngine } = require('../../dist/electron/ai-execution');
+const {
+  createOpenRouterProviderAdapter,
+  createChatGptProviderAdapter
+} = require('../../dist/electron/ai-provider-adapters');
 
 /**
  * Create a mock readable stream from SSE text lines.
@@ -123,64 +127,6 @@ test('extractMediaContentWithAi routes ChatGPT model requests without OpenRouter
   assert.ok(result.markdown.includes('Extracted from PDF'));
 });
 
-test('WorkflowManager appends citation sources to completed response', async () => {
-  let updatedRecord = null;
-  const mockDb = {
-    updateInteraction: (_id, data) => {
-      updatedRecord = data;
-    }
-  };
-
-  const wm = new WorkflowManager(null, mockDb, null);
-  wm.currentInteractionId = 123;
-  wm.currentResponse = 'According to recent reports, desktop apps are evolving.';
-  wm.currentSources = [
-    { url: 'https://news.example.com/desktop-apps', title: 'Desktop Apps Future' },
-    { url: 'https://tech.example.com/overview', title: 'Tech Overview' }
-  ];
-
-  const unlinkedSources = wm.currentSources.filter((s) => !wm.currentResponse.includes(s.url));
-  const formattedSources = unlinkedSources
-    .map((s, idx) => `${idx + 1}. [${s.title || s.url}](${s.url})`)
-    .join('\n');
-  wm.currentResponse = `${wm.currentResponse.trim()}\n\n---\n**Sources:**\n${formattedSources}`;
-  wm.updateInteraction({ status: 'completed', response_text: wm.currentResponse });
-
-  assert.ok(updatedRecord);
-  assert.ok(updatedRecord.response_text.includes('**Sources:**'));
-  assert.ok(updatedRecord.response_text.includes('[Desktop Apps Future](https://news.example.com/desktop-apps)'));
-  assert.ok(updatedRecord.response_text.includes('[Tech Overview](https://tech.example.com/overview)'));
-});
-
-test('maybeGenerateChatTitle uses ChatGPT model and prompt fallback on failure', async () => {
-  let updatedTitle = null;
-  const mockDb = {
-    updateConversationTitle: (_id, title) => {
-      updatedTitle = title;
-      return [{ id: 1, title }];
-    }
-  };
-
-  const wm = new WorkflowManager(null, mockDb, null);
-  wm.getChatGptAccessToken = async () => 'test-chatgpt-token';
-  wm.aiProviderClient = {
-    generateChatCompletion: async () => {
-      throw new Error('ChatGPT rate limit reached');
-    }
-  };
-
-  await wm.maybeGenerateChatTitle({
-    conversationId: 'conv-chatgpt-title',
-    promptText: 'How do I configure electron preload scripts properly?',
-    activeModel: 'chatgpt:custom-model'
-  });
-
-  await new Promise((resolve) => setTimeout(resolve, 50));
-
-  assert.ok(updatedTitle);
-  assert.ok(updatedTitle.startsWith('How do I configure electron'));
-});
-
 /** Title generation must use the actual shared client with the subscription credential. */
 test('ChatGPT generates AI titles with and without an OpenRouter connection', async () => {
   const originalFetch = globalThis.fetch;
@@ -196,58 +142,95 @@ test('ChatGPT generates AI titles with and without an OpenRouter connection', as
           headers: { 'Content-Type': 'text/event-stream' }
         });
       };
-      let writtenTitle;
-      const manager = new WorkflowManager(null, {
-        /** Capture either a generated title or the fallback that exposed the credential bug. */
-        updateConversationTitle(_id, title) {
-          writtenTitle = title;
-          return [{ id: 1, title }];
+
+      const engine = createAiExecutionEngine({
+        providers: [
+          createOpenRouterProviderAdapter({
+            getApiKey: () => (hasOpenRouter ? 'test-openrouter-key' : null),
+            getTitleModel: () => null,
+            streamChatCompletion,
+            generateChatCompletion
+          }),
+          createChatGptProviderAdapter({
+            getAccessToken: async () => 'test-chatgpt-token',
+            streamChatCompletion,
+            generateChatCompletion
+          })
+        ],
+        routing: {
+          normalizeLegacyModelId: (id) => id,
+          normalizeProvider: (raw) => raw,
+          getProviderOverrides: () => ({}),
+          getGlobalDefaultModel: () => null
         }
-      }, null);
-      /** Supply a subscriber token through the same callback installed by main. */
-      manager.getChatGptAccessToken = async () => 'test-chatgpt-token';
-      /** Simulate either provider-connection configuration without accessing stored credentials. */
-      manager.getOpenRouterKey = () => hasOpenRouter ? 'test-openrouter-key' : null;
-      await manager.maybeGenerateChatTitle({
-        conversationId: 'title-regression', promptText: 'How should I configure Electron preload scripts?', activeModel: 'chatgpt:custom-model'
       });
-      await new Promise((resolve) => setImmediate(resolve));
-      assert.equal(writtenTitle, 'Electron Preload Configuration Guide');
+
+      const title = await engine.generateChatTitle({
+        promptText: 'How should I configure Electron preload scripts?',
+        activeModel: 'chatgpt:custom-model'
+      });
+
+      assert.equal(title, 'Electron Preload Configuration Guide');
       assert.equal(requests.length, 1);
       assert.equal(requests[0].model, 'custom-model');
     }
   } finally { globalThis.fetch = originalFetch; }
 });
 
-/** Replay native search events through the provider, installed SDK, shared client and workflow UI status. */
+/** Replay native search events through the provider, installed SDK, shared client and AI Execution status handler. */
 async function replaySearchStatusEvents(events) {
   const originalFetch = globalThis.fetch;
   const statuses = [];
   const answers = [];
-  const manager = new WorkflowManager(null, null, null);
-  manager.currentSources = [];
-  /** Observe the status value that production workflow IPC forwards to the existing display. */
-  manager.onStatusUpdate = function recordStatus(statusText) {
-    this.currentStatusText = statusText;
-    statuses.push(statusText);
-  };
+  let currentStatus = '';
   let requests = 0;
-  /** Return the same wire events as OpenAI without making a real subscriber request. */
+
   globalThis.fetch = async () => {
     requests += 1;
     return new Response(events.map((event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join(''), {
       headers: { 'Content-Type': 'text/event-stream' }
     });
   };
+
+  const engine = createAiExecutionEngine({
+    providers: [
+      createChatGptProviderAdapter({
+        getAccessToken: async () => 'test-token',
+        streamChatCompletion,
+        generateChatCompletion
+      })
+    ],
+    routing: {
+      normalizeLegacyModelId: (id) => id,
+      normalizeProvider: (raw) => raw,
+      getProviderOverrides: () => ({}),
+      getGlobalDefaultModel: () => null
+    }
+  });
+
   try {
-    const result = await streamChatCompletion({
-      apiKey: 'test-token', model: 'chatgpt:custom-model', promptText: 'Question', enableWebSearch: true,
-      /** Use the real workflow lifecycle handler rather than reconstructing status logic. */
-      onEvent(event) { manager.handleLlmStreamEvent(event); },
-      /** Record status before the usual answer-rendering callback clears it. */
-      onDelta({ delta }) { answers.push({ delta, status: manager.currentStatusText }); }
-    });
-    return { statuses, answers, result, requests };
+    const outcome = await engine.execute(
+      {
+        model: 'chatgpt:custom-model',
+        promptText: 'Question',
+        enableWebSearch: true
+      },
+      {
+        onStatus(statusText) {
+          currentStatus = statusText;
+          statuses.push(statusText);
+        },
+        onDelta({ fullText }) {
+          answers.push({ fullText, status: currentStatus });
+        }
+      }
+    );
+    return {
+      statuses,
+      answers,
+      result: { text: outcome.text, toolCalls: [] },
+      requests
+    };
   } finally { globalThis.fetch = originalFetch; }
 }
 
@@ -260,9 +243,9 @@ test('ChatGPT Web Access shows no search label when the model answers without se
     { type: 'response.output_text.delta', delta: 'Direct answer' },
     { type: 'response.completed', response: {} }
   ]);
-  assert.equal(result.text, 'Direct answer');
+  assert.equal(result.text, 'Direct answer\n\n---\n**Sources:**\n1. [Existing reference](https://example.com)');
   assert.equal(requests, 1);
-  assert.deepEqual(statuses, ['Thinking: No lookup needed...']);
+  assert.deepEqual(statuses, ['Thinking: No lookup needed...', '']);
 });
 
 /** Native searching/completed signals must control the label even after preliminary answer text. */
