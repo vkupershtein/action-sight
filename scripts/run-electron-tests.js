@@ -3,15 +3,28 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 /**
- * Return sorted absolute paths to all project test files.
+ * Return sorted absolute paths to all project test files across JS and compiled TS suites.
  * @returns {string[]}
  */
 function getTestFiles() {
-  const testsDir = path.join(__dirname, '..', 'electron', '__tests__');
-  return fs.readdirSync(testsDir)
-    .filter((name) => name.endsWith('.test.js'))
-    .sort()
-    .map((name) => path.join(testsDir, name));
+  const testDirs = [
+    path.join(__dirname, '..', 'electron', '__tests__'),
+    path.join(__dirname, '..', 'dist', 'electron', '__tests__')
+  ];
+  const files = [];
+
+  for (const testsDir of testDirs) {
+    if (!fs.existsSync(testsDir)) {
+      continue;
+    }
+    const entries = fs.readdirSync(testsDir)
+      .filter((name) => name.endsWith('.test.js'))
+      .sort()
+      .map((name) => path.join(testsDir, name));
+    files.push(...entries);
+  }
+
+  return files;
 }
 
 /**
