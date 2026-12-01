@@ -290,11 +290,11 @@ export function QuickAccessApp({ modelStore, capturedText }: QuickAccessAppProps
   }, []);
 
   useEffect(() => {
-    const scrollSelectedIntoView = () => {
-      const selectedEl = listRef.current?.querySelector('.selector-item.is-selected');
-      selectedEl?.scrollIntoView({ block: 'nearest' });
-    };
+    const selectedEl = listRef.current?.querySelector('.selector-item.is-selected');
+    selectedEl?.scrollIntoView({ block: 'nearest' });
+  }, [effectiveSelectedIndex]);
 
+  useEffect(() => {
     const handleDropdownKeydown = (event: KeyboardEvent): boolean => {
       const targetEl = event.target instanceof Element ? event.target : null;
       const paramWrap = targetEl?.closest('.param-dropdown-wrap') || null;
@@ -376,7 +376,6 @@ export function QuickAccessApp({ modelStore, capturedText }: QuickAccessAppProps
         event.preventDefault();
         if (filteredItems.length > 0) {
           setSelectedIndex((prev) => (Math.min(prev, filteredItems.length - 1) + 1) % filteredItems.length);
-          queueMicrotask(scrollSelectedIntoView);
         }
         return;
       }
@@ -387,7 +386,6 @@ export function QuickAccessApp({ modelStore, capturedText }: QuickAccessAppProps
           setSelectedIndex(
             (prev) => (Math.min(prev, filteredItems.length - 1) - 1 + filteredItems.length) % filteredItems.length
           );
-          queueMicrotask(scrollSelectedIntoView);
         }
         return;
       }
