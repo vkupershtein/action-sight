@@ -27,9 +27,10 @@ async function readNavigation(window) {
 /** Initialize Quick Access with isolated IPC fixtures in its actual renderer. */
 async function initialize(window) {
   window.webContents.session.webRequest.onBeforeRequest((details, callback) => {
-    callback({ cancel: details.url.endsWith('/template-selector.js') });
+    const isInitialEntry = details.url.includes('/assets/template-selector-') && details.url.endsWith('.js');
+    callback({ cancel: isInitialEntry });
   });
-  await window.loadFile(path.join(__dirname, '../src/renderer/template-selector.html'));
+  await window.loadFile(path.join(__dirname, '../dist/renderer/template-selector.html'));
   await window.webContents.executeJavaScript(`(async () => {
     window.fixtures = [
       { id: 5, name: 'Zeta Action', prompt: 'Test' },
@@ -64,7 +65,9 @@ async function initialize(window) {
       templateSelected: (template) => window.executions.push(template?.name),
       templateSelectionCancelled: () => { throw new Error('Unexpected window dismissal'); }
     };
-    await import('./template-selector.js?verification');
+    const entryScript = document.querySelector('script[type="module"]')?.getAttribute('src');
+    if (!entryScript) throw new Error('Missing bundled module entry script');
+    await import(entryScript + '?verification');
   })()`);
   await settle(window);
 }
@@ -124,8 +127,9 @@ async function verifyModels(window) {
   })`);
   assert.ok(switched.ids.includes('chatgpt:other-plan') && !switched.ids.includes('chatgpt:plan-one'));
   assert.equal(switched.label, 'Other Account Model');
-  const custom = await window.webContents.executeJavaScript(`(() => {
+  const custom = await window.webContents.executeJavaScript(`(async () => {
     window.changeSelectedModel('vendor/custom-model');
+    await new Promise((resolve) => setTimeout(resolve, 0));
     return [...document.querySelectorAll('.selector-provider-item')].map((item) => item.dataset.modelId);
   })()`);
   assert.ok(custom.includes('vendor/custom-model') && custom.includes('provider:anthropic'));
@@ -172,13 +176,21 @@ async function verify() {
   await verifyStyles(window);
   const names = await window.webContents.executeJavaScript(`[...document.querySelectorAll('.selector-item-name')].map((item) => item.textContent)`);
   assert.deepEqual(names, ['Pinned Research', 'Chat', 'Zeta Action', 'Translation Service', 'Alpha Action']);
-  assert.equal(await window.webContents.executeJavaScript(`document.querySelector('.selector-item-shortcut').textContent`), '| Ctrl+Shift+T');
-  const shortcutLabels = await window.webContents.executeJavaScript(`(() => {
+  const expectedInitialShortcut = process.platform === 'darwin' ? '| Cmd+Shift+T' : '| Ctrl+Shift+T';
+  assert.equal(await window.webContents.executeJavaScript(`document.querySelector('.selector-item-shortcut').textContent`), expectedInitialShortcut);
+  const shortcutLabels = await window.webContents.executeJavaScript(`(async () => {
     const labels = [];
-    for (const [platform, hotkey] of [['MacIntel', 'CommandOrControl+Shift+T'], ['MacIntel', 'Control+T'], ['MacIntel', 'Command+T'], ['Win32', 'CommandOrControl+Shift+T']]) {
+    for (const [platform, userAgent, hotkey] of [
+      ['MacIntel', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 'CommandOrControl+Shift+T'],
+      ['MacIntel', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 'Control+T'],
+      ['MacIntel', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 'Command+T'],
+      ['Win32', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'CommandOrControl+Shift+T']
+    ]) {
       Object.defineProperty(navigator, 'platform', { configurable: true, value: platform });
+      Object.defineProperty(navigator, 'userAgent', { configurable: true, value: userAgent });
       window.fixtures[1].templateHotkey = hotkey;
       document.getElementById('templateSearchInput').dispatchEvent(new Event('input', { bubbles: true }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
       labels.push(document.querySelector('.selector-item-shortcut').textContent);
     }
     return labels;
@@ -201,8 +213,9 @@ async function verify() {
   })`);
   assert.deepEqual(hover, { hovered: true, display: 'flex', selected: false });
 
-  await window.webContents.executeJavaScript(`(() => {
+  await window.webContents.executeJavaScript(`(async () => {
     window.translationRow.querySelector('.param-dropdown-pill').click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
     document.querySelector('.param-dropdown-menu.is-open [role="option"]:nth-child(2)').click();
   })()`);
   assert.deepEqual(await readNavigation(window), { selected: 'Translation Service', openMenus: 0, focus: 'templateSearchInput', executions: 0 });
@@ -230,10 +243,11 @@ async function verify() {
   })()`);
   const filteredNames = await window.webContents.executeJavaScript(`[...document.querySelectorAll('.selector-item-name')].map((item) => item.textContent)`);
   assert.deepEqual(filteredNames, ['Run prompt: "Action"', 'Zeta Action', 'Alpha Action']);
-  await window.webContents.executeJavaScript(`(() => {
+  await window.webContents.executeJavaScript(`(async () => {
     const input = document.getElementById('templateSearchInput');
     input.value = '';
     input.dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
     document.querySelector('.selector-star-btn').click();
   })()`);
   await settle(window);

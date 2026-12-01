@@ -114,7 +114,7 @@ class WorkflowManager {
     
     // Load the template selector HTML with captured text as parameter
     const encodedText = encodeURIComponent(capturedText);
-    this.templateSelectorWindow.loadFile('src/renderer/template-selector.html', {
+    this.templateSelectorWindow.loadFile('dist/renderer/template-selector.html', {
       query: { text: encodedText }
     });
     
