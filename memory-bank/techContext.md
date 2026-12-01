@@ -2,7 +2,7 @@
 
 ## Technology Stack
 - **Desktop Runtime**: Electron 28
-- **Language**: JavaScript (ES6 modules, no TypeScript compiler)
+- **Language**: JavaScript (CommonJS in `electron/`, ES modules in `src/renderer/`) with incremental TypeScript (`strict: true`, `tsconfig.json` for repo-wide typechecking, `tsconfig.electron.json` emitting CommonJS to `dist/electron/`, and shared IPC/domain types in `src/types/electron-api.d.ts`)
 - **Database**: SQLite via `better-sqlite3`
 - **AI/LLM Client**: Vercel AI SDK v6 (`ai`) and OpenRouter provider (`@openrouter/ai-sdk-provider`)
 - **Rendered Web Extraction**: Hidden Electron `BrowserWindow` rendering plus in-process HTML-to-Markdown cleanup for safe web-page fetches, with embedded interactive auth/consent fallback on allowed public hosts
@@ -41,7 +41,9 @@ prompt-catcher/
 - `node node_modules/electron/cli.js scripts/verify-app-icons.js` checks native Windows decoding, all container representations, transparency and production tray setup with an isolated stub; writes light/dark background previews under `.artifacts/app-icons/`.
 - `npm start` -> Starts the application via `electron-forge`.
 - `npm run dev` -> Runs Electron locally in development mode.
-- `npm run test` -> Runs all `electron/__tests__/*.test.js` tests via Electron-as-Node (`ELECTRON_RUN_AS_NODE=1`).
+- `npm run typecheck` -> Runs `tsc --noEmit` across `src/types/`, `electron/**/*.ts`, and `src/renderer/**/*.ts`.
+- `npm run build:ts` -> Compiles `electron/**/*.ts` to CommonJS under `dist/electron/` (wired into `prestart`, `predev`, `pretest`, `prepackage`, and `premake`).
+- `npm run test` -> Compiles TypeScript and runs both `electron/__tests__/*.test.js` and compiled `dist/electron/__tests__/*.test.js` suites via Electron-as-Node (`ELECTRON_RUN_AS_NODE=1`).
 - `npm run package` / `npm run make` -> Packages/compiles platform installers.
 - `npm run lint` / `npm run lint:fix` -> Runs ESLint checks.
 
