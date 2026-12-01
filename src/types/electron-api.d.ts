@@ -8,6 +8,7 @@ export interface ActionTemplate {
   name: string;
   prompt: string;
   template_hotkey?: string | null;
+  templateHotkey?: string | null;
   allow_pre_send_input?: number | boolean;
   allow_screenshot_input?: number | boolean;
   allow_image_input?: number | boolean;
@@ -63,8 +64,10 @@ export interface ChatGptStatus {
   connected: boolean;
   pending?: boolean;
   hasDirectUseGrant?: boolean;
+  hasPlanUse?: boolean;
   email?: string | null;
   accountId?: string | null;
+  activeAccountId?: string | null;
   accounts?: Array<{
     accountId: string;
     email?: string | null;
@@ -140,8 +143,8 @@ export interface ElectronAPI {
   checkOnboarding(): Promise<Record<string, unknown>>;
   checkAccessibilityPermission(): Promise<Record<string, unknown>>;
 
-  getDefaultTemplateId(): Promise<number | null>;
-  setDefaultTemplateId(id: number | null): Promise<unknown>;
+  getDefaultTemplateId(): Promise<string | number | null>;
+  setDefaultTemplateId(id: string | number | null): Promise<{ success?: boolean; id?: string | number | null; error?: string }>;
 
   templateSelected(
     template: ActionTemplate | null,

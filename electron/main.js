@@ -971,7 +971,7 @@ function createWindow(options = {}) {
   // Remove the default menu bar
   mainWindow.setMenu(null);
 
-  mainWindow.loadFile('src/renderer/index.html');
+  mainWindow.loadFile('dist/renderer/index.html');
 
   mainWindow.on('maximize', () => {
     if (mainWindow && !mainWindow.webContents.isDestroyed()) {

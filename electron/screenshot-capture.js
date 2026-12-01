@@ -168,7 +168,7 @@ class ScreenshotCaptureService {
         }
       });
 
-      selectionWindow.loadFile('src/renderer/snip-overlay.html', {
+      selectionWindow.loadFile('dist/renderer/snip-overlay.html', {
         query: { token: encodeURIComponent(token) }
       });
 

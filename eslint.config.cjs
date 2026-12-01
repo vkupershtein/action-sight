@@ -16,8 +16,20 @@ module.exports = [
   js.configs.recommended,
   ...tseslint.configs.recommended.map((config) => ({
     ...config,
-    files: ["**/*.ts"]
+    files: ["**/*.ts", "**/*.tsx"]
   })),
+  {
+    files: ["*.mjs"],
+    languageOptions: {
+      sourceType: "module",
+      globals: {
+        ...globals.node
+      }
+    },
+    rules: {
+      "no-unused-vars": ["warn", { "argsIgnorePattern": "^_" }]
+    }
+  },
   {
     files: ["*.js", "*.cjs"],
     languageOptions: {
@@ -66,7 +78,7 @@ module.exports = [
     }
   },
   {
-    files: ["src/renderer/**/*.ts"],
+    files: ["src/renderer/**/*.{ts,tsx}"],
     languageOptions: {
       globals: {
         ...globals.browser

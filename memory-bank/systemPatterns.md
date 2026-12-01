@@ -97,9 +97,12 @@ ActionSight uses a standard Electron separation between main (Node.js/native) an
 - App features have no license/trial gates or donor status. Settings, status bar and optional onboarding step 4 offer support independently of app use.
 - Detailed source licensing, upgrade and checkout behavior is recorded in [licensingSpec.md](licensingSpec.md).
 
-### 11. Renderer Architecture (`src/renderer/*`)
-- Split into a composition root (`app.js`), controllers (`main-window-controller`), UI renderers, state containers, and services (history, attachments, streaming, requests).
-- Enforces bottom-scroll locking on streaming tick updates.
+### 11. Renderer Architecture (`src/renderer/*` -> `dist/renderer/*`)
+- All three Electron renderer windows (`index.html`, `template-selector.html`, `snip-overlay.html`) are bundled by Vite (`vite.config.mjs`) to `dist/renderer/` and loaded via `loadFile('dist/renderer/...')` across dev, tests, and packaged ASAR builds.
+- Incremental Preact + Zustand migration:
+  - **Model Catalog** (`src/renderer/stores/model-catalog-store.ts`) is a deep `zustand/vanilla` TypeScript store behind the injected `ModelCatalogApi` seam, unit-tested in Node with zero DOM (`src/renderer/stores/__tests__/model-catalog-store.test.ts`).
+  - **Quick Access** (`src/renderer/template-selector.tsx`, `src/renderer/components/QuickAccessApp.tsx`, `src/renderer/components/ParameterDropdown.tsx`) is migrated to Preact and consumes `ModelCatalogStore` via `useVanillaStore`, preserving all existing Figma CSS (`template-selector.css`, `parameter-dropdown.css`, `fonts.css`) and DOM/ARIA contracts.
+- The Main Window (`src/renderer/app.js` and `src/renderer/modules/*`) remains split into controllers, UI renderers, state containers, and services during incremental migration, enforcing bottom-scroll locking on streaming tick updates.
 - Theme state is persisted by the main process and applied via `document.documentElement.dataset.theme`.
 
 ---

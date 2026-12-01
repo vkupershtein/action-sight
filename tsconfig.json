@@ -3,6 +3,8 @@
   "compilerOptions": {
     "module": "ESNext",
     "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "jsxImportSource": "preact",
     "noEmit": true,
     "allowJs": true,
     "checkJs": false,
@@ -12,7 +14,8 @@
   "include": [
     "src/types/**/*.d.ts",
     "electron/**/*.ts",
-    "src/renderer/**/*.ts"
+    "src/renderer/**/*.ts",
+    "src/renderer/**/*.tsx"
   ],
   "exclude": [
     "node_modules",

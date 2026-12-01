@@ -9,7 +9,8 @@ const path = require('node:path');
 function getTestFiles() {
   const testDirs = [
     path.join(__dirname, '..', 'electron', '__tests__'),
-    path.join(__dirname, '..', 'dist', 'electron', '__tests__')
+    path.join(__dirname, '..', 'dist', 'electron', '__tests__'),
+    path.join(__dirname, '..', 'dist', 'renderer-tests', 'stores', '__tests__')
   ];
   const files = [];
 
