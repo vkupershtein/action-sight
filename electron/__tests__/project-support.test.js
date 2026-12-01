@@ -74,7 +74,7 @@ function loadMain({ config = { checkoutUrl }, configError, browserError } = {}) 
     clearTimeout,
     require: (name) => {
       if (name in overrides) return overrides[name];
-      if (name.startsWith('./')) return {};
+      if (name.startsWith('./') || name.startsWith('../dist/')) return {};
       return require(name);
     }
   });
@@ -166,7 +166,7 @@ test('expired legacy trial and revoked license do not block chat, audio or hotke
       polar_license_data: JSON.stringify({ status: 'revoked', expiresAt: '2000-01-01T00:00:00Z' })
     })[key] };
     resolveOpenRouterApiKeyWithSource = () => ({ apiKey: 'test-key', source: 'user' });
-    resolveRequestRouting = () => ({ model: 'test/model' });
+    aiExecutionEngine = { resolveRoute: () => ({ model: 'test/model', localFallbackCandidates: [] }) };
     captureHotkeyInvocationContext = async () => ({ capturedText: 'Selected text', sourceHwnd: null });
     tryRunPinnedDefaultTemplate = () => false;
     workflowManager = {

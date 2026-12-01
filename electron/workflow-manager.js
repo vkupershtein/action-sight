@@ -8,34 +8,22 @@
  * 4. User chooses action → replace text OR continue in expanded main layout
  */
 const { randomUUID } = require('crypto');
-const { hasToolCall, stepCountIs } = require('ai');
-const { createWebSearchOrchestrator } = require('./web-search-orchestrator');
-const { streamChatCompletion, generateChatCompletion } = require('./ai-provider-client');
-const { getGlobalTaskModel } = require('./global-settings-manager');
-const { createWebPageExtractor } = require('./web-page-extractor');
-const { createWebFetchTools } = require('./web-fetch-tool');
-const { WebFetchCache } = require('./web-fetch-cache');
-const { InteractiveWebCaptureManager } = require('./interactive-web-capture-manager');
-const { getOpenRouterApiKey } = require('./openrouter-settings');
 
 class WorkflowManager {
-  constructor(mainWindow, db, clipboardManager, screenshotCaptureService = null) {
+  constructor(mainWindow, db, clipboardManager, screenshotCaptureService = null, aiExecutionEngine = null) {
     this.mainWindow = mainWindow;
     this.db = db;
     this.clipboardManager = clipboardManager;
     this.screenshotCaptureService = screenshotCaptureService;
-    this.currentSourceHwnd = null; // Add source window handle tracking
-    
-    // Modal windows
+    this.aiExecutionEngine = aiExecutionEngine;
+    this.currentSourceHwnd = null;
+
     this.templateSelectorWindow = null;
-    // Loading modal removed (streaming response review covers progress)
-    // NOTE: kept as null for legacy references; no window is created.
     this.loadingWindow = null;
     this.reviewModeActive = false;
     this.reviewWindowLayout = 'main';
     this.mainWindowBoundsBeforeReview = null;
-    
-    // Current workflow state
+
     this.currentTemplate = null;
     this.currentExecutionMode = 'template';
     this.currentInlineInstruction = '';
@@ -43,7 +31,6 @@ class WorkflowManager {
     this.currentResponse = '';
     this.currentStatusText = '';
 
-    this.currentAbortController = null;
     this.currentResponseCompleted = false;
     this.currentInteractionId = null;
     this.currentConversationId = null;
@@ -59,28 +46,14 @@ class WorkflowManager {
     this.currentStreamTarget = 'review';
     this.pendingHotkeyInvocationOptions = this.buildInvocationOptions();
     this.currentInvocationOptions = this.buildInvocationOptions();
-    this.webSearchOrchestrator = createWebSearchOrchestrator({
-      db: this.db
-    });
-    this.webPageExtractor = createWebPageExtractor();
-    this.interactiveWebCaptureManager = new InteractiveWebCaptureManager(this.mainWindow);
-    this.webFetchCache = new WebFetchCache();
   }
 
   /**
    * Set source window handler
    * @param {number} capturedSourceHnwd - Captured source window handler
-   */  
+   */
   setSourceWindowHandler(capturedSourceHnwd) {
     this.currentSourceHwnd = capturedSourceHnwd;
-  }
-
-  /**
-   * Retrieve decrypted OpenRouter API key using attached database.
-   * @returns {string|null}
-   */
-  getOpenRouterKey() {
-    return getOpenRouterApiKey(this.db);
   }
   
   /**
@@ -787,10 +760,7 @@ class WorkflowManager {
    */
   onCloseResponseReview() {
     console.log('[Workflow] Close response review');
-    const hasActiveRequest = !!(
-      this.currentAbortController &&
-      !this.currentAbortController.signal.aborted
-    );
+    const hasActiveRequest = Boolean(this.aiExecutionEngine?.getActiveProviderId());
 
     if (hasActiveRequest) {
       this.abortCurrentRequest('cancelled');
@@ -953,7 +923,7 @@ class WorkflowManager {
   }
 
   /**
-   * Start processing the LLM request using a dynamic tool execution loop.
+   * Delegate an LLM request to the AI Execution engine while managing interaction persistence and review UI.
    * @param {object} params - Request options and parameters.
    * @returns {Promise<void>}
    */
@@ -978,10 +948,13 @@ class WorkflowManager {
     apiKey,
     onError,
     costQualityTradeoff,
-    reasoningEffort
+    reasoningEffort,
+    correlationId
   }) {
-    if (this.currentAbortController && !this.currentAbortController.signal.aborted) {
-      this.abortCurrentRequest('replaced');
+    if (!this.aiExecutionEngine) {
+      const errorMessage = 'AI Execution engine is not configured.';
+      if (onError) onError(errorMessage);
+      return;
     }
 
     const executionMessages = this.buildExecutionMessages(messages, promptText);
@@ -990,463 +963,106 @@ class WorkflowManager {
       ? promptText.trim()
       : promptFromMessages;
 
-    if (!effectivePromptText) {
-      console.warn('[Workflow] LLM request blocked: empty prompt.');
-      if (onError) onError('Prompt is empty.');
-      return;
-    }
-
-    const isChatGpt = typeof model === 'string' && (model.startsWith('chatgpt:') || model === 'chatgpt');
-    if (!apiKey) {
-      const missingError = isChatGpt
-        ? 'ChatGPT account is not connected.'
-        : 'OpenRouter API key is missing.';
-      console.warn(`[Workflow] LLM request blocked: ${missingError}`);
-      if (onError) onError(missingError);
-      return;
-    }
-
-    if (!model) {
-      console.warn('[Workflow] LLM request blocked: missing model selection.');
-      if (onError) onError('Model is not selected.');
-      return;
-    }
-
-    this.currentResponse = '';
-    this.currentStatusText = '';
-    this.currentAbortController = new AbortController();
-    this.currentResponseCompleted = false;
-    this.currentStreamTarget = streamTarget === 'main' ? 'main' : 'review';
-    this.lastInteractionFlush = 0;
-    this.lastInteractionLength = 0;
-
-    const candidates = Array.isArray(modelCandidates) && modelCandidates.length > 0
-      ? (isChatGpt ? [model] : modelCandidates)
-      : [model];
-
     const effectiveConversationId = this.resolveConversationId(conversationId);
     const effectiveTurnIndex = this.resolveTurnIndex({
       conversationId: effectiveConversationId,
       turnIndex
     });
 
+    this.currentResponse = '';
+    this.currentStatusText = '';
+    this.currentResponseCompleted = false;
+    this.currentStreamTarget = streamTarget === 'main' ? 'main' : 'review';
+    this.lastInteractionFlush = 0;
+    this.lastInteractionLength = 0;
     this.currentConversationId = effectiveConversationId;
     this.currentTurnIndex = effectiveTurnIndex;
 
-    const interaction = this.db.addInteraction({
-      conversation_id: effectiveConversationId,
-      turn_index: effectiveTurnIndex,
-      template_id: templateId ?? null,
-      template_name: templateName ?? null,
-      model: candidates[0],
-      prompt_text: effectivePromptText,
-      input_text: inputText ?? null,
-      response_text: '',
-      status: 'streaming'
-    });
-
-    this.currentInteractionId = interaction?.id || null;
-    this.broadcastInteraction('interaction-created', interaction);
-
-    const isChatAction = (templateId && this.db?.isChatTemplate?.(templateId)) ||
-      (templateName && String(templateName).trim().toLowerCase() === 'chat');
-    if (isChatAction && effectiveTurnIndex === 1) {
-      this.maybeGenerateChatTitle({
-        conversationId: effectiveConversationId,
+    await this.aiExecutionEngine.execute(
+      {
         promptText: effectivePromptText,
-        apiKey,
-        activeModel: candidates[0] || null
-      });
-    }
+        messages: executionMessages,
+        attachments,
+        enableWebSearch,
+        enableWebFetch,
+        model,
+        modelCandidates,
+        fallbackModels,
+        allowedModels,
+        temperature,
+        maxTokens,
+        costQualityTradeoff,
+        reasoningEffort,
+        credential: apiKey || null,
+        correlationId
+      },
+      {
+        onStart: ({ primaryModel, credential }) => {
+          const interaction = this.db.addInteraction({
+            conversation_id: effectiveConversationId,
+            turn_index: effectiveTurnIndex,
+            template_id: templateId ?? null,
+            template_name: templateName ?? null,
+            model: primaryModel,
+            prompt_text: effectivePromptText,
+            input_text: inputText ?? null,
+            response_text: '',
+            status: 'streaming'
+          });
 
-    if (this.currentStreamTarget === 'review' && !this.reviewModeActive) {
-      this.showResponseReview('', interaction?.template_name || templateName || this.currentTemplate?.name || 'Unknown Template');
-    }
+          this.currentInteractionId = interaction?.id || null;
+          this.broadcastInteraction('interaction-created', interaction);
 
-    let lastError = null;
-    let succeeded = false;
-    this.currentSources = [];
-    const requestState = {
-      searchPlan: null,
-      webFetchTools: enableWebFetch ? createWebFetchTools({
-        extractor: this.webPageExtractor,
-        interactiveCaptureManager: this.interactiveWebCaptureManager,
-        cache: this.webFetchCache,
-        getOpenRouterKey: () => apiKey || this.getOpenRouterKey(),
-        getChatGptAccessToken: () => isChatGpt ? apiKey : null,
-        model: candidates[0] || null,
-        aiProviderClient: this.aiProviderClient,
-        onEscalationStart: (reason) => {
-          this.onStatusUpdate(`Waiting for page interaction in browser window (${reason || 'consent'})...`);
-        }
-      }) : null,
-      provisionalResponseMessages: []
-    };
-    const maxSameCandidateRetries = 1;
-
-    for (let i = 0; i < candidates.length; i++) {
-      const candidate = candidates[i];
-      if (!candidate) continue;
-      let sameCandidateRetryCount = 0;
-
-      while (sameCandidateRetryCount <= maxSameCandidateRetries) {
-        if (this.currentAbortController?.signal?.aborted) {
-          this.updateInteraction({ status: 'cancelled' });
-          this.currentAbortController = null;
-          return;
-        }
-
-        if (i > 0 || sameCandidateRetryCount > 0) {
-          this.resetActiveStreamOutput();
-        }
-
-        this.updateInteraction({ model: candidate, status: 'streaming', error: null });
-
-        try {
-          let currentMessages = executionMessages;
-          let step = 1;
-          const maxSteps = 5;
-          let stepSucceeded = false;
-
-          while (step <= maxSteps) {
-            if (this.currentAbortController?.signal?.aborted) {
-              throw new Error('AbortError');
-            }
-
-            let currentModel = candidate;
-            let currentTools = undefined;
-            let currentToolChoice = undefined;
-            let currentActiveTools = undefined;
-            let currentStopWhen = undefined;
-            let currentEnableWebSearch = false;
-            let currentWebPluginOptions = null;
-            let currentFallbackModels = fallbackModels;
-            const isChatGpt = typeof candidate === 'string' && candidate.startsWith('chatgpt:');
-            const runningSearchPlanningPass = !isChatGpt
-              && Boolean(enableWebSearch)
-              && Boolean(this.webSearchOrchestrator)
-              && !requestState.searchPlan;
-
-            if (isChatGpt) {
-              currentEnableWebSearch = Boolean(enableWebSearch);
-              if (requestState.webFetchTools) {
-                currentTools = { ...requestState.webFetchTools };
-                currentActiveTools = ['fetch_web_page', 'fetch_youtube_transcript'];
-                currentStopWhen = stepCountIs(4);
-              }
-            } else if (runningSearchPlanningPass && this.webSearchOrchestrator) {
-              currentFallbackModels = null;
-              currentModel = this.webSearchOrchestrator.resolveEvaluationModel({
-                selectedModel: candidate
-              });
-              const toolConfig = this.webSearchOrchestrator.buildToolCallConfig();
-              currentTools = toolConfig.tools;
-              currentToolChoice = toolConfig.toolChoice;
-            } else if (requestState.searchPlan?.shouldSearch && this.webSearchOrchestrator) {
-              currentEnableWebSearch = true;
-              currentMessages = this.webSearchOrchestrator.buildSearchAugmentedMessages(
-                [
-                  ...executionMessages,
-                  ...(Array.isArray(requestState.provisionalResponseMessages) ? requestState.provisionalResponseMessages : [])
-                ],
-                requestState.searchPlan.generatedQuery
-              );
-              currentWebPluginOptions = requestState.searchPlan.generatedQuery
-                ? { search_prompt: requestState.searchPlan.generatedQuery }
-                : null;
-            }
-
-            if (!isChatGpt && runningSearchPlanningPass && requestState.webFetchTools) {
-              currentTools = {
-                ...(currentTools || {}),
-                ...requestState.webFetchTools
-              };
-              currentActiveTools = ['prepare_web_search_context', 'fetch_web_page', 'fetch_youtube_transcript'];
-              currentStopWhen = [hasToolCall('prepare_web_search_context'), stepCountIs(4)];
-            } else if (!isChatGpt && !runningSearchPlanningPass && requestState.webFetchTools) {
-              currentTools = {
-                ...(currentTools || {}),
-                ...requestState.webFetchTools
-              };
-              currentActiveTools = ['fetch_web_page', 'fetch_youtube_transcript'];
-              currentStopWhen = stepCountIs(4);
-            }
-
-            if (!isChatGpt && currentEnableWebSearch) this.onStatusUpdate('Running web search...');
-
-            const result = await streamChatCompletion({
-              apiKey,
-              model: currentModel,
-              fallbackModels: currentFallbackModels,
+          const isChatAction = (templateId && this.db?.isChatTemplate?.(templateId)) ||
+            (templateName && String(templateName).trim().toLowerCase() === 'chat');
+          if (isChatAction && effectiveTurnIndex === 1) {
+            void this.maybeGenerateChatTitle({
+              conversationId: effectiveConversationId,
               promptText: effectivePromptText,
-              messages: currentMessages,
-              attachments,
-              enableWebSearch: currentEnableWebSearch,
-              temperature,
-              maxTokens,
-              allowedModels,
-              webPluginOptions: currentWebPluginOptions,
-              tools: currentTools,
-              toolChoice: currentToolChoice,
-              activeTools: currentActiveTools,
-              stopWhen: currentStopWhen,
-              signal: this.currentAbortController.signal,
-              injectDateSystemMessage: true,
-              costQualityTradeoff,
-              reasoningEffort,
-              traceLabel: this.buildLlmTraceLabel({
-                candidate: currentModel,
-                loopStep: step,
-                enableWebSearch: currentEnableWebSearch || runningSearchPlanningPass,
-                enableWebFetch: Boolean(requestState.webFetchTools)
-              }),
-              onEvent: (event) => {
-                this.handleLlmStreamEvent(event);
-              },
-              onDelta: ({ fullText, model: resolvedModel }) => {
-                this.currentResponse = fullText;
-                if (resolvedModel) {
-                  this.updateInteraction({ model: resolvedModel });
-                }
-                if (this.currentStatusText) {
-                  this.onStatusUpdate('');
-                }
-                this.onResponseUpdate(fullText);
-              }
+              apiKey: credential,
+              activeModel: primaryModel
             });
-
-            const hasToolCalls = this.checkToolCalls(result);
-            if (hasToolCalls) {
-              const processed = await this.handleToolCalls(result, {
-                enableWebSearch,
-                candidate
-              });
-
-              if (processed.searchPlan) {
-                requestState.searchPlan = processed.searchPlan;
-                requestState.provisionalResponseMessages = processed.responseMessages;
-              }
-
-              if (requestState.searchPlan?.shouldSearch) {
-                if (this.currentResponse) {
-                  this.currentResponse = '';
-                  if (this.currentStreamTarget === 'main') {
-                    this.emitMainStreamUpdate('');
-                  } else {
-                    this.emitReviewStreamUpdate('');
-                  }
-                }
-                step++;
-                continue;
-              }
-            }
-
-            if (typeof result?.text === 'string') {
-              this.currentResponse = result.text;
-            }
-
-            if (result?.model) {
-              this.updateInteraction({ model: result.model });
-            }
-            succeeded = true;
-            stepSucceeded = true;
-            break;
           }
 
-          if (stepSucceeded) {
-            break;
+          if (this.currentStreamTarget === 'review' && !this.reviewModeActive) {
+            this.showResponseReview('', interaction?.template_name || templateName || this.currentTemplate?.name || 'Unknown Template');
           }
-        } catch (error) {
-          if (this.currentAbortController?.signal?.aborted) {
-            this.updateInteraction({ status: 'cancelled' });
-            this.currentAbortController = null;
-            return;
+        },
+        onResetOutput: () => {
+          this.resetActiveStreamOutput();
+        },
+        onAttempt: ({ model: attemptModel }) => {
+          this.updateInteraction({ model: attemptModel, status: 'streaming', error: null });
+        },
+        onStatus: (statusText) => {
+          this.onStatusUpdate(statusText);
+        },
+        onDelta: ({ fullText, model: resolvedModel }) => {
+          this.currentResponse = fullText;
+          if (resolvedModel) {
+            this.updateInteraction({ model: resolvedModel });
           }
-
-          lastError = error;
-          console.warn('[Workflow] LLM attempt failed:', candidate, error?.message || error);
-          if (this.shouldRetrySameCandidate(error, sameCandidateRetryCount, maxSameCandidateRetries)) {
-            sameCandidateRetryCount += 1;
-            await this.delay(500 * (sameCandidateRetryCount + 1));
-            continue;
-          }
-          await this.delay(500);
-        }
-        break;
-      }
-
-      if (succeeded) {
-        break;
-      }
-    }
-
-    if (succeeded) {
-      if (Array.isArray(this.currentSources) && this.currentSources.length > 0) {
-        const unlinkedSources = this.currentSources.filter((s) => !this.currentResponse.includes(s.url));
-        if (unlinkedSources.length > 0) {
-          const formattedSources = unlinkedSources
-            .map((s, idx) => `${idx + 1}. [${s.title || s.url}](${s.url})`)
-            .join('\n');
-          this.currentResponse = `${this.currentResponse.trim()}\n\n---\n**Sources:**\n${formattedSources}`;
-          this.onResponseUpdate(this.currentResponse);
+          this.onResponseUpdate(fullText);
+        },
+        onComplete: ({ text, model: completedModel }) => {
+          this.currentResponse = text;
+          this.onResponseReady(text);
+          this.onResponseComplete();
+          this.updateInteraction({
+            model: completedModel,
+            status: 'completed',
+            response_text: text
+          });
+        },
+        onCancelled: (reason) => {
+          this.updateInteraction({ status: reason || 'cancelled' });
+        },
+        onError: (message, code) => {
+          this.updateInteraction({ status: 'error', error: message });
+          if (onError) onError(message, code);
         }
       }
-      this.onResponseReady(this.currentResponse);
-      this.onResponseComplete();
-      this.updateInteraction({ status: 'completed', response_text: this.currentResponse });
-    } else {
-      const message = lastError?.message || 'OpenRouter request failed';
-      this.updateInteraction({ status: 'error', error: message });
-      if (onError) onError(message);
-    }
-
-    this.currentAbortController = null;
-  }
-
-  /**
-   * Determine whether the completion result requested any tool calls.
-   * @param {object} result - The completion result object.
-   * @returns {boolean} True if tool calls are present, false otherwise.
-   */
-  checkToolCalls(result) {
-    if (!result || typeof result !== 'object') {
-      return false;
-    }
-    if (this.webSearchOrchestrator && this.webSearchOrchestrator.shouldRunSearchRequest(result)) {
-      return true;
-    }
-    return false;
-  }
-
-  /**
-   * Process tool execution and generate the next request context state.
-   * @param {object} result - The completion result object containing tool calls and results.
-   * @param {object} context - Execution context containing flags and candidates.
-   * @returns {Promise<object>} The resolved request overrides or state plan.
-   */
-  async handleToolCalls(result, context) {
-    const state = {};
-    if (Boolean(context.enableWebSearch) && this.webSearchOrchestrator) {
-      const shouldSearch = this.webSearchOrchestrator.shouldRunSearchRequest(result);
-      const generatedQuery = this.webSearchOrchestrator.extractGeneratedQueryFromResult(result);
-      const evalModel = this.webSearchOrchestrator.resolveEvaluationModel({
-        selectedModel: context.candidate
-      });
-      state.searchPlan = {
-        shouldSearch,
-        generatedQuery,
-        contextCount: 0,
-        evalModel
-      };
-      state.responseMessages = Array.isArray(result?.responseMessages) ? result.responseMessages : [];
-    }
-    return state;
-  }
-
-  /**
-   * Handle one low-level AI stream lifecycle event.
-   * @param {object} event
-   * @returns {void}
-   */
-  handleLlmStreamEvent(event) {
-    if (!event || typeof event !== 'object') {
-      return;
-    }
-
-    if (event.type === 'web-search') {
-      if (event.active) this.onStatusUpdate('Running web search...');
-      else if (this.currentStatusText === 'Running web search...') this.onStatusUpdate('');
-      return;
-    }
-
-    if (event.type === 'source') {
-      const source = event.source;
-      if (source && typeof source.url === 'string') {
-        const url = source.url.trim();
-        try {
-          const parsed = new URL(url);
-          if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
-            if (!this.currentSources.some((s) => s.url === url)) {
-              this.currentSources.push({
-                url,
-                title: typeof source.title === 'string' ? source.title.trim() : ''
-              });
-            }
-          }
-        } catch {
-          // Ignore invalid URLs
-        }
-      }
-      return;
-    }
-
-    if (event.type === 'reasoning-delta') {
-      const reasoningText = typeof event.text === 'string' ? event.text.slice(0, 100) : '';
-      this.onStatusUpdate(`Thinking: ${reasoningText || 'working'}...`);
-      return;
-    }
-
-    if (event.type === 'tool-call') {
-      if (event.toolName === 'prepare_web_search_context') {
-        this.onStatusUpdate('Preparing web search...');
-        return;
-      }
-      if (event.toolName === 'fetch_web_page') {
-        this.onStatusUpdate('Fetching webpage...');
-      }
-      if (event.toolName === 'fetch_youtube_transcript') {
-        this.onStatusUpdate('Fetching YouTube transcript...');
-      }
-      return;
-    }
-
-    if (event.type === 'tool-result') {
-      if (event.toolName === 'prepare_web_search_context') {
-        this.onStatusUpdate('Preparing web search...');
-        return;
-      }
-      if (event.toolName === 'fetch_web_page') {
-        this.onStatusUpdate('Webpage fetched. Preparing answer...');
-      }
-      if (event.toolName === 'fetch_youtube_transcript') {
-        this.onStatusUpdate('YouTube transcript fetched. Preparing answer...');
-      }
-      return;
-    }
-
-    if (event.type === 'status') {
-      this.onStatusUpdate(typeof event.statusText === 'string' ? event.statusText : '');
-    }
-  }
-
-  /**
-   * Determine whether one failed candidate attempt should be replayed before fallback.
-   * @param {unknown} error
-   * @param {number} retryCount
-   * @param {number} maxRetries
-   * @returns {boolean}
-   */
-  shouldRetrySameCandidate(error, retryCount, maxRetries) {
-    if (retryCount >= maxRetries) {
-      return false;
-    }
-
-    if (error?.retryable) {
-      return true;
-    }
-
-    const metadata = error?.metadata;
-    const errorType = typeof metadata?.error_type === 'string'
-      ? metadata.error_type.trim().toLowerCase()
-      : '';
-    if (['provider_unavailable', 'provider_overloaded', 'timeout'].includes(errorType)) {
-      return true;
-    }
-
-    const code = Number(error?.code);
-    const normalizedCode = Number.isInteger(code) ? code : null;
-    const message = typeof error?.message === 'string' ? error.message.trim().toLowerCase() : '';
-    return normalizedCode === 502 && message.includes('stream ended before a terminal response event');
+    );
   }
 
   /**
@@ -1471,22 +1087,12 @@ class WorkflowManager {
   }
 
   /**
-   * Wait for a fixed delay between retry attempts.
-   * @param {number} ms
-   * @returns {Promise<void>}
+   * Abort the active AI execution and mark the current interaction status when interrupted.
+   * @param {string} [reason='cancelled']
+   * @returns {void}
    */
-  async delay(ms) {
-    await new Promise((resolve) => setTimeout(resolve, ms));
-  }
-
   abortCurrentRequest(reason = 'cancelled') {
-    if (this.currentAbortController) {
-      try {
-        this.currentAbortController.abort();
-      } catch {
-        // Ignore abort errors
-      }
-    }
+    this.aiExecutionEngine?.abortActive({ reason });
 
     if (this.currentInteractionId && reason && reason !== 'completed') {
       this.updateInteraction({ status: reason });
@@ -1810,28 +1416,6 @@ class WorkflowManager {
   }
 
   /**
-   * Build one readable trace label for AI request logging.
-   * @param {{candidate: string, loopStep: number, enableWebSearch: boolean, enableWebFetch: boolean}} params
-   * @returns {string}
-   */
-  buildLlmTraceLabel({ candidate, loopStep, enableWebSearch, enableWebFetch }) {
-    const conversation = typeof this.currentConversationId === 'string' && this.currentConversationId.trim().length > 0
-      ? this.currentConversationId.trim()
-      : 'unknown';
-    const turn = Number.isInteger(this.currentTurnIndex) && this.currentTurnIndex > 0
-      ? this.currentTurnIndex
-      : 0;
-    const model = typeof candidate === 'string' && candidate.trim().length > 0
-      ? candidate.trim()
-      : 'unknown';
-    const features = [
-      enableWebSearch ? 'web-search' : null,
-      enableWebFetch ? 'web-fetch' : null
-    ].filter(Boolean).join('+') || 'base';
-    return `conv=${conversation} turn=${turn} model=${model} pass=${loopStep} features=${features}`;
-  }
-
-  /**
    * Hide main window into tray.
    * @returns {void}
    */
@@ -1861,136 +1445,29 @@ class WorkflowManager {
   }
 
   /**
-   * Resolve electron app userData directory path.
-   * @returns {string}
-   */
-  getUserDataPath() {
-    try {
-      const { app } = require('electron');
-      if (app && typeof app.getPath === 'function') {
-        return app.getPath('userData');
-      }
-    } catch {
-      // Fallback for non-electron environment
-    }
-    return process.cwd();
-  }
-
-  /**
-   * Sanitize a raw generated chat title into clean plain text.
-   * @param {string} rawTitle
-   * @returns {string}
-   */
-  sanitizeGeneratedTitle(rawTitle) {
-    if (!rawTitle || typeof rawTitle !== 'string') return '';
-    let text = rawTitle.trim();
-    text = text.replace(/^["'`“”«»]+|["'`“”«»]+$/g, '').trim();
-    text = text.replace(/^(title\s*:\s*)/i, '').trim();
-    text = text.replace(/^["'`“”«»]+|["'`“”«»]+$/g, '').trim();
-    text = text.replace(/[*_~`]/g, '');
-    text = text.replace(/\s+/g, ' ').trim();
-    return text;
-  }
-
-  /**
-   * Build a bounded fallback title from the opening prompt text.
-   * @param {string} promptText
-   * @returns {string}
-   */
-  buildPromptFallbackTitle(promptText) {
-    if (!promptText || typeof promptText !== 'string') return '';
-    const words = promptText.trim().replace(/\s+/g, ' ').split(' ').slice(0, 5);
-    const candidate = words.join(' ');
-    return this.sanitizeGeneratedTitle(candidate.length > 40 ? `${candidate.slice(0, 37)}...` : candidate);
-  }
-
-  /**
-   * Asynchronously generate a chat title for turn 1 of a Chat conversation.
+   * Asynchronously generate and persist a chat title for turn 1 of a Chat conversation.
    * @param {{conversationId: string, promptText: string, apiKey?: string, activeModel?: string}} params
    * @returns {Promise<void>}
    */
   async maybeGenerateChatTitle({ conversationId, promptText, apiKey, activeModel }) {
-    if (!conversationId || !promptText || typeof promptText !== 'string' || !promptText.trim()) {
+    if (!this.aiExecutionEngine || !conversationId || !promptText || typeof promptText !== 'string' || !promptText.trim()) {
       return;
     }
 
-    const isChatGpt = typeof activeModel === 'string' && activeModel.startsWith('chatgpt:');
-    let titleModel = null;
-    let chatGptAccessToken = null;
-
-    if (isChatGpt) {
-      chatGptAccessToken = typeof this.getChatGptAccessToken === 'function'
-        ? await this.getChatGptAccessToken().catch(() => null)
-        : null;
-      if (!chatGptAccessToken) {
-        const fallback = this.buildPromptFallbackTitle(promptText);
-        if (fallback) {
-          const updated = this.db?.updateConversationTitle?.(conversationId, fallback);
-          if (Array.isArray(updated)) {
-            for (const item of updated) this.broadcastInteraction('interaction-updated', item);
-          }
-        }
-        return;
-      }
-      titleModel = activeModel;
-    } else {
-      const userDataPath = this.getUserDataPath();
-      titleModel = getGlobalTaskModel(userDataPath, 'title_generation');
-      if (!titleModel || typeof titleModel !== 'string' || !titleModel.trim()) {
-        return;
-      }
-    }
-
-    const effectiveApiKey = isChatGpt ? chatGptAccessToken : (apiKey || this.getOpenRouterKey());
-    if (!isChatGpt && !effectiveApiKey) {
-      return;
-    }
-
-    const generateFn = this.aiProviderClient?.generateChatCompletion || generateChatCompletion;
-
-    Promise.resolve().then(async () => {
-      try {
-        const result = await generateFn({
-          apiKey: effectiveApiKey,
-          model: titleModel,
-          messages: [
-            {
-              role: 'system',
-              content: 'You are a chat title generator. Generate a concise, clear title (3 to 6 words) for the user conversation based on their prompt. Respond ONLY with the title text, with no quotation marks, markdown, or prefixes like "Title:".'
-            },
-            {
-              role: 'user',
-              content: promptText.trim()
-            }
-          ]
-        });
-
-        const rawTitle = typeof result?.text === 'string' ? result.text.trim() : '';
-        const cleanTitle = this.sanitizeGeneratedTitle(rawTitle);
-
-        if (cleanTitle && cleanTitle.length > 0) {
-          const updatedInteractions = this.db?.updateConversationTitle?.(conversationId, cleanTitle);
-          if (Array.isArray(updatedInteractions) && updatedInteractions.length > 0) {
-            for (const updated of updatedInteractions) {
-              this.broadcastInteraction('interaction-updated', updated);
-            }
-          }
-        }
-      } catch {
-        if (isChatGpt) {
-          const fallback = this.buildPromptFallbackTitle(promptText);
-          if (fallback) {
-            const updatedInteractions = this.db?.updateConversationTitle?.(conversationId, fallback);
-            if (Array.isArray(updatedInteractions) && updatedInteractions.length > 0) {
-              for (const updated of updatedInteractions) {
-                this.broadcastInteraction('interaction-updated', updated);
-              }
-            }
-          }
-        }
-        // OpenRouter keeps default 'Chat' title on error per specifications
-      }
+    const title = await this.aiExecutionEngine.generateChatTitle({
+      promptText,
+      activeModel: activeModel || null,
+      credential: apiKey || null
     });
+
+    if (title && title.length > 0) {
+      const updatedInteractions = this.db?.updateConversationTitle?.(conversationId, title);
+      if (Array.isArray(updatedInteractions) && updatedInteractions.length > 0) {
+        for (const updated of updatedInteractions) {
+          this.broadcastInteraction('interaction-updated', updated);
+        }
+      }
+    }
   }
 }
 
