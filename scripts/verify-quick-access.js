@@ -31,6 +31,7 @@ async function initialize(window) {
     callback({ cancel: isInitialEntry });
   });
   await window.loadFile(path.join(__dirname, '../dist/renderer/template-selector.html'));
+  window.webContents.focus();
   await window.webContents.executeJavaScript(`(async () => {
     window.fixtures = [
       { id: 5, name: 'Zeta Action', prompt: 'Test' },
@@ -176,11 +177,12 @@ async function verifyScrolling() {
       callback({ cancel: isInitialEntry });
     });
     await scrollWindow.loadFile(path.join(__dirname, '../dist/renderer/template-selector.html'));
+    scrollWindow.webContents.focus();
     await scrollWindow.webContents.executeJavaScript(`(async () => {
       const manyTemplates = Array.from({ length: 18 }, (_, index) => ({
         id: index + 1,
         name: 'Scroll Action ' + (index + 1),
-        prompt: 'Prompt ' + (index + 1)
+        prompt: index === 5 ? 'Prompt {{Tone: Neutral, Formal, Casual}}' : 'Prompt ' + (index + 1)
       }));
       window.electronAPI = {
         getAppTheme: async () => 'light',
@@ -238,6 +240,44 @@ async function verifyScrolling() {
     assert.equal(after.docScrollTop, 0, 'Document element must not scroll');
     assert.equal(after.searchTop, before.searchTop, 'Search bar must remain pinned in place while scrolling');
     assert.ok(after.selectedVisible, 'Selected action row must stay visible within list viewport');
+
+    const clippedOpen = await scrollWindow.webContents.executeJavaScript(`(async () => {
+      const listContainer = document.getElementById('selectorListContainer');
+      const targetRow = [...document.querySelectorAll('.selector-item')].find(
+        (row) => row.querySelector('.selector-item-name')?.textContent === 'Scroll Action 6'
+      );
+      if (!targetRow) throw new Error('Missing parameterized scroll row');
+      const initialListRect = listContainer.getBoundingClientRect();
+      const initialRowRect = targetRow.getBoundingClientRect();
+      listContainer.scrollTop += Math.round(initialRowRect.bottom - initialListRect.bottom - 10);
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      const listRect = listContainer.getBoundingClientRect();
+      const rowRect = targetRow.getBoundingClientRect();
+      const wasClipped = rowRect.top < listRect.bottom && rowRect.bottom > listRect.bottom;
+      const scrollTopBefore = listContainer.scrollTop;
+      targetRow.querySelector('.param-dropdown-pill').click();
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      return {
+        wasClipped,
+        openMenus: document.querySelectorAll('.param-dropdown-menu.is-open').length,
+        selectedName: document.querySelector('.selector-item.is-selected .selector-item-name')?.textContent,
+        scrollTopUnchanged: listContainer.scrollTop === scrollTopBefore
+      };
+    })()`);
+    assert.deepEqual(clippedOpen, {
+      wasClipped: true,
+      openMenus: 1,
+      selectedName: 'Scroll Action 6',
+      scrollTopUnchanged: true
+    }, 'Clicking a parameter dropdown on a partially-clipped row must keep it open');
+
+    const closedOnManualScroll = await scrollWindow.webContents.executeJavaScript(`(async () => {
+      const listContainer = document.getElementById('selectorListContainer');
+      listContainer.scrollTop += 12;
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      return document.querySelectorAll('.param-dropdown-menu.is-open').length;
+    })()`);
+    assert.equal(closedOnManualScroll, 0, 'Manual list scrolling must still close open parameter dropdowns');
   } finally {
     scrollWindow.destroy();
   }
@@ -334,6 +374,28 @@ async function verify() {
   await settle(window);
   const unpinnedNames = await window.webContents.executeJavaScript(`[...document.querySelectorAll('.selector-item-name')].map((item) => item.textContent)`);
   assert.deepEqual(unpinnedNames, ['Chat', 'Zeta Action', 'Translation Service', 'Alpha Action', 'Pinned Research']);
+
+  await window.webContents.executeJavaScript(`document.getElementById('templateSearchInput').focus()`);
+  assert.equal((await readNavigation(window)).selected, 'Translation Service');
+  for (let step = 0; step < 2; step += 1) {
+    await pressKey(window, 'Down');
+  }
+  assert.equal((await readNavigation(window)).selected, 'Pinned Research');
+  await window.webContents.executeJavaScript(`(async () => {
+    const input = document.getElementById('templateSearchInput');
+    input.value = 'no-matching-action-query';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  })()`);
+  assert.equal((await readNavigation(window)).selected, 'Run prompt: "no-matching-action-query"');
+  await window.webContents.executeJavaScript(`(async () => {
+    const input = document.getElementById('templateSearchInput');
+    input.value = '';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  })()`);
+  assert.equal((await readNavigation(window)).selected, 'Chat', 'Widening search filter must keep clamped selection at index 0');
+
   await verifyScrolling();
   console.log('Quick Access passed: grouped model options, labels, mouse/keyboard model selection and persistence, account refresh/sign-out, custom current model, hover editing, focus handoff, action execution, sidebar ordering and list scrolling.');
   window.destroy();

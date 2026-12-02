@@ -76,6 +76,7 @@ export function QuickAccessApp({ modelStore, capturedText }: QuickAccessAppProps
   const [searchQuery, setSearchQuery] = useState('');
   const [inputRevision, setInputRevision] = useState(0);
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const [scrollRequest, setScrollRequest] = useState(0);
   const [providerMenuOpen, setProviderMenuOpen] = useState(false);
   const [openParamKey, setOpenParamKey] = useState<string | null>(null);
   const [paramRevision, setParamRevision] = useState(0);
@@ -289,9 +290,18 @@ export function QuickAccessApp({ modelStore, capturedText }: QuickAccessAppProps
   }, []);
 
   useEffect(() => {
+    if (selectedIndex !== effectiveSelectedIndex) {
+      setSelectedIndex(effectiveSelectedIndex);
+    }
+  }, [effectiveSelectedIndex, selectedIndex]);
+
+  useEffect(() => {
+    if (scrollRequest === 0) {
+      return;
+    }
     const selectedEl = listRef.current?.querySelector('.selector-item.is-selected');
     selectedEl?.scrollIntoView({ block: 'nearest' });
-  }, [effectiveSelectedIndex]);
+  }, [scrollRequest]);
 
   useEffect(() => {
     const handleDropdownKeydown = (event: KeyboardEvent): boolean => {
@@ -375,6 +385,7 @@ export function QuickAccessApp({ modelStore, capturedText }: QuickAccessAppProps
         event.preventDefault();
         if (filteredItems.length > 0) {
           setSelectedIndex((prev) => (Math.min(prev, filteredItems.length - 1) + 1) % filteredItems.length);
+          setScrollRequest((prev) => prev + 1);
         }
         return;
       }
@@ -385,6 +396,7 @@ export function QuickAccessApp({ modelStore, capturedText }: QuickAccessAppProps
           setSelectedIndex(
             (prev) => (Math.min(prev, filteredItems.length - 1) - 1 + filteredItems.length) % filteredItems.length
           );
+          setScrollRequest((prev) => prev + 1);
         }
         return;
       }
@@ -487,7 +499,10 @@ export function QuickAccessApp({ modelStore, capturedText }: QuickAccessAppProps
             value={searchQuery}
             onInput={(event) => {
               const target = event.currentTarget;
-              setSearchQuery(target.value || '');
+              const nextQuery = target.value || '';
+              const nextItems = buildFilteredItems(templates, defaultTemplateId, nextQuery);
+              setSearchQuery(nextQuery);
+              setSelectedIndex((prev) => (nextItems.length === 0 ? 0 : Math.min(prev, nextItems.length - 1)));
               setInputRevision((prev) => prev + 1);
               setStatusMessage('');
               setStatusType('info');
