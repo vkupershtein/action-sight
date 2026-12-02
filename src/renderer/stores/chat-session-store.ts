@@ -1,0 +1,1273 @@
+import { createStore, type StoreApi } from 'zustand/vanilla';
+import type {
+  ChatGptStatus,
+  InteractionRecord,
+  LlmSettings,
+  ReasoningEffort
+} from '../../types/electron-api';
+import {
+  buildInitialPromptText,
+  cloneAttachmentEntries,
+  createConversationId,
+  getTemplateParams,
+  isChatTool,
+  normalizeIncomingAttachment,
+  normalizeMessageContent,
+  normalizeReasoningEffort,
+  setTemplateParams,
+  supportsToolAttachments,
+  toRequestMessages,
+  toTemplateId,
+  type AttachmentEntry,
+  type ChatMessage,
+  type NormalizedTemplate,
+  type RequestAttachmentPart,
+  type RequestMessage
+} from './workspace-utils';
+
+export interface ChatSessionApi {
+  getLlmSettings: () => Promise<LlmSettings>;
+  requestLlmResponse: (payload: Record<string, unknown>) => Promise<Record<string, unknown>>;
+  cancelResponseStreaming: () => Promise<unknown>;
+  replaceTextAndClose: (text: string) => Promise<unknown>;
+  getInteractionConversation: (conversationId: string) => Promise<{
+    success?: boolean;
+    interactions?: InteractionRecord[];
+    error?: string;
+  } | InteractionRecord[]>;
+  resolveAttachmentFile: (payload: { path: string; type: 'image' | 'pdf'; name: string }) => Promise<{
+    success?: boolean;
+    error?: string;
+    attachment?: { dataUrl?: string; name?: string; type?: string };
+  }>;
+  captureScreenshotAttachment?: () => Promise<{
+    success?: boolean;
+    cancelled?: boolean;
+    error?: string;
+    attachment?: unknown;
+  }>;
+  copyTextToClipboard: (text: string) => Promise<unknown>;
+  getOpenRouterKeyStatus?: () => Promise<{ hasKey?: boolean }>;
+  getChatGptStatus?: () => Promise<ChatGptStatus>;
+  transcribeAudio?: (arrayBuffer: ArrayBuffer) => Promise<{ success?: boolean; text?: string; error?: string }>;
+  notify?: (message: string, type?: 'info' | 'success' | 'warning' | 'error') => void;
+  onMainStreamCompleted?: () => void;
+  onAutoCollapseContext?: () => void;
+  onOpenSettingsSection?: (section: string) => void;
+}
+
+export interface StreamUpdatePayload {
+  responseText?: string;
+  text?: string;
+  statusText?: string;
+  status?: string;
+}
+
+export interface StreamCompletePayload {
+  responseText?: string;
+  text?: string;
+  conversationId?: string;
+  turnIndex?: number;
+}
+
+export interface ReviewModePayload {
+  template?: Partial<NormalizedTemplate> & { id?: number | null; name?: string; prompt?: string };
+  templateId?: number | null;
+  templateName?: string;
+  promptText?: string;
+  capturedText?: string;
+  conversationId?: string;
+  turnIndex?: number;
+  allowReplace?: boolean;
+  deferInitialLlmStart?: boolean;
+  resumeConversation?: boolean;
+  attachments?: unknown[];
+  enableWebSearch?: boolean;
+  enableWebFetch?: boolean;
+  reasoningEffort?: ReasoningEffort | null;
+  layoutMode?: 'compact' | 'expanded';
+}
+
+export interface ChatSessionState {
+  detailConversationId: string;
+  detailTurnIndex: number;
+  detailTemplateName: string;
+  detailMessages: ChatMessage[];
+  detailAttachments: AttachmentEntry[];
+  isInitialActionTurnPending: boolean;
+  chatWebSearchEnabled: boolean;
+  chatWebFetchEnabled: boolean;
+  chatReasoningEffort: ReasoningEffort;
+  activeMessageEditId: string;
+  detailInitialInputSeed: string | null;
+  detailInitialAttachmentsSeed: AttachmentEntry[] | null;
+  composerText: string;
+  composerDragDepth: number;
+
+  pendingRequestMessages: RequestMessage[];
+  pendingAssistantText: string;
+  pendingStatusText: string;
+  isMainStreaming: boolean;
+  isReviewStreaming: boolean;
+
+  isReviewSession: boolean;
+  reviewDeferInitialLlmStart: boolean;
+  reviewHasStartedInitialRequest: boolean;
+  reviewAllowReplace: boolean;
+  reviewInlineTemplate: NormalizedTemplate | null;
+  reviewCapturedText: string;
+  reviewInitialTemplateName: string;
+  reviewInitialPromptText: string;
+  reviewResumeConversationMode: boolean;
+  reviewResumeHydrationFailed: boolean;
+
+  isRecordingVoice: boolean;
+  isTranscribingVoice: boolean;
+  templateParamsVersion: number;
+
+  setComposerText: (text: string) => void;
+  setComposerDragDepth: (depth: number) => void;
+  setDetailMessages: (messages: ChatMessage[]) => void;
+  setDetailTemplateName: (name: string) => void;
+  openToolAsNewChat: (tool: NormalizedTemplate) => void;
+  openHistoryConversation: (
+    conversationId: string,
+    templates: NormalizedTemplate[]
+  ) => Promise<{ success: boolean; resolvedToolId: number | null }>;
+
+  sendMessage: (activeTool: NormalizedTemplate | null, selectedModelId: string) => Promise<void>;
+  rerunInitialWithParams: (activeTool: NormalizedTemplate | null, selectedModelId: string) => Promise<void>;
+  updateTemplateParam: (
+    tool: NormalizedTemplate,
+    paramName: string,
+    paramValue: string,
+    selectedModelId: string
+  ) => Promise<void>;
+
+  handleProcessTemplateBackground: (
+    payload: Record<string, unknown>,
+    templates: NormalizedTemplate[],
+    selectedModelId: string
+  ) => Promise<void>;
+  handleEnterReviewMode: (
+    payload: ReviewModePayload,
+    templates: NormalizedTemplate[]
+  ) => Promise<{ resolvedToolId: number | null; layoutMode: 'review-compact' | 'review-expanded' }>;
+  handleExitReviewMode: () => void;
+
+  handleMainStreamUpdate: (payload: StreamUpdatePayload) => void;
+  handleMainStreamComplete: (payload?: StreamCompletePayload) => void;
+  handleReviewStreamUpdate: (payload: StreamUpdatePayload) => void;
+  handleReviewStreamComplete: (payload?: StreamCompletePayload) => void;
+  handleLlmError: (payload?: { error?: string; message?: string }) => void;
+  cancelStreaming: () => Promise<void>;
+
+  toggleWebAccess: () => void;
+  setReasoningEffort: (effort: ReasoningEffort) => void;
+  addAttachment: (entry: AttachmentEntry) => void;
+  removeAttachment: (index: number) => void;
+  captureScreenshot: () => Promise<void>;
+
+  toggleMessageEdit: (messageId: string, nextContent?: string) => void;
+  commitMessageEdit: (messageId: string, nextContent: string) => void;
+  copyMessage: (messageId: string) => Promise<void>;
+  replaceReviewText: () => Promise<void>;
+
+  checkVoiceCapability: () => Promise<boolean>;
+  setVoiceRecording: (recording: boolean) => void;
+  setVoiceTranscribing: (transcribing: boolean) => void;
+
+  isAnyStreaming: () => boolean;
+  getDisplayMessages: () => ChatMessage[];
+  getLatestAssistantText: () => string;
+  dispose: () => void;
+}
+
+export type ChatSessionStore = StoreApi<ChatSessionState>;
+
+/**
+ * Convert hydrated SQLite interaction rows into user and assistant chat messages.
+ * @param {InteractionRecord[]} turns - Ordered interaction records.
+ * @returns {ChatMessage[]}
+ */
+function buildMessagesFromInteractions(turns: InteractionRecord[]): ChatMessage[] {
+  const messages: ChatMessage[] = [];
+  for (const turn of turns) {
+    const timestamp = turn.created_at || turn.updated_at || new Date().toISOString();
+    const userContent = String(turn.prompt_text || turn.input_text || '').trim();
+    if (userContent) {
+      messages.push({
+        id: `turn-${turn.id}-user`,
+        role: 'user',
+        content: userContent,
+        timestampIso: timestamp
+      });
+    }
+    const assistantContent = String(turn.response_text || '').trim();
+    if (assistantContent) {
+      messages.push({
+        id: `turn-${turn.id}-assistant`,
+        role: 'assistant',
+        content: assistantContent,
+        timestampIso: turn.updated_at || timestamp
+      });
+    }
+  }
+  return messages;
+}
+
+/**
+ * Build a synthetic inline NormalizedTemplate when a review or history turn has no saved template.
+ * @param {string} name - Display name.
+ * @param {string} prompt - Prompt template text.
+ * @returns {NormalizedTemplate}
+ */
+function createSyntheticInlineTemplate(name: string, prompt: string): NormalizedTemplate {
+  return {
+    id: 0,
+    name: name || 'Inline Action',
+    prompt: prompt || '{{input}}',
+    allowPreSendInput: true,
+    allowScreenshotInput: false,
+    enableWebSearch: false,
+    enableWebFetch: false
+  };
+}
+
+/**
+ * Resolve one attachment entry into an IPC request attachment part.
+ * @param {AttachmentEntry} entry - Normalized attachment entry.
+ * @param {ChatSessionApi} api - Injected IPC API.
+ * @returns {Promise<RequestAttachmentPart | null>}
+ */
+async function resolveAttachmentEntryToPart(
+  entry: AttachmentEntry,
+  api: ChatSessionApi
+): Promise<RequestAttachmentPart | null> {
+  const entryType: 'image' | 'pdf' = entry.type === 'pdf' ? 'pdf' : 'image';
+  const entryName = typeof entry.name === 'string' && entry.name.trim() ? entry.name.trim() : 'attachment';
+
+  if (entry.kind === 'inline') {
+    const dataUrl = typeof entry.dataUrl === 'string' ? entry.dataUrl.trim() : '';
+    if (!dataUrl.startsWith('data:')) {
+      return null;
+    }
+    if (entryType === 'image') {
+      return { type: 'image_url', image_url: { url: dataUrl } };
+    }
+    return { type: 'file', file: { filename: entryName, file_data: dataUrl } };
+  }
+
+  const targetPath = typeof entry.path === 'string' ? entry.path.trim() : '';
+  if (!targetPath) {
+    return null;
+  }
+
+  const result = await api.resolveAttachmentFile({ path: targetPath, type: entryType, name: entryName });
+  if (!result?.success) {
+    throw new Error(result?.error || `Failed to read attachment: ${entryName}`);
+  }
+  const normalizedDataUrl = typeof result?.attachment?.dataUrl === 'string'
+    ? result.attachment.dataUrl.trim()
+    : '';
+  if (!normalizedDataUrl.startsWith('data:')) {
+    throw new Error(`Attachment payload is invalid: ${entryName}`);
+  }
+  const normalizedName = typeof result?.attachment?.name === 'string' && result.attachment.name.trim()
+    ? result.attachment.name.trim()
+    : entryName;
+  const normalizedType = result?.attachment?.type === 'pdf' ? 'pdf' : 'image';
+  if (normalizedType === 'image') {
+    return { type: 'image_url', image_url: { url: normalizedDataUrl } };
+  }
+  return { type: 'file', file: { filename: normalizedName, file_data: normalizedDataUrl } };
+}
+
+/**
+ * Build request attachment parts for a list of entries.
+ * @param {AttachmentEntry[]} entries - Composer attachments.
+ * @param {ChatSessionApi} api - Injected IPC API.
+ * @returns {Promise<RequestAttachmentPart[]>}
+ */
+async function buildRequestAttachmentParts(
+  entries: AttachmentEntry[],
+  api: ChatSessionApi
+): Promise<RequestAttachmentPart[]> {
+  const parts: RequestAttachmentPart[] = [];
+  for (const entry of Array.isArray(entries) ? entries : []) {
+    const part = await resolveAttachmentEntryToPart(entry, api);
+    if (part) {
+      parts.push(part);
+    }
+  }
+  return parts;
+}
+
+/**
+ * Finalize a completed stream turn into committed detailMessages, deduplicating the pending user prompt.
+ * @param {ChatSessionState} state - Current chat session state.
+ * @param {StreamCompletePayload | undefined} payload - Optional completion payload.
+ * @returns {Partial<ChatSessionState>}
+ */
+function finalizeStreamedTurn(
+  state: ChatSessionState,
+  payload?: StreamCompletePayload
+): Partial<ChatSessionState> {
+  const finalAssistantText = typeof payload?.responseText === 'string'
+    ? payload.responseText
+    : (typeof payload?.text === 'string' ? payload.text : state.pendingAssistantText);
+  const nowIso = new Date().toISOString();
+  const nextMessages = [...state.detailMessages];
+
+  const lastPendingUser = [...state.pendingRequestMessages]
+    .reverse()
+    .find((msg) => msg.role === 'user');
+  if (lastPendingUser && lastPendingUser.content) {
+    const tail = nextMessages[nextMessages.length - 1];
+    if (!tail || tail.role !== 'user' || tail.content !== lastPendingUser.content) {
+      nextMessages.push({
+        id: `msg-user-${Date.now()}-${nextMessages.length}`,
+        role: 'user',
+        content: lastPendingUser.content,
+        timestampIso: nowIso
+      });
+    }
+  }
+
+  if (finalAssistantText) {
+    nextMessages.push({
+      id: `msg-assistant-${Date.now()}-${nextMessages.length}`,
+      role: 'assistant',
+      content: finalAssistantText,
+      timestampIso: nowIso
+    });
+  }
+
+  const nextConversationId = payload?.conversationId || state.detailConversationId;
+  const nextTurnIndex = typeof payload?.turnIndex === 'number' && payload.turnIndex > 0
+    ? payload.turnIndex
+    : Math.max(state.detailTurnIndex + 1, 1);
+
+  return {
+    detailConversationId: nextConversationId,
+    detailTurnIndex: nextTurnIndex,
+    detailMessages: nextMessages,
+    detailAttachments: [],
+    pendingRequestMessages: [],
+    pendingAssistantText: '',
+    pendingStatusText: '',
+    isMainStreaming: false,
+    isReviewStreaming: false,
+    isInitialActionTurnPending: false
+  };
+}
+
+/**
+ * Create the deep framework-agnostic ChatSessionStore behind an injected ChatSessionApi seam.
+ * @param {ChatSessionApi} api - Injected IPC and notification adapter.
+ * @returns {ChatSessionStore}
+ */
+export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
+  let disposed = false;
+
+  return createStore<ChatSessionState>((set, get) => ({
+    detailConversationId: '',
+    detailTurnIndex: 0,
+    detailTemplateName: '',
+    detailMessages: [],
+    detailAttachments: [],
+    isInitialActionTurnPending: false,
+    chatWebSearchEnabled: false,
+    chatWebFetchEnabled: false,
+    chatReasoningEffort: 'none',
+    activeMessageEditId: '',
+    detailInitialInputSeed: '',
+    detailInitialAttachmentsSeed: [],
+    composerText: '',
+    composerDragDepth: 0,
+
+    pendingRequestMessages: [],
+    pendingAssistantText: '',
+    pendingStatusText: '',
+    isMainStreaming: false,
+    isReviewStreaming: false,
+
+    isReviewSession: false,
+    reviewDeferInitialLlmStart: false,
+    reviewHasStartedInitialRequest: false,
+    reviewAllowReplace: false,
+    reviewInlineTemplate: null,
+    reviewCapturedText: '',
+    reviewInitialTemplateName: 'Unknown Action',
+    reviewInitialPromptText: '',
+    reviewResumeConversationMode: false,
+    reviewResumeHydrationFailed: false,
+
+    isRecordingVoice: false,
+    isTranscribingVoice: false,
+    templateParamsVersion: 0,
+
+    setComposerText(text: string): void {
+      set({ composerText: text });
+    },
+
+    setComposerDragDepth(depth: number): void {
+      set({ composerDragDepth: Math.max(0, depth) });
+    },
+
+    setDetailMessages(messages: ChatMessage[]): void {
+      set({ detailMessages: Array.isArray(messages) ? messages : [] });
+    },
+
+    setDetailTemplateName(name: string): void {
+      set({ detailTemplateName: name });
+    },
+
+    openToolAsNewChat(tool: NormalizedTemplate): void {
+      const webEnabled = Boolean(tool.enableWebSearch || tool.enableWebFetch);
+      set({
+        detailConversationId: '',
+        detailTurnIndex: 0,
+        detailTemplateName: tool.name || '',
+        detailMessages: [],
+        detailAttachments: [],
+        isInitialActionTurnPending: true,
+        chatWebSearchEnabled: webEnabled,
+        chatWebFetchEnabled: webEnabled,
+        chatReasoningEffort: normalizeReasoningEffort(tool.reasoning_effort),
+        activeMessageEditId: '',
+        detailInitialInputSeed: '',
+        detailInitialAttachmentsSeed: [],
+        pendingRequestMessages: [],
+        pendingAssistantText: '',
+        pendingStatusText: '',
+        isMainStreaming: false,
+        isReviewStreaming: false,
+        isReviewSession: false,
+        reviewDeferInitialLlmStart: false,
+        reviewHasStartedInitialRequest: false,
+        reviewAllowReplace: false,
+        reviewInlineTemplate: null,
+        reviewCapturedText: '',
+        reviewResumeConversationMode: false,
+        reviewResumeHydrationFailed: false
+      });
+    },
+
+    async openHistoryConversation(
+      conversationId: string,
+      templates: NormalizedTemplate[]
+    ): Promise<{ success: boolean; resolvedToolId: number | null }> {
+      if (!conversationId) {
+        return { success: false, resolvedToolId: null };
+      }
+
+      try {
+        const response = await api.getInteractionConversation(conversationId);
+        if (disposed) {
+          return { success: false, resolvedToolId: null };
+        }
+        const turns = Array.isArray(response)
+          ? response
+          : (Array.isArray(response?.interactions) ? response.interactions : []);
+        const sortedTurns = [...turns].sort((a, b) => {
+          const turnDelta = Number(a.turn_index || 1) - Number(b.turn_index || 1);
+          if (turnDelta !== 0) {
+            return turnDelta;
+          }
+          return (a.id || 0) - (b.id || 0);
+        });
+
+        if (sortedTurns.length === 0) {
+          api.notify?.('Conversation could not be loaded.', 'error');
+          return { success: false, resolvedToolId: null };
+        }
+
+        const firstTurn = sortedTurns[0];
+        const latestTurn = sortedTurns[sortedTurns.length - 1];
+        const byId = toTemplateId(latestTurn.template_id)
+          ? templates.find((t) => Number(t.id) === Number(latestTurn.template_id))
+          : null;
+        const byName = !byId && latestTurn.template_name
+          ? templates.find((t) => t.name === latestTurn.template_name)
+          : null;
+        const chatTool = templates.find((t) => isChatTool(t)) || null;
+
+        let resolvedTool: NormalizedTemplate | null = byId || byName || null;
+        let inlineTemplate: NormalizedTemplate | null = null;
+        if (!resolvedTool) {
+          if (latestTurn.template_name === 'Inline Action' || !latestTurn.template_id) {
+            inlineTemplate = createSyntheticInlineTemplate(
+              latestTurn.template_name || 'Inline Action',
+              firstTurn.prompt_text || '{{input}}'
+            );
+            resolvedTool = inlineTemplate;
+          } else {
+            resolvedTool = chatTool;
+          }
+        }
+
+        if (!resolvedTool) {
+          api.notify?.('No action available to open this conversation.', 'error');
+          return { success: false, resolvedToolId: null };
+        }
+
+        const messages = buildMessagesFromInteractions(sortedTurns);
+        const displayTitle = String(latestTurn.title || latestTurn.template_name || resolvedTool.name || '').trim();
+        const webEnabled = Boolean(resolvedTool.enableWebSearch || resolvedTool.enableWebFetch);
+        const inputSeed = typeof firstTurn.input_text === 'string' ? firstTurn.input_text : null;
+
+        set({
+          detailConversationId: conversationId,
+          detailTurnIndex: Number(latestTurn.turn_index || sortedTurns.length),
+          detailTemplateName: displayTitle,
+          detailMessages: messages,
+          detailAttachments: [],
+          isInitialActionTurnPending: false,
+          chatWebSearchEnabled: webEnabled,
+          chatWebFetchEnabled: webEnabled,
+          chatReasoningEffort: normalizeReasoningEffort(resolvedTool.reasoning_effort),
+          activeMessageEditId: '',
+          detailInitialInputSeed: inputSeed,
+          detailInitialAttachmentsSeed: null,
+          pendingRequestMessages: [],
+          pendingAssistantText: '',
+          pendingStatusText: '',
+          isMainStreaming: false,
+          isReviewStreaming: false,
+          isReviewSession: false,
+          reviewDeferInitialLlmStart: false,
+          reviewHasStartedInitialRequest: false,
+          reviewAllowReplace: false,
+          reviewInlineTemplate: inlineTemplate,
+          reviewResumeConversationMode: false,
+          reviewResumeHydrationFailed: false
+        });
+
+        api.onAutoCollapseContext?.();
+        return {
+          success: true,
+          resolvedToolId: inlineTemplate ? null : resolvedTool.id
+        };
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Failed to load conversation.';
+        api.notify?.(message, 'error');
+        return { success: false, resolvedToolId: null };
+      }
+    },
+
+    async sendMessage(activeTool: NormalizedTemplate | null, selectedModelId: string): Promise<void> {
+      const state = get();
+      const tool = state.reviewInlineTemplate || activeTool;
+      if (!tool) {
+        return;
+      }
+
+      if (state.isMainStreaming || state.isReviewStreaming) {
+        await get().cancelStreaming();
+        return;
+      }
+
+      const typedText = normalizeMessageContent(state.composerText);
+      const isDeferredReviewInitial = state.isReviewSession
+        && state.reviewDeferInitialLlmStart
+        && !state.reviewHasStartedInitialRequest;
+
+      if (!isDeferredReviewInitial && !typedText && state.detailAttachments.length === 0) {
+        return;
+      }
+
+      let composedInput = typedText;
+      if (isDeferredReviewInitial) {
+        const captured = normalizeMessageContent(state.reviewCapturedText);
+        if (captured && typedText) {
+          composedInput = `${typedText}\n\n${captured}`;
+        } else {
+          composedInput = typedText || captured;
+        }
+        if (!composedInput && state.detailAttachments.length === 0) {
+          api.notify?.('Initial prompt requires input text or at least one attachment.', 'error');
+          return;
+        }
+      }
+
+      const settings = await api.getLlmSettings().catch(() => ({} as LlmSettings));
+      const model = selectedModelId || String(settings?.selectedModel || '').trim();
+      if (!model) {
+        api.notify?.('Please select a model before sending a message.', 'error');
+        return;
+      }
+
+      let requestAttachments: RequestAttachmentPart[] = [];
+      try {
+        requestAttachments = await buildRequestAttachmentParts(state.detailAttachments, api);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Failed to prepare attachments.';
+        api.notify?.(message, 'error');
+        return;
+      }
+
+      const isInitialTurn = isDeferredReviewInitial || state.isInitialActionTurnPending;
+      const paramValues = tool.id ? getTemplateParams(tool.id) : {};
+      let promptText = composedInput;
+      let requestMessages: RequestMessage[];
+
+      if (isInitialTurn) {
+        promptText = buildInitialPromptText(tool.prompt, paramValues, composedInput);
+        if (!normalizeMessageContent(promptText) && requestAttachments.length === 0) {
+          api.notify?.('Prompt is empty.', 'error');
+          return;
+        }
+        requestMessages = [{ role: 'user', content: promptText }];
+      } else {
+        requestMessages = [...toRequestMessages(state.detailMessages), { role: 'user', content: composedInput }];
+      }
+
+      const conversationId = state.detailConversationId || createConversationId();
+      const nextTurnIndex = state.detailTurnIndex > 0 ? state.detailTurnIndex + 1 : 1;
+      const streamTarget: 'main' | 'review' = state.isReviewSession ? 'review' : 'main';
+
+      set({
+        detailConversationId: conversationId,
+        composerText: '',
+        detailInitialInputSeed: isInitialTurn ? composedInput : state.detailInitialInputSeed,
+        detailInitialAttachmentsSeed: isInitialTurn
+          ? cloneAttachmentEntries(state.detailAttachments)
+          : state.detailInitialAttachmentsSeed,
+        reviewHasStartedInitialRequest: isDeferredReviewInitial ? true : state.reviewHasStartedInitialRequest,
+        reviewInitialPromptText: isDeferredReviewInitial ? promptText : state.reviewInitialPromptText,
+        detailMessages: isDeferredReviewInitial ? [] : state.detailMessages,
+        pendingRequestMessages: requestMessages,
+        pendingAssistantText: '',
+        pendingStatusText: '',
+        isMainStreaming: streamTarget === 'main',
+        isReviewStreaming: streamTarget === 'review',
+        activeMessageEditId: ''
+      });
+
+      api.onAutoCollapseContext?.();
+
+      try {
+        await api.requestLlmResponse({
+          templateId: tool.id || null,
+          templateName: tool.name,
+          promptText,
+          messages: requestMessages,
+          inputText: composedInput,
+          model,
+          conversationId,
+          turnIndex: nextTurnIndex,
+          attachments: requestAttachments,
+          enableWebSearch: Boolean(get().chatWebSearchEnabled),
+          enableWebFetch: Boolean(get().chatWebFetchEnabled),
+          reasoningEffort: get().chatReasoningEffort,
+          temperature: settings?.temperature,
+          maxTokens: settings?.maxTokens,
+          streamTarget
+        });
+        set({ isInitialActionTurnPending: false });
+      } catch (error) {
+        set({
+          isMainStreaming: false,
+          isReviewStreaming: false,
+          pendingRequestMessages: [],
+          pendingAssistantText: '',
+          pendingStatusText: ''
+        });
+        const message = error instanceof Error ? error.message : 'Failed to send message.';
+        api.notify?.(message, 'error');
+      }
+    },
+
+    async rerunInitialWithParams(
+      activeTool: NormalizedTemplate | null,
+      selectedModelId: string
+    ): Promise<void> {
+      const state = get();
+      const tool = state.reviewInlineTemplate || activeTool;
+      if (!tool || state.isMainStreaming || state.isReviewStreaming) {
+        return;
+      }
+      if (state.isReviewSession && state.reviewDeferInitialLlmStart && !state.reviewHasStartedInitialRequest) {
+        return;
+      }
+      if (state.detailMessages.length === 0) {
+        return;
+      }
+      if (state.detailInitialInputSeed === null) {
+        api.notify?.('Cannot re-run with updated parameters because the original input was not saved.', 'error');
+        return;
+      }
+      if (!Array.isArray(state.detailInitialAttachmentsSeed) && supportsToolAttachments(tool)) {
+        api.notify?.('Cannot re-run with updated parameters because original attachments are unavailable.', 'error');
+        return;
+      }
+
+      const settings = await api.getLlmSettings().catch(() => ({} as LlmSettings));
+      const model = selectedModelId || String(settings?.selectedModel || '').trim();
+      if (!model) {
+        api.notify?.('Please select a model before sending a message.', 'error');
+        return;
+      }
+
+      const seedAttachments = Array.isArray(state.detailInitialAttachmentsSeed)
+        ? state.detailInitialAttachmentsSeed
+        : [];
+      let requestAttachments: RequestAttachmentPart[] = [];
+      try {
+        requestAttachments = await buildRequestAttachmentParts(seedAttachments, api);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Failed to prepare attachments.';
+        api.notify?.(message, 'error');
+        return;
+      }
+
+      const paramValues = tool.id ? getTemplateParams(tool.id) : {};
+      const promptText = buildInitialPromptText(tool.prompt, paramValues, state.detailInitialInputSeed);
+      const requestMessages: RequestMessage[] = [{ role: 'user', content: promptText }];
+      const conversationId = createConversationId();
+      const streamTarget: 'main' | 'review' = state.isReviewSession ? 'review' : 'main';
+
+      set({
+        detailConversationId: conversationId,
+        detailTurnIndex: 0,
+        detailMessages: [],
+        pendingRequestMessages: requestMessages,
+        pendingAssistantText: '',
+        pendingStatusText: '',
+        isMainStreaming: streamTarget === 'main',
+        isReviewStreaming: streamTarget === 'review',
+        activeMessageEditId: ''
+      });
+
+      try {
+        await api.requestLlmResponse({
+          templateId: tool.id || null,
+          templateName: tool.name,
+          promptText,
+          messages: requestMessages,
+          inputText: state.detailInitialInputSeed,
+          model,
+          conversationId,
+          turnIndex: 1,
+          attachments: requestAttachments,
+          enableWebSearch: Boolean(get().chatWebSearchEnabled),
+          enableWebFetch: Boolean(get().chatWebFetchEnabled),
+          reasoningEffort: get().chatReasoningEffort,
+          temperature: settings?.temperature,
+          maxTokens: settings?.maxTokens,
+          streamTarget
+        });
+      } catch (error) {
+        set({
+          isMainStreaming: false,
+          isReviewStreaming: false,
+          pendingRequestMessages: [],
+          pendingAssistantText: '',
+          pendingStatusText: ''
+        });
+        const message = error instanceof Error ? error.message : 'Failed to re-run action.';
+        api.notify?.(message, 'error');
+      }
+    },
+
+    async updateTemplateParam(
+      tool: NormalizedTemplate,
+      paramName: string,
+      paramValue: string,
+      selectedModelId: string
+    ): Promise<void> {
+      const current = getTemplateParams(tool.id);
+      current[paramName] = paramValue;
+      setTemplateParams(tool.id, current);
+      set((state) => ({ templateParamsVersion: state.templateParamsVersion + 1 }));
+
+      const state = get();
+      const canRerun = !state.isMainStreaming
+        && !state.isReviewStreaming
+        && !(state.isReviewSession && state.reviewDeferInitialLlmStart && !state.reviewHasStartedInitialRequest)
+        && state.detailMessages.length > 0;
+      if (canRerun) {
+        await get().rerunInitialWithParams(tool, selectedModelId);
+      }
+    },
+
+    async handleProcessTemplateBackground(
+      payload: Record<string, unknown>,
+      templates: NormalizedTemplate[],
+      selectedModelId: string
+    ): Promise<void> {
+      const rawTemplate = payload.template as Partial<NormalizedTemplate> | undefined;
+      const resolvedTemplate = rawTemplate?.id
+        ? (templates.find((t) => Number(t.id) === Number(rawTemplate.id)) || (rawTemplate as NormalizedTemplate))
+        : createSyntheticInlineTemplate(
+          String(rawTemplate?.name || 'Inline Action'),
+          String(rawTemplate?.prompt || '{{input}}')
+        );
+
+      const capturedText = String(payload.capturedText || payload.selectedText || '');
+      const paramValues = resolvedTemplate.id ? getTemplateParams(resolvedTemplate.id) : {};
+      const promptText = typeof payload.promptText === 'string' && payload.promptText.trim()
+        ? payload.promptText
+        : buildInitialPromptText(resolvedTemplate.prompt, paramValues, capturedText);
+
+      const settings = await api.getLlmSettings().catch(() => ({} as LlmSettings));
+      const model = String(payload.model || selectedModelId || settings?.selectedModel || '').trim();
+      if (!model) {
+        api.notify?.('Please select a model before running an action.', 'error');
+        return;
+      }
+
+      const incomingAttachments = (Array.isArray(payload.attachments) ? payload.attachments : [])
+        .map(normalizeIncomingAttachment)
+        .filter((item): item is NonNullable<typeof item> => item !== null);
+      const requestAttachments = await buildRequestAttachmentParts(incomingAttachments, api);
+      const conversationId = String(payload.conversationId || createConversationId());
+      const requestMessages: RequestMessage[] = [{ role: 'user', content: promptText }];
+      const webEnabled = Boolean(
+        payload.enableWebSearch
+        ?? payload.enableWebFetch
+        ?? resolvedTemplate.enableWebSearch
+        ?? resolvedTemplate.enableWebFetch
+      );
+      const effort = normalizeReasoningEffort(
+        payload.reasoningEffort ?? resolvedTemplate.reasoning_effort
+      );
+
+      set({
+        detailConversationId: conversationId,
+        detailTurnIndex: 0,
+        detailTemplateName: resolvedTemplate.name || 'Action',
+        detailMessages: [],
+        detailAttachments: incomingAttachments,
+        detailInitialInputSeed: capturedText,
+        detailInitialAttachmentsSeed: cloneAttachmentEntries(incomingAttachments),
+        isInitialActionTurnPending: false,
+        chatWebSearchEnabled: webEnabled,
+        chatWebFetchEnabled: webEnabled,
+        chatReasoningEffort: effort,
+        pendingRequestMessages: requestMessages,
+        pendingAssistantText: '',
+        pendingStatusText: '',
+        isMainStreaming: false,
+        isReviewStreaming: true,
+        isReviewSession: true,
+        reviewDeferInitialLlmStart: false,
+        reviewHasStartedInitialRequest: true,
+        reviewAllowReplace: Boolean(payload.allowReplace),
+        reviewInlineTemplate: resolvedTemplate.id ? null : resolvedTemplate,
+        reviewCapturedText: capturedText,
+        reviewInitialTemplateName: resolvedTemplate.name || 'Unknown Action',
+        reviewInitialPromptText: promptText
+      });
+
+      try {
+        await api.requestLlmResponse({
+          templateId: resolvedTemplate.id || null,
+          templateName: resolvedTemplate.name,
+          promptText,
+          messages: requestMessages,
+          inputText: capturedText,
+          model,
+          conversationId,
+          turnIndex: 1,
+          attachments: requestAttachments,
+          enableWebSearch: webEnabled,
+          enableWebFetch: webEnabled,
+          reasoningEffort: resolvedTemplate.reasoning_effort ?? null,
+          temperature: settings?.temperature,
+          maxTokens: settings?.maxTokens,
+          streamTarget: 'review'
+        });
+      } catch (error) {
+        set({
+          isReviewStreaming: false,
+          pendingRequestMessages: [],
+          pendingAssistantText: '',
+          pendingStatusText: ''
+        });
+        const message = error instanceof Error ? error.message : 'Failed to run action.';
+        api.notify?.(message, 'error');
+      }
+    },
+
+    async handleEnterReviewMode(
+      payload: ReviewModePayload,
+      templates: NormalizedTemplate[]
+    ): Promise<{ resolvedToolId: number | null; layoutMode: 'review-compact' | 'review-expanded' }> {
+      const state = get();
+      const layoutMode: 'review-compact' | 'review-expanded' =
+        payload.layoutMode === 'expanded' ? 'review-expanded' : 'review-compact';
+      const deferStart = Boolean(payload.deferInitialLlmStart);
+      const resumeMode = Boolean(payload.resumeConversation);
+
+      const templateId = toTemplateId(payload.template?.id ?? payload.templateId);
+      const matchedTemplate = templateId
+        ? templates.find((t) => Number(t.id) === templateId) || null
+        : null;
+      const inlineTemplate = !matchedTemplate && payload.template
+        ? createSyntheticInlineTemplate(
+          String(payload.template.name || payload.templateName || 'Inline Action'),
+          String(payload.template.prompt || payload.promptText || '{{input}}')
+        )
+        : null;
+      const activeTemplate = matchedTemplate || inlineTemplate;
+
+      const preserveInFlight = (state.isMainStreaming || state.isReviewStreaming)
+        && state.pendingRequestMessages.length > 0
+        && !deferStart
+        && !resumeMode;
+
+      if (resumeMode && payload.conversationId) {
+        const opened = await get().openHistoryConversation(payload.conversationId, templates);
+        set({
+          isReviewSession: true,
+          reviewAllowReplace: Boolean(payload.allowReplace),
+          reviewDeferInitialLlmStart: false,
+          reviewHasStartedInitialRequest: true,
+          reviewResumeConversationMode: true,
+          reviewResumeHydrationFailed: !opened.success
+        });
+        return { resolvedToolId: opened.resolvedToolId, layoutMode };
+      }
+
+      if (preserveInFlight) {
+        set({
+          isReviewSession: true,
+          reviewAllowReplace: Boolean(payload.allowReplace),
+          reviewCapturedText: typeof payload.capturedText === 'string'
+            ? payload.capturedText
+            : state.reviewCapturedText
+        });
+        api.onAutoCollapseContext?.();
+        return { resolvedToolId: matchedTemplate?.id ?? null, layoutMode };
+      }
+
+      const incomingAttachments = (Array.isArray(payload.attachments) ? payload.attachments : [])
+        .map(normalizeIncomingAttachment)
+        .filter((item): item is NonNullable<typeof item> => item !== null);
+      const webEnabled = Boolean(
+        payload.enableWebSearch
+        ?? payload.enableWebFetch
+        ?? activeTemplate?.enableWebSearch
+        ?? activeTemplate?.enableWebFetch
+      );
+
+      set({
+        detailConversationId: payload.conversationId || '',
+        detailTurnIndex: Number(payload.turnIndex || 0),
+        detailTemplateName: String(payload.templateName || activeTemplate?.name || 'Action'),
+        detailMessages: [],
+        detailAttachments: incomingAttachments,
+        isInitialActionTurnPending: deferStart,
+        chatWebSearchEnabled: webEnabled,
+        chatWebFetchEnabled: webEnabled,
+        chatReasoningEffort: normalizeReasoningEffort(
+          payload.reasoningEffort ?? activeTemplate?.reasoning_effort
+        ),
+        activeMessageEditId: '',
+        detailInitialInputSeed: typeof payload.capturedText === 'string' ? payload.capturedText : '',
+        detailInitialAttachmentsSeed: cloneAttachmentEntries(incomingAttachments),
+        pendingRequestMessages: [],
+        pendingAssistantText: '',
+        pendingStatusText: '',
+        isMainStreaming: false,
+        isReviewStreaming: false,
+        isReviewSession: true,
+        reviewDeferInitialLlmStart: deferStart,
+        reviewHasStartedInitialRequest: !deferStart,
+        reviewAllowReplace: Boolean(payload.allowReplace),
+        reviewInlineTemplate: inlineTemplate,
+        reviewCapturedText: typeof payload.capturedText === 'string' ? payload.capturedText : '',
+        reviewInitialTemplateName: String(payload.templateName || activeTemplate?.name || 'Unknown Action'),
+        reviewInitialPromptText: String(payload.promptText || ''),
+        reviewResumeConversationMode: false,
+        reviewResumeHydrationFailed: false
+      });
+
+      api.onAutoCollapseContext?.();
+      return { resolvedToolId: matchedTemplate?.id ?? null, layoutMode };
+    },
+
+    handleExitReviewMode(): void {
+      set({
+        isReviewSession: false,
+        reviewDeferInitialLlmStart: false,
+        reviewHasStartedInitialRequest: false,
+        reviewAllowReplace: false,
+        reviewResumeConversationMode: false,
+        reviewResumeHydrationFailed: false
+      });
+    },
+
+    handleMainStreamUpdate(payload: StreamUpdatePayload): void {
+      if (disposed) {
+        return;
+      }
+      const nextText = typeof payload?.responseText === 'string'
+        ? payload.responseText
+        : (typeof payload?.text === 'string' ? payload.text : undefined);
+      const nextStatus = typeof payload?.statusText === 'string'
+        ? payload.statusText
+        : (typeof payload?.status === 'string' ? payload.status : undefined);
+
+      set((state) => ({
+        isMainStreaming: true,
+        pendingAssistantText: nextText !== undefined ? nextText : state.pendingAssistantText,
+        pendingStatusText: nextStatus !== undefined ? nextStatus : state.pendingStatusText
+      }));
+    },
+
+    handleMainStreamComplete(payload?: StreamCompletePayload): void {
+      if (disposed) {
+        return;
+      }
+      set((state) => finalizeStreamedTurn(state, payload));
+      api.onAutoCollapseContext?.();
+      api.onMainStreamCompleted?.();
+    },
+
+    handleReviewStreamUpdate(payload: StreamUpdatePayload): void {
+      if (disposed) {
+        return;
+      }
+      const nextText = typeof payload?.responseText === 'string'
+        ? payload.responseText
+        : (typeof payload?.text === 'string' ? payload.text : undefined);
+      const nextStatus = typeof payload?.statusText === 'string'
+        ? payload.statusText
+        : (typeof payload?.status === 'string' ? payload.status : undefined);
+
+      set((state) => ({
+        isReviewStreaming: true,
+        pendingAssistantText: nextText !== undefined ? nextText : state.pendingAssistantText,
+        pendingStatusText: nextStatus !== undefined ? nextStatus : state.pendingStatusText
+      }));
+    },
+
+    handleReviewStreamComplete(payload?: StreamCompletePayload): void {
+      if (disposed) {
+        return;
+      }
+      set((state) => finalizeStreamedTurn(state, payload));
+      api.onAutoCollapseContext?.();
+    },
+
+    handleLlmError(payload?: { error?: string; message?: string }): void {
+      const state = get();
+      if (state.isMainStreaming || state.isReviewStreaming) {
+        set({
+          isMainStreaming: false,
+          isReviewStreaming: false,
+          pendingRequestMessages: [],
+          pendingAssistantText: '',
+          pendingStatusText: ''
+        });
+      }
+      const message = payload?.error || payload?.message || 'LLM request failed.';
+      api.notify?.(message, 'error');
+    },
+
+    async cancelStreaming(): Promise<void> {
+      try {
+        await api.cancelResponseStreaming();
+      } catch {
+        return;
+      } finally {
+        set({
+          isMainStreaming: false,
+          isReviewStreaming: false,
+          pendingRequestMessages: [],
+          pendingAssistantText: '',
+          pendingStatusText: ''
+        });
+      }
+    },
+
+    toggleWebAccess(): void {
+      set((state) => {
+        const next = !(state.chatWebSearchEnabled || state.chatWebFetchEnabled);
+        return {
+          chatWebSearchEnabled: next,
+          chatWebFetchEnabled: next
+        };
+      });
+    },
+
+    setReasoningEffort(effort: ReasoningEffort): void {
+      set({ chatReasoningEffort: normalizeReasoningEffort(effort) });
+    },
+
+    addAttachment(entry: AttachmentEntry): void {
+      set((state) => ({
+        detailAttachments: [...state.detailAttachments, entry]
+      }));
+    },
+
+    removeAttachment(index: number): void {
+      set((state) => ({
+        detailAttachments: state.detailAttachments.filter((_, idx) => idx !== index)
+      }));
+    },
+
+    async captureScreenshot(): Promise<void> {
+      if (!api.captureScreenshotAttachment) {
+        api.notify?.('Screenshot capture is unavailable.', 'error');
+        return;
+      }
+      try {
+        const result = await api.captureScreenshotAttachment();
+        if (!result?.success) {
+          api.notify?.(result?.error || 'Screenshot capture failed.', 'error');
+          return;
+        }
+        if (result.cancelled) {
+          return;
+        }
+        const entry = normalizeIncomingAttachment(result.attachment);
+        if (!entry) {
+          api.notify?.('Screenshot payload is invalid.', 'error');
+          return;
+        }
+        get().addAttachment(entry);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Screenshot capture failed.';
+        api.notify?.(message, 'error');
+      }
+    },
+
+    toggleMessageEdit(messageId: string, nextContent?: string): void {
+      const state = get();
+      if (state.activeMessageEditId === messageId) {
+        if (typeof nextContent === 'string') {
+          get().commitMessageEdit(messageId, nextContent);
+        } else {
+          set({ activeMessageEditId: '' });
+        }
+        return;
+      }
+      set({ activeMessageEditId: messageId });
+    },
+
+    commitMessageEdit(messageId: string, nextContent: string): void {
+      set((state) => ({
+        detailMessages: state.detailMessages.map((msg) =>
+          msg.id === messageId ? { ...msg, content: nextContent } : msg
+        ),
+        activeMessageEditId: state.activeMessageEditId === messageId ? '' : state.activeMessageEditId
+      }));
+    },
+
+    async copyMessage(messageId: string): Promise<void> {
+      const target = get().getDisplayMessages().find((msg) => msg.id === messageId);
+      if (!target) {
+        return;
+      }
+      try {
+        await api.copyTextToClipboard(target.content);
+        api.notify?.('Message copied.', 'success');
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Failed to copy message.';
+        api.notify?.(message, 'error');
+      }
+    },
+
+    async replaceReviewText(): Promise<void> {
+      const text = get().getLatestAssistantText();
+      if (!text) {
+        return;
+      }
+      await api.replaceTextAndClose(text);
+    },
+
+    async checkVoiceCapability(): Promise<boolean> {
+      try {
+        const [orStatus, chatGptStatus] = await Promise.all([
+          api.getOpenRouterKeyStatus ? api.getOpenRouterKeyStatus() : Promise.resolve({ hasKey: true }),
+          api.getChatGptStatus ? api.getChatGptStatus() : Promise.resolve({ connected: false })
+        ]);
+        if (!orStatus?.hasKey && chatGptStatus?.connected) {
+          api.notify?.(
+            'Voice transcription requires an OpenRouter connection. Please configure OpenRouter in Settings.',
+            'info'
+          );
+          api.onOpenSettingsSection?.('openrouter');
+          return false;
+        }
+        return true;
+      } catch {
+        return true;
+      }
+    },
+
+    setVoiceRecording(recording: boolean): void {
+      set({ isRecordingVoice: Boolean(recording) });
+    },
+
+    setVoiceTranscribing(transcribing: boolean): void {
+      set({ isTranscribingVoice: Boolean(transcribing) });
+    },
+
+    isAnyStreaming(): boolean {
+      const state = get();
+      return state.isMainStreaming || state.isReviewStreaming;
+    },
+
+    getDisplayMessages(): ChatMessage[] {
+      const state = get();
+      const output: ChatMessage[] = [...state.detailMessages];
+
+      if (state.isMainStreaming || state.isReviewStreaming) {
+        const lastPendingUser = [...state.pendingRequestMessages]
+          .reverse()
+          .find((msg) => msg.role === 'user');
+        if (lastPendingUser && lastPendingUser.content) {
+          const tail = output[output.length - 1];
+          if (!tail || tail.role !== 'user' || tail.content !== lastPendingUser.content) {
+            output.push({
+              id: 'pending-user',
+              role: 'user',
+              content: lastPendingUser.content,
+              timestampIso: new Date().toISOString()
+            });
+          }
+        }
+        if (state.pendingStatusText) {
+          output.push({
+            id: 'stream-status',
+            role: 'status',
+            content: state.pendingStatusText,
+            timestampIso: new Date().toISOString()
+          });
+        }
+        if (state.pendingRequestMessages.length > 0 || state.pendingAssistantText) {
+          output.push({
+            id: 'stream-assistant',
+            role: 'assistant',
+            content: state.pendingAssistantText || '...',
+            timestampIso: new Date().toISOString()
+          });
+        }
+      }
+
+      return output;
+    },
+
+    getLatestAssistantText(): string {
+      const state = get();
+      if (state.pendingAssistantText.trim()) {
+        return state.pendingAssistantText;
+      }
+      for (let i = state.detailMessages.length - 1; i >= 0; i -= 1) {
+        if (state.detailMessages[i].role === 'assistant' && state.detailMessages[i].content.trim()) {
+          return state.detailMessages[i].content;
+        }
+      }
+      return '';
+    },
+
+    dispose(): void {
+      disposed = true;
+    }
+  }));
+}

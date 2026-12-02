@@ -1,0 +1,229 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { createWorkspaceStore, type WorkspaceApi } from '../workspace-store';
+import type { ActionTemplate, AppTheme, ConversationMetadata, InteractionRecord } from '../../../types/electron-api';
+
+/**
+ * Create a controllable in-memory fake for the WorkspaceApi seam.
+ * @param {object} [overrides] - Optional method overrides.
+ * @returns {object}
+ */
+function createFakeWorkspaceApi(overrides: Partial<WorkspaceApi> = {}) {
+  const notifications: Array<{ message: string; type: string }> = [];
+  const appliedThemes: AppTheme[] = [];
+  let savedTheme: AppTheme = 'light';
+  let defaultTemplateId: string | number | null = null;
+  let templates: ActionTemplate[] = [
+    { id: 1, name: 'Summarize', prompt: 'Summarize {{input}}' },
+    { id: 2, name: 'Chat', sync_id: 'chat-basic', prompt: '{{input}}' },
+    { id: 3, name: 'Translate', prompt: 'Translate {{input}}' }
+  ];
+
+  const api: WorkspaceApi = {
+    async getTemplates() {
+      return templates;
+    },
+    async getDefaultTemplateId() {
+      return defaultTemplateId;
+    },
+    async setDefaultTemplateId(id) {
+      defaultTemplateId = id || null;
+      return { success: true, id: defaultTemplateId };
+    },
+    async deleteTemplate(id) {
+      templates = templates.filter((t) => t.id !== id);
+      return { success: true };
+    },
+    async getConversationsCount() {
+      return 2;
+    },
+    async getConversationsMetadata() {
+      return [
+        {
+          conversation_id: 'conv-1',
+          template_id: 2,
+          template_name: 'Chat',
+          title: 'First chat',
+          model: 'openrouter/free',
+          turn_count: 1,
+          created_at: '2026-12-01T10:00:00.000Z'
+        },
+        {
+          conversation_id: 'conv-2',
+          template_id: 1,
+          template_name: 'Summarize',
+          title: 'Summary chat',
+          model: 'openrouter/free',
+          turn_count: 1,
+          created_at: '2026-12-02T10:00:00.000Z'
+        }
+      ] as ConversationMetadata[];
+    },
+    async searchInteractions({ query }) {
+      return {
+        interactions: [
+          {
+            id: 10,
+            conversation_id: `match-${query}`,
+            turn_index: 1,
+            template_id: 2,
+            template_name: 'Chat',
+            title: `Matched ${query}`,
+            model: 'openrouter/free',
+            prompt_text: query,
+            status: 'completed',
+            created_at: '2026-12-02T11:00:00.000Z'
+          } as InteractionRecord
+        ]
+      };
+    },
+    async deleteInteractionConversation() {
+      return { success: true };
+    },
+    async showConfirmDialog() {
+      return { confirmed: true };
+    },
+    async getHotkey() {
+      return 'CommandOrControl+Space';
+    },
+    async getAppVersion() {
+      return '1.0.5';
+    },
+    async getAppTheme() {
+      return savedTheme;
+    },
+    async setAppTheme(theme) {
+      savedTheme = theme;
+      return { success: true };
+    },
+    applyTheme(theme) {
+      appliedThemes.push(theme);
+    },
+    async getOpenRouterAuthStatus() {
+      return { connected: true };
+    },
+    async getSyncStatus() {
+      return { enabled: false };
+    },
+    notify(message, type = 'info') {
+      notifications.push({ message, type });
+    },
+    ...overrides
+  };
+
+  return { api, notifications, appliedThemes };
+}
+
+describe('WorkspaceStore', () => {
+  it('orders pinned action first, then Chat, then remaining actions, and blocks deleting Chat', async () => {
+    const fake = createFakeWorkspaceApi();
+    const store = createWorkspaceStore(fake.api);
+    await store.getState().initialize();
+
+    assert.equal(store.getState().selectedToolId, 2);
+    assert.deepEqual(
+      store.getState().getOrderedTools().map((t) => t.name),
+      ['Chat', 'Summarize', 'Translate']
+    );
+
+    await store.getState().toggleDefaultTemplate(3);
+    assert.equal(store.getState().defaultTemplateId, 3);
+    assert.deepEqual(
+      store.getState().getOrderedTools().map((t) => t.name),
+      ['Translate', 'Chat', 'Summarize']
+    );
+
+    const deletedChat = await store.getState().deleteTool(2);
+    assert.equal(deletedChat, false);
+    assert.equal(fake.notifications[fake.notifications.length - 1]?.type, 'warning');
+
+    const deletedSummarize = await store.getState().deleteTool(1);
+    assert.equal(deletedSummarize, true);
+    assert.deepEqual(
+      store.getState().templates.map((t) => t.id),
+      [2, 3]
+    );
+  });
+
+  it('discards stale search responses when inline search is closed before the query resolves', async () => {
+    const deferred: { resolve: ((value: unknown) => void) | null } = { resolve: null };
+    const fake = createFakeWorkspaceApi({
+      searchInteractions() {
+        return new Promise((resolve) => {
+          deferred.resolve = resolve;
+        });
+      }
+    });
+
+    const store = createWorkspaceStore(fake.api);
+    await store.getState().initialize();
+
+    store.getState().openInlineSearch();
+    const pendingSearch = store.getState().refreshHistoryList('slow');
+    await store.getState().closeInlineSearch();
+
+    deferred.resolve?.({
+      interactions: [
+        {
+          id: 99,
+          conversation_id: 'stale-search-result',
+          turn_index: 1,
+          template_id: 2,
+          template_name: 'Chat',
+          model: 'openrouter/free',
+          prompt_text: 'stale',
+          status: 'completed',
+          created_at: '2026-12-02T12:00:00.000Z'
+        }
+      ]
+    });
+    await pendingSearch;
+
+    assert.equal(store.getState().inlineSearchOpen, false);
+    assert.equal(store.getState().activeHistoryQuery, '');
+    assert.deepEqual(
+      store.getState().historyConversations.map((c) => c.id),
+      ['conv-2', 'conv-1']
+    );
+  });
+
+  it('rolls back theme state when persisting the theme change fails', async () => {
+    const fake = createFakeWorkspaceApi({
+      async setAppTheme() {
+        return { success: false, error: 'Disk full' };
+      }
+    });
+
+    const store = createWorkspaceStore(fake.api);
+    await store.getState().initialize();
+    assert.equal(store.getState().theme, 'light');
+
+    store.getState().setThemePreview('dark');
+    await store.getState().toggleTheme();
+
+    assert.equal(store.getState().theme, 'light');
+    assert.equal(store.getState().themePreview, 'light');
+    assert.equal(fake.appliedThemes[fake.appliedThemes.length - 1], 'light');
+    assert.equal(fake.notifications[fake.notifications.length - 1]?.type, 'error');
+  });
+
+  it('maps syncEnabled, connected, syncing, and lastError from the real IPC sync status shape', async () => {
+    const fake = createFakeWorkspaceApi({
+      async getSyncStatus() {
+        return { syncEnabled: true, connected: true, syncing: false, lastError: null };
+      }
+    });
+
+    const store = createWorkspaceStore(fake.api);
+    await store.getState().initialize();
+    assert.equal(store.getState().syncStatus.enabled, true);
+    assert.equal(store.getState().syncStatus.label, 'Synced');
+
+    await store.getState().refreshSyncStatus({ syncEnabled: true, connected: true, syncing: true, lastError: null });
+    assert.equal(store.getState().syncStatus.label, 'Syncing...');
+
+    await store.getState().refreshSyncStatus({ syncEnabled: true, connected: true, syncing: false, lastError: 'Token expired' });
+    assert.equal(store.getState().syncStatus.error, true);
+    assert.equal(store.getState().syncStatus.label, 'Sync Error');
+  });
+});

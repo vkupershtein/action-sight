@@ -1,0 +1,176 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { createChatSessionStore, type ChatSessionApi } from '../chat-session-store';
+import { normalizeTemplate } from '../workspace-utils';
+import type { InteractionRecord } from '../../../types/electron-api';
+
+/**
+ * Create a controllable in-memory fake for the ChatSessionApi seam.
+ * @param {object} [overrides] - Optional method overrides.
+ * @returns {object}
+ */
+function createFakeChatApi(overrides: Partial<ChatSessionApi> = {}) {
+  const requests: Array<Record<string, unknown>> = [];
+  const notifications: Array<{ message: string; type: string }> = [];
+  const openedSettingsSections: string[] = [];
+  let mainCompleteCalls = 0;
+
+  const api: ChatSessionApi = {
+    async getLlmSettings() {
+      return { selectedModel: 'openrouter/free', temperature: 0.7, maxTokens: 1000 };
+    },
+    async requestLlmResponse(payload) {
+      requests.push(payload);
+      return { success: true };
+    },
+    async cancelResponseStreaming() {
+      return { success: true };
+    },
+    async replaceTextAndClose() {
+      return { success: true };
+    },
+    async getInteractionConversation() {
+      return {
+        success: true,
+        interactions: [
+          {
+            id: 1,
+            conversation_id: 'hist-1',
+            turn_index: 1,
+            template_id: 2,
+            template_name: 'Chat',
+            title: 'Saved Chat',
+            model: 'openrouter/free',
+            prompt_text: 'Hello',
+            input_text: null,
+            response_text: 'Hi there',
+            status: 'completed',
+            created_at: '2026-12-01T10:00:00.000Z'
+          } as InteractionRecord
+        ]
+      };
+    },
+    async resolveAttachmentFile() {
+      return { success: true, attachment: { dataUrl: 'data:image/png;base64,AA==', name: 'a.png', type: 'image' } };
+    },
+    async copyTextToClipboard() {
+      return { success: true };
+    },
+    async getOpenRouterKeyStatus() {
+      return { hasKey: false };
+    },
+    async getChatGptStatus() {
+      return { connected: true };
+    },
+    notify(message, type = 'info') {
+      notifications.push({ message, type });
+    },
+    onMainStreamCompleted() {
+      mainCompleteCalls += 1;
+    },
+    onOpenSettingsSection(section) {
+      openedSettingsSections.push(section);
+    },
+    ...overrides
+  };
+
+  return {
+    api,
+    requests,
+    notifications,
+    openedSettingsSections,
+    getMainCompleteCalls: () => mainCompleteCalls
+  };
+}
+
+describe('ChatSessionStore', () => {
+  it('builds initial action prompts, streams status/text, and commits deduplicated messages on completion', async () => {
+    const fake = createFakeChatApi();
+    const store = createChatSessionStore(fake.api);
+    const tool = normalizeTemplate({
+      id: 5,
+      name: 'Rewrite',
+      prompt: 'Rewrite in {{Tone: Formal, Casual}} tone: {{input}}',
+      enable_web_search: 1,
+      reasoning_effort: 'medium'
+    });
+
+    store.getState().openToolAsNewChat(tool);
+    assert.equal(store.getState().chatWebSearchEnabled, true);
+    assert.equal(store.getState().chatWebFetchEnabled, true);
+    assert.equal(store.getState().chatReasoningEffort, 'medium');
+
+    store.getState().setComposerText('Make this crisp');
+    await store.getState().sendMessage(tool, 'provider:openai');
+
+    assert.equal(fake.requests.length, 1);
+    assert.equal(fake.requests[0].promptText, 'Rewrite in Formal tone: Make this crisp');
+    assert.equal(fake.requests[0].reasoningEffort, 'medium');
+    assert.equal(store.getState().isMainStreaming, true);
+
+    const waitingDisplay = store.getState().getDisplayMessages();
+    assert.deepEqual(
+      waitingDisplay.map((m) => ({ role: m.role, content: m.content })),
+      [
+        { role: 'user', content: 'Rewrite in Formal tone: Make this crisp' },
+        { role: 'assistant', content: '...' }
+      ]
+    );
+    assert.equal(store.getState().getLatestAssistantText(), '');
+
+    store.getState().handleMainStreamUpdate({ statusText: 'Thinking...', responseText: 'Crisp' });
+    const midDisplay = store.getState().getDisplayMessages();
+    assert.deepEqual(
+      midDisplay.map((m) => m.role),
+      ['user', 'status', 'assistant']
+    );
+
+    store.getState().handleMainStreamComplete({ responseText: 'Crisp final answer' });
+    assert.equal(store.getState().isMainStreaming, false);
+    assert.equal(fake.getMainCompleteCalls(), 1);
+    assert.deepEqual(
+      store.getState().detailMessages.map((m) => ({ role: m.role, content: m.content })),
+      [
+        { role: 'user', content: 'Rewrite in Formal tone: Make this crisp' },
+        { role: 'assistant', content: 'Crisp final answer' }
+      ]
+    );
+  });
+
+  it('redirects to OpenRouter settings when voice is invoked with only ChatGPT connected', async () => {
+    const fake = createFakeChatApi();
+    const store = createChatSessionStore(fake.api);
+
+    const allowed = await store.getState().checkVoiceCapability();
+    assert.equal(allowed, false);
+    assert.deepEqual(fake.openedSettingsSections, ['openrouter']);
+    assert.equal(fake.notifications[0]?.type, 'info');
+  });
+
+  it('guards parameter rerun when hydrated history lacks initial input seed', async () => {
+    const fake = createFakeChatApi();
+    const store = createChatSessionStore(fake.api);
+    const chatTool = normalizeTemplate({
+      id: 2,
+      name: 'Chat',
+      sync_id: 'chat-basic',
+      prompt: '{{input}}'
+    });
+
+    const opened = await store.getState().openHistoryConversation('hist-1', [chatTool]);
+    assert.equal(opened.success, true);
+    assert.equal(store.getState().detailTemplateName, 'Saved Chat');
+    assert.deepEqual(
+      store.getState().detailMessages.map((m) => ({ role: m.role, content: m.content })),
+      [
+        { role: 'user', content: 'Hello' },
+        { role: 'assistant', content: 'Hi there' }
+      ]
+    );
+    assert.equal(store.getState().detailInitialInputSeed, null);
+
+    await store.getState().rerunInitialWithParams(chatTool, 'openrouter/free');
+    assert.equal(fake.requests.length, 0);
+    assert.equal(fake.notifications[fake.notifications.length - 1]?.type, 'error');
+  });
+});

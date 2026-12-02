@@ -1,0 +1,578 @@
+import type {
+  ActionTemplate,
+  ConversationMetadata,
+  InteractionRecord,
+  ReasoningEffort
+} from '../../types/electron-api';
+
+export type UiMode = 'main' | 'review-compact' | 'review-expanded';
+export type SidebarTab = 'tools' | 'history';
+
+export interface NormalizedTemplate extends ActionTemplate {
+  id: number;
+  allowPreSendInput: boolean;
+  allowScreenshotInput: boolean;
+  enableWebSearch: boolean;
+  enableWebFetch: boolean;
+}
+
+export interface ConversationSummary {
+  id: string;
+  turns: Array<InteractionRecord | ConversationMetadata>;
+  latest: InteractionRecord | ConversationMetadata | null;
+  latestTime: number;
+}
+
+export interface InlineAttachmentEntry {
+  kind: 'inline';
+  type: 'image' | 'pdf';
+  name: string;
+  dataUrl: string;
+}
+
+export interface FileRefAttachmentEntry {
+  kind: 'fileRef';
+  type: 'image' | 'pdf';
+  name: string;
+  path: string;
+}
+
+export type AttachmentEntry = InlineAttachmentEntry | FileRefAttachmentEntry;
+
+export interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant' | 'status';
+  content: string;
+  timestampIso: string;
+}
+
+export interface RequestMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+export interface TemplateParameterDef {
+  name: string;
+  options: string[];
+}
+
+export interface RequestAttachmentPart {
+  type: 'image_url' | 'file';
+  image_url?: { url: string };
+  file?: { filename: string; file_data: string };
+}
+
+const templateParamsCache = new Map<string, Record<string, string>>();
+
+/**
+ * Normalize one template identifier from an unknown value.
+ * @param {unknown} value - Raw identifier value.
+ * @returns {number | null}
+ */
+export function toTemplateId(value: unknown): number | null {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric) || numeric <= 0) {
+    return null;
+  }
+  return numeric;
+}
+
+/**
+ * Normalize one action template object from IPC into canonical camelCase and snake_case flags.
+ * @param {ActionTemplate} template - Raw template record.
+ * @returns {NormalizedTemplate}
+ */
+export function normalizeTemplate(template: ActionTemplate): NormalizedTemplate {
+  const raw = template as ActionTemplate & {
+    allowPreSendInput?: boolean;
+    allowScreenshotInput?: boolean;
+    enableWebSearch?: boolean;
+    enableWebFetch?: boolean;
+  };
+  return {
+    ...template,
+    id: Number(template.id),
+    allowPreSendInput: Boolean(raw.allowPreSendInput ?? template.allow_pre_send_input),
+    allowScreenshotInput: Boolean(raw.allowScreenshotInput ?? template.allow_screenshot_input),
+    enableWebSearch: Boolean(raw.enableWebSearch ?? template.enable_web_search),
+    enableWebFetch: Boolean(raw.enableWebFetch ?? template.enable_web_fetch)
+  };
+}
+
+/**
+ * Check whether one template represents the protected built-in Chat action.
+ * @param {Partial<ActionTemplate> | null | undefined} tool - Template record.
+ * @returns {boolean}
+ */
+export function isChatTool(tool: Partial<ActionTemplate> | null | undefined): boolean {
+  if (!tool || typeof tool !== 'object') {
+    return false;
+  }
+  const nameMatch = String(tool.name || '').trim().toLowerCase() === 'chat';
+  const syncIdMatch = String(tool.sync_id || '').trim().toLowerCase() === 'chat-basic';
+  return nameMatch || syncIdMatch;
+}
+
+/**
+ * Resolve the startup/fallback tool ID: pinned default, then Chat, then first available template.
+ * @param {NormalizedTemplate[]} templates - Available templates.
+ * @param {number | null} defaultTemplateId - Pinned default template ID.
+ * @returns {number | null}
+ */
+export function getDefaultOrChatToolId(
+  templates: NormalizedTemplate[],
+  defaultTemplateId: number | null
+): number | null {
+  if (!Array.isArray(templates) || templates.length === 0) {
+    return null;
+  }
+  const pinnedId = toTemplateId(defaultTemplateId);
+  if (pinnedId && templates.some((t) => Number(t.id) === pinnedId)) {
+    return pinnedId;
+  }
+  const chatTool = templates.find((t) => isChatTool(t));
+  if (chatTool && toTemplateId(chatTool.id)) {
+    return Number(chatTool.id);
+  }
+  return toTemplateId(templates[0]?.id);
+}
+
+/**
+ * Order templates for sidebar and Quick Access: pinned first, then Chat, then remaining actions.
+ * @param {T[]} templates - Templates to order.
+ * @param {number | null} defaultTemplateId - Pinned default template ID.
+ * @returns {T[]}
+ */
+export function getOrderedToolsForSidebar<T extends Partial<ActionTemplate>>(
+  templates: T[],
+  defaultTemplateId: number | null
+): T[] {
+  if (!Array.isArray(templates) || templates.length === 0) {
+    return [];
+  }
+  const pinnedId = toTemplateId(defaultTemplateId);
+  const pinnedTools = pinnedId ? templates.filter((tool) => Number(tool.id) === pinnedId) : [];
+  const unpinnedTools = pinnedId ? templates.filter((tool) => Number(tool.id) !== pinnedId) : [...templates];
+  const chatTools = unpinnedTools.filter((tool) => isChatTool(tool));
+  const otherTools = unpinnedTools.filter((tool) => !isChatTool(tool));
+  return [...pinnedTools, ...chatTools, ...otherTools];
+}
+
+/**
+ * Normalize one reasoning effort value to the four-level canonical union.
+ * @param {unknown} value - Raw reasoning effort value.
+ * @returns {ReasoningEffort}
+ */
+export function normalizeReasoningEffort(value: unknown): ReasoningEffort {
+  const normalized = String(value || '').trim().toLowerCase();
+  if (normalized === 'low' || normalized === 'medium' || normalized === 'high') {
+    return normalized;
+  }
+  return 'none';
+}
+
+/**
+ * Extract {{Name: Opt1, Opt2}} parameter definitions from one prompt template string.
+ * @param {string} promptText - Raw template prompt.
+ * @returns {TemplateParameterDef[]}
+ */
+export function extractTemplateParameters(promptText: string): TemplateParameterDef[] {
+  if (!promptText || typeof promptText !== 'string') {
+    return [];
+  }
+  const regex = /\{\{([^:{}]+):([^{}]+)\}\}/g;
+  const params: TemplateParameterDef[] = [];
+  const seen = new Set<string>();
+  let match: RegExpExecArray | null = regex.exec(promptText);
+  while (match !== null) {
+    const name = match[1].trim();
+    const options = match[2]
+      .split(',')
+      .map((opt) => opt.trim())
+      .filter((opt) => opt.length > 0);
+    if (name && options.length > 0 && !seen.has(name)) {
+      seen.add(name);
+      params.push({ name, options });
+    }
+    match = regex.exec(promptText);
+  }
+  return params;
+}
+
+/**
+ * Substitute parameter placeholders and optional {{input}} in one template prompt.
+ * @param {string} promptTemplate - Raw template prompt.
+ * @param {Record<string, string>} paramValues - Selected parameter values.
+ * @param {string} inputText - User input or captured selection text.
+ * @returns {string}
+ */
+export function buildInitialPromptText(
+  promptTemplate: string,
+  paramValues: Record<string, string>,
+  inputText: string
+): string {
+  const rawPrompt = String(promptTemplate || '');
+  const params = extractTemplateParameters(rawPrompt);
+  let resolved = rawPrompt;
+
+  for (const param of params) {
+    const chosen = paramValues[param.name] && param.options.includes(paramValues[param.name])
+      ? paramValues[param.name]
+      : param.options[0];
+    const escapedName = param.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const pattern = new RegExp(`\\{\\{\\s*${escapedName}\\s*:[^}]+\\}\\}`, 'g');
+    resolved = resolved.replace(pattern, chosen);
+  }
+
+  const trimmedInput = String(inputText || '').trim();
+  if (/\{\{\s*input\s*\}\}/i.test(resolved)) {
+    resolved = resolved.replace(/\{\{\s*input\s*\}\}/gi, trimmedInput);
+  } else if (trimmedInput) {
+    resolved = resolved.trim() ? `${resolved.trim()}\n\n${trimmedInput}` : trimmedInput;
+  }
+
+  return resolved.trim();
+}
+
+/**
+ * Read persisted parameter selections for one template ID with safe fallback for Node tests.
+ * @param {number | string | null | undefined} templateId - Template identifier.
+ * @returns {Record<string, string>}
+ */
+export function getTemplateParams(templateId: number | string | null | undefined): Record<string, string> {
+  const key = String(templateId ?? '');
+  if (!key) {
+    return {};
+  }
+  const cached = templateParamsCache.get(key);
+  if (cached) {
+    return { ...cached };
+  }
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(`templateParams_${key}`);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Record<string, string>;
+        if (parsed && typeof parsed === 'object') {
+          templateParamsCache.set(key, parsed);
+          return { ...parsed };
+        }
+      }
+    }
+  } catch {
+    return {};
+  }
+  return {};
+}
+
+/**
+ * Persist parameter selections for one template ID with safe fallback for Node tests.
+ * @param {number | string | null | undefined} templateId - Template identifier.
+ * @param {Record<string, string>} params - Selected parameter map.
+ * @returns {void}
+ */
+export function setTemplateParams(
+  templateId: number | string | null | undefined,
+  params: Record<string, string>
+): void {
+  const key = String(templateId ?? '');
+  if (!key) {
+    return;
+  }
+  const copy = { ...params };
+  templateParamsCache.set(key, copy);
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(`templateParams_${key}`, JSON.stringify(copy));
+    }
+  } catch {
+    return;
+  }
+}
+
+/**
+ * Check whether two Date objects fall on the same local calendar day.
+ * @param {Date} left - First date.
+ * @param {Date} right - Second date.
+ * @returns {boolean}
+ */
+export function isSameCalendarDay(left: Date, right: Date): boolean {
+  return (
+    left.getFullYear() === right.getFullYear()
+    && left.getMonth() === right.getMonth()
+    && left.getDate() === right.getDate()
+  );
+}
+
+/**
+ * Format one ISO timestamp into a compact sidebar history metadata label.
+ * @param {string | undefined | null} value - ISO timestamp string.
+ * @returns {string}
+ */
+export function formatHistoryRailTimestamp(value: string | undefined | null): string {
+  const timestamp = Date.parse(value || '');
+  if (!Number.isFinite(timestamp)) {
+    return '';
+  }
+
+  const date = new Date(timestamp);
+  const now = new Date();
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+
+  if (isSameCalendarDay(date, now)) {
+    return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  }
+  if (isSameCalendarDay(date, yesterday)) {
+    return 'Yesterday';
+  }
+
+  const ageInDays = Math.floor(
+    (
+      Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
+      - Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())
+    ) / 86400000
+  );
+  if (ageInDays >= 0 && ageInDays < 7) {
+    return date.toLocaleDateString([], { weekday: 'short' });
+  }
+  if (date.getFullYear() === now.getFullYear()) {
+    return date.toLocaleDateString([], { month: 'short', day: 'numeric' });
+  }
+  return date.toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
+/**
+ * Format one ISO timestamp into a short message time label.
+ * @param {string | undefined | null} iso - ISO timestamp string.
+ * @returns {string}
+ */
+export function formatTimeLabel(iso: string | undefined | null): string {
+  const date = iso ? new Date(iso) : new Date();
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+/**
+ * Normalize one message content value by trimming whitespace.
+ * @param {unknown} value - Raw text value.
+ * @returns {string}
+ */
+export function normalizeMessageContent(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+/**
+ * Convert chat message records into LLM request message objects.
+ * @param {ChatMessage[]} messages - Stored chat messages.
+ * @returns {RequestMessage[]}
+ */
+export function toRequestMessages(messages: ChatMessage[]): RequestMessage[] {
+  return (Array.isArray(messages) ? messages : [])
+    .filter((item) => item?.role === 'user' || item?.role === 'assistant')
+    .map((item) => ({
+      role: item.role === 'assistant' ? 'assistant' : 'user',
+      content: String(item.content || '')
+    }));
+}
+
+/**
+ * Generate a unique conversation identifier.
+ * @returns {string}
+ */
+export function createConversationId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `conversation-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+/**
+ * Check whether one tool supports pre-send or screenshot attachment inputs.
+ * @param {Partial<NormalizedTemplate> | null | undefined} tool - Action template.
+ * @returns {boolean}
+ */
+export function supportsToolAttachments(tool: Partial<NormalizedTemplate> | null | undefined): boolean {
+  if (!tool || typeof tool !== 'object') {
+    return false;
+  }
+  return Boolean(
+    tool.allowPreSendInput
+    || tool.allow_pre_send_input
+    || tool.allowScreenshotInput
+    || tool.allow_screenshot_input
+  );
+}
+
+/**
+ * Clone attachment entries so replays cannot mutate live composer attachments.
+ * @param {AttachmentEntry[]} entries - Source attachment entries.
+ * @returns {AttachmentEntry[]}
+ */
+export function cloneAttachmentEntries(entries: AttachmentEntry[]): AttachmentEntry[] {
+  if (!Array.isArray(entries)) {
+    return [];
+  }
+  const cloned: AttachmentEntry[] = [];
+  for (const entry of entries) {
+    if (!entry || typeof entry !== 'object') {
+      continue;
+    }
+    const name = typeof entry.name === 'string' && entry.name.trim() ? entry.name.trim() : 'attachment';
+    const type: 'image' | 'pdf' = entry.type === 'pdf' ? 'pdf' : 'image';
+    if (entry.kind === 'inline') {
+      cloned.push({ kind: 'inline', type, name, dataUrl: String(entry.dataUrl || '') });
+    } else if (entry.kind === 'fileRef') {
+      cloned.push({ kind: 'fileRef', type, name, path: String(entry.path || '') });
+    }
+  }
+  return cloned;
+}
+
+/**
+ * Normalize one incoming inline or IPC attachment payload into an InlineAttachmentEntry.
+ * @param {unknown} item - Raw incoming attachment payload.
+ * @returns {InlineAttachmentEntry | null}
+ */
+export function normalizeIncomingAttachment(item: unknown): InlineAttachmentEntry | null {
+  if (!item || typeof item !== 'object') {
+    return null;
+  }
+  const record = item as Record<string, unknown>;
+  const localName = typeof record.name === 'string' && record.name.trim() ? record.name.trim() : 'attachment';
+  const localType = record.type === 'image' ? 'image' : record.type === 'pdf' ? 'pdf' : null;
+  const localDataUrl = typeof record.dataUrl === 'string' ? record.dataUrl.trim() : '';
+
+  if (localType && localDataUrl.startsWith('data:')) {
+    return { kind: 'inline', name: localName, type: localType, dataUrl: localDataUrl };
+  }
+
+  if (record.type === 'image_url') {
+    const imageObj = record.image_url as { url?: string } | undefined;
+    const imageDataUrl = typeof imageObj?.url === 'string' ? imageObj.url.trim() : '';
+    if (imageDataUrl.startsWith('data:image/')) {
+      return {
+        kind: 'inline',
+        name: localName === 'attachment' ? 'image' : localName,
+        type: 'image',
+        dataUrl: imageDataUrl
+      };
+    }
+  }
+
+  if (record.type === 'file') {
+    const fileObj = record.file as { filename?: string; file_data?: string } | undefined;
+    const fileDataUrl = typeof fileObj?.file_data === 'string' ? fileObj.file_data.trim() : '';
+    if (!fileDataUrl.startsWith('data:')) {
+      return null;
+    }
+    const fileName = typeof fileObj?.filename === 'string' && fileObj.filename.trim()
+      ? fileObj.filename.trim()
+      : localName;
+    const fileType: 'image' | 'pdf' = fileDataUrl.startsWith('data:image/') ? 'image' : 'pdf';
+    return { kind: 'inline', name: fileName, type: fileType, dataUrl: fileDataUrl };
+  }
+
+  return null;
+}
+
+/**
+ * Normalize one browser File object (with Electron path) into a FileRefAttachmentEntry.
+ * @param {File & { path?: string }} file - Selected or dropped local file.
+ * @returns {FileRefAttachmentEntry | null}
+ */
+export function normalizeLocalFileAttachment(
+  file: (File & { path?: string }) | null | undefined
+): FileRefAttachmentEntry | null {
+  if (!file || typeof file !== 'object') {
+    return null;
+  }
+  const mime = String(file.type || '').toLowerCase();
+  const name = String(file.name || '').trim();
+  if (!name) {
+    return null;
+  }
+  const isImage = mime.startsWith('image/');
+  const isPdf = mime === 'application/pdf' || name.toLowerCase().endsWith('.pdf');
+  if (!isImage && !isPdf) {
+    return null;
+  }
+  const localPath = String(file.path || '').trim();
+  if (!localPath) {
+    return null;
+  }
+  return {
+    kind: 'fileRef',
+    name,
+    type: isPdf ? 'pdf' : 'image',
+    path: localPath
+  };
+}
+
+/**
+ * Group raw interaction or conversation metadata rows into sorted sidebar conversation summaries.
+ * @param {Array<InteractionRecord | ConversationMetadata>} rows - Raw IPC rows.
+ * @returns {ConversationSummary[]}
+ */
+export function groupConversationsFromRows(
+  rows: Array<InteractionRecord | ConversationMetadata>
+): ConversationSummary[] {
+  const byId = new Map<string, Array<InteractionRecord | ConversationMetadata>>();
+  for (const row of Array.isArray(rows) ? rows : []) {
+    if (!row || typeof row !== 'object') {
+      continue;
+    }
+    const rowId = (row as { id?: string | number }).id;
+    const rawId = typeof row.conversation_id === 'string' && row.conversation_id.trim()
+      ? row.conversation_id.trim()
+      : (typeof rowId === 'string' && rowId.trim()
+        ? rowId.trim()
+        : (rowId ? `legacy-${rowId}` : ''));
+    if (!rawId) {
+      continue;
+    }
+    const bucket = byId.get(rawId) || [];
+    bucket.push(row);
+    byId.set(rawId, bucket);
+  }
+
+  const summaries: ConversationSummary[] = [];
+  for (const [id, turns] of byId.entries()) {
+    const sortedTurns = [...turns].sort((left, right) => {
+      const leftIndex = 'turn_index' in left ? Number(left.turn_index || 1) : 1;
+      const rightIndex = 'turn_index' in right ? Number(right.turn_index || 1) : 1;
+      if (leftIndex !== rightIndex) {
+        return leftIndex - rightIndex;
+      }
+      const leftTime = Date.parse(left.created_at || left.updated_at || '') || 0;
+      const rightTime = Date.parse(right.created_at || right.updated_at || '') || 0;
+      return leftTime - rightTime;
+    });
+    const latest = sortedTurns[sortedTurns.length - 1] || null;
+    const latestTime = Date.parse(latest?.updated_at || latest?.created_at || '') || 0;
+    summaries.push({ id, turns: sortedTurns, latest, latestTime });
+  }
+
+  summaries.sort((a, b) => b.latestTime - a.latestTime);
+  return summaries;
+}
+
+/**
+ * Resolve the display title for one sidebar conversation summary.
+ * @param {ConversationSummary} summary - Conversation summary.
+ * @returns {string}
+ */
+export function getConversationDisplayTitle(summary: ConversationSummary): string {
+  const latest = summary.latest;
+  const title = typeof latest?.title === 'string' ? latest.title.trim() : '';
+  if (title) {
+    return title;
+  }
+  const templateName = typeof latest?.template_name === 'string' ? latest.template_name.trim() : '';
+  if (templateName) {
+    return templateName;
+  }
+  return 'Untitled Chat';
+}

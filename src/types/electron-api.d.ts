@@ -87,12 +87,15 @@ export interface LlmSettings {
 }
 
 export interface SyncStatus {
-  enabled: boolean;
+  enabled?: boolean;
+  syncEnabled?: boolean;
   connected?: boolean;
+  configured?: boolean;
   syncing?: boolean;
   state?: string;
   lastSyncAt?: string | null;
   error?: string | null;
+  lastError?: string | null;
   email?: string | null;
 }
 
@@ -220,7 +223,11 @@ export interface ElectronAPI {
   getConversationsMetadata(limit?: number, offset?: number): Promise<ConversationMetadata[]>;
   getConversationsCount(): Promise<number>;
   searchInteractions(payload: Record<string, unknown>): Promise<unknown>;
-  getInteractionConversation(conversationId: string): Promise<InteractionRecord[]>;
+  getInteractionConversation(conversationId: string): Promise<{
+    success: boolean;
+    interactions: InteractionRecord[];
+    error?: string;
+  } | InteractionRecord[]>;
   resumeInteractionConversation(conversationId: string): Promise<Record<string, unknown>>;
   deleteInteraction(id: number): Promise<unknown>;
   deleteInteractionConversation(conversationId: string): Promise<unknown>;
@@ -234,7 +241,7 @@ export interface ElectronAPI {
 
   onSnipOverlaySource(callback: (payload: Record<string, unknown>) => void): void;
   snipOverlayConfirm(payload: Record<string, unknown>): void;
-  snipOverlayCancel(): void;
+  snipOverlayCancel(payload?: Record<string, unknown>): void;
 }
 
 declare global {

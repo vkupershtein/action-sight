@@ -6,26 +6,15 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;">
   <title>Screenshot Selection</title>
   <link rel="stylesheet" href="snip-overlay.css">
+  <style>
+    #app {
+      width: 100%;
+      height: 100%;
+    }
+  </style>
 </head>
 <body>
-  <div id="overlayRoot" class="overlay-root">
-    <img id="sourceImage" class="source-image" alt="Screen capture">
-    <div id="shadeTop" class="shade"></div>
-    <div id="shadeLeft" class="shade"></div>
-    <div id="shadeRight" class="shade"></div>
-    <div id="shadeBottom" class="shade"></div>
-    <div id="selectionBox" class="selection-box" hidden>
-      <div class="handle handle-nw" data-handle="nw"></div>
-      <div class="handle handle-ne" data-handle="ne"></div>
-      <div class="handle handle-sw" data-handle="sw"></div>
-      <div class="handle handle-se" data-handle="se"></div>
-    </div>
-    <div id="toolbar" class="toolbar">
-      <span class="toolbar-hint">Drag to select. Move/resize selection, then Enter to confirm.</span>
-      <button id="confirmBtn" class="toolbar-btn toolbar-btn-primary" type="button">Confirm</button>
-      <button id="cancelBtn" class="toolbar-btn" type="button">Cancel</button>
-    </div>
-  </div>
-  <script type="module" src="snip-overlay.js"></script>
+  <div id="app"></div>
+  <script type="module" src="snip-overlay.tsx"></script>
 </body>
 </html>

@@ -47,32 +47,34 @@ async function initialize(window) {
     const entryScript = document.querySelector('script[type="module"]')?.getAttribute('src');
     if (!entryScript) throw new Error('Missing bundled module entry script');
     await import(entryScript + '?verification');
-    for (let i = 0; i < 40 && (!window.__mainWindowController || !window.__actionSightModals); i += 1) {
+    for (let i = 0; i < 40 && (!window.__actionSightApp || !window.__actionSightModals); i += 1) {
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
-    const controller = window.__mainWindowController;
-    window.styleController = controller;
-    controller.state.templates = [{ id: 4242, name: 'Fixture', prompt: '{{Tone: Formal, Casual}}' }];
-    controller.state.selectedToolId = 4242;
-    controller.renderParamsPopover();
+    const app = window.__actionSightApp;
+    app.workspaceStore.setState({
+      templates: [
+        { id: 1, name: 'Translation Service', prompt: '{{Tone: Formal, Casual}}', templateHotkey: 'Ctrl+T', allowPreSendInput: false, allowScreenshotInput: false, enableWebSearch: false, enableWebFetch: false },
+        { id: 2, name: 'Text Improvement Service', prompt: 'Improve {{input}}', templateHotkey: 'Ctrl+K', allowPreSendInput: false, allowScreenshotInput: false, enableWebSearch: false, enableWebFetch: false },
+        { id: 3, name: 'Chat', sync_id: 'chat-basic', prompt: '{{input}}', allowPreSendInput: true, allowScreenshotInput: false, enableWebSearch: false, enableWebFetch: false }
+      ],
+      selectedToolId: 1,
+      defaultTemplateId: 1,
+      historyConversations: [
+        { id: 'one', turns: [], latest: { conversation_id: 'one', title: 'Text Improvement Service', model: 'provider:anthropic', created_at: '2026-10-28T14:32:00Z' }, latestTime: 2 },
+        { id: 'two', turns: [], latest: { conversation_id: 'two', title: 'Translation Service', model: 'provider:anthropic', created_at: '2026-10-27T14:32:00Z' }, latestTime: 1 }
+      ],
+      selectedHistoryConversationId: 'one'
+    });
+    app.chatSessionStore.getState().setDetailMessages([
+      { id: 'question', role: 'user', content: 'Could you improve this text and keep its meaning?', timestampIso: '2026-10-28T14:30:00Z' },
+      { id: 'answer', role: 'assistant', content: 'Here is the revised text, keeping your original meaning.', timestampIso: '2026-10-28T14:31:00Z' },
+      { id: 'followup', role: 'user', content: 'Make it shorter, please.', timestampIso: '2026-10-28T14:32:00Z' }
+    ]);
+    await new Promise((resolve) => setTimeout(resolve, 20));
     const dropdown = document.getElementById('modelDropdown');
     if (dropdown) {
       dropdown.innerHTML = '<div class="model-dropdown-item active" data-value="selected">Selected model</div><div class="model-dropdown-item" data-value="other">Other model</div>';
     }
-    controller.mainWindowRenderer.renderToolsList({ items: [
-      { id: 1, name: 'Translation Service', shortcutLabel: 'Ctrl+T', isActive: true },
-      { id: 2, name: 'Text Improvement Service', shortcutLabel: 'Ctrl+K' },
-      { id: 3, name: 'Chat', isChat: true }
-    ] });
-    controller.mainWindowRenderer.renderHistoryRail({ items: [
-      { id: 'one', title: 'Text Improvement Service', meta: 'Claude | 14:32', isActive: true },
-      { id: 'two', title: 'Translation Service', meta: 'Claude | Yesterday' }
-    ] });
-    controller.mainWindowRenderer.renderChatView({ hasMessages: true, messages: [
-      { id: 'question', role: 'user', content: 'Could you improve this text and keep its meaning?' },
-      { id: 'answer', role: 'assistant', content: 'Here is the revised text, keeping your original meaning.' },
-      { id: 'followup', role: 'user', content: 'Make it shorter, please.' }
-    ] });
   })()`);
   await settle(window);
 }
@@ -126,8 +128,12 @@ async function inspectMenus(window) {
         await window.__actionSightModals.openSettingsModal({ section: 'hotkey' });
         await new Promise((resolve) => setTimeout(resolve, 20));
       } else {
-        document.querySelector(${JSON.stringify(menu.open)}).classList.add(${JSON.stringify(menu.visible)});
-        if (${JSON.stringify(menu.open)} === '#paramsPopover') window.styleController.positionParamsPopover();
+        if (${JSON.stringify(menu.open)} === '#paramsPopover') {
+          window.__actionSightApp.openParamsPopover();
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        } else {
+          document.querySelector(${JSON.stringify(menu.open)}).classList.add(${JSON.stringify(menu.visible)});
+        }
         document.querySelector('#paramsPopover .param-dropdown-menu').classList.add('is-open');
       }
     })()`);

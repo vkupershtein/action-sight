@@ -108,10 +108,10 @@ async function verify() {
       const entryScript = document.querySelector('script[type="module"]')?.getAttribute('src');
       if (!entryScript) throw new Error('Missing bundled module entry script');
       await import(entryScript + '?verification');
-      for (let i = 0; i < 40 && !window.__mainWindowController; i += 1) {
+      for (let i = 0; i < 40 && !window.__actionSightApp; i += 1) {
         await new Promise(resolve => setTimeout(resolve, 10));
       }
-      window.themeController = window.__mainWindowController;
+      window.workspaceStore = window.__actionSightApp.workspaceStore;
       await Promise.all([...document.querySelectorAll('#themeToggleBtn img')].map(image => image.decode()));
     })()`);
     for (const width of [700, 1440]) for (const theme of ['light', 'dark']) for (const collapsed of [false, true]) {
@@ -119,9 +119,12 @@ async function verify() {
       const next = theme === 'dark' ? 'light' : 'dark';
       const assetTheme = theme === 'dark' ? 'night' : 'day';
       await input(window, { type: 'mouseMove', x: 350, y: 400 });
-      await window.webContents.executeJavaScript(`document.activeElement.blur();
-        document.documentElement.dataset.theme = '${theme}'; window.themeController.renderThemeToggle();
-        document.getElementById('leftRail').dataset.collapsed = '${collapsed}';`);
+      await window.webContents.executeJavaScript(`(async () => {
+        document.activeElement.blur();
+        window.workspaceStore.getState().applyTheme('${theme}');
+        window.workspaceStore.getState().setSidebarCollapsed(${collapsed}, false);
+        await new Promise(resolve => setTimeout(resolve, 20));
+      })()`);
       const normal = await inspect(window);
       check(normal, theme, assetTheme);
       const point = await window.webContents.executeJavaScript(`(() => {
@@ -146,10 +149,10 @@ async function verify() {
       await input(window, { type: 'mouseMove', x: 350, y: 400 });
       check(await inspect(window), next, next === 'dark' ? 'night' : 'day');
       await window.webContents.executeJavaScript(`(async () => {
-        document.documentElement.dataset.theme = '${theme}';
+        window.workspaceStore.getState().applyTheme('${theme}');
         const saved = await window.electronAPI.getAppTheme();
-        document.documentElement.dataset.theme = saved === 'dark' ? 'dark' : 'light';
-        window.themeController.renderThemeToggle();
+        window.workspaceStore.getState().applyTheme(saved === 'dark' ? 'dark' : 'light');
+        await new Promise(resolve => setTimeout(resolve, 20));
       })()`);
       check(await inspect(window), next, next === 'dark' ? 'night' : 'day');
       await window.webContents.executeJavaScript("document.getElementById('modelPill').focus()");
