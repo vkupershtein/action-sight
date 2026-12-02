@@ -72,6 +72,8 @@ export interface StreamCompletePayload {
 
 export interface ReviewModePayload {
   template?: Partial<NormalizedTemplate> & { id?: number | null; name?: string; prompt?: string };
+  inlineTemplate?: Partial<NormalizedTemplate> & { id?: number | null; name?: string; prompt?: string };
+  executionMode?: string;
   templateId?: number | null;
   templateName?: string;
   promptText?: string;
@@ -81,11 +83,20 @@ export interface ReviewModePayload {
   allowReplace?: boolean;
   deferInitialLlmStart?: boolean;
   resumeConversation?: boolean;
+  forceNewConversation?: boolean;
+  reuseCurrentChat?: boolean;
+  initialResponseText?: string;
+  initialSelectedAttachments?: unknown[];
   attachments?: unknown[];
   enableWebSearch?: boolean;
   enableWebFetch?: boolean;
   reasoningEffort?: ReasoningEffort | null;
   layoutMode?: 'compact' | 'expanded';
+}
+
+export interface ExitReviewModePayload {
+  reason?: string;
+  clearChat?: boolean;
 }
 
 export interface ChatSessionState {
@@ -147,13 +158,19 @@ export interface ChatSessionState {
   handleProcessTemplateBackground: (
     payload: Record<string, unknown>,
     templates: NormalizedTemplate[],
-    selectedModelId: string
-  ) => Promise<void>;
+    selectedModelId: string,
+    currentToolId?: number | null
+  ) => Promise<{ resolvedToolId: number | null; shouldClearSelectedHistory: boolean }>;
   handleEnterReviewMode: (
     payload: ReviewModePayload,
-    templates: NormalizedTemplate[]
-  ) => Promise<{ resolvedToolId: number | null; layoutMode: 'review-compact' | 'review-expanded' }>;
-  handleExitReviewMode: () => void;
+    templates: NormalizedTemplate[],
+    currentToolId?: number | null
+  ) => Promise<{
+    resolvedToolId: number | null;
+    layoutMode: 'review-compact' | 'review-expanded';
+    shouldClearSelectedHistory: boolean;
+  }>;
+  handleExitReviewMode: (payload?: ExitReviewModePayload) => void;
 
   handleMainStreamUpdate: (payload: StreamUpdatePayload) => void;
   handleMainStreamComplete: (payload?: StreamCompletePayload) => void;
@@ -214,6 +231,31 @@ function buildMessagesFromInteractions(turns: InteractionRecord[]): ChatMessage[
     }
   }
   return messages;
+}
+
+/**
+ * Determine whether an incoming shortcut action should continue the currently open chat.
+ * Always starts a new conversation unless the active chat belongs to the exact same saved action.
+ * @param {object} params - Active session and incoming template identifiers.
+ * @returns {boolean}
+ */
+function shouldReuseCurrentConversation(params: {
+  isInlineAction: boolean;
+  incomingTemplateId: number | null;
+  currentToolId: number | null;
+  hasActiveInlineTemplate: boolean;
+  currentConversationId: string;
+}): boolean {
+  if (params.isInlineAction || params.hasActiveInlineTemplate) {
+    return false;
+  }
+  if (!params.currentConversationId) {
+    return false;
+  }
+  if (params.incomingTemplateId === null || params.currentToolId === null) {
+    return false;
+  }
+  return Number(params.incomingTemplateId) === Number(params.currentToolId);
 }
 
 /**
@@ -618,7 +660,9 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
           api.notify?.('Prompt is empty.', 'error');
           return;
         }
-        requestMessages = [{ role: 'user', content: promptText }];
+        requestMessages = state.detailMessages.length > 0
+          ? [...toRequestMessages(state.detailMessages), { role: 'user', content: promptText }]
+          : [{ role: 'user', content: promptText }];
       } else {
         requestMessages = [...toRequestMessages(state.detailMessages), { role: 'user', content: composedInput }];
       }
@@ -636,7 +680,7 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
           : state.detailInitialAttachmentsSeed,
         reviewHasStartedInitialRequest: isDeferredReviewInitial ? true : state.reviewHasStartedInitialRequest,
         reviewInitialPromptText: isDeferredReviewInitial ? promptText : state.reviewInitialPromptText,
-        detailMessages: isDeferredReviewInitial ? [] : state.detailMessages,
+        detailMessages: state.detailMessages,
         pendingRequestMessages: requestMessages,
         pendingAssistantText: '',
         pendingStatusText: '',
@@ -795,18 +839,24 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
     async handleProcessTemplateBackground(
       payload: Record<string, unknown>,
       templates: NormalizedTemplate[],
-      selectedModelId: string
-    ): Promise<void> {
+      selectedModelId: string,
+      currentToolId: number | null = null
+    ): Promise<{ resolvedToolId: number | null; shouldClearSelectedHistory: boolean }> {
+      const state = get();
+      const executionMode = String(payload.executionMode || '').trim().toLowerCase();
+      const rawInlineTemplate = payload.inlineTemplate as Partial<NormalizedTemplate> | undefined;
       const rawTemplate = payload.template as Partial<NormalizedTemplate> | undefined;
-      const resolvedTemplate = rawTemplate?.id
+      const isInlineExecution = executionMode === 'inline' || Boolean(rawInlineTemplate && !rawTemplate?.id);
+      const resolvedTemplate = !isInlineExecution && rawTemplate?.id
         ? (templates.find((t) => Number(t.id) === Number(rawTemplate.id)) || (rawTemplate as NormalizedTemplate))
         : createSyntheticInlineTemplate(
-          String(rawTemplate?.name || 'Inline Action'),
-          String(rawTemplate?.prompt || '{{input}}')
+          String(rawInlineTemplate?.name || rawTemplate?.name || 'Inline Action'),
+          String(rawInlineTemplate?.prompt || rawTemplate?.prompt || '{{input}}')
         );
+      const resolvedToolId = !isInlineExecution && resolvedTemplate.id ? Number(resolvedTemplate.id) : null;
 
       const capturedText = String(payload.capturedText || payload.selectedText || '');
-      const paramValues = resolvedTemplate.id ? getTemplateParams(resolvedTemplate.id) : {};
+      const paramValues = resolvedToolId ? getTemplateParams(resolvedToolId) : {};
       const promptText = typeof payload.promptText === 'string' && payload.promptText.trim()
         ? payload.promptText
         : buildInitialPromptText(resolvedTemplate.prompt, paramValues, capturedText);
@@ -815,15 +865,35 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
       const model = String(payload.model || selectedModelId || settings?.selectedModel || '').trim();
       if (!model) {
         api.notify?.('Please select a model before running an action.', 'error');
-        return;
+        return { resolvedToolId, shouldClearSelectedHistory: false };
       }
 
-      const incomingAttachments = (Array.isArray(payload.attachments) ? payload.attachments : [])
+      const rawAttachments = Array.isArray(payload.initialAttachments)
+        ? payload.initialAttachments
+        : (Array.isArray(payload.attachments) ? payload.attachments : []);
+      const incomingAttachments = rawAttachments
         .map(normalizeIncomingAttachment)
         .filter((item): item is NonNullable<typeof item> => item !== null);
       const requestAttachments = await buildRequestAttachmentParts(incomingAttachments, api);
-      const conversationId = String(payload.conversationId || createConversationId());
-      const requestMessages: RequestMessage[] = [{ role: 'user', content: promptText }];
+
+      const shouldReuse = shouldReuseCurrentConversation({
+        isInlineAction: isInlineExecution,
+        incomingTemplateId: resolvedToolId,
+        currentToolId,
+        hasActiveInlineTemplate: Boolean(state.reviewInlineTemplate),
+        currentConversationId: state.detailConversationId
+      });
+
+      const conversationId = shouldReuse
+        ? state.detailConversationId
+        : createConversationId();
+      const nextTurnIndex = shouldReuse && state.detailTurnIndex > 0
+        ? state.detailTurnIndex + 1
+        : 1;
+      const baseMessages = shouldReuse ? state.detailMessages : [];
+      const requestMessages: RequestMessage[] = baseMessages.length > 0
+        ? [...toRequestMessages(baseMessages), { role: 'user', content: promptText }]
+        : [{ role: 'user', content: promptText }];
       const webEnabled = Boolean(
         payload.enableWebSearch
         ?? payload.enableWebFetch
@@ -836,12 +906,16 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
 
       set({
         detailConversationId: conversationId,
-        detailTurnIndex: 0,
-        detailTemplateName: resolvedTemplate.name || 'Action',
-        detailMessages: [],
+        detailTurnIndex: shouldReuse ? state.detailTurnIndex : 0,
+        detailTemplateName: shouldReuse
+          ? (state.detailTemplateName || resolvedTemplate.name || 'Action')
+          : (resolvedTemplate.name || 'Action'),
+        detailMessages: baseMessages,
         detailAttachments: incomingAttachments,
-        detailInitialInputSeed: capturedText,
-        detailInitialAttachmentsSeed: cloneAttachmentEntries(incomingAttachments),
+        detailInitialInputSeed: shouldReuse ? state.detailInitialInputSeed : capturedText,
+        detailInitialAttachmentsSeed: shouldReuse
+          ? state.detailInitialAttachmentsSeed
+          : cloneAttachmentEntries(incomingAttachments),
         isInitialActionTurnPending: false,
         chatWebSearchEnabled: webEnabled,
         chatWebFetchEnabled: webEnabled,
@@ -854,8 +928,10 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
         isReviewSession: true,
         reviewDeferInitialLlmStart: false,
         reviewHasStartedInitialRequest: true,
-        reviewAllowReplace: Boolean(payload.allowReplace),
-        reviewInlineTemplate: resolvedTemplate.id ? null : resolvedTemplate,
+        reviewAllowReplace: typeof payload.allowReplace === 'boolean'
+          ? payload.allowReplace
+          : state.reviewAllowReplace,
+        reviewInlineTemplate: resolvedToolId ? null : resolvedTemplate,
         reviewCapturedText: capturedText,
         reviewInitialTemplateName: resolvedTemplate.name || 'Unknown Action',
         reviewInitialPromptText: promptText
@@ -863,14 +939,14 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
 
       try {
         await api.requestLlmResponse({
-          templateId: resolvedTemplate.id || null,
+          templateId: resolvedToolId,
           templateName: resolvedTemplate.name,
           promptText,
           messages: requestMessages,
           inputText: capturedText,
           model,
           conversationId,
-          turnIndex: 1,
+          turnIndex: nextTurnIndex,
           attachments: requestAttachments,
           enableWebSearch: webEnabled,
           enableWebFetch: webEnabled,
@@ -889,26 +965,36 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
         const message = error instanceof Error ? error.message : 'Failed to run action.';
         api.notify?.(message, 'error');
       }
+
+      return { resolvedToolId, shouldClearSelectedHistory: !shouldReuse };
     },
 
     async handleEnterReviewMode(
       payload: ReviewModePayload,
-      templates: NormalizedTemplate[]
-    ): Promise<{ resolvedToolId: number | null; layoutMode: 'review-compact' | 'review-expanded' }> {
+      templates: NormalizedTemplate[],
+      currentToolId: number | null = null
+    ): Promise<{
+      resolvedToolId: number | null;
+      layoutMode: 'review-compact' | 'review-expanded';
+      shouldClearSelectedHistory: boolean;
+    }> {
       const state = get();
       const layoutMode: 'review-compact' | 'review-expanded' =
         payload.layoutMode === 'expanded' ? 'review-expanded' : 'review-compact';
       const deferStart = Boolean(payload.deferInitialLlmStart);
       const resumeMode = Boolean(payload.resumeConversation);
+      const executionMode = String(payload.executionMode || '').trim().toLowerCase();
+      const rawInlineTemplate = payload.inlineTemplate || (!payload.templateId && payload.template ? payload.template : undefined);
+      const isInlineAction = executionMode === 'inline' || Boolean(rawInlineTemplate && !payload.templateId);
 
-      const templateId = toTemplateId(payload.template?.id ?? payload.templateId);
+      const templateId = isInlineAction ? null : toTemplateId(payload.template?.id ?? payload.templateId);
       const matchedTemplate = templateId
         ? templates.find((t) => Number(t.id) === templateId) || null
         : null;
-      const inlineTemplate = !matchedTemplate && payload.template
+      const inlineTemplate = !matchedTemplate && rawInlineTemplate
         ? createSyntheticInlineTemplate(
-          String(payload.template.name || payload.templateName || 'Inline Action'),
-          String(payload.template.prompt || payload.promptText || '{{input}}')
+          String(rawInlineTemplate.name || payload.templateName || 'Inline Action'),
+          String(rawInlineTemplate.prompt || payload.promptText || '{{input}}')
         )
         : null;
       const activeTemplate = matchedTemplate || inlineTemplate;
@@ -922,28 +1008,43 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
         const opened = await get().openHistoryConversation(payload.conversationId, templates);
         set({
           isReviewSession: true,
-          reviewAllowReplace: Boolean(payload.allowReplace),
+          reviewAllowReplace: typeof payload.allowReplace === 'boolean'
+          ? payload.allowReplace
+          : state.reviewAllowReplace,
           reviewDeferInitialLlmStart: false,
           reviewHasStartedInitialRequest: true,
           reviewResumeConversationMode: true,
           reviewResumeHydrationFailed: !opened.success
         });
-        return { resolvedToolId: opened.resolvedToolId, layoutMode };
+        return { resolvedToolId: opened.resolvedToolId, layoutMode, shouldClearSelectedHistory: false };
       }
 
       if (preserveInFlight) {
         set({
           isReviewSession: true,
-          reviewAllowReplace: Boolean(payload.allowReplace),
+          reviewAllowReplace: typeof payload.allowReplace === 'boolean'
+          ? payload.allowReplace
+          : state.reviewAllowReplace,
           reviewCapturedText: typeof payload.capturedText === 'string'
             ? payload.capturedText
             : state.reviewCapturedText
         });
         api.onAutoCollapseContext?.();
-        return { resolvedToolId: matchedTemplate?.id ?? null, layoutMode };
+        return { resolvedToolId: matchedTemplate?.id ?? null, layoutMode, shouldClearSelectedHistory: false };
       }
 
-      const incomingAttachments = (Array.isArray(payload.attachments) ? payload.attachments : [])
+      const shouldReuse = shouldReuseCurrentConversation({
+        isInlineAction: Boolean(inlineTemplate),
+        incomingTemplateId: matchedTemplate?.id ?? null,
+        currentToolId,
+        hasActiveInlineTemplate: Boolean(state.reviewInlineTemplate),
+        currentConversationId: state.detailConversationId
+      });
+
+      const rawAttachments = Array.isArray(payload.initialSelectedAttachments)
+        ? payload.initialSelectedAttachments
+        : (Array.isArray(payload.attachments) ? payload.attachments : []);
+      const incomingAttachments = rawAttachments
         .map(normalizeIncomingAttachment)
         .filter((item): item is NonNullable<typeof item> => item !== null);
       const webEnabled = Boolean(
@@ -952,31 +1053,49 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
         ?? activeTemplate?.enableWebSearch
         ?? activeTemplate?.enableWebFetch
       );
+      const initialResponseText = normalizeMessageContent(payload.initialResponseText);
+      const baseMessages = shouldReuse ? [...state.detailMessages] : [];
+      if (initialResponseText) {
+        baseMessages.push({
+          id: `msg-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`,
+          role: 'assistant',
+          content: initialResponseText,
+          timestampIso: new Date().toISOString()
+        });
+      }
 
       set({
-        detailConversationId: payload.conversationId || '',
-        detailTurnIndex: Number(payload.turnIndex || 0),
-        detailTemplateName: String(payload.templateName || activeTemplate?.name || 'Action'),
-        detailMessages: [],
+        detailConversationId: shouldReuse ? state.detailConversationId : '',
+        detailTurnIndex: shouldReuse ? state.detailTurnIndex : 0,
+        detailTemplateName: shouldReuse
+          ? (state.detailTemplateName || String(payload.templateName || activeTemplate?.name || 'Action'))
+          : String(payload.templateName || activeTemplate?.name || 'Action'),
+        detailMessages: baseMessages,
         detailAttachments: incomingAttachments,
-        isInitialActionTurnPending: deferStart,
+        isInitialActionTurnPending: shouldReuse ? false : deferStart,
         chatWebSearchEnabled: webEnabled,
         chatWebFetchEnabled: webEnabled,
         chatReasoningEffort: normalizeReasoningEffort(
           payload.reasoningEffort ?? activeTemplate?.reasoning_effort
         ),
         activeMessageEditId: '',
-        detailInitialInputSeed: typeof payload.capturedText === 'string' ? payload.capturedText : '',
-        detailInitialAttachmentsSeed: cloneAttachmentEntries(incomingAttachments),
+        detailInitialInputSeed: shouldReuse
+          ? state.detailInitialInputSeed
+          : (typeof payload.capturedText === 'string' ? payload.capturedText : ''),
+        detailInitialAttachmentsSeed: shouldReuse
+          ? state.detailInitialAttachmentsSeed
+          : cloneAttachmentEntries(incomingAttachments),
         pendingRequestMessages: [],
         pendingAssistantText: '',
         pendingStatusText: '',
         isMainStreaming: false,
-        isReviewStreaming: false,
+        isReviewStreaming: !deferStart && !initialResponseText,
         isReviewSession: true,
         reviewDeferInitialLlmStart: deferStart,
-        reviewHasStartedInitialRequest: !deferStart,
-        reviewAllowReplace: Boolean(payload.allowReplace),
+        reviewHasStartedInitialRequest: !deferStart || Boolean(initialResponseText),
+        reviewAllowReplace: typeof payload.allowReplace === 'boolean'
+          ? payload.allowReplace
+          : state.reviewAllowReplace,
         reviewInlineTemplate: inlineTemplate,
         reviewCapturedText: typeof payload.capturedText === 'string' ? payload.capturedText : '',
         reviewInitialTemplateName: String(payload.templateName || activeTemplate?.name || 'Unknown Action'),
@@ -986,10 +1105,39 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
       });
 
       api.onAutoCollapseContext?.();
-      return { resolvedToolId: matchedTemplate?.id ?? null, layoutMode };
+      return {
+        resolvedToolId: matchedTemplate?.id ?? null,
+        layoutMode,
+        shouldClearSelectedHistory: !shouldReuse
+      };
     },
 
-    handleExitReviewMode(): void {
+    handleExitReviewMode(payload?: ExitReviewModePayload): void {
+      if (payload?.clearChat) {
+        set({
+          detailConversationId: '',
+          detailTurnIndex: 0,
+          detailMessages: [],
+          detailAttachments: [],
+          detailInitialInputSeed: null,
+          detailInitialAttachmentsSeed: null,
+          isInitialActionTurnPending: false,
+          activeMessageEditId: '',
+          pendingRequestMessages: [],
+          pendingAssistantText: '',
+          pendingStatusText: '',
+          isMainStreaming: false,
+          isReviewStreaming: false,
+          isReviewSession: false,
+          reviewDeferInitialLlmStart: false,
+          reviewHasStartedInitialRequest: false,
+          reviewAllowReplace: false,
+          reviewInlineTemplate: null,
+          reviewResumeConversationMode: false,
+          reviewResumeHydrationFailed: false
+        });
+        return;
+      }
       set({
         isReviewSession: false,
         reviewDeferInitialLlmStart: false,

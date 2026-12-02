@@ -269,11 +269,22 @@ async function bootstrapMainWindow(): Promise<void> {
     showNotification('Could not capture selected text.', 'error');
   });
   electronApi.onProcessTemplateBackground?.((payload) => {
-    void chatSessionStore.getState().handleProcessTemplateBackground(
-      payload,
-      workspaceStore.getState().templates,
-      modelCatalogStore.getState().selectedModelId
-    );
+    void chatSessionStore
+      .getState()
+      .handleProcessTemplateBackground(
+        payload,
+        workspaceStore.getState().templates,
+        modelCatalogStore.getState().selectedModelId,
+        workspaceStore.getState().selectedToolId
+      )
+      .then(({ resolvedToolId, shouldClearSelectedHistory }) => {
+        if (resolvedToolId !== null) {
+          workspaceStore.getState().setSelectedToolId(resolvedToolId);
+        }
+        if (shouldClearSelectedHistory) {
+          workspaceStore.getState().setSelectedHistoryConversationId(null);
+        }
+      });
   });
   electronApi.onMainResponseUpdate?.((payload) => {
     chatSessionStore.getState().handleMainStreamUpdate(payload as StreamUpdatePayload);
@@ -284,16 +295,27 @@ async function bootstrapMainWindow(): Promise<void> {
   electronApi.onEnterReviewMode?.((payload) => {
     void chatSessionStore
       .getState()
-      .handleEnterReviewMode(payload as ReviewModePayload, workspaceStore.getState().templates)
-      .then(({ resolvedToolId, layoutMode }) => {
+      .handleEnterReviewMode(
+        payload as ReviewModePayload,
+        workspaceStore.getState().templates,
+        workspaceStore.getState().selectedToolId
+      )
+      .then(({ resolvedToolId, layoutMode, shouldClearSelectedHistory }) => {
         if (resolvedToolId !== null) {
           workspaceStore.getState().setSelectedToolId(resolvedToolId);
+        }
+        if (shouldClearSelectedHistory) {
+          workspaceStore.getState().setSelectedHistoryConversationId(null);
         }
         workspaceStore.getState().enterReviewUiLayout(layoutMode);
       });
   });
-  electronApi.onExitReviewMode?.(() => {
-    chatSessionStore.getState().handleExitReviewMode();
+  electronApi.onExitReviewMode?.((payload) => {
+    const exitPayload = payload as { reason?: string; clearChat?: boolean } | undefined;
+    chatSessionStore.getState().handleExitReviewMode(exitPayload);
+    if (exitPayload?.clearChat) {
+      workspaceStore.getState().setSelectedHistoryConversationId(null);
+    }
     workspaceStore.getState().exitReviewUiLayout();
   });
   electronApi.onReviewResponseUpdate?.((payload) => {

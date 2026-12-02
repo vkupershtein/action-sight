@@ -173,4 +173,128 @@ describe('ChatSessionStore', () => {
     assert.equal(fake.requests.length, 0);
     assert.equal(fake.notifications[fake.notifications.length - 1]?.type, 'error');
   });
+
+  it('starts a new conversation when a shortcut triggers a different action, even with stale payload conversationId', async () => {
+    const fake = createFakeChatApi();
+    const store = createChatSessionStore(fake.api);
+    const chatTool = normalizeTemplate({
+      id: 2,
+      name: 'Chat',
+      sync_id: 'chat-basic',
+      prompt: '{{input}}'
+    });
+    const translateTool = normalizeTemplate({
+      id: 7,
+      name: 'Translate',
+      prompt: 'Translate to Spanish: {{input}}'
+    });
+    const templates = [chatTool, translateTool];
+
+    store.getState().openToolAsNewChat(chatTool);
+    store.getState().setComposerText('First chat message');
+    await store.getState().sendMessage(chatTool, 'openrouter/free');
+    store.getState().handleMainStreamComplete({ responseText: 'First reply' });
+    const oldConversationId = store.getState().detailConversationId;
+    assert.ok(oldConversationId);
+
+    const deferredReview = await store.getState().handleEnterReviewMode(
+      {
+        templateId: translateTool.id,
+        templateName: translateTool.name,
+        capturedText: 'Hello world',
+        deferInitialLlmStart: true,
+        forceNewConversation: true,
+        conversationId: oldConversationId,
+        turnIndex: 1
+      },
+      templates,
+      chatTool.id
+    );
+
+    assert.equal(deferredReview.resolvedToolId, translateTool.id);
+    assert.equal(deferredReview.shouldClearSelectedHistory, true);
+    assert.equal(store.getState().detailConversationId, '');
+    assert.equal(store.getState().detailTurnIndex, 0);
+    assert.deepEqual(store.getState().detailMessages, []);
+
+    await store.getState().sendMessage(translateTool, 'openrouter/free');
+    assert.equal(fake.requests.length, 2);
+    assert.notEqual(fake.requests[1].conversationId, oldConversationId);
+    assert.equal(fake.requests[1].turnIndex, 1);
+    assert.deepEqual(fake.requests[1].messages, [
+      { role: 'user', content: 'Translate to Spanish: Hello world' }
+    ]);
+  });
+
+  it('reuses the current conversation when a shortcut triggers the same action, and resets after replace clearChat', async () => {
+    const fake = createFakeChatApi();
+    const store = createChatSessionStore(fake.api);
+    const translateTool = normalizeTemplate({
+      id: 7,
+      name: 'Translate',
+      prompt: 'Translate to Spanish: {{input}}'
+    });
+    const templates = [translateTool];
+
+    store.getState().openToolAsNewChat(translateTool);
+    store.getState().setComposerText('Good morning');
+    await store.getState().sendMessage(translateTool, 'openrouter/free');
+    store.getState().handleMainStreamComplete({ responseText: 'Buenos dias' });
+    const activeConversationId = store.getState().detailConversationId;
+    assert.ok(activeConversationId);
+
+    const reviewResult = await store.getState().handleEnterReviewMode(
+      {
+        templateId: translateTool.id,
+        templateName: translateTool.name,
+        capturedText: 'Good night',
+        deferInitialLlmStart: false,
+        allowReplace: true
+      },
+      templates,
+      translateTool.id
+    );
+    assert.equal(reviewResult.shouldClearSelectedHistory, false);
+    assert.equal(store.getState().detailConversationId, activeConversationId);
+    assert.equal(store.getState().detailMessages.length, 2);
+    assert.equal(store.getState().reviewAllowReplace, true);
+
+    const bgResult = await store.getState().handleProcessTemplateBackground(
+      {
+        template: translateTool,
+        capturedText: 'Good night'
+      },
+      templates,
+      'openrouter/free',
+      translateTool.id
+    );
+    assert.equal(bgResult.shouldClearSelectedHistory, false);
+    assert.equal(store.getState().reviewAllowReplace, true);
+    assert.equal(fake.requests.length, 2);
+    assert.equal(fake.requests[1].conversationId, activeConversationId);
+    assert.equal(fake.requests[1].turnIndex, 2);
+    assert.deepEqual(fake.requests[1].messages, [
+      { role: 'user', content: 'Translate to Spanish: Good morning' },
+      { role: 'assistant', content: 'Buenos dias' },
+      { role: 'user', content: 'Translate to Spanish: Good night' }
+    ]);
+
+    store.getState().handleExitReviewMode({ reason: 'replace', clearChat: true });
+    assert.equal(store.getState().detailConversationId, '');
+    assert.deepEqual(store.getState().detailMessages, []);
+
+    await store.getState().handleProcessTemplateBackground(
+      {
+        template: translateTool,
+        capturedText: 'Fresh start',
+        allowReplace: true
+      },
+      templates,
+      'openrouter/free',
+      translateTool.id
+    );
+    assert.equal(fake.requests.length, 3);
+    assert.notEqual(fake.requests[2].conversationId, activeConversationId);
+    assert.equal(fake.requests[2].turnIndex, 1);
+  });
 });
