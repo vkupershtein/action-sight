@@ -1,5 +1,6 @@
 import { render } from 'preact';
 import { MainWindowApp } from './components/MainWindowApp';
+import { setupDebugLogging } from './modules/debug-logging.js';
 import { hideNotification, showNotification } from './modules/notifications.js';
 import { applyThemeToDocument } from './modules/theme.js';
 import { formatHotkeyForDisplay } from './modules/utils.js';
@@ -39,6 +40,8 @@ export interface ActionSightModalsHandle {
  * @returns {Promise<void>}
  */
 async function bootstrapMainWindow(): Promise<void> {
+  setupDebugLogging({ label: 'MainWindow' });
+
   const container = document.getElementById('app');
   if (!container) {
     throw new Error('Missing #app mount container.');

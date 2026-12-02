@@ -276,4 +276,27 @@ describe('WorkspaceStore', () => {
       }
     }
   });
+
+  it('defaults contextCollapsed to false on fresh launch and avoids restoring cleared themePreview on failed save', async () => {
+    const deferred: { resolve: ((value: unknown) => void) | null } = { resolve: null };
+    const fake = createFakeWorkspaceApi({
+      setAppTheme() {
+        return new Promise((resolve) => {
+          deferred.resolve = resolve;
+        });
+      }
+    });
+
+    const store = createWorkspaceStore(fake.api);
+    assert.equal(store.getState().contextCollapsed, false);
+
+    store.getState().setThemePreview('dark');
+    const pendingToggle = store.getState().toggleTheme();
+    store.getState().setThemePreview(null);
+    deferred.resolve?.({ success: false, error: 'Save failed' });
+    await pendingToggle;
+
+    assert.equal(store.getState().theme, 'light');
+    assert.equal(store.getState().themePreview, null);
+  });
 });

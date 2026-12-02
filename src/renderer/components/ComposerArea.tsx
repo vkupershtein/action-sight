@@ -152,16 +152,30 @@ export function ComposerArea({
     };
   }, [isReasoningOpen]);
 
-  useLayoutEffect(() => {
+  const positionParamsPopover = (): void => {
     const popover = paramsPopoverRef.current;
     const trigger = document.getElementById('floatingActionParamsBtn');
     if (!popover || !trigger || !isParamsOpen) return;
     const rect = trigger.getBoundingClientRect();
     const left = Math.max(8, Math.min(rect.left, window.innerWidth - popover.offsetWidth - 8));
-    const top = Math.max(8, rect.bottom + 6);
+    const maxTop = Math.max(8, window.innerHeight - popover.offsetHeight - 8);
+    const top = Math.max(8, Math.min(rect.bottom + 6, maxTop));
     popover.style.left = `${left}px`;
     popover.style.top = `${top}px`;
+  };
+
+  useLayoutEffect(() => {
+    positionParamsPopover();
   }, [isParamsOpen, toolParams.length]);
+
+  useEffect(() => {
+    if (!isParamsOpen) return undefined;
+    const onResize = (): void => positionParamsPopover();
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+    };
+  }, [isParamsOpen]);
 
   useEffect(() => {
     const handleDocumentClick = (event: MouseEvent): void => {

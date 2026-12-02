@@ -811,14 +811,16 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
 
       const paramValues = tool.id ? getTemplateParams(tool.id) : {};
       const promptText = buildInitialPromptText(tool.prompt, paramValues, state.detailInitialInputSeed);
-      const requestMessages: RequestMessage[] = [{ role: 'user', content: promptText }];
-      const conversationId = createConversationId();
+      const requestMessages: RequestMessage[] = state.detailMessages.length > 0
+        ? [...toRequestMessages(state.detailMessages), { role: 'user', content: promptText }]
+        : [{ role: 'user', content: promptText }];
+      const conversationId = state.detailConversationId || createConversationId();
+      const nextTurnIndex = state.detailTurnIndex > 0 ? state.detailTurnIndex + 1 : 1;
       const streamTarget: 'main' | 'review' = state.isReviewSession ? 'review' : 'main';
 
       set({
         detailConversationId: conversationId,
-        detailTurnIndex: 0,
-        detailMessages: [],
+        detailMessages: state.detailMessages,
         pendingRequestMessages: requestMessages,
         pendingAssistantText: '',
         pendingStatusText: '',
@@ -837,7 +839,7 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
           inputText: state.detailInitialInputSeed,
           model,
           conversationId,
-          turnIndex: 1,
+          turnIndex: nextTurnIndex,
           attachments: requestAttachments,
           enableWebSearch: Boolean(get().chatWebSearchEnabled),
           enableWebFetch: Boolean(get().chatWebFetchEnabled),

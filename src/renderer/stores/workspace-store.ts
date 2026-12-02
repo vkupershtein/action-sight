@@ -275,7 +275,7 @@ export function createWorkspaceStore(api: WorkspaceApi): WorkspaceStore {
 
   const initialSidebarCollapsed = readSessionBool('main.sidebarCollapsed', false);
   const initialContextManual = readSessionBool('main.contextManual', false);
-  const initialContextCollapsed = readSessionBool('main.contextCollapsed', true);
+  const initialContextCollapsed = readSessionBool('main.contextCollapsed', false);
 
   return createStore<WorkspaceState>((set, get) => ({
     templates: [],
@@ -806,10 +806,10 @@ export function createWorkspaceStore(api: WorkspaceApi): WorkspaceStore {
           throw new Error(result.error || 'Failed to save theme.');
         }
       } catch (error) {
-        set({
+        set((state) => ({
           theme: previousTheme,
-          themePreview: hadPreview ? previousTheme : null
-        });
+          themePreview: state.themePreview !== null ? previousTheme : null
+        }));
         api.applyTheme?.(previousTheme);
         const message = error instanceof Error ? error.message : 'Failed to save theme.';
         api.notify?.(message, 'error');
