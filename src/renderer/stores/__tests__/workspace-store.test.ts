@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorkspaceStore, type WorkspaceApi } from '../workspace-store';
+import { getTemplateParams, setTemplateParams } from '../workspace-utils';
 import type { ActionTemplate, AppTheme, ConversationMetadata, InteractionRecord } from '../../../types/electron-api';
 
 /**
@@ -246,5 +247,33 @@ describe('WorkspaceStore', () => {
     store.getState().setSidebarCollapsed(false);
     store.getState().exitReviewUiLayout();
     assert.equal(store.getState().sidebarCollapsed, false);
+  });
+
+  it('reads fresh template parameters from localStorage even after prior reads in the same process', () => {
+    const storageMap = new Map<string, string>();
+    const originalDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (key: string) => storageMap.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          storageMap.set(key, String(value));
+        }
+      }
+    });
+
+    try {
+      setTemplateParams(42, { Tone: 'Formal' });
+      assert.deepEqual(getTemplateParams(42), { Tone: 'Formal' });
+
+      storageMap.set('templateParams_42', JSON.stringify({ Tone: 'Casual' }));
+      assert.deepEqual(getTemplateParams(42), { Tone: 'Casual' });
+    } finally {
+      if (originalDescriptor) {
+        Object.defineProperty(globalThis, 'localStorage', originalDescriptor);
+      } else {
+        delete (globalThis as { localStorage?: unknown }).localStorage;
+      }
+    }
   });
 });

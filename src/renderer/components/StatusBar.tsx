@@ -63,7 +63,7 @@ export function StatusBar({ workspaceStore, onOpenSettingsSection }: StatusBarPr
           type="button"
           title={syncStatus.title}
           aria-label="Open Cloud Sync settings"
-          onClick={() => onOpenSettingsSection('sync')}
+          onClick={() => onOpenSettingsSection('cloud-sync')}
         >
           <span className={syncDotClass} id="syncStatusDot" />
           <span id="syncStatusText">{syncStatus.label}</span>

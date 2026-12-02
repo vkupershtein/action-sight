@@ -109,6 +109,7 @@ export function SettingsModal({ store }: SettingsModalProps): JSX.Element {
   const cleanupToDate = useVanillaStore(store, (state) => state.cleanupToDate);
   const cleanupStatus = useVanillaStore(store, (state) => state.cleanupStatus);
   const pendingCleanupRange = useVanillaStore(store, (state) => state.pendingCleanupRange);
+  const scrollSectionRequest = useVanillaStore(store, (state) => state.scrollSectionRequest);
 
   const [manualApiKey, setManualApiKey] = useState<string>('');
 
@@ -117,7 +118,6 @@ export function SettingsModal({ store }: SettingsModalProps): JSX.Element {
   const themeLightBtnRef = useRef<HTMLButtonElement | null>(null);
   const themeDarkBtnRef = useRef<HTMLButtonElement | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
-  const wasOpenRef = useRef<boolean>(false);
 
   const scrollToSection = useCallback((sectionKey: string, behavior: ScrollBehavior) => {
     const container = contentRef.current;
@@ -150,7 +150,14 @@ export function SettingsModal({ store }: SettingsModalProps): JSX.Element {
       }
     };
 
+    const handleManualInteract = (): void => {
+      store.getState().clearScrollSectionRequest();
+    };
+
     container.addEventListener('scroll', handleScroll, { passive: true });
+    container.addEventListener('wheel', handleManualInteract, { passive: true });
+    container.addEventListener('pointerdown', handleManualInteract, { passive: true });
+    container.addEventListener('touchstart', handleManualInteract, { passive: true });
     const observer = new ResizeObserver(() => {
       if (store.getState().settingsOpen) {
         handleScroll();
@@ -163,16 +170,18 @@ export function SettingsModal({ store }: SettingsModalProps): JSX.Element {
 
     return () => {
       container.removeEventListener('scroll', handleScroll);
+      container.removeEventListener('wheel', handleManualInteract);
+      container.removeEventListener('pointerdown', handleManualInteract);
+      container.removeEventListener('touchstart', handleManualInteract);
       observer.disconnect();
     };
   }, [store]);
 
   useLayoutEffect(() => {
-    if (isOpen && !wasOpenRef.current) {
-      scrollToSection(store.getState().activeSection || 'hotkey', 'auto');
+    if (isOpen && scrollSectionRequest) {
+      scrollToSection(scrollSectionRequest.section, 'auto');
     }
-    wasOpenRef.current = isOpen;
-  }, [isOpen, scrollToSection, store]);
+  }, [isOpen, scrollSectionRequest, scrollToSection]);
 
   useLayoutEffect(() => {
     if (!openProviderPopoverKey || !popoverRef.current) return;
@@ -389,7 +398,10 @@ export function SettingsModal({ store }: SettingsModalProps): JSX.Element {
                   type="button"
                   data-settings-nav-target={item.key}
                   aria-current={isActive ? 'location' : undefined}
-                  onClick={() => scrollToSection(item.key, 'smooth')}
+                  onClick={() => {
+                    store.getState().clearScrollSectionRequest();
+                    scrollToSection(item.key, 'smooth');
+                  }}
                 >
                   {item.label}
                 </button>

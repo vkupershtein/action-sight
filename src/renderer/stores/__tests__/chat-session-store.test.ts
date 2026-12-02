@@ -13,6 +13,7 @@ function createFakeChatApi(overrides: Partial<ChatSessionApi> = {}) {
   const requests: Array<Record<string, unknown>> = [];
   const notifications: Array<{ message: string; type: string }> = [];
   const openedSettingsSections: string[] = [];
+  const replacedTexts: string[] = [];
   let mainCompleteCalls = 0;
 
   const api: ChatSessionApi = {
@@ -26,7 +27,8 @@ function createFakeChatApi(overrides: Partial<ChatSessionApi> = {}) {
     async cancelResponseStreaming() {
       return { success: true };
     },
-    async replaceTextAndClose() {
+    async replaceTextAndClose(text) {
+      replacedTexts.push(text);
       return { success: true };
     },
     async getInteractionConversation() {
@@ -79,6 +81,7 @@ function createFakeChatApi(overrides: Partial<ChatSessionApi> = {}) {
     requests,
     notifications,
     openedSettingsSections,
+    replacedTexts,
     getMainCompleteCalls: () => mainCompleteCalls
   };
 }
@@ -296,5 +299,36 @@ describe('ChatSessionStore', () => {
     assert.equal(fake.requests.length, 3);
     assert.notEqual(fake.requests[2].conversationId, activeConversationId);
     assert.equal(fake.requests[2].turnIndex, 1);
+  });
+
+  it('commits active unsaved inline message edits when replacing review text', async () => {
+    const fake = createFakeChatApi();
+    const store = createChatSessionStore(fake.api);
+    const rewriteTool = normalizeTemplate({
+      id: 9,
+      name: 'Rewrite',
+      prompt: 'Rewrite: {{input}}'
+    });
+
+    store.getState().openToolAsNewChat(rewriteTool);
+    store.getState().setComposerText('Draft text');
+    await store.getState().sendMessage(rewriteTool, 'openrouter/free');
+    store.getState().handleMainStreamComplete({ responseText: 'Original AI reply' });
+
+    const assistantMsg = store.getState().detailMessages.find((m) => m.role === 'assistant');
+    assert.ok(assistantMsg);
+
+    store.getState().toggleMessageEdit(assistantMsg.id);
+    store.getState().setActiveMessageEditDraft('Tweaked AI reply');
+
+    await store.getState().replaceReviewText();
+
+    assert.equal(store.getState().activeMessageEditId, '');
+    assert.equal(store.getState().activeMessageEditDraft, '');
+    assert.deepEqual(fake.replacedTexts, ['Tweaked AI reply']);
+    assert.equal(
+      store.getState().detailMessages.find((m) => m.id === assistantMsg.id)?.content,
+      'Tweaked AI reply'
+    );
   });
 });

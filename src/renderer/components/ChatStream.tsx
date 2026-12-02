@@ -1,5 +1,5 @@
 import { Fragment, type JSX } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 import { renderMarkdownToSafeHtml } from '../modules/markdown.js';
 import { openProjectSupport } from '../modules/project-support.js';
 import { formatHotkeyForDisplay } from '../modules/utils.js';
@@ -45,8 +45,8 @@ export function ChatStream({ workspaceStore, chatSessionStore }: ChatStreamProps
   const isMainStreaming = useVanillaStore(chatSessionStore, (s) => s.isMainStreaming);
   const isReviewStreaming = useVanillaStore(chatSessionStore, (s) => s.isReviewStreaming);
   const activeMessageEditId = useVanillaStore(chatSessionStore, (s) => s.activeMessageEditId);
+  const activeMessageEditDraft = useVanillaStore(chatSessionStore, (s) => s.activeMessageEditDraft);
 
-  const [editDraft, setEditDraft] = useState('');
   const containerRef = useRef<HTMLElement>(null);
   const editorRef = useRef<HTMLTextAreaElement>(null);
 
@@ -70,8 +70,6 @@ export function ChatStream({ workspaceStore, chatSessionStore }: ChatStreamProps
     if (!activeMessageEditId) {
       return;
     }
-    const target = messages.find((m) => m.id === activeMessageEditId);
-    setEditDraft(target?.content ?? '');
     requestAnimationFrame(() => {
       const textarea = editorRef.current;
       if (textarea) {
@@ -138,10 +136,10 @@ export function ChatStream({ workspaceStore, chatSessionStore }: ChatStreamProps
                       className="chat-msg-editor"
                       rows={3}
                       data-message-id={message.id}
-                      value={editDraft}
+                      value={activeMessageEditDraft}
                       onInput={(event) => {
                         const target = event.currentTarget as HTMLTextAreaElement;
-                        setEditDraft(target.value);
+                        chatSessionStore.getState().setActiveMessageEditDraft(target.value);
                         target.style.height = 'auto';
                         target.style.height = `${target.scrollHeight}px`;
                       }}
@@ -163,10 +161,7 @@ export function ChatStream({ workspaceStore, chatSessionStore }: ChatStreamProps
                       title={toggleLabel}
                       aria-label={toggleLabel}
                       onClick={() => {
-                        chatSessionStore.getState().toggleMessageEdit(
-                          message.id,
-                          isEditing ? editDraft : undefined
-                        );
+                        chatSessionStore.getState().toggleMessageEdit(message.id);
                       }}
                     >
                       {isEditing ? (
