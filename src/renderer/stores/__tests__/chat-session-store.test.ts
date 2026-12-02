@@ -363,4 +363,68 @@ describe('ChatSessionStore', () => {
     assert.equal(store.getState().isReviewStreaming, false);
     assert.equal(fake.getMainCompleteCalls(), 1);
   });
+
+  it('appends a new turn on parameter rerun instead of wiping existing conversation turns', async () => {
+    const fake = createFakeChatApi();
+    const store = createChatSessionStore(fake.api);
+    const rewriteTool = normalizeTemplate({
+      id: 11,
+      name: 'Rewrite',
+      prompt: 'Rewrite in {{Tone: Formal, Casual}} tone: {{input}}'
+    });
+
+    const storageMap = new Map<string, string>();
+    const originalDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (key: string) => storageMap.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          storageMap.set(key, String(value));
+        }
+      }
+    });
+
+    try {
+      store.getState().openToolAsNewChat(rewriteTool);
+      store.getState().setComposerText('Draft message');
+      await store.getState().sendMessage(rewriteTool, 'openrouter/free');
+      store.getState().handleMainStreamComplete({ responseText: 'Formal reply', turnIndex: 1 });
+
+      const firstConversationId = store.getState().detailConversationId;
+      assert.ok(firstConversationId);
+      assert.equal(store.getState().detailTurnIndex, 1);
+
+      storageMap.set('templateParams_11', JSON.stringify({ Tone: 'Casual' }));
+      await store.getState().rerunInitialWithParams(rewriteTool, 'openrouter/free');
+
+      assert.equal(fake.requests.length, 2);
+      assert.equal(fake.requests[1].conversationId, firstConversationId);
+      assert.equal(fake.requests[1].turnIndex, 2);
+      assert.deepEqual(fake.requests[1].messages, [
+        { role: 'user', content: 'Rewrite in Formal tone: Draft message' },
+        { role: 'assistant', content: 'Formal reply' },
+        { role: 'user', content: 'Rewrite in Casual tone: Draft message' }
+      ]);
+
+      store.getState().handleMainStreamComplete({ responseText: 'Casual reply', turnIndex: 2 });
+      assert.equal(store.getState().detailConversationId, firstConversationId);
+      assert.equal(store.getState().detailTurnIndex, 2);
+      assert.deepEqual(
+        store.getState().detailMessages.map((m) => ({ role: m.role, content: m.content })),
+        [
+          { role: 'user', content: 'Rewrite in Formal tone: Draft message' },
+          { role: 'assistant', content: 'Formal reply' },
+          { role: 'user', content: 'Rewrite in Casual tone: Draft message' },
+          { role: 'assistant', content: 'Casual reply' }
+        ]
+      );
+    } finally {
+      if (originalDescriptor) {
+        Object.defineProperty(globalThis, 'localStorage', originalDescriptor);
+      } else {
+        delete (globalThis as { localStorage?: unknown }).localStorage;
+      }
+    }
+  });
 });

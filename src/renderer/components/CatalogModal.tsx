@@ -1,4 +1,4 @@
-import type { JSX } from 'preact';
+import { Fragment, type JSX } from 'preact';
 import { useMemo } from 'preact/hooks';
 import {
   buildCatalogPreview,
@@ -96,7 +96,7 @@ export function CatalogModal({ store }: CatalogModalProps): JSX.Element {
               <div className="catalog-empty">No actions match your filters.</div>
             ) : (
               groupedItems.map(([groupName, groupItems]) => (
-                <div key={groupName} className="catalog-group-section">
+                <Fragment key={groupName}>
                   <div className="catalog-category-title">{groupName}</div>
                   <div className="catalog-group-container">
                     {groupItems.map((item) => {
@@ -130,7 +130,7 @@ export function CatalogModal({ store }: CatalogModalProps): JSX.Element {
                       );
                     })}
                   </div>
-                </div>
+                </Fragment>
               ))
             )}
           </div>
