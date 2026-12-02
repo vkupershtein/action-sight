@@ -1,5 +1,5 @@
 import type { JSX } from 'preact';
-import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import {
   buildRectFromDrag,
   computeCropRegion,
@@ -70,7 +70,7 @@ export function SnipOverlayApp({ overlayToken }: SnipOverlayAppProps): JSX.Eleme
     window.electronAPI?.snipOverlayConfirm?.({ token: overlayToken, imageDataUrl });
   }, [overlayToken]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     window.electronAPI?.onSnipOverlaySource?.((payload) => {
       if (payload?.token !== overlayToken) return;
       const imageDataUrl = typeof payload?.imageDataUrl === 'string' ? payload.imageDataUrl : '';
