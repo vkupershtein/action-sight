@@ -129,9 +129,21 @@ async function bootstrapMainWindow(): Promise<void> {
     disableHotkey: () => electronApi.disableHotkey(),
     enableHotkey: () => electronApi.enableHotkey(),
     notify: (message, type) => showNotification(message, type || 'info'),
-    onTemplatesChanged: async () => {
+    onTemplatesChanged: async (editedTemplateId) => {
       await workspaceStore.getState().refreshTemplates();
       await actionModalsStore.getState().refreshInstalledTemplates();
+      const workspaceState = workspaceStore.getState();
+      if (
+        editedTemplateId &&
+        workspaceState.selectedToolId === editedTemplateId &&
+        !workspaceState.selectedHistoryConversationId &&
+        !chatSessionStore.getState().reviewInlineTemplate
+      ) {
+        const updatedTool = workspaceState.templates.find((item) => item.id === editedTemplateId);
+        if (updatedTool) {
+          chatSessionStore.getState().setDetailTemplateName(updatedTool.name);
+        }
+      }
     }
   });
 

@@ -331,4 +331,36 @@ describe('ChatSessionStore', () => {
       'Tweaked AI reply'
     );
   });
+
+  it('syncs conversationId and turnIndex on stream updates and refreshes history on review completion', () => {
+    const fake = createFakeChatApi();
+    const store = createChatSessionStore(fake.api);
+
+    store.getState().handleMainStreamUpdate({
+      responseText: 'Partial main',
+      statusText: 'Streaming...',
+      conversationId: 'conv-main-1',
+      turnIndex: 2
+    });
+    assert.equal(store.getState().isMainStreaming, true);
+    assert.equal(store.getState().detailConversationId, 'conv-main-1');
+    assert.equal(store.getState().detailTurnIndex, 2);
+
+    store.getState().handleReviewStreamUpdate({
+      responseText: 'Partial review',
+      conversationId: 'conv-review-9',
+      turnIndex: 3
+    });
+    assert.equal(store.getState().isReviewStreaming, true);
+    assert.equal(store.getState().detailConversationId, 'conv-review-9');
+    assert.equal(store.getState().detailTurnIndex, 3);
+
+    store.getState().handleReviewStreamComplete({
+      responseText: 'Done review',
+      conversationId: 'conv-review-9',
+      turnIndex: 3
+    });
+    assert.equal(store.getState().isReviewStreaming, false);
+    assert.equal(fake.getMainCompleteCalls(), 1);
+  });
 });
