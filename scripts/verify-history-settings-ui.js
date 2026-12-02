@@ -18,13 +18,25 @@ async function initialize(window) {
     window.uiErrors = [];
     window.addEventListener('error', (event) => window.uiErrors.push(event.message));
     window.historyRows = [
-      { id: 'recent', title: 'Recent conversation', template_name: 'Chat', model: 'test', latest_time: '2026-10-28T12:00:00Z' },
+      { id: 'recent', title: 'Recent conversation', template_name: 'Chat', model: 'chatgpt:gpt-5.4', latest_time: '2026-10-28T12:00:00Z' },
       { id: 'match', title: 'Search match', template_name: 'Chat', model: 'test', latest_time: '2026-10-27T12:00:00Z' }
     ];
+    window.templatesList = [
+      { id: 1, name: 'Chat', prompt: '{{input}}' },
+      { id: 2, name: 'Summarize', prompt: 'Summarize: {{input}}' }
+    ];
+    window.chatGptStatus = { connected: false, accounts: [] };
+    window.chatGptModels = [];
     window.savedOverrides = {};
     window.electronAPI = {
       platform: 'win32',
-      getTemplates: async () => [{ id: 1, name: 'Chat', prompt: '{{input}}' }],
+      getTemplates: async () => window.templatesList,
+      updateTemplate: async (id, patch) => {
+        window.templatesList = window.templatesList.map((item) => (
+          item.id === id ? { ...item, ...patch } : item
+        ));
+        return { success: true };
+      },
       getDefaultTemplateId: async () => '',
       getLlmSettings: async () => ({ selectedModel: 'openrouter/free' }),
       getAppVersion: async () => '1.3.2',
@@ -43,8 +55,9 @@ async function initialize(window) {
       getOpenRouterAuthStatus: async () => ({ hasKey: false }),
       getOpenRouterKeyStatus: async () => ({ hasKey: false }),
       getSyncStatus: async () => ({ connected: false }),
-      getChatGptStatus: async () => ({ connected: false, accounts: [] }),
-      getChatGptModels: async () => [],
+      getChatGptStatus: async () => window.chatGptStatus,
+      getChatGptModels: async () => window.chatGptModels,
+      onChatGptStatusChanged: (callback) => { window.changeChatGptStatus = callback; },
       getProviderModelOverrides: async () => window.savedOverrides,
       getProviderModelCatalog: async () => ({ source: 'api', modelCatalog: { providers: {
         openai: Array.from({ length: 24 }, (_, index) => ({ id: 'openai/test-' + index, created: 1700000000 }))
@@ -62,6 +75,7 @@ async function initialize(window) {
     }
     window.workspaceStore = window.__actionSightApp.workspaceStore;
     window.settings = window.__actionSightModals;
+    await window.workspaceStore.getState().refreshTemplates();
     await window.workspaceStore.getState().refreshHistoryList('');
   })()`);
   await settle(window);
@@ -215,6 +229,53 @@ async function verify() {
         const historyRequests = await verifyHistoryRequests(window);
         const models = await verifyModels(window);
         const cleanup = await verifyCleanupLayout(window);
+        const staleUi = await window.webContents.executeJavaScript(`(async () => {
+          const beforeModelMeta = document.querySelector('#railHistoryList .history-item[data-conversation-id="recent"] .history-item-meta')?.textContent || '';
+          window.chatGptStatus = { connected: true, hasPlanUse: true, activeAccountId: 'acct-1' };
+          window.chatGptModels = [{ slug: 'gpt-5.4', displayName: 'GPT-5.4' }];
+          await window.changeChatGptStatus();
+          await new Promise((resolve) => setTimeout(resolve, 40));
+          const afterModelMeta = document.querySelector('#railHistoryList .history-item[data-conversation-id="recent"] .history-item-meta')?.textContent || '';
+
+          const summarizeItem = [...document.querySelectorAll('#toolsList .tool-item')].find(
+            (row) => row.querySelector('.tool-item-name')?.textContent === 'Summarize'
+          );
+          if (!summarizeItem) {
+            throw new Error('Missing Summarize tool item: ' + JSON.stringify([...document.querySelectorAll('#toolsList .tool-item-name')].map((el) => el.textContent)));
+          }
+          summarizeItem.click();
+          await new Promise((resolve) => setTimeout(resolve, 60));
+          const titleBeforeRename = document.getElementById('activeChatTitle')?.textContent || '';
+          const summarizeTool = window.workspaceStore.getState().templates.find((item) => item.id === 2);
+          window.__actionSightModals.openEditTemplateModal(summarizeTool);
+          await new Promise((resolve) => setTimeout(resolve, 20));
+          const nameInput = document.getElementById('templateName');
+          nameInput.value = 'TL;DR';
+          nameInput.dispatchEvent(new Event('input', { bubbles: true }));
+          document.getElementById('templateSubmitBtn')?.click();
+          await new Promise((resolve) => setTimeout(resolve, 50));
+          const titleAfterRename = document.getElementById('activeChatTitle')?.textContent || '';
+          window.chatGptStatus = { connected: false, accounts: [] };
+          window.chatGptModels = [];
+          await window.changeChatGptStatus();
+          window.templatesList = [
+            { id: 1, name: 'Chat', prompt: '{{input}}' },
+            { id: 2, name: 'Summarize', prompt: 'Summarize: {{input}}' }
+          ];
+          await window.workspaceStore.getState().refreshTemplates();
+          const chatItem = [...document.querySelectorAll('#toolsList .tool-item')].find(
+            (row) => row.querySelector('.tool-item-name')?.textContent === 'Chat'
+          );
+          chatItem?.click();
+          await new Promise((resolve) => setTimeout(resolve, 20));
+          return { beforeModelMeta, afterModelMeta, titleBeforeRename, titleAfterRename };
+        })()`);
+        try {
+          assert.ok(staleUi.beforeModelMeta.includes('gpt-5.4') && !staleUi.beforeModelMeta.includes('GPT-5.4'), 'Initial history meta should show raw slug before discovery');
+          assert.ok(staleUi.afterModelMeta.includes('GPT-5.4'), 'Sidebar history meta must update after ChatGPT model discovery');
+          assert.equal(staleUi.titleBeforeRename, 'Summarize');
+          assert.equal(staleUi.titleAfterRename, 'TL;DR', 'WorkspaceHeader title must update when active action is renamed');
+        } catch (error) { failures.push(`${theme} ${width}px staleUi: ${error.message}; ${JSON.stringify(staleUi)}`); }
         try {
           for (const { value, rects: [preset, preview, from, to], right } of cleanup) {
             assert.ok(Math.abs(preset.top - preview.top) < 1, 'cleanup preset and Preview must share a row');

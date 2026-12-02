@@ -61,6 +61,8 @@ export interface StreamUpdatePayload {
   text?: string;
   statusText?: string;
   status?: string;
+  conversationId?: string;
+  turnIndex?: number;
 }
 
 export interface StreamCompletePayload {
@@ -346,6 +348,40 @@ async function buildRequestAttachmentParts(
     }
   }
   return parts;
+}
+
+/**
+ * Apply an incoming main or review stream update payload to session state.
+ * @param {ChatSessionState} state - Current chat session state.
+ * @param {StreamUpdatePayload} payload - Incoming stream update payload.
+ * @param {'isMainStreaming' | 'isReviewStreaming'} streamFlag - Active stream flag to set.
+ * @returns {Partial<ChatSessionState>}
+ */
+function applyStreamUpdate(
+  state: ChatSessionState,
+  payload: StreamUpdatePayload,
+  streamFlag: 'isMainStreaming' | 'isReviewStreaming'
+): Partial<ChatSessionState> {
+  const nextText = typeof payload?.responseText === 'string'
+    ? payload.responseText
+    : (typeof payload?.text === 'string' ? payload.text : undefined);
+  const nextStatus = typeof payload?.statusText === 'string'
+    ? payload.statusText
+    : (typeof payload?.status === 'string' ? payload.status : undefined);
+  const nextConversationId = typeof payload?.conversationId === 'string' && payload.conversationId.trim()
+    ? payload.conversationId.trim()
+    : state.detailConversationId;
+  const nextTurnIndex = typeof payload?.turnIndex === 'number' && payload.turnIndex > 0
+    ? payload.turnIndex
+    : state.detailTurnIndex;
+
+  return {
+    [streamFlag]: true,
+    detailConversationId: nextConversationId,
+    detailTurnIndex: nextTurnIndex,
+    pendingAssistantText: nextText !== undefined ? nextText : state.pendingAssistantText,
+    pendingStatusText: nextStatus !== undefined ? nextStatus : state.pendingStatusText
+  };
 }
 
 /**
@@ -1162,18 +1198,7 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
       if (disposed) {
         return;
       }
-      const nextText = typeof payload?.responseText === 'string'
-        ? payload.responseText
-        : (typeof payload?.text === 'string' ? payload.text : undefined);
-      const nextStatus = typeof payload?.statusText === 'string'
-        ? payload.statusText
-        : (typeof payload?.status === 'string' ? payload.status : undefined);
-
-      set((state) => ({
-        isMainStreaming: true,
-        pendingAssistantText: nextText !== undefined ? nextText : state.pendingAssistantText,
-        pendingStatusText: nextStatus !== undefined ? nextStatus : state.pendingStatusText
-      }));
+      set((state) => applyStreamUpdate(state, payload, 'isMainStreaming'));
     },
 
     handleMainStreamComplete(payload?: StreamCompletePayload): void {
@@ -1189,18 +1214,7 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
       if (disposed) {
         return;
       }
-      const nextText = typeof payload?.responseText === 'string'
-        ? payload.responseText
-        : (typeof payload?.text === 'string' ? payload.text : undefined);
-      const nextStatus = typeof payload?.statusText === 'string'
-        ? payload.statusText
-        : (typeof payload?.status === 'string' ? payload.status : undefined);
-
-      set((state) => ({
-        isReviewStreaming: true,
-        pendingAssistantText: nextText !== undefined ? nextText : state.pendingAssistantText,
-        pendingStatusText: nextStatus !== undefined ? nextStatus : state.pendingStatusText
-      }));
+      set((state) => applyStreamUpdate(state, payload, 'isReviewStreaming'));
     },
 
     handleReviewStreamComplete(payload?: StreamCompletePayload): void {
@@ -1209,6 +1223,7 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
       }
       set((state) => finalizeStreamedTurn(state, payload));
       api.onAutoCollapseContext?.();
+      api.onMainStreamCompleted?.();
     },
 
     handleLlmError(payload?: { error?: string; message?: string }): void {

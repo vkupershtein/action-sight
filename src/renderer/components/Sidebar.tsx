@@ -2,7 +2,7 @@ import type { JSX } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { formatHotkeyForDisplay } from '../modules/utils.js';
 import { useVanillaStore } from '../stores/use-store';
-import type { ModelCatalogStore } from '../stores/model-catalog-store';
+import type { ModelCatalogState, ModelCatalogStore } from '../stores/model-catalog-store';
 import type { WorkspaceStore } from '../stores/workspace-store';
 import {
   formatHistoryRailTimestamp,
@@ -37,6 +37,8 @@ function formatToolShortcut(tool: NormalizedTemplate): string {
   return /^[A-Za-z0-9]+(?:\+[A-Za-z0-9]+)*$/.test(formatted) ? formatted : '';
 }
 
+const selectChatGptModels = (state: ModelCatalogState) => state.chatGptModels;
+
 /**
  * Render the unified main-window sidebar containing Actions, Chats, inline search, and Settings.
  * @param {SidebarProps} props - Stores and interaction callbacks.
@@ -63,6 +65,7 @@ export function Sidebar({
   const historyConversationsTotalCount = useVanillaStore(workspaceStore, (s) => s.historyConversationsTotalCount);
   const inlineSearchOpen = useVanillaStore(workspaceStore, (s) => s.inlineSearchOpen);
   const sidebarCollapsed = useVanillaStore(workspaceStore, (s) => s.sidebarCollapsed);
+  useVanillaStore(modelCatalogStore, selectChatGptModels);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchTriggerRef = useRef<HTMLButtonElement>(null);
