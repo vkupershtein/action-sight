@@ -57,12 +57,12 @@ async function initialize(window) {
     const entryScript = document.querySelector('script[type="module"]')?.getAttribute('src');
     if (!entryScript) throw new Error('Missing bundled module entry script');
     await import(entryScript + '?verification');
-    for (let i = 0; i < 40 && (!window.__mainWindowController || !window.__actionSightModals); i += 1) {
+    for (let i = 0; i < 40 && (!window.__actionSightApp || !window.__actionSightModals); i += 1) {
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
-    window.controller = window.__mainWindowController;
+    window.workspaceStore = window.__actionSightApp.workspaceStore;
     window.settings = window.__actionSightModals;
-    await window.controller.refreshHistoryList('');
+    await window.workspaceStore.getState().refreshHistoryList('');
   })()`);
   await settle(window);
 }
@@ -73,21 +73,23 @@ async function verifyHistory(window) {
     const results = [];
     for (const dismissal of ['close', 'escape', 'erase']) {
       document.getElementById('sidebarHistorySearchBtn').click();
+      await new Promise((resolve) => setTimeout(resolve, 20));
       const input = document.getElementById('railHistorySearchInput');
       input.value = 'match';
       input.dispatchEvent(new Event('input', { bubbles: true }));
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      const filtered = window.controller.state.historyConversations.map((row) => row.id);
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      const filtered = window.workspaceStore.getState().historyConversations.map((row) => row.id);
       if (dismissal === 'close') document.getElementById('chatSearchCloseBtn').click();
       if (dismissal === 'escape') input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       if (dismissal === 'erase') {
         input.value = '';
         input.dispatchEvent(new Event('input', { bubbles: true }));
       }
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      results.push({ dismissal, filtered, restored: window.controller.state.historyConversations.map((row) => row.id),
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      const st = window.workspaceStore.getState();
+      results.push({ dismissal, filtered, restored: st.historyConversations.map((row) => row.id),
         rendered: [...document.querySelectorAll('#railHistoryList .history-item')].map((row) => row.dataset.conversationId),
-        query: window.controller.state.activeHistoryQuery, value: input.value,
+        query: st.activeHistoryQuery, value: input.value,
         hidden: document.getElementById('chatSearchInlineWrap').classList.contains('hidden') });
     }
     return { results, errors: window.uiErrors };
@@ -100,7 +102,7 @@ async function verifyHistoryRequests(window) {
     const results = [];
     const search = window.electronAPI.searchInteractions;
     for (const operation of ['refresh', 'pagination']) {
-      await window.controller.refreshHistoryList('match');
+      await window.workspaceStore.getState().refreshHistoryList('match');
       let release;
       let started;
       const began = new Promise((resolve) => { started = resolve; });
@@ -108,24 +110,26 @@ async function verifyHistoryRequests(window) {
         started();
         return new Promise((resolve) => { release = resolve; });
       };
-      window.controller.state.historyHasMore = true;
+      window.workspaceStore.getState().setHistoryHasMore(true);
       const request = operation === 'refresh'
-        ? window.controller.refreshHistoryList('match') : window.controller.loadMoreHistory();
+        ? window.workspaceStore.getState().refreshHistoryList('match') : window.workspaceStore.getState().loadMoreHistory();
       await began;
-      window.controller.closeInlineChatSearch();
+      await window.workspaceStore.getState().closeInlineSearch();
       await new Promise((resolve) => setTimeout(resolve, 20));
-      const restoredBeforeResponse = window.controller.state.historyConversations.map((row) => row.id);
+      const restoredBeforeResponse = window.workspaceStore.getState().historyConversations.map((row) => row.id);
       release({ interactions: [{ id: 3, conversation_id: 'stale', title: 'Stale search result',
         created_at: '2026-10-26T12:00:00Z', template_name: 'Chat', model: 'test' }] });
       await request;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      const st = window.workspaceStore.getState();
       results.push({ operation, restoredBeforeResponse,
-        restoredAfterResponse: window.controller.state.historyConversations.map((row) => row.id),
+        restoredAfterResponse: st.historyConversations.map((row) => row.id),
         rendered: [...document.querySelectorAll('#railHistoryList .history-item')].map((row) => row.dataset.conversationId),
-        query: window.controller.state.activeHistoryQuery, offset: window.controller.state.historyPageOffset,
-        loading: window.controller.state.historyLoading });
+        query: st.activeHistoryQuery, offset: st.historyPageOffset,
+        loading: st.historyLoading });
       window.electronAPI.searchInteractions = search;
     }
-    await window.controller.refreshHistoryList('');
+    await window.workspaceStore.getState().refreshHistoryList('');
     return results;
   })()`);
 }

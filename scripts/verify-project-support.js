@@ -47,21 +47,23 @@ async function initialize(window) {
     const entryScript = document.querySelector('script[type="module"]')?.getAttribute('src');
     if (!entryScript) throw new Error('Missing bundled module entry script');
     await import(entryScript + '?verification');
-    for (let i = 0; i < 40 && (!window.__mainWindowController || !window.__actionSightModals); i += 1) {
+    for (let i = 0; i < 40 && (!window.__actionSightApp || !window.__actionSightModals); i += 1) {
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
-    const controller = window.__mainWindowController;
-    controller.copyMessage = (id) => window.copiedMessages.push(id);
-    controller.toggleMessageEdit = (id) => window.editedMessages.push(id);
-    window.renderSupportMessages = () => controller.mainWindowRenderer.renderChatView({
-      hasMessages: true,
-      messages: [
-        { id: 'user', role: 'user', content: 'A user message' },
-        { id: 'answer-one', role: 'assistant', content: 'The first assistant response.' },
-        { id: 'status', role: 'status', content: 'A transient status' },
-        { id: 'answer-two', role: 'assistant', content: 'The second assistant response.' }
-      ]
+    const chatStore = window.__actionSightApp.chatSessionStore;
+    chatStore.setState({
+      copyMessage: async (id) => { window.copiedMessages.push(id); },
+      toggleMessageEdit: (id) => { window.editedMessages.push(id); }
     });
+    window.renderSupportMessages = async () => {
+      chatStore.getState().setDetailMessages([
+        { id: 'user', role: 'user', content: 'A user message', timestampIso: '2026-10-28T14:30:00Z' },
+        { id: 'answer-one', role: 'assistant', content: 'The first assistant response.', timestampIso: '2026-10-28T14:31:00Z' },
+        { id: 'status', role: 'status', content: 'A transient status', timestampIso: '2026-10-28T14:31:30Z' },
+        { id: 'answer-two', role: 'assistant', content: 'The second assistant response.', timestampIso: '2026-10-28T14:32:00Z' }
+      ]);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    };
     window.openSupportSettings = () => window.__actionSightModals.openSettingsModal({ section: 'support' });
   })()`);
 }

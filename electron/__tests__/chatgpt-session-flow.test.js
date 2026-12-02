@@ -315,17 +315,14 @@ test('validated sessions survive restart and raw credentials stay out of setting
 });
 
 /** Renderer discovery must consume the actual normalized catalog shape returned by main. */
-test('successful sign-in exposes discovered slug models in the renderer selector', async (context) => {
+test('successful sign-in exposes discovered slug models in the renderer selector', async () => {
   const path = require('node:path');
-  const { pathToFileURL } = require('node:url');
-  const original = globalThis.window;
-  context.after(() => { if (original) globalThis.window = original; else delete globalThis.window; });
-  globalThis.window = { electronAPI: {
+  const { createModelCatalogStore } = require(path.join(__dirname, '../../dist/renderer-tests/stores/model-catalog-store.js'));
+  const store = createModelCatalogStore({
     getChatGptStatus: async () => ({ connected: true, hasPlanUse: true, activeAccountId: 'oaiapp_test' }),
     getChatGptModels: async () => [{ slug: 'plan-model', displayName: 'Plan Model' }]
-  } };
-  const { loadDiscoveredChatGptModels } = await import(pathToFileURL(path.join(__dirname, '../../src/renderer/modules/models.js')).href);
-  assert.deepEqual(await loadDiscoveredChatGptModels(), [{ id: 'chatgpt:plan-model', label: 'Plan Model' }]);
+  });
+  assert.deepEqual(await store.getState().refreshChatGptModels(), [{ id: 'chatgpt:plan-model', label: 'Plan Model' }]);
 });
 
 /** Unreadable encrypted account state must still allow fresh sign-in and disconnect. */

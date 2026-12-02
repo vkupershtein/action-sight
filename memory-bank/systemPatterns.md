@@ -98,12 +98,14 @@ ActionSight uses a standard Electron separation between main (Node.js/native) an
 - Detailed source licensing, upgrade and checkout behavior is recorded in [licensingSpec.md](licensingSpec.md).
 
 ### 11. Renderer Architecture (`src/renderer/*` -> `dist/renderer/*`)
-- All three Electron renderer windows (`index.html`, `template-selector.html`, `snip-overlay.html`) are bundled by Vite (`vite.config.mjs`) to `dist/renderer/` and loaded via `loadFile('dist/renderer/...')` across dev, tests, and packaged ASAR builds.
-- Incremental Preact + Zustand migration:
-  - **Model Catalog** (`src/renderer/stores/model-catalog-store.ts`) is a deep `zustand/vanilla` TypeScript store behind the injected `ModelCatalogApi` seam, unit-tested in Node with zero DOM (`src/renderer/stores/__tests__/model-catalog-store.test.ts`).
-  - **Quick Access** (`src/renderer/template-selector.tsx`, `src/renderer/components/QuickAccessApp.tsx`, `src/renderer/components/ParameterDropdown.tsx`) is migrated to Preact and consumes `ModelCatalogStore` via `useVanillaStore`, preserving all existing Figma CSS (`template-selector.css`, `parameter-dropdown.css`, `fonts.css`) and DOM/ARIA contracts.
-  - **Modals** (`src/renderer/components/ModalsRoot.tsx`, `CatalogModal.tsx`, `TemplateModal.tsx`, `SettingsModal.tsx`, `OnboardingModal.tsx`) are migrated to Preact and backed by `action-modals-store.ts` and `settings-store.ts` (`zustand/vanilla` stores unit-tested in Node), mounted into `#modalRoot` with a typed imperative bridge for `MainWindowController`; legacy HTML partials and `getRendererPartial` IPC have been removed.
-- The Main Window (`src/renderer/app.js` and `src/renderer/modules/*`) remains split into controllers, UI renderers, state containers, and services during incremental migration, enforcing bottom-scroll locking on streaming tick updates.
+- All three Electron renderer windows (`index.html`, `template-selector.html`, `snip-overlay.html`) are fully migrated to **Preact + Zustand (`zustand/vanilla`) + TypeScript**, bundled by Vite (`vite.config.mjs`) to `dist/renderer/`, and loaded via `loadFile('dist/renderer/...')` across dev, tests, and packaged ASAR builds.
+- Deep framework-agnostic stores (all unit-tested directly in Node with zero DOM via `tsconfig.renderer-tests.json`):
+  - **Model Catalog** (`src/renderer/stores/model-catalog-store.ts`): ChatGPT Plan discovery with stale-generation/account-switch guards, grouped ChatGPT + OpenRouter options, label resolution, persistence, and IPC sync.
+  - **Workspace Store** (`src/renderer/stores/workspace-store.ts`): templates, pinned default, sidebar ordering/pagination, inline history search with `historyRequestId` guards, theme state with rollback, sidebar/context collapse, and status pills.
+  - **Chat Session Store** (`src/renderer/stores/chat-session-store.ts`): active conversation turns, main/review streaming & cancellation, review-mode lifecycle, unified Web Access toggle, 4-level reasoning effort, attachments, voice guidance, and parameter rerun guards.
+  - **Action Modals & Settings Stores** (`action-modals-store.ts`, `settings-store.ts`): Action Library, Add/Edit Action, Settings, and 4-step Onboarding wizard.
+  - **Pure Geometry Helpers** (`tour-geometry.ts`, `snip-geometry.ts`, `workspace-utils.ts`): Guided Tour spotlight/tooltip math and Snip Overlay selection/crop geometry.
+- **Main Window** (`src/renderer/main.tsx`, `MainWindowApp.tsx`, `Titlebar.tsx`, `Sidebar.tsx`, `WorkspaceHeader.tsx`, `ChatStream.tsx`, `ComposerArea.tsx`, `StatusBar.tsx`, `GuidedTour.tsx`, plus all 4 modals), **Quick Access** (`template-selector.tsx`, `QuickAccessApp.tsx`, `ParameterDropdown.tsx`), and **Snip Overlay** (`snip-overlay.tsx`, `SnipOverlayApp.tsx`) all preserve the Figma CSS files and DOM/ARIA contracts.
 - Theme state is persisted by the main process and applied via `document.documentElement.dataset.theme`.
 
 ---

@@ -935,6 +935,11 @@ export class AiExecutionEngine {
       webPluginOptions = params.searchPlan.generatedQuery
         ? { search_prompt: params.searchPlan.generatedQuery }
         : null;
+      if (params.provisionalResponseMessages.length > 0) {
+        const planningToolConfig = this.webSearchOrchestrator.buildToolCallConfig();
+        tools = { ...planningToolConfig.tools };
+        activeTools = [];
+      }
     }
 
     if (params.provider.usesSearchPlanningPass && runningSearchPlanningPass && params.webFetchTools) {

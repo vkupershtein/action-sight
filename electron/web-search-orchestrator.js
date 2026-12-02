@@ -27,7 +27,7 @@ function createWebSearchOrchestrator(deps = {}) {
 
     const tools = {
       prepare_web_search_context: tool({
-        description: 'Use this tool only when external web data is required. It returns an optimized search query based on the last conversation turns.',
+        description: 'Search the web for current information, facts, news, or URLs. Call this tool whenever live web search results are needed; the host will execute a live web search for the given objective and return results in the next pass.',
         inputSchema: z.object({
           objective: z.string().min(1).max(240).describe('What fact or update must be verified on the web')
         }),

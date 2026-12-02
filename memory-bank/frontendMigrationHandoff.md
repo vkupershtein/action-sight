@@ -1,7 +1,7 @@
 # Frontend Migration Handoff: Preact + Zustand + Vite
 
 - **Date:** 2026-12-02
-- **Status:** Foundation + Proving Ground (**Model Catalog** store & **Quick Access**) + **Phase 1 (All 4 Modals: Action Library, Add/Edit Action, Settings, Onboarding)** complete; Main Window Core (`index.html`, sidebar/header/chat/composer/model selector) and Snip Overlay remain to be migrated.
+- **Status:** **Complete** — Foundation + Proving Ground (**Model Catalog** store & **Quick Access**) + **Phase 1 (All 4 Modals)** + **Phase 2 (Main Window Core & Guided Tour)** + **Phase 3 (Snip Overlay & Final Cleanup)** are all migrated to Preact + Zustand + Vite and verified end-to-end (including `npm run package`).
 - **Stack:** **Preact** (`jsxImportSource: "preact"`) + **Zustand** (`zustand/vanilla` stores + `useVanillaStore` Preact hook) + **Vite** multi-entry build outputting to `dist/renderer/`.
 
 ---
@@ -31,6 +31,13 @@
    - `src/renderer/components/CatalogModal.tsx`, `TemplateModal.tsx`, `SettingsModal.tsx`, `OnboardingModal.tsx`, and `ModalsRoot.tsx` (single Preact tree mounted into `#modalRoot` with a typed imperative bridge for `MainWindowController`).
    - Deleted all superseded vanilla modal files (`src/renderer/modals/*.html`, `src/renderer/modules/modals/*.js`, `src/renderer/modules/hotkey.js`), removed `bindOnboardingListeners` from `main-window-event-binder.js`, and removed `getRendererPartial` / `get-renderer-partial` from `electron/main.js`, `electron/preload.js`, and `src/types/electron-api.d.ts`.
    - Migrated all 5 Main Window verification scripts (`verify-chatgpt-auth-ui.js`, `verify-history-settings-ui.js`, `verify-project-support.js`, `verify-figma-styles.js`, `verify-theme-switcher.js`) to load Vite-bundled `dist/renderer/index.html`; all 6 verify scripts + 235/235 automated tests pass on Windows.
+6. **Phase 2 Complete — Main Window Deep Stores, Preact Workspace & Guided Tour**
+   - `src/renderer/stores/workspace-utils.ts`, `src/renderer/stores/workspace-store.ts` (+ 3 Node unit tests), `src/renderer/stores/chat-session-store.ts` (+ 3 Node unit tests), and `src/renderer/stores/tour-geometry.ts`.
+   - `src/renderer/main.tsx` + `MainWindowApp.tsx`, `Titlebar.tsx`, `Sidebar.tsx`, `WorkspaceHeader.tsx`, `ChatStream.tsx`, `ComposerArea.tsx`, `StatusBar.tsx`, and `GuidedTour.tsx` (unified Preact tree hosting workspace, header/reasoning model selectors wired to `ModelCatalogStore`, all 4 modals, and Guided Tour; exposes typed `window.__actionSightApp` and `window.__actionSightModals`).
+   - Deleted all superseded vanilla files (`app.js`, `ModalsRoot.tsx`, `src/renderer/modules/main-window/*`, `dom.js`, `models.js`, `state.js`, `history.js`, `templates.js`, `theme-assets.js`, `preview-mock.html`) and updated `chatgpt-session-flow.test.js`, `ui-tour.test.js`, and all 4 Main Window verify scripts.
+7. **Phase 3 Complete — Snip Overlay & Packaging Verification**
+   - `src/renderer/stores/snip-geometry.ts` (+ 4 Node unit tests), `src/renderer/components/SnipOverlayApp.tsx`, `src/renderer/snip-overlay.tsx`, and updated `src/renderer/snip-overlay.html`; deleted `src/renderer/snip-overlay.js`.
+   - Verified on Windows: `npm run typecheck`, `npm run build:ts`, `npm run build:renderer`, ESLint (0 errors across `src/`, `electron/`, and verify scripts), **244/244** automated tests, all **6/6** offscreen Electron verification scripts, and `npm run package` (win32-x64 ASAR).
 
 ---
 

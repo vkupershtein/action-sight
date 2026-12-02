@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { extractParameters, formatHotkeyForDisplay } from '../modules/utils.js';
-import { getTemplateParams, setTemplateParams } from '../modules/state.js';
-import { getOrderedToolsForSidebar } from '../modules/main-window/pure-utils.js';
+import { getOrderedToolsForSidebar, getTemplateParams, setTemplateParams } from '../stores/workspace-utils';
 import { useVanillaStore } from '../stores/use-store';
 import type { ModelCatalogState, ModelCatalogStore } from '../stores/model-catalog-store';
 import type { ActionTemplate } from '../../types/electron-api';

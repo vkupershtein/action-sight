@@ -1,0 +1,390 @@
+import { render } from 'preact';
+import { MainWindowApp } from './components/MainWindowApp';
+import { hideNotification, showNotification } from './modules/notifications.js';
+import { applyThemeToDocument } from './modules/theme.js';
+import { formatHotkeyForDisplay } from './modules/utils.js';
+import { createActionModalsStore, type ActionModalsStore } from './stores/action-modals-store';
+import { createChatSessionStore, type ChatSessionStore, type ReviewModePayload, type StreamCompletePayload, type StreamUpdatePayload } from './stores/chat-session-store';
+import { createModelCatalogStore, type ModelCatalogStore } from './stores/model-catalog-store';
+import { createSettingsStore, type SettingsStore } from './stores/settings-store';
+import { createWorkspaceStore, type WorkspaceStore } from './stores/workspace-store';
+import type { ActionTemplate } from '../types/electron-api';
+
+export interface ActionSightAppHandle {
+  workspaceStore: WorkspaceStore;
+  chatSessionStore: ChatSessionStore;
+  modelCatalogStore: ModelCatalogStore;
+  actionModalsStore: ActionModalsStore;
+  settingsStore: SettingsStore;
+  openParamsPopover: () => void;
+  startGuidedTour: (onComplete?: () => void) => void;
+}
+
+export interface ActionSightModalsHandle {
+  actionModalsStore: ActionModalsStore;
+  settingsStore: SettingsStore;
+  openCatalogModal: () => Promise<void>;
+  closeCatalogModal: () => void;
+  openAddTemplateModal: () => Promise<void>;
+  openEditTemplateModal: (template: ActionTemplate) => Promise<void>;
+  closeTemplateModal: () => Promise<void>;
+  openSettingsModal: (options?: { section?: string }) => Promise<void>;
+  closeSettingsModal: () => Promise<void>;
+  openOnboardingModal: (hotkey?: string | null) => Promise<void>;
+  closeOnboardingModal: () => Promise<void>;
+}
+
+/**
+ * Mount and initialize the full Preact + Zustand Main Window application.
+ * @returns {Promise<void>}
+ */
+async function bootstrapMainWindow(): Promise<void> {
+  const container = document.getElementById('app');
+  if (!container) {
+    throw new Error('Missing #app mount container.');
+  }
+
+  const electronApi = window.electronAPI;
+  let tourActive = false;
+  let tourCompleteCallback: (() => void) | null = null;
+  let paramsOpenSignal = 0;
+
+  const modelCatalogStore = createModelCatalogStore({
+    getLlmSettings: () => electronApi.getLlmSettings(),
+    setSelectedModel: (modelId) => electronApi.setSelectedModel(modelId),
+    getChatGptStatus: () => electronApi.getChatGptStatus(),
+    getChatGptModels: () => electronApi.getChatGptModels(),
+    onSelectedModelChanged: (cb) => electronApi.onSelectedModelChanged?.(cb),
+    onChatGptStatusChanged: (cb) => electronApi.onChatGptStatusChanged?.(cb)
+  });
+
+  const workspaceStore = createWorkspaceStore({
+    getTemplates: () => electronApi.getTemplates(),
+    getDefaultTemplateId: () => electronApi.getDefaultTemplateId(),
+    setDefaultTemplateId: (id) => electronApi.setDefaultTemplateId(id),
+    deleteTemplate: (id) => electronApi.deleteTemplate(id),
+    getConversationsCount: () => electronApi.getConversationsCount(),
+    getConversationsMetadata: (limit, offset) => electronApi.getConversationsMetadata(limit, offset),
+    searchInteractions: (payload) => electronApi.searchInteractions(payload),
+    deleteInteractionConversation: (id) => electronApi.deleteInteractionConversation(id),
+    showConfirmDialog: (payload) => electronApi.showConfirmDialog(payload),
+    getHotkey: () => electronApi.getHotkey(),
+    getAppVersion: () => electronApi.getAppVersion(),
+    getAppTheme: () => electronApi.getAppTheme(),
+    setAppTheme: (theme) => electronApi.setAppTheme(theme),
+    applyTheme: (theme) => applyThemeToDocument(theme),
+    getOpenRouterAuthStatus: () => electronApi.getOpenRouterAuthStatus(),
+    getSyncStatus: () => electronApi.getSyncStatus(),
+    isWindowMaximized: () => electronApi.isWindowMaximized?.() ?? Promise.resolve(false),
+    onOpenRouterAuthChanged: (cb) => electronApi.onOpenRouterAuthChanged?.(cb),
+    onSyncStatusChanged: (cb) => electronApi.onSyncStatusChanged?.(cb),
+    onSyncDataChanged: (cb) => electronApi.onSyncDataChanged?.(cb),
+    onAppThemeChanged: (cb) => electronApi.onAppThemeChanged?.(cb),
+    onWindowMaximizeStateChanged: (cb) => electronApi.onWindowMaximizeStateChanged?.(cb),
+    notify: (message, type) => showNotification(message, type || 'info'),
+    onHistoryDeleted: (conversationId) => {
+      if (chatSessionStore.getState().detailConversationId === conversationId) {
+        const selected = workspaceStore.getState().getSelectedTool();
+        if (selected) {
+          chatSessionStore.getState().openToolAsNewChat(selected);
+        }
+      }
+    }
+  });
+
+  const chatSessionStore = createChatSessionStore({
+    getLlmSettings: () => electronApi.getLlmSettings(),
+    requestLlmResponse: (payload) => electronApi.requestLlmResponse(payload),
+    cancelResponseStreaming: () => electronApi.cancelResponseStreaming(),
+    replaceTextAndClose: (text) => electronApi.replaceTextAndClose(text),
+    getInteractionConversation: (id) => electronApi.getInteractionConversation(id),
+    resolveAttachmentFile: (payload) => electronApi.resolveAttachmentFile(payload) as Promise<{
+      success?: boolean;
+      error?: string;
+      attachment?: { dataUrl?: string; name?: string; type?: string };
+    }>,
+    captureScreenshotAttachment: () => electronApi.captureScreenshotAttachment(),
+    copyTextToClipboard: (text) => electronApi.copyTextToClipboard(text),
+    getOpenRouterKeyStatus: () => electronApi.getOpenRouterKeyStatus() as Promise<{ hasKey?: boolean }>,
+    getChatGptStatus: () => electronApi.getChatGptStatus(),
+    transcribeAudio: (buf) => electronApi.transcribeAudio(buf) as Promise<{ success?: boolean; text?: string; error?: string }>,
+    notify: (message, type) => showNotification(message, type || 'info'),
+    onMainStreamCompleted: () => {
+      void workspaceStore.getState().refreshHistoryList(workspaceStore.getState().activeHistoryQuery);
+    },
+    onAutoCollapseContext: () => {
+      workspaceStore.getState().maybeAutoCollapseContextPanel();
+    },
+    onOpenSettingsSection: (section) => {
+      void settingsStore.getState().openSettings({ section });
+    }
+  });
+
+  const actionModalsStore = createActionModalsStore({
+    getTemplates: () => electronApi.getTemplates(),
+    addTemplate: (template) => electronApi.addTemplate(template),
+    updateTemplate: (id, template) => electronApi.updateTemplate(id, template),
+    getPromptTemplateCatalog: () => electronApi.getPromptTemplateCatalog(),
+    onPromptTemplateCatalogUpdated: (cb) => electronApi.onPromptTemplateCatalogUpdated?.(cb),
+    disableHotkey: () => electronApi.disableHotkey(),
+    enableHotkey: () => electronApi.enableHotkey(),
+    notify: (message, type) => showNotification(message, type || 'info'),
+    onTemplatesChanged: async () => {
+      await workspaceStore.getState().refreshTemplates();
+      await actionModalsStore.getState().refreshInstalledTemplates();
+    }
+  });
+
+  const renderTree = (): void => {
+    render(
+      <MainWindowApp
+        workspaceStore={workspaceStore}
+        chatSessionStore={chatSessionStore}
+        modelCatalogStore={modelCatalogStore}
+        actionModalsStore={actionModalsStore}
+        settingsStore={settingsStore}
+        tourActive={tourActive}
+        paramsOpenSignal={paramsOpenSignal}
+        onTourComplete={() => {
+          tourActive = false;
+          renderTree();
+          const cb = tourCompleteCallback;
+          tourCompleteCallback = null;
+          cb?.();
+        }}
+      />,
+      container
+    );
+  };
+
+  const startGuidedTour = (onComplete?: () => void): void => {
+    tourCompleteCallback = onComplete || null;
+    tourActive = true;
+    renderTree();
+  };
+
+  const settingsStore = createSettingsStore({
+    getHotkey: () => electronApi.getHotkey(),
+    updateHotkey: (hotkey) => electronApi.updateHotkey(hotkey),
+    disableHotkey: () => electronApi.disableHotkey(),
+    enableHotkey: () => electronApi.enableHotkey(),
+    getLaunchAtLogin: () => electronApi.getLaunchAtLogin(),
+    setLaunchAtLogin: (enabled) => electronApi.setLaunchAtLogin(enabled),
+    getAppTheme: () => electronApi.getAppTheme(),
+    setAppTheme: (theme) => electronApi.setAppTheme(theme),
+    applyTheme: (theme) => workspaceStore.getState().applyTheme(theme),
+    getOpenRouterAuthStatus: () => electronApi.getOpenRouterAuthStatus(),
+    getOpenRouterKeyStatus: () => electronApi.getOpenRouterKeyStatus(),
+    startOpenRouterOAuth: () => electronApi.startOpenRouterOAuth(),
+    cancelOpenRouterOAuth: () => electronApi.cancelOpenRouterOAuth(),
+    setOpenRouterApiKey: (apiKey) => electronApi.setOpenRouterApiKey(apiKey),
+    onOpenRouterAuthChanged: (cb) => electronApi.onOpenRouterAuthChanged?.(cb),
+    getChatGptStatus: () => electronApi.getChatGptStatus(),
+    startChatGptAuth: (opts) => electronApi.startChatGptAuth?.(opts) ?? Promise.resolve({ success: false }),
+    cancelChatGptAuth: () => electronApi.cancelChatGptAuth?.() ?? Promise.resolve(),
+    disconnectChatGpt: () => electronApi.disconnectChatGpt?.() ?? Promise.resolve({ success: false }),
+    onChatGptStatusChanged: (cb) => electronApi.onChatGptStatusChanged?.((payload) => cb(payload as unknown as Record<string, unknown>)),
+    getSyncStatus: () => electronApi.getSyncStatus(),
+    connectGoogleSync: () => electronApi.connectGoogleSync(),
+    disconnectGoogleSync: () => electronApi.disconnectGoogleSync(),
+    runSyncNow: () => electronApi.runSyncNow(),
+    onSyncStatusChanged: (cb) => electronApi.onSyncStatusChanged?.((payload) => cb(payload as unknown as Record<string, unknown>)),
+    onSyncDataChanged: (cb) => electronApi.onSyncDataChanged?.(cb),
+    getProviderModelOverrides: () => electronApi.getProviderModelOverrides(),
+    setProviderModelOverride: (providerKey, modelId) => electronApi.setProviderModelOverride(providerKey, modelId),
+    getProviderModelCatalog: () => electronApi.getProviderModelCatalog() as Promise<{
+      source?: string;
+      modelCatalog?: { providers: Record<string, Array<{ id: string; name?: string; created?: number | null }>>; free: Array<{ id: string; name?: string; created?: number | null }> };
+    }>,
+    onProviderModelOverridesChanged: (cb) => electronApi.onProviderModelOverridesChanged?.(cb as (payload: Record<string, unknown>) => void),
+    onProviderModelCatalogChanged: (cb) => electronApi.onProviderModelCatalogChanged?.(cb as (payload: Record<string, unknown>) => void),
+    openProjectSupport: () => electronApi.openProjectSupport(),
+    getSupportCheckoutUrl: () => electronApi.getSupportCheckoutUrl(),
+    openExternalUrl: (url) => electronApi.openExternalUrl?.(url) ?? Promise.resolve(),
+    previewDeleteInteractionsByPeriod: (payload) => electronApi.previewDeleteInteractionsByPeriod(payload),
+    deleteInteractionsByPeriod: (payload) => electronApi.deleteInteractionsByPeriod(payload),
+    setOnboardingSeen: (seen) => electronApi.setOnboardingSeen(seen),
+    checkAccessibilityPermission: () => electronApi.checkAccessibilityPermission(),
+    onShowOnboarding: (cb) => electronApi.onShowOnboarding?.(cb),
+    formatHotkeyForDisplay: (hotkey) => formatHotkeyForDisplay(hotkey),
+    notify: (message, type) => showNotification(message, type || 'info'),
+    onHotkeyUpdated: (hotkey) => {
+      void workspaceStore.getState().refreshHotkey(hotkey);
+    },
+    onHistoryBulkDeleted: () => {
+      void workspaceStore.getState().refreshHistoryList(workspaceStore.getState().activeHistoryQuery);
+    },
+    onTemplatesChanged: () => {
+      void workspaceStore.getState().refreshTemplates();
+      void actionModalsStore.getState().refreshInstalledTemplates();
+    },
+    onSyncOverlayChange: (visible) => {
+      workspaceStore.getState().setSyncOverlayVisible(visible);
+    },
+    onStartGuidedTour: (onComplete) => {
+      startGuidedTour(onComplete);
+    }
+  });
+
+  renderTree();
+
+  const appHandle: ActionSightAppHandle = {
+    workspaceStore,
+    chatSessionStore,
+    modelCatalogStore,
+    actionModalsStore,
+    settingsStore,
+    openParamsPopover: () => {
+      paramsOpenSignal += 1;
+      renderTree();
+    },
+    startGuidedTour
+  };
+
+  const modalsHandle: ActionSightModalsHandle = {
+    actionModalsStore,
+    settingsStore,
+    openCatalogModal: () => actionModalsStore.getState().openCatalog(),
+    closeCatalogModal: () => actionModalsStore.getState().closeCatalog(),
+    openAddTemplateModal: () => actionModalsStore.getState().openAddTemplate(),
+    openEditTemplateModal: (template) => actionModalsStore.getState().openEditTemplate(template),
+    closeTemplateModal: () => actionModalsStore.getState().closeTemplateModal(),
+    openSettingsModal: (options) => settingsStore.getState().openSettings(options),
+    closeSettingsModal: () => settingsStore.getState().closeSettings(),
+    openOnboardingModal: (hotkey) => settingsStore.getState().openOnboarding(hotkey),
+    closeOnboardingModal: () => settingsStore.getState().closeOnboarding()
+  };
+
+  const win = window as unknown as {
+    __actionSightApp?: ActionSightAppHandle;
+    __actionSightModals?: ActionSightModalsHandle;
+  };
+  win.__actionSightApp = appHandle;
+  win.__actionSightModals = modalsHandle;
+
+  electronApi.onSelectedTextCaptured?.(() => {
+    hideNotification();
+  });
+  electronApi.onTextCaptureFailed?.(() => {
+    showNotification('Could not capture selected text.', 'error');
+  });
+  electronApi.onProcessTemplateBackground?.((payload) => {
+    void chatSessionStore.getState().handleProcessTemplateBackground(
+      payload,
+      workspaceStore.getState().templates,
+      modelCatalogStore.getState().selectedModelId
+    );
+  });
+  electronApi.onMainResponseUpdate?.((payload) => {
+    chatSessionStore.getState().handleMainStreamUpdate(payload as StreamUpdatePayload);
+  });
+  electronApi.onMainResponseComplete?.((payload) => {
+    chatSessionStore.getState().handleMainStreamComplete(payload as StreamCompletePayload);
+  });
+  electronApi.onEnterReviewMode?.((payload) => {
+    void chatSessionStore
+      .getState()
+      .handleEnterReviewMode(payload as ReviewModePayload, workspaceStore.getState().templates)
+      .then(({ resolvedToolId, layoutMode }) => {
+        if (resolvedToolId !== null) {
+          workspaceStore.getState().setSelectedToolId(resolvedToolId);
+        }
+        workspaceStore.getState().enterReviewUiLayout(layoutMode);
+      });
+  });
+  electronApi.onExitReviewMode?.(() => {
+    chatSessionStore.getState().handleExitReviewMode();
+    workspaceStore.getState().exitReviewUiLayout();
+  });
+  electronApi.onReviewResponseUpdate?.((payload) => {
+    chatSessionStore.getState().handleReviewStreamUpdate(payload as StreamUpdatePayload);
+  });
+  electronApi.onReviewResponseComplete?.((payload) => {
+    chatSessionStore.getState().handleReviewStreamComplete(payload as StreamCompletePayload);
+  });
+  electronApi.onReviewLayoutUpdated?.((payload) => {
+    if (chatSessionStore.getState().isReviewSession) {
+      const mode = payload?.mode === 'expanded' ? 'review-expanded' : 'review-compact';
+      workspaceStore.getState().setUiMode(mode);
+    }
+  });
+  electronApi.onOpenConversationInMain?.((payload) => {
+    const conversationId = String(payload?.conversationId || '').trim();
+    if (!conversationId) return;
+    workspaceStore.getState().setSelectedHistoryConversationId(conversationId);
+    workspaceStore.getState().exitReviewUiLayout();
+    void chatSessionStore
+      .getState()
+      .openHistoryConversation(conversationId, workspaceStore.getState().templates)
+      .then((result) => {
+        if (result.success && result.resolvedToolId !== null) {
+          workspaceStore.getState().setSelectedToolId(result.resolvedToolId);
+        }
+      });
+  });
+  electronApi.onInteractionCreated?.((interaction) => {
+    workspaceStore.getState().upsertInteraction(interaction);
+  });
+  electronApi.onInteractionUpdated?.((interaction) => {
+    workspaceStore.getState().upsertInteraction(interaction);
+    const activeConvId = chatSessionStore.getState().detailConversationId;
+    if (activeConvId && interaction.conversation_id === activeConvId && interaction.title) {
+      chatSessionStore.getState().setDetailTemplateName(interaction.title);
+    }
+  });
+  electronApi.onLlmError?.((payload) => {
+    chatSessionStore.getState().handleLlmError(payload as { error?: string; message?: string });
+  });
+
+  window.addEventListener('templates-changed', () => {
+    void workspaceStore.getState().refreshTemplates();
+    void actionModalsStore.getState().refreshInstalledTemplates();
+  });
+  window.addEventListener('hotkey-updated', (event) => {
+    const detail = (event as CustomEvent<{ hotkey?: string }>).detail;
+    void workspaceStore.getState().refreshHotkey(detail?.hotkey);
+  });
+  window.addEventListener('history-bulk-deleted', () => {
+    void workspaceStore.getState().refreshHistoryList(workspaceStore.getState().activeHistoryQuery);
+  });
+  window.addEventListener('history-imported', () => {
+    void workspaceStore.getState().refreshHistoryList(workspaceStore.getState().activeHistoryQuery);
+  });
+
+  settingsStore.getState().initializeSubscriptions();
+  await Promise.all([
+    modelCatalogStore.getState().initialize(),
+    workspaceStore.getState().initialize(),
+    actionModalsStore.getState().initializeCatalog()
+  ]);
+
+  const initialTool = workspaceStore.getState().getSelectedTool();
+  if (initialTool && !chatSessionStore.getState().isReviewSession && !chatSessionStore.getState().detailConversationId) {
+    chatSessionStore.getState().openToolAsNewChat(initialTool);
+  }
+
+  try {
+    const onboarding = await electronApi.checkOnboarding?.();
+    if (onboarding?.shouldShow) {
+      await settingsStore.getState().openOnboarding(workspaceStore.getState().globalHotkey);
+    }
+  } catch {
+    return;
+  }
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', () => {
+    void bootstrapMainWindow().catch((error) => {
+      const message = error instanceof Error ? error.message : 'Failed to initialize main window.';
+      showNotification(message, 'error');
+      console.error('[MainWindow] Startup failed:', error);
+    });
+  });
+} else {
+  void bootstrapMainWindow().catch((error) => {
+    const message = error instanceof Error ? error.message : 'Failed to initialize main window.';
+    showNotification(message, 'error');
+    console.error('[MainWindow] Startup failed:', error);
+  });
+}
