@@ -9,50 +9,66 @@ async function settle(window) {
   await window.webContents.executeJavaScript('new Promise((resolve) => setTimeout(resolve, 180))');
 }
 
-/** Exercise production rendering and onboarding navigation without accounts or storage. */
+/** Exercise bundled production rendering and onboarding navigation without accounts or storage. */
 async function initialize(window) {
   window.webContents.session.webRequest.onBeforeRequest((details, callback) => {
-    callback({ cancel: details.url.endsWith('/app.js') || /^https?:/.test(details.url) });
+    const isInitialEntry = details.url.includes('/assets/index-') && details.url.endsWith('.js');
+    callback({ cancel: isInitialEntry || /^https?:/.test(details.url) });
   });
-  await window.loadFile(path.join(__dirname, '../src/renderer/index.html'));
-  const markup = ['onboarding', 'settings-modal'].map((name) =>
-    fs.readFileSync(path.join(__dirname, '../src/renderer/modals', `${name}.html`), 'utf8')
-  ).join('\n');
+  await window.loadFile(path.join(__dirname, '../dist/renderer/index.html'));
   await window.webContents.executeJavaScript(`(async () => {
-    document.getElementById('modalRoot').insertAdjacentHTML('beforeend', ${JSON.stringify(markup)});
     window.electronAPI = {
+      platform: 'win32',
+      getTemplates: async () => [
+        { id: 4242, name: 'Fixture', prompt: '{{Tone: Formal, Casual}}' }
+      ],
+      getDefaultTemplateId: async () => '',
+      getConversationsCount: async () => 0,
+      getConversationsMetadata: async () => [],
+      getLlmSettings: async () => ({ selectedModel: 'openrouter/free' }),
+      getAppVersion: async () => '1.3.2',
+      checkOnboarding: async () => ({ onboardingShown: true }),
+      getPromptTemplateCatalog: async () => ({ templates: [], categories: [] }),
       getSupportCheckoutUrl: async () => 'https://polar.sh/checkout/fixture',
       getHotkey: async () => 'Control+Space',
+      getLaunchAtLogin: async () => ({ enabled: false }),
+      getAppTheme: async () => 'light',
       getOpenRouterAuthStatus: async () => ({ hasKey: true }),
+      getOpenRouterKeyStatus: async () => ({ hasKey: true }),
       getChatGptStatus: async () => ({ connected: false, accounts: [] }),
+      getChatGptModels: async () => [],
       getSyncStatus: async () => ({ connected: false }),
+      getProviderModelOverrides: async () => ({}),
+      getProviderModelCatalog: async () => ({ modelCatalog: { providers: {}, free: [] } }),
+      checkAccessibilityPermission: async () => ({}),
+      setOnboardingSeen: async () => ({}),
       onShowOnboarding: (callback) => { window.showOnboarding = callback; }
     };
-    const { MainWindowRenderer } = await import('./modules/main-window/main-window-renderer.js');
-    const { MainWindowEventBinder } = await import('./modules/main-window/main-window-event-binder.js');
-    const { MainWindowController } = await import('./modules/main-window/main-window-controller.js');
-    const { populateDropdown } = await import('./modules/models.js');
-    const renderer = new MainWindowRenderer({ documentRef: document });
-    const binder = new MainWindowEventBinder({ documentRef: document, windowRef: window, electronAPI: window.electronAPI });
-    binder.bindOnboardingListeners({ showNotification: () => {}, formatHotkeyForDisplay: (value) => value });
-    populateDropdown(document.getElementById('modelDropdown'), [{ group: null, items: [
-      { id: 'selected', label: 'Selected model' }, { id: 'other', label: 'Other model' }
-    ] }], 'selected');
-    const controller = new MainWindowController();
+    const entryScript = document.querySelector('script[type="module"]')?.getAttribute('src');
+    if (!entryScript) throw new Error('Missing bundled module entry script');
+    await import(entryScript + '?verification');
+    for (let i = 0; i < 40 && (!window.__mainWindowController || !window.__actionSightModals); i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    const controller = window.__mainWindowController;
     window.styleController = controller;
     controller.state.templates = [{ id: 4242, name: 'Fixture', prompt: '{{Tone: Formal, Casual}}' }];
     controller.state.selectedToolId = 4242;
     controller.renderParamsPopover();
-    renderer.renderToolsList({ items: [
+    const dropdown = document.getElementById('modelDropdown');
+    if (dropdown) {
+      dropdown.innerHTML = '<div class="model-dropdown-item active" data-value="selected">Selected model</div><div class="model-dropdown-item" data-value="other">Other model</div>';
+    }
+    controller.mainWindowRenderer.renderToolsList({ items: [
       { id: 1, name: 'Translation Service', shortcutLabel: 'Ctrl+T', isActive: true },
       { id: 2, name: 'Text Improvement Service', shortcutLabel: 'Ctrl+K' },
       { id: 3, name: 'Chat', isChat: true }
     ] });
-    renderer.renderHistoryRail({ items: [
+    controller.mainWindowRenderer.renderHistoryRail({ items: [
       { id: 'one', title: 'Text Improvement Service', meta: 'Claude | 14:32', isActive: true },
       { id: 'two', title: 'Translation Service', meta: 'Claude | Yesterday' }
     ] });
-    renderer.renderChatView({ hasMessages: true, messages: [
+    controller.mainWindowRenderer.renderChatView({ hasMessages: true, messages: [
       { id: 'question', role: 'user', content: 'Could you improve this text and keep its meaning?' },
       { id: 'answer', role: 'assistant', content: 'Here is the revised text, keeping your original meaning.' },
       { id: 'followup', role: 'user', content: 'Make it shorter, please.' }
@@ -105,15 +121,26 @@ async function inspectMenus(window) {
   ];
   const result = [];
   for (const menu of menus) {
-    await window.webContents.executeJavaScript(`(() => {
-      document.querySelector(${JSON.stringify(menu.open)}).classList.add(${JSON.stringify(menu.visible)});
-      if (${JSON.stringify(menu.open)} === '#paramsPopover') window.styleController.positionParamsPopover();
-      document.querySelector('#paramsPopover .param-dropdown-menu').classList.add('is-open');
+    await window.webContents.executeJavaScript(`(async () => {
+      if (${JSON.stringify(menu.open)} === '#settingsModal') {
+        await window.__actionSightModals.openSettingsModal({ section: 'hotkey' });
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      } else {
+        document.querySelector(${JSON.stringify(menu.open)}).classList.add(${JSON.stringify(menu.visible)});
+        if (${JSON.stringify(menu.open)} === '#paramsPopover') window.styleController.positionParamsPopover();
+        document.querySelector('#paramsPopover .param-dropdown-menu').classList.add('is-open');
+      }
     })()`);
     const normal = await hover(window, menu.items + ':not(' + menu.selected + ')');
     const selected = await hover(window, menu.items + menu.selected);
     result.push({ menu: menu.open, normal, selected });
-    await window.webContents.executeJavaScript(`document.querySelector(${JSON.stringify(menu.open)}).classList.remove(${JSON.stringify(menu.visible)})`);
+    await window.webContents.executeJavaScript(`(async () => {
+      if (${JSON.stringify(menu.open)} === '#settingsModal') {
+        await window.__actionSightModals.closeSettingsModal();
+      } else {
+        document.querySelector(${JSON.stringify(menu.open)}).classList.remove(${JSON.stringify(menu.visible)});
+      }
+    })()`);
   }
   return result;
 }
@@ -122,6 +149,7 @@ async function inspectMenus(window) {
 async function inspectOnboarding(window) {
   return window.webContents.executeJavaScript(`(async () => {
     await window.showOnboarding();
+    await new Promise((resolve) => setTimeout(resolve, 30));
     const states = [];
     for (let index = 0; index < 4; index += 1) {
       document.getElementById('stepNav' + index).click();
@@ -137,6 +165,7 @@ async function inspectOnboarding(window) {
         }) });
     }
     document.getElementById('stepNav2').click();
+    await new Promise((resolve) => setTimeout(resolve, 30));
     const features = [...document.querySelectorAll('.guide-icon img')];
     await Promise.all(features.map((icon) => icon.decode().catch(() => {})));
     const card = document.querySelector('.onboarding-card').getBoundingClientRect();
@@ -150,7 +179,8 @@ async function inspectOnboarding(window) {
 /** Verify local design exports load at their intrinsic geometry while preserving intentional app structure. */
 async function inspectAssets(window) {
   return window.webContents.executeJavaScript(`(async () => {
-    document.getElementById('onboardingOverlay').classList.remove('active');
+    await window.__actionSightModals.closeOnboardingModal();
+    await new Promise((resolve) => setTimeout(resolve, 20));
     document.querySelector('.tool-edit-btn').focus();
     const icons = [...document.querySelectorAll('.tool-item-icon-btn img, .onboarding-card img')];
     await Promise.all(icons.map((icon) => icon.decode().catch(() => {})));
@@ -180,8 +210,10 @@ async function verify() {
     for (const theme of ['light', 'dark']) {
       for (const width of [700, 1440]) {
         window.setContentSize(width, 900);
-        await window.webContents.executeJavaScript(`document.documentElement.dataset.theme = ${JSON.stringify(theme)};
-          document.getElementById('onboardingOverlay').classList.remove('active');`);
+        await window.webContents.executeJavaScript(`(async () => {
+          document.documentElement.dataset.theme = ${JSON.stringify(theme)};
+          await window.__actionSightModals.closeOnboardingModal();
+        })()`);
         const message = await inspectMessages(window);
         const action = await hover(window, '.tool-item:nth-child(2)');
         const activeAction = await hover(window, '.tool-item.is-active');

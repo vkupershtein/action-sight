@@ -10,6 +10,7 @@ async function inspect(window) {
     const images = [...button.querySelectorAll('img')].filter(image => image.getBoundingClientRect().width > 0);
     const image = images[0], rect = image.getBoundingClientRect(), style = getComputedStyle(button);
     return { theme: document.documentElement.dataset.theme, count: images.length, src: image.src,
+      imgClass: image.className,
       size: [rect.width, rect.height], natural: [image.naturalWidth, image.naturalHeight],
       label: button.getAttribute('aria-label'), pressed: button.getAttribute('aria-pressed'),
       background: style.backgroundColor, transform: style.transform, opacity: style.opacity,
@@ -27,7 +28,11 @@ async function input(window, event) {
 function check(state, theme, assetTheme, hover = false) {
   assert.equal(state.count, 1);
   assert.equal(state.theme, theme);
-  assert.ok(state.src.endsWith(`/icons/${assetTheme}/ic_theme-switcher${hover ? '-hover' : ''}.svg`), state.src);
+  assert.match(state.src, /ic_theme-switcher(?:-hover)?(?:-[A-Za-z0-9_-]+)?\.svg$/, state.src);
+  const expectedClass = hover
+    ? (assetTheme === 'day' ? 'theme-switcher-preview-dark' : 'theme-switcher-preview-light')
+    : (assetTheme === 'day' ? 'theme-switcher-light' : 'theme-switcher-dark');
+  assert.equal(state.imgClass, expectedClass, `expected ${expectedClass} for ${state.src}`);
   assert.deepEqual(state.size, [24, 24]);
   assert.deepEqual(state.natural, [24, 24]);
   assert.equal(state.background, 'rgba(0, 0, 0, 0)');
@@ -52,7 +57,7 @@ function artworkPixels(image) {
   return halves.map(half => [...half][0]);
 }
 
-/** Exercise production listeners and persistence with isolated IPC and no real user settings. */
+/** Exercise bundled production listeners and persistence with isolated IPC and no real user settings. */
 async function verify() {
   await app.whenReady();
   const window = new BrowserWindow({ show: false, width: 700, height: 900, useContentSize: true,
@@ -62,23 +67,51 @@ async function verify() {
   fs.mkdirSync(directory, { recursive: true });
   try {
     window.webContents.session.webRequest.onBeforeRequest((details, callback) => {
-      callback({ cancel: details.url.endsWith('/app.js') || /^https?:/.test(details.url) });
+      const isInitialEntry = details.url.includes('/assets/index-') && details.url.endsWith('.js');
+      callback({ cancel: isInitialEntry || /^https?:/.test(details.url) });
     });
-    await window.loadFile(path.join(__dirname, '../src/renderer/index.html'));
+    await window.loadFile(path.join(__dirname, '../dist/renderer/index.html'));
     window.webContents.debugger.attach('1.3');
     await window.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
     await window.webContents.executeJavaScript(`(async () => {
       window.themeWrites = [];
-      window.electronAPI = { setAppTheme: async theme => {
-        window.themeWrites.push(theme);
+      window.savedTheme = 'light';
+      window.electronAPI = {
+        platform: 'win32',
+        getTemplates: async () => [{ id: 1, name: 'Chat', prompt: '{{input}}' }],
+        getDefaultTemplateId: async () => '',
+        getConversationsCount: async () => 0,
+        getConversationsMetadata: async () => [],
+        getLlmSettings: async () => ({ selectedModel: 'openrouter/free' }),
+        getAppVersion: async () => '1.3.2',
+        checkOnboarding: async () => ({ onboardingShown: true }),
+        getPromptTemplateCatalog: async () => ({ templates: [], categories: [] }),
+        getSupportCheckoutUrl: async () => 'https://polar.sh/checkout/fixture',
+        getHotkey: async () => 'Control+Space',
+        getLaunchAtLogin: async () => ({ enabled: false }),
+        getOpenRouterAuthStatus: async () => ({ hasKey: false }),
+        getOpenRouterKeyStatus: async () => ({ hasKey: false }),
+        getChatGptStatus: async () => ({ connected: false, accounts: [] }),
+        getChatGptModels: async () => [],
+        getSyncStatus: async () => ({ connected: false }),
+        getProviderModelOverrides: async () => ({}),
+        getProviderModelCatalog: async () => ({ modelCatalog: { providers: {}, free: [] } }),
+        setAppTheme: async theme => {
+          window.themeWrites.push(theme);
+          await new Promise(resolve => setTimeout(resolve, 10));
+          if (window.rejectTheme) return { success: false, error: 'Fixture failure' };
+          window.savedTheme = theme;
+          return { success: true, theme };
+        },
+        getAppTheme: async () => window.savedTheme
+      };
+      const entryScript = document.querySelector('script[type="module"]')?.getAttribute('src');
+      if (!entryScript) throw new Error('Missing bundled module entry script');
+      await import(entryScript + '?verification');
+      for (let i = 0; i < 40 && !window.__mainWindowController; i += 1) {
         await new Promise(resolve => setTimeout(resolve, 10));
-        if (window.rejectTheme) return { success: false, error: 'Fixture failure' };
-        window.savedTheme = theme;
-        return { success: true, theme };
-      }, getAppTheme: async () => window.savedTheme };
-      const { MainWindowController } = await import('./modules/main-window/main-window-controller.js');
-      window.themeController = new MainWindowController();
-      window.themeController.setupNavigationListeners();
+      }
+      window.themeController = window.__mainWindowController;
       await Promise.all([...document.querySelectorAll('#themeToggleBtn img')].map(image => image.decode()));
     })()`);
     for (const width of [700, 1440]) for (const theme of ['light', 'dark']) for (const collapsed of [false, true]) {
@@ -114,8 +147,9 @@ async function verify() {
       check(await inspect(window), next, next === 'dark' ? 'night' : 'day');
       await window.webContents.executeJavaScript(`(async () => {
         document.documentElement.dataset.theme = '${theme}';
-        const { loadAndApplyTheme } = await import('./modules/theme.js');
-        await loadAndApplyTheme(); window.themeController.renderThemeToggle();
+        const saved = await window.electronAPI.getAppTheme();
+        document.documentElement.dataset.theme = saved === 'dark' ? 'dark' : 'light';
+        window.themeController.renderThemeToggle();
       })()`);
       check(await inspect(window), next, next === 'dark' ? 'night' : 'day');
       await window.webContents.executeJavaScript("document.getElementById('modelPill').focus()");

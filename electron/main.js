@@ -113,13 +113,6 @@ const IMAGE_MIME_BY_EXTENSION = Object.freeze({
   '.tiff': 'image/tiff',
   '.ico': 'image/x-icon'
 });
-const RENDERER_PARTIAL_FILES = Object.freeze({
-  onboarding: 'onboarding.html',
-  'settings-modal': 'settings-modal.html',
-  'template-modal': 'template-modal.html',
-  'catalog-modal': 'catalog-modal.html'
-});
-
 const SETTINGS_KEYS = {
   ONBOARDING_SEEN: 'onboarding_seen',
   TRAY_TIP_SHOWN: 'tray_tip_shown',
@@ -193,21 +186,6 @@ function buildOpenRouterAuthStatusPayload() {
     ...base,
     authInProgress: Boolean(openRouterOAuthSession)
   };
-}
-
-/**
- * Resolve one whitelisted renderer partial absolute path.
- * @param {string} partialName - Registered partial key.
- * @returns {string|null}
- */
-function resolveRendererPartialPath(partialName) {
-  const normalizedName = typeof partialName === 'string' ? partialName.trim() : '';
-  const fileName = RENDERER_PARTIAL_FILES[normalizedName];
-  if (!fileName) {
-    return null;
-  }
-
-  return path.join(__dirname, '..', 'src', 'renderer', 'modals', fileName);
 }
 
 function resolveOpenRouterApiKeyWithSource() {
@@ -1421,15 +1399,6 @@ app.on('before-quit', () => {
 // IPC handlers for template management
 ipcMain.handle('get-templates', async () => {
   return db.getAllTemplates();
-});
-
-ipcMain.handle('get-renderer-partial', async (_event, partialName) => {
-  const partialPath = resolveRendererPartialPath(partialName);
-  if (!partialPath) {
-    throw new Error('Unknown renderer partial requested.');
-  }
-
-  return fs.readFileSync(partialPath, 'utf-8');
 });
 
 ipcMain.handle('get-prompt-template-catalog', async () => {

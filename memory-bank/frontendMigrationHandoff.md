@@ -1,7 +1,7 @@
 # Frontend Migration Handoff: Preact + Zustand + Vite
 
-- **Date:** 2026-12-01
-- **Status:** Foundation + Proving Ground (**Model Catalog** store & **Quick Access**) complete; Main Window, Modals, and Snip Overlay remain to be migrated.
+- **Date:** 2026-12-02
+- **Status:** Foundation + Proving Ground (**Model Catalog** store & **Quick Access**) + **Phase 1 (All 4 Modals: Action Library, Add/Edit Action, Settings, Onboarding)** complete; Main Window Core (`index.html`, sidebar/header/chat/composer/model selector) and Snip Overlay remain to be migrated.
 - **Stack:** **Preact** (`jsxImportSource: "preact"`) + **Zustand** (`zustand/vanilla` stores + `useVanillaStore` Preact hook) + **Vite** multi-entry build outputting to `dist/renderer/`.
 
 ---
@@ -25,6 +25,12 @@
    - `src/renderer/template-selector.html`, `src/renderer/template-selector.tsx`, `src/renderer/components/QuickAccessApp.tsx`, `src/renderer/components/ParameterDropdown.tsx`.
    - Deleted obsolete `src/renderer/template-selector.js`.
    - Verified via `node node_modules/electron/cli.js scripts/verify-quick-access.js` against `dist/renderer/template-selector.html` (including grouped models, keyboard navigation, hover parameter dropdowns, pinning, search filtering, and overflow scrolling).
+5. **Phase 1 Complete — All 4 Modals Migrated to Preact + Zustand**
+   - `src/renderer/stores/action-modals-store.ts` (+ 3 Node unit tests in `action-modals-store.test.ts`): owns Action Library catalog/filter/install state and Add/Edit Action draft/validation/Chat-protection/hotkey-recording state.
+   - `src/renderer/stores/settings-store.ts` (+ 3 Node unit tests in `settings-store.test.ts`): shared by Settings and Onboarding; owns Shortcut, Startup, Theme, Provider Model Overrides, OpenRouter OAuth/manual key, ChatGPT Plan accounts, Cloud Sync, Project Support, History Cleanup, and Onboarding 4-step wizard + Guided Tour handoff.
+   - `src/renderer/components/CatalogModal.tsx`, `TemplateModal.tsx`, `SettingsModal.tsx`, `OnboardingModal.tsx`, and `ModalsRoot.tsx` (single Preact tree mounted into `#modalRoot` with a typed imperative bridge for `MainWindowController`).
+   - Deleted all superseded vanilla modal files (`src/renderer/modals/*.html`, `src/renderer/modules/modals/*.js`, `src/renderer/modules/hotkey.js`), removed `bindOnboardingListeners` from `main-window-event-binder.js`, and removed `getRendererPartial` / `get-renderer-partial` from `electron/main.js`, `electron/preload.js`, and `src/types/electron-api.d.ts`.
+   - Migrated all 5 Main Window verification scripts (`verify-chatgpt-auth-ui.js`, `verify-history-settings-ui.js`, `verify-project-support.js`, `verify-figma-styles.js`, `verify-theme-switcher.js`) to load Vite-bundled `dist/renderer/index.html`; all 6 verify scripts + 235/235 automated tests pass on Windows.
 
 ---
 
@@ -33,11 +39,7 @@
 | Surface | Files | Approx. Lines | Existing Verification Scripts |
 | --- | --- | --- | --- |
 | Main Window Model Selector | `src/renderer/modules/models.js` | 308 | `verify-figma-styles.js`, `verify-history-settings-ui.js` |
-| Settings Modal | `src/renderer/modals/settings-modal.html`, `src/renderer/modules/modals/settings-modal.js` | 1,602 | `verify-chatgpt-auth-ui.js`, `verify-history-settings-ui.js`, `verify-project-support.js` |
-| Add / Edit Action Modal | `src/renderer/modals/template-modal.html`, `src/renderer/modules/modals/template-modal.js` | 387 | `electron/__tests__/renderer-shortcuts.test.js` |
-| Action Library Modal | `src/renderer/modals/catalog-modal.html`, `src/renderer/modules/modals/catalog-modal.js` | 341 | — |
-| Onboarding Wizard | `src/renderer/modals/onboarding.html` + listeners in `main-window-event-binder.js` | ~250 | `verify-figma-styles.js`, `verify-project-support.js` |
-| Main Window Core | `src/renderer/index.html`, `app.js`, `dom.js`, `main-window-controller.js` (2,892), `main-window-event-binder.js` (1,071), `main-window-renderer.js` (689), `main-window-state.js` (640), `request-session-service.js` (437), `history-conversation-service.js` (280), `ui-tour-runner.js` (277), `ui-mode-controller.js` (241), `attachment-service.js` (208), `stream-session-service.js` (127) | ~6,890 | `verify-figma-styles.js`, `verify-theme-switcher.js`, `verify-history-settings-ui.js`, `verify-project-support.js` |
+| Main Window Core | `src/renderer/index.html`, `app.js`, `dom.js`, `main-window-controller.js` (~2,880), `main-window-event-binder.js` (~835), `main-window-renderer.js` (689), `main-window-state.js` (640), `request-session-service.js` (437), `history-conversation-service.js` (280), `ui-tour-runner.js` (277), `ui-mode-controller.js` (241), `attachment-service.js` (208), `stream-session-service.js` (127) | ~6,650 | `verify-figma-styles.js`, `verify-theme-switcher.js`, `verify-history-settings-ui.js`, `verify-project-support.js` |
 | Snip Overlay | `src/renderer/snip-overlay.html`, `src/renderer/snip-overlay.js` | 391 | — |
 
 ---
@@ -46,18 +48,8 @@
 
 Follow the **"replace, don't layer"** rule: delete superseded vanilla DOM modules and tests as each slice moves to Preact + Zustand. Keep all existing Figma-aligned CSS files (`styles.css`, `modals.css`, `parameter-dropdown.css`, `template-selector.css`, `fonts.css`, `theme-assets.css`) intact.
 
-### Phase 1 — Modals & Shared Model Catalog
-1. **Action Library Modal & Add/Edit Action Modal**:
-   - Build Preact components (`CatalogModal.tsx`, `TemplateModal.tsx`) backed by focused `zustand/vanilla` stores (template CRUD, shortcut recording, catalog install state) with direct Node unit tests.
-   - Mount them from `index.html` (or a shared modal root) and remove `catalog-modal.js`, `template-modal.js`, and their HTML partials.
-2. **Settings Modal**:
-   - Design a deep TypeScript **Settings Store** (`src/renderer/stores/settings-store.ts`, `zustand/vanilla` behind an injected IPC seam) owning Shortcut, Startup, Theme, Provider Model Overrides, OpenRouter OAuth/API key, ChatGPT Plan accounts, Cloud Sync status/actions, Support checkout, and History Cleanup preview/delete.
-   - Reuse `ModelCatalogStore` for provider model selection.
-   - Build `SettingsModal.tsx` (preserving continuous scroll, `ResizeObserver` scroll-spy, keyboard theme radio/checkbox support, and exact Figma tokens/DOM contracts).
-   - Switch `verify-chatgpt-auth-ui.js`, `verify-history-settings-ui.js`, and `verify-project-support.js` to load `dist/renderer/index.html` as needed, then delete `settings-modal.js` and `settings-modal.html`.
-3. **Onboarding Wizard**:
-   - Migrate `onboarding.html` + its binder listeners to `OnboardingModal.tsx`.
-   - Once all 4 modals are Preact components, remove `getRendererPartial` IPC and `src/renderer/modals/*.html`.
+### Phase 1 — Modals & Shared Model Catalog (Complete)
+- All 4 modals (`CatalogModal`, `TemplateModal`, `SettingsModal`, `OnboardingModal`) are Preact components mounted via `ModalsRoot.tsx`, backed by `action-modals-store.ts` and `settings-store.ts`. HTML partials and `getRendererPartial` IPC have been removed.
 
 ### Phase 2 — Main Window Deep Stores & Preact Workspace
 1. **Build Deep `zustand/vanilla` Stores** (unit-tested in Node via `npm test`):

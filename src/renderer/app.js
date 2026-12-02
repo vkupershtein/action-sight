@@ -7,6 +7,7 @@ import { showNotification } from './modules/notifications.js';
  */
 async function startMainWindowRuntime() {
   const controller = new MainWindowController();
+  window.__mainWindowController = controller;
   await controller.init();
 }
 

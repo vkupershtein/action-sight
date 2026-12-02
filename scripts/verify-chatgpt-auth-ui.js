@@ -1,17 +1,15 @@
 const { app, BrowserWindow } = require('electron');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const path = require('node:path');
 
-/** Load the actual Settings modal and handlers with isolated, credential-free IPC. */
+/** Load the bundled Settings modal and handlers with isolated, credential-free IPC. */
 async function initialize(window) {
   window.webContents.session.webRequest.onBeforeRequest((details, callback) => {
-    callback({ cancel: details.url.endsWith('/app.js') || /^https?:/.test(details.url) });
+    const isInitialEntry = details.url.includes('/assets/index-') && details.url.endsWith('.js');
+    callback({ cancel: isInitialEntry || /^https?:/.test(details.url) });
   });
-  await window.loadFile(path.join(__dirname, '../src/renderer/index.html'));
-  const markup = fs.readFileSync(path.join(__dirname, '../src/renderer/modals/settings-modal.html'), 'utf8');
+  await window.loadFile(path.join(__dirname, '../dist/renderer/index.html'));
   await window.webContents.executeJavaScript(`(async () => {
-    document.getElementById('modalRoot').insertAdjacentHTML('beforeend', ${JSON.stringify(markup)});
     window.authStatus = { connected: false, accounts: [], authInProgress: false };
     window.authListeners = [];
     window.authCalls = [];
@@ -21,6 +19,16 @@ async function initialize(window) {
       window.authListeners.forEach((callback) => callback(status));
     };
     window.electronAPI = {
+      platform: 'win32',
+      getTemplates: async () => [],
+      getDefaultTemplateId: async () => '',
+      getConversationsCount: async () => 0,
+      getConversationsMetadata: async () => [],
+      getLlmSettings: async () => ({ selectedModel: 'openrouter/free' }),
+      getAppVersion: async () => '1.3.2',
+      checkOnboarding: async () => ({ onboardingShown: true }),
+      getPromptTemplateCatalog: async () => ({ templates: [], categories: [] }),
+      getSupportCheckoutUrl: async () => 'https://polar.sh/checkout/fixture',
       getHotkey: async () => 'Control+Space',
       getLaunchAtLogin: async () => ({ enabled: false }),
       getAppTheme: async () => 'light',
@@ -30,6 +38,7 @@ async function initialize(window) {
       getProviderModelOverrides: async () => ({}),
       getProviderModelCatalog: async () => ({ modelCatalog: { providers: {}, free: [] } }),
       getChatGptStatus: async () => window.authStatus,
+      getChatGptModels: async () => [],
       onChatGptStatusChanged: (callback) => window.authListeners.push(callback),
       startChatGptAuth: async (options) => {
         window.authCalls.push(options);
@@ -48,9 +57,14 @@ async function initialize(window) {
         return { success: true, status };
       }
     };
-    const settings = await import('./modules/modals/settings-modal.js');
-    settings.setupSettingsModalListeners();
-    await settings.openSettingsModal({ section: 'chatgpt' });
+    const entryScript = document.querySelector('script[type="module"]')?.getAttribute('src');
+    if (!entryScript) throw new Error('Missing bundled module entry script');
+    await import(entryScript + '?verification');
+    for (let i = 0; i < 40 && !window.__actionSightModals; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    await window.__actionSightModals.openSettingsModal({ section: 'chatgpt' });
+    await new Promise((resolve) => setTimeout(resolve, 20));
   })()`);
 }
 
@@ -65,19 +79,21 @@ async function verify() {
       for (const width of [700, 1200]) {
         window.setSize(width, 900);
         const result = await window.webContents.executeJavaScript(`(async () => {
+          const tick = () => new Promise((resolve) => setTimeout(resolve, 10));
           document.documentElement.dataset.theme = ${JSON.stringify(theme)};
           window.emitAuthStatus({ connected: false, accounts: [], authInProgress: false });
+          await tick();
           const connect = document.getElementById('connectChatGptBtn');
           const cancel = document.getElementById('cancelChatGptAuthBtn');
           connect.click();
-          await Promise.resolve();
+          await tick();
           const pending = connect.disabled && cancel.style.display !== 'none';
           cancel.click();
-          await new Promise((resolve) => setTimeout(resolve, 10));
+          await tick();
           const cancelled = !connect.disabled && cancel.style.display === 'none';
           window.authFails = true;
           connect.click();
-          await new Promise((resolve) => setTimeout(resolve, 10));
+          await tick();
           const failureVisible = document.getElementById('notification-banner')?.textContent.includes('Test sign-in failure');
           window.authFails = false;
           const status = {
@@ -85,28 +101,33 @@ async function verify() {
             accounts: [{ id: 'account-one', label: 'tester@example.com (Account 1)' }, { id: 'account-two', label: 'tester@example.com (Account 2)' }]
           };
           window.emitAuthStatus(status);
+          await tick();
           const accountVisible = document.getElementById('chatGptAccountEmail').textContent === 'Account: t*****@example.com';
           const select = document.getElementById('chatGptAccountSelect');
           const accountOptionMasked = select.options[0]?.textContent === 't*****@example.com (Account 1)';
           select.value = 'account-two';
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+          await tick();
           document.getElementById('reconnectChatGptBtn').click();
-          await Promise.resolve();
+          await tick();
           const selectedAccount = window.authCalls.at(-1).accountId;
           window.emitAuthStatus(status);
           window.finishAuth({ success: true, status });
-          await Promise.resolve();
+          await tick();
           document.getElementById('addChatGptAccountBtn').click();
-          await Promise.resolve();
+          await tick();
           const addingAccount = window.authCalls.at(-1).newAccount;
           window.emitAuthStatus({ ...status, hasPlanUse: false });
           window.finishAuth({ success: true, status: { ...status, hasPlanUse: false } });
-          await new Promise((resolve) => setTimeout(resolve, 10));
+          await tick();
           const permissionVisible = document.getElementById('chatGptStatusText').textContent.includes('reconnect to enable');
           window.emitAuthStatus({ ...status, disconnecting: true });
+          await tick();
           const signingOut = document.getElementById('reconnectChatGptBtn').disabled && cancel.style.display === 'none';
           window.emitAuthStatus(status);
+          await tick();
           document.getElementById('disconnectChatGptBtn').click();
-          await new Promise((resolve) => setTimeout(resolve, 10));
+          await tick();
           const revocationVisible = document.getElementById('notification-banner')?.textContent.includes('Remote revocation was not confirmed');
           return { pending, cancelled, failureVisible, accountVisible, accountOptionMasked, selectedAccount, addingAccount, permissionVisible, signingOut, revocationVisible };
         })()`);

@@ -1,23 +1,32 @@
 const { app, BrowserWindow } = require('electron');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const path = require('node:path');
 
-/** Load production markup with isolated IPC and actual support event handlers. */
+/** Load bundled production markup with isolated IPC and actual support event handlers. */
 async function initialize(window) {
   window.webContents.session.webRequest.onBeforeRequest((details, callback) => {
-    callback({ cancel: details.url.endsWith('/app.js') || /^https?:/.test(details.url) });
+    const isInitialEntry = details.url.includes('/assets/index-') && details.url.endsWith('.js');
+    callback({ cancel: isInitialEntry || /^https?:/.test(details.url) });
   });
-  await window.loadFile(path.join(__dirname, '../src/renderer/index.html'));
-  const partials = ['settings-modal', 'onboarding'].map((name) =>
-    fs.readFileSync(path.join(__dirname, '../src/renderer/modals', `${name}.html`), 'utf8')
-  ).join('\n');
+  await window.loadFile(path.join(__dirname, '../dist/renderer/index.html'));
   await window.webContents.executeJavaScript(`(async () => {
-    document.getElementById('modalRoot').insertAdjacentHTML('beforeend', ${JSON.stringify(partials)});
     window.supportCalls = 0;
     window.supportFails = false;
     window.finished = 0;
+    window.copiedMessages = [];
+    window.editedMessages = [];
     window.electronAPI = {
+      platform: 'win32',
+      getTemplates: async () => [{ id: 1, name: 'Chat', prompt: '{{input}}' }],
+      getDefaultTemplateId: async () => '',
+      getConversationsCount: async () => 0,
+      getConversationsMetadata: async () => [],
+      getLlmSettings: async () => ({ selectedModel: 'openrouter/free' }),
+      getAppVersion: async () => '1.3.2',
+      checkOnboarding: async () => ({ onboardingShown: true }),
+      getPromptTemplateCatalog: async () => ({ templates: [], categories: [] }),
+      getChatGptStatus: async () => ({ connected: false, accounts: [] }),
+      getChatGptModels: async () => [],
       getSupportCheckoutUrl: async () => 'https://polar.sh/checkout/project-support',
       openProjectSupport: async () => {
         window.supportCalls += 1;
@@ -35,23 +44,16 @@ async function initialize(window) {
       setOnboardingSeen: async () => {},
       onShowOnboarding: (callback) => { window.showOnboarding = callback; }
     };
-    const settings = await import('./modules/modals/settings-modal.js');
-    const { MainWindowEventBinder } = await import('./modules/main-window/main-window-event-binder.js');
-    const { MainWindowRenderer } = await import('./modules/main-window/main-window-renderer.js');
-    const { showNotification } = await import('./modules/notifications.js');
-    settings.setupSettingsModalListeners();
-    const binder = new MainWindowEventBinder({ windowRef: window, documentRef: document, electronAPI: window.electronAPI });
-    binder.bindNavigationListeners({ openSettingsModal: settings.openSettingsModal, showNotification });
-    binder.bindOnboardingListeners({ showNotification, formatHotkeyForDisplay: (value) => value });
-    window.copiedMessages = [];
-    window.editedMessages = [];
-    binder.bindChatActionListeners({
-      showNotification,
-      copyMessage: (id) => window.copiedMessages.push(id),
-      toggleMessageEdit: (id) => window.editedMessages.push(id)
-    });
-    const renderer = new MainWindowRenderer({ documentRef: document });
-    window.renderSupportMessages = () => renderer.renderChatView({
+    const entryScript = document.querySelector('script[type="module"]')?.getAttribute('src');
+    if (!entryScript) throw new Error('Missing bundled module entry script');
+    await import(entryScript + '?verification');
+    for (let i = 0; i < 40 && (!window.__mainWindowController || !window.__actionSightModals); i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    const controller = window.__mainWindowController;
+    controller.copyMessage = (id) => window.copiedMessages.push(id);
+    controller.toggleMessageEdit = (id) => window.editedMessages.push(id);
+    window.renderSupportMessages = () => controller.mainWindowRenderer.renderChatView({
       hasMessages: true,
       messages: [
         { id: 'user', role: 'user', content: 'A user message' },
@@ -60,7 +62,7 @@ async function initialize(window) {
         { id: 'answer-two', role: 'assistant', content: 'The second assistant response.' }
       ]
     });
-    window.openSupportSettings = () => settings.openSettingsModal({ section: 'support' });
+    window.openSupportSettings = () => window.__actionSightModals.openSettingsModal({ section: 'support' });
   })()`);
 }
 
@@ -135,14 +137,19 @@ async function verify() {
       for (const width of [700, 1200]) {
         window.setSize(width, 850);
         const result = await window.webContents.executeJavaScript(`(async () => {
+          const tick = () => new Promise((resolve) => setTimeout(resolve, 20));
           document.documentElement.dataset.theme = ${JSON.stringify(theme)};
           const initialCalls = window.supportCalls;
           document.getElementById('supportProjectPill').click();
           await window.openSupportSettings();
+          await tick();
           document.getElementById('supportProjectBtn').click();
           document.getElementById('closeSettingsModal').click();
+          await tick();
           await window.showOnboarding({ hotkey: 'Control+Space' });
+          await tick();
           document.querySelectorAll('.step-nav-item')[3].click();
+          await tick();
           const overlay = document.getElementById('onboardingOverlay');
           document.getElementById('onboardingSupportProjectBtn').click();
           await new Promise((resolve) => setTimeout(resolve, 30));
@@ -163,7 +170,7 @@ async function verify() {
             finishedBefore: window.finished
           };
           finish.click();
-          await Promise.resolve();
+          await tick();
           result.finishedAfter = window.finished;
           result.closed = !overlay.classList.contains('active');
           return result;

@@ -1,6 +1,5 @@
 const { app, BrowserWindow } = require('electron');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const path = require('node:path');
 
 /** Let Chromium process layout and input in the hidden window. */
@@ -8,15 +7,14 @@ async function settle(window) {
   await window.webContents.executeJavaScript('new Promise((resolve) => setTimeout(resolve, 100))');
 }
 
-/** Load production markup and controllers with isolated history and model fixtures. */
+/** Load bundled production markup and controllers with isolated history and model fixtures. */
 async function initialize(window) {
   window.webContents.session.webRequest.onBeforeRequest((details, callback) => {
-    callback({ cancel: details.url.endsWith('/app.js') || /^https?:/.test(details.url) });
+    const isInitialEntry = details.url.includes('/assets/index-') && details.url.endsWith('.js');
+    callback({ cancel: isInitialEntry || /^https?:/.test(details.url) });
   });
-  await window.loadFile(path.join(__dirname, '../src/renderer/index.html'));
-  const markup = fs.readFileSync(path.join(__dirname, '../src/renderer/modals/settings-modal.html'), 'utf8');
+  await window.loadFile(path.join(__dirname, '../dist/renderer/index.html'));
   await window.webContents.executeJavaScript(`(async () => {
-    document.getElementById('modalRoot').insertAdjacentHTML('beforeend', ${JSON.stringify(markup)});
     window.uiErrors = [];
     window.addEventListener('error', (event) => window.uiErrors.push(event.message));
     window.historyRows = [
@@ -25,6 +23,14 @@ async function initialize(window) {
     ];
     window.savedOverrides = {};
     window.electronAPI = {
+      platform: 'win32',
+      getTemplates: async () => [{ id: 1, name: 'Chat', prompt: '{{input}}' }],
+      getDefaultTemplateId: async () => '',
+      getLlmSettings: async () => ({ selectedModel: 'openrouter/free' }),
+      getAppVersion: async () => '1.3.2',
+      checkOnboarding: async () => ({ onboardingShown: true }),
+      getPromptTemplateCatalog: async () => ({ templates: [], categories: [] }),
+      getSupportCheckoutUrl: async () => 'https://polar.sh/checkout/fixture',
       getConversationsCount: async () => window.historyRows.length,
       getConversationsMetadata: async () => window.historyRows,
       searchInteractions: async () => ({ interactions: [{
@@ -38,6 +44,7 @@ async function initialize(window) {
       getOpenRouterKeyStatus: async () => ({ hasKey: false }),
       getSyncStatus: async () => ({ connected: false }),
       getChatGptStatus: async () => ({ connected: false, accounts: [] }),
+      getChatGptModels: async () => [],
       getProviderModelOverrides: async () => window.savedOverrides,
       getProviderModelCatalog: async () => ({ source: 'api', modelCatalog: { providers: {
         openai: Array.from({ length: 24 }, (_, index) => ({ id: 'openai/test-' + index, created: 1700000000 }))
@@ -47,13 +54,17 @@ async function initialize(window) {
         return { success: true, overrides: { ...window.savedOverrides } };
       }
     };
-    const { MainWindowController } = await import('./modules/main-window/main-window-controller.js');
-    window.controller = new MainWindowController();
-    window.controller.setupNavigationListeners();
-    window.settings = await import('./modules/modals/settings-modal.js');
-    window.settings.setupSettingsModalListeners();
+    const entryScript = document.querySelector('script[type="module"]')?.getAttribute('src');
+    if (!entryScript) throw new Error('Missing bundled module entry script');
+    await import(entryScript + '?verification');
+    for (let i = 0; i < 40 && (!window.__mainWindowController || !window.__actionSightModals); i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    window.controller = window.__mainWindowController;
+    window.settings = window.__actionSightModals;
     await window.controller.refreshHistoryList('');
   })()`);
+  await settle(window);
 }
 
 /** Exercise typing, the close button and Escape through actual navigation listeners. */
@@ -123,6 +134,7 @@ async function verifyHistoryRequests(window) {
 async function verifyModels(window) {
   await window.webContents.executeJavaScript(`(async () => {
     await window.settings.openSettingsModal({ section: 'provider-models' });
+    await new Promise((resolve) => setTimeout(resolve, 20));
     document.querySelector('[data-provider-picker="openai"]').scrollIntoView({ block: 'center' });
   })()`);
   await settle(window);
@@ -151,7 +163,7 @@ async function verifyModels(window) {
     await settle(window);
   }
   const selected = await window.webContents.executeJavaScript('window.savedOverrides.openai');
-  await window.webContents.executeJavaScript('document.getElementById("settingsModal").classList.remove("active")');
+  await window.webContents.executeJavaScript('window.settings.closeSettingsModal()');
   return { before, after, selected };
 }
 
@@ -159,6 +171,7 @@ async function verifyModels(window) {
 async function verifyCleanupLayout(window) {
   return window.webContents.executeJavaScript(`(async () => {
     await window.settings.openSettingsModal({ section: 'history-cleanup' });
+    await new Promise((resolve) => setTimeout(resolve, 20));
     const preset = document.getElementById('settingsHistoryBulkPreset');
     const preview = document.getElementById('settingsHistoryBulkPreviewBtn');
     const from = document.getElementById('settingsHistoryBulkFromDate');
@@ -167,6 +180,7 @@ async function verifyCleanupLayout(window) {
     for (const value of ['30d', 'custom', '7d']) {
       preset.value = value;
       preset.dispatchEvent(new Event('change', { bubbles: true }));
+      await new Promise((resolve) => setTimeout(resolve, 10));
       const section = preset.closest('.settings-section');
       section.scrollIntoView({ block: 'end' });
       const rects = [preset, preview, from, to].map((element) => {
@@ -175,7 +189,7 @@ async function verifyCleanupLayout(window) {
       });
       results.push({ value, rects, right: section.getBoundingClientRect().right });
     }
-    document.getElementById('settingsModal').classList.remove('active');
+    await window.settings.closeSettingsModal();
     return results;
   })()`);
 }
