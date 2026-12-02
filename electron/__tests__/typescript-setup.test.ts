@@ -33,14 +33,15 @@ function extractPreloadApiKeys(source: string): string[] {
  * @returns Sorted list of declared property names.
  */
 function extractDeclaredApiKeys(source: string): string[] {
+  const normalizedSource = source.replace(/\r\n/g, '\n');
   const startMarker = 'export interface ElectronAPI {';
-  const startIndex = source.indexOf(startMarker);
+  const startIndex = normalizedSource.indexOf(startMarker);
   assert.notEqual(startIndex, -1, 'Could not locate ElectronAPI interface in electron-api.d.ts');
 
-  const endIndex = source.indexOf('\n}\n', startIndex);
+  const endIndex = normalizedSource.indexOf('\n}\n', startIndex);
   assert.notEqual(endIndex, -1, 'Could not locate closing brace of ElectronAPI interface');
 
-  const body = source.slice(startIndex + startMarker.length, endIndex);
+  const body = normalizedSource.slice(startIndex + startMarker.length, endIndex);
   const keys = new Set<string>();
   const keyPattern = /^ {2}([a-zA-Z0-9_]+)\s*(?:\(|:)/gm;
   let match: RegExpExecArray | null = keyPattern.exec(body);

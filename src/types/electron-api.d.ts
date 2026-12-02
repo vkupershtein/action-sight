@@ -104,7 +104,6 @@ export interface ElectronAPI {
   logToMain(level: string, message: string, meta?: unknown): void;
 
   getTemplates(): Promise<ActionTemplate[]>;
-  getRendererPartial(name: string): Promise<string>;
   addTemplate(template: ActionTemplateInput): Promise<unknown>;
   updateTemplate(id: number, template: Partial<ActionTemplateInput>): Promise<unknown>;
   deleteTemplate(id: number): Promise<unknown>;

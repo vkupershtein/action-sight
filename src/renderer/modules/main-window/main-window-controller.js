@@ -8,9 +8,7 @@ import {
   setTemplateParams
 } from '../state.js';
 import { showNotification, hideNotification } from '../notifications.js';
-import { setupTemplateModalListeners } from '../modals/template-modal.js';
-import { setupSettingsModalListeners, openSettingsModal } from '../modals/settings-modal.js';
-import { initCatalogModal } from '../modals/catalog-modal.js';
+import { mountModalsRoot } from '../../components/ModalsRoot.tsx';
 import {
   containsInputPlaceholder,
   formatHotkeyForDisplay,
@@ -50,7 +48,6 @@ import {
   getDefaultOrChatToolId
 } from './pure-utils.js';
 
-const MODAL_PARTIAL_NAMES = ['onboarding', 'settings-modal', 'template-modal', 'catalog-modal'];
 const SESSION_KEYS = {
   sidebarCollapsed: 'main.sidebarCollapsed',
   contextCollapsed: 'main.contextCollapsed',
@@ -207,17 +204,26 @@ export class MainWindowController {
   }
 
   /**
-   * Load and inject modal partial HTML blocks.
+   * Mount the Preact modals tree into #modalRoot and store its imperative bridge.
+   * @returns {void}
+   */
+  mountModals() {
+    const modalRoot = document.getElementById('modalRoot');
+    if (!modalRoot) return;
+    this.modalsBridge = mountModalsRoot(modalRoot, {
+      onStartGuidedTour: (onComplete) => {
+        this.eventBinder.runGuidedUITour({ onComplete });
+      }
+    });
+  }
+
+  /**
+   * Open the Settings modal, optionally focusing a specific section.
+   * @param {{ section?: string }} [options] - Optional section target.
    * @returns {Promise<void>}
    */
-  async loadModalPartials() {
-    const modalRoot = document.getElementById('modalRoot');
-    if (!modalRoot || !window.electronAPI?.getRendererPartial) return;
-
-    const fragments = await Promise.all(
-      MODAL_PARTIAL_NAMES.map((name) => window.electronAPI.getRendererPartial(name))
-    );
-    modalRoot.innerHTML = fragments.join('\n');
+  async openSettingsModal(options = {}) {
+    await this.modalsBridge?.openSettingsModal(options);
   }
 
   /**
@@ -2528,7 +2534,7 @@ export class MainWindowController {
       setSidebarCollapsed: (collapsed) => this.uiModeController.setSidebarCollapsed(collapsed),
       setSidebarTab: (tab) => this.uiModeController.setSidebarTab(tab),
       refreshHistoryList: (query) => this.refreshHistoryList(query),
-      openSettingsModal,
+      openSettingsModal: (options) => this.openSettingsModal(options),
       toggleHeaderTheme: () => this.toggleHeaderTheme(),
       toggleReviewLayoutMode: () => this.toggleReviewLayoutMode(),
       toggleContextPanel: (manual) => this.uiModeController.toggleContextPanel(manual),
@@ -2600,19 +2606,6 @@ export class MainWindowController {
   }
 
   /**
-   * Setup onboarding listeners.
-   * @returns {void}
-   */
-  setupOnboardingListeners() {
-    this.eventBinder.bindOnboardingListeners({
-      formatHotkeyForDisplay,
-      openSettingsModal,
-      showNotification,
-      refreshConnectStatus: () => this.refreshConnectStatus()
-    });
-  }
-
-  /**
    * Setup external events from main process and shared modules.
    * @returns {void}
    */
@@ -2669,15 +2662,11 @@ export class MainWindowController {
     await loadAndApplyTheme();
     subscribeToThemeChanges();
     await this.initCustomTitlebar();
-    await this.loadModalPartials();
+    this.mountModals();
 
-    setupTemplateModalListeners();
-    setupSettingsModalListeners();
-    initCatalogModal();
     this.setupNavigationListeners();
     this.setupComposerListeners();
     this.setupChatActionListeners();
-    this.setupOnboardingListeners();
 
     try {
       const onboardingResult = await window.electronAPI.checkOnboarding();
