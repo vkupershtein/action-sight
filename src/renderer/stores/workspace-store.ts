@@ -766,10 +766,13 @@ export function createWorkspaceStore(api: WorkspaceApi): WorkspaceStore {
     },
 
     exitReviewUiLayout(): void {
-      const restoreCollapsed = get().preReviewSidebarCollapsed;
+      const current = get();
+      if (current.uiMode === 'main') {
+        return;
+      }
       set({
         uiMode: 'main',
-        sidebarCollapsed: restoreCollapsed
+        sidebarCollapsed: current.preReviewSidebarCollapsed
       });
     },
 

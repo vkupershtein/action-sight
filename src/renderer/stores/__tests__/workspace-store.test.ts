@@ -226,4 +226,25 @@ describe('WorkspaceStore', () => {
     assert.equal(store.getState().syncStatus.error, true);
     assert.equal(store.getState().syncStatus.label, 'Sync Error');
   });
+
+  it('preserves sidebarCollapsed when exitReviewUiLayout is called while already in main mode', () => {
+    const fake = createFakeWorkspaceApi();
+    const store = createWorkspaceStore(fake.api);
+
+    store.getState().setSidebarCollapsed(true);
+    store.getState().exitReviewUiLayout();
+    assert.equal(store.getState().sidebarCollapsed, true);
+
+    store.getState().enterReviewUiLayout('review-compact');
+    assert.equal(store.getState().uiMode, 'review-compact');
+    assert.equal(store.getState().sidebarCollapsed, true);
+
+    store.getState().exitReviewUiLayout();
+    assert.equal(store.getState().uiMode, 'main');
+    assert.equal(store.getState().sidebarCollapsed, true);
+
+    store.getState().setSidebarCollapsed(false);
+    store.getState().exitReviewUiLayout();
+    assert.equal(store.getState().sidebarCollapsed, false);
+  });
 });
