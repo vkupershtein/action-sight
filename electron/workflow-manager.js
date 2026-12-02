@@ -164,6 +164,17 @@ class WorkflowManager {
       : incomingOptions;
     this.pendingHotkeyInvocationOptions = this.buildInvocationOptions();
 
+    const previousTemplateId = Number(this.currentTemplate?.id);
+    const nextTemplateId = Number(resolvedTemplate?.id);
+    const isSameSavedTemplate = execution.executionMode !== 'inline'
+      && Number.isFinite(previousTemplateId) && previousTemplateId > 0
+      && Number.isFinite(nextTemplateId) && nextTemplateId > 0
+      && previousTemplateId === nextTemplateId;
+    if (!isSameSavedTemplate) {
+      this.currentConversationId = null;
+      this.currentTurnIndex = 0;
+    }
+
     this.currentTemplate = resolvedTemplate;
     this.currentExecutionMode = execution.executionMode;
     this.currentInlineInstruction = execution.inlineInstruction;
@@ -398,6 +409,7 @@ class WorkflowManager {
     this.mainWindow.webContents.send('process-template-background', {
       template,
       capturedText,
+      allowReplace: this.currentAllowReplace,
       initialAttachments: Array.isArray(options?.initialAttachments) ? options.initialAttachments : [],
       executionMode: this.currentExecutionMode,
       inlineTemplate: this.buildInlineTemplatePayload(),
