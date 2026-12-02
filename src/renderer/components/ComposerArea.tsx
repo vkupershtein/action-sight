@@ -73,9 +73,14 @@ export function ComposerArea({
   const selectedModelId = useVanillaStore(modelCatalogStore, (s) => s.selectedModelId);
   const groupedOptions = useVanillaStore(modelCatalogStore, (s) => s.groupedOptions);
 
+  const activeMessageEditId = useVanillaStore(chatSessionStore, (s) => s.activeMessageEditId);
+  const activeMessageEditDraft = useVanillaStore(chatSessionStore, (s) => s.activeMessageEditDraft);
+
   void templateParamsVersion;
   void detailMessages;
   void pendingAssistantText;
+  void activeMessageEditId;
+  void activeMessageEditDraft;
 
   const [isReasoningOpen, setIsReasoningOpen] = useState(false);
   const [isReasoningModelOpen, setIsReasoningModelOpen] = useState(false);

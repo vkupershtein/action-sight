@@ -244,25 +244,21 @@ export function getTemplateParams(templateId: number | string | null | undefined
   if (!key) {
     return {};
   }
-  const cached = templateParamsCache.get(key);
-  if (cached) {
-    return { ...cached };
-  }
   try {
     if (typeof localStorage !== 'undefined') {
       const raw = localStorage.getItem(`templateParams_${key}`);
-      if (raw) {
-        const parsed = JSON.parse(raw) as Record<string, string>;
-        if (parsed && typeof parsed === 'object') {
-          templateParamsCache.set(key, parsed);
-          return { ...parsed };
-        }
+      if (!raw) {
+        return {};
       }
+      const parsed = JSON.parse(raw) as Record<string, string>;
+      return parsed && typeof parsed === 'object' ? { ...parsed } : {};
     }
   } catch {
-    return {};
+    const cached = templateParamsCache.get(key);
+    return cached ? { ...cached } : {};
   }
-  return {};
+  const cached = templateParamsCache.get(key);
+  return cached ? { ...cached } : {};
 }
 
 /**
@@ -280,14 +276,16 @@ export function setTemplateParams(
     return;
   }
   const copy = { ...params };
-  templateParamsCache.set(key, copy);
   try {
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem(`templateParams_${key}`, JSON.stringify(copy));
+      return;
     }
   } catch {
+    templateParamsCache.set(key, copy);
     return;
   }
+  templateParamsCache.set(key, copy);
 }
 
 /**

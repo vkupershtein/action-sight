@@ -150,9 +150,15 @@ export interface SettingsApi {
   now?: () => number;
 }
 
+export interface SettingsScrollRequest {
+  section: string;
+  nonce: number;
+}
+
 export interface SettingsStoreState {
   settingsOpen: boolean;
   activeSection: string;
+  scrollSectionRequest: SettingsScrollRequest | null;
   savedHotkey: string;
   recordedHotkey: string | null;
   isRecordingHotkey: boolean;
@@ -187,6 +193,7 @@ export interface SettingsStoreState {
   openSettings: (options?: { section?: string }) => Promise<void>;
   closeSettings: () => Promise<void>;
   setActiveSection: (section: string) => void;
+  clearScrollSectionRequest: () => void;
   loadSettingsData: () => Promise<void>;
   toggleHotkeyRecording: () => Promise<void>;
   handleRecordedHotkey: (parsed: SettingsParsedAccelerator) => Promise<boolean>;
@@ -523,6 +530,7 @@ export function buildHistoryCleanupRange(
  */
 export function createSettingsStore(api: SettingsApi): SettingsStore {
   let subscriptionsInitialized = false;
+  let scrollRequestNonce = 0;
   const formatHotkey = (hotkey: string): string => (
     api.formatHotkeyForDisplay ? api.formatHotkeyForDisplay(hotkey) : hotkey
   );
@@ -530,6 +538,7 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
   return createStore<SettingsStoreState>((set, get) => ({
     settingsOpen: false,
     activeSection: 'hotkey',
+    scrollSectionRequest: null,
     savedHotkey: 'Control+Space',
     recordedHotkey: null,
     isRecordingHotkey: false,
@@ -654,9 +663,11 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
       }
 
       const initialSection = normalizeSettingsSectionKey(options?.section) || 'hotkey';
+      const openNonce = ++scrollRequestNonce;
       set({
         settingsOpen: true,
         activeSection: initialSection,
+        scrollSectionRequest: { section: initialSection, nonce: openNonce },
         savedHotkey: currentHotkey,
         recordedHotkey: currentHotkey,
         isRecordingHotkey: false,
@@ -668,12 +679,19 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
       });
 
       await get().loadSettingsData();
+      if (get().settingsOpen && get().scrollSectionRequest?.nonce === openNonce) {
+        set({
+          activeSection: initialSection,
+          scrollSectionRequest: { section: initialSection, nonce: ++scrollRequestNonce }
+        });
+      }
     },
 
     async closeSettings() {
       const wasRecording = get().isRecordingHotkey;
       set({
         settingsOpen: false,
+        scrollSectionRequest: null,
         isRecordingHotkey: false,
         recordingPreviewHotkey: null,
         recordedHotkey: null,
@@ -693,6 +711,12 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
       const normalized = normalizeSettingsSectionKey(section);
       if (!normalized) return;
       set({ activeSection: normalized });
+    },
+
+    clearScrollSectionRequest() {
+      if (get().scrollSectionRequest !== null) {
+        set({ scrollSectionRequest: null });
+      }
     },
 
     async loadSettingsData() {

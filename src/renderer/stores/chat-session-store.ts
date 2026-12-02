@@ -110,6 +110,7 @@ export interface ChatSessionState {
   chatWebFetchEnabled: boolean;
   chatReasoningEffort: ReasoningEffort;
   activeMessageEditId: string;
+  activeMessageEditDraft: string;
   detailInitialInputSeed: string | null;
   detailInitialAttachmentsSeed: AttachmentEntry[] | null;
   composerText: string;
@@ -186,6 +187,8 @@ export interface ChatSessionState {
   captureScreenshot: () => Promise<void>;
 
   toggleMessageEdit: (messageId: string, nextContent?: string) => void;
+  setActiveMessageEditDraft: (draft: string) => void;
+  commitActiveMessageEdit: () => void;
   commitMessageEdit: (messageId: string, nextContent: string) => void;
   copyMessage: (messageId: string) => Promise<void>;
   replaceReviewText: () => Promise<void>;
@@ -423,6 +426,7 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
     chatWebFetchEnabled: false,
     chatReasoningEffort: 'none',
     activeMessageEditId: '',
+    activeMessageEditDraft: '',
     detailInitialInputSeed: '',
     detailInitialAttachmentsSeed: [],
     composerText: '',
@@ -478,6 +482,7 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
         chatWebFetchEnabled: webEnabled,
         chatReasoningEffort: normalizeReasoningEffort(tool.reasoning_effort),
         activeMessageEditId: '',
+        activeMessageEditDraft: '',
         detailInitialInputSeed: '',
         detailInitialAttachmentsSeed: [],
         pendingRequestMessages: [],
@@ -570,6 +575,7 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
           chatWebFetchEnabled: webEnabled,
           chatReasoningEffort: normalizeReasoningEffort(resolvedTool.reasoning_effort),
           activeMessageEditId: '',
+        activeMessageEditDraft: '',
           detailInitialInputSeed: inputSeed,
           detailInitialAttachmentsSeed: null,
           pendingRequestMessages: [],
@@ -686,7 +692,8 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
         pendingStatusText: '',
         isMainStreaming: streamTarget === 'main',
         isReviewStreaming: streamTarget === 'review',
-        activeMessageEditId: ''
+        activeMessageEditId: '',
+        activeMessageEditDraft: ''
       });
 
       api.onAutoCollapseContext?.();
@@ -781,7 +788,8 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
         pendingStatusText: '',
         isMainStreaming: streamTarget === 'main',
         isReviewStreaming: streamTarget === 'review',
-        activeMessageEditId: ''
+        activeMessageEditId: '',
+        activeMessageEditDraft: ''
       });
 
       try {
@@ -1079,6 +1087,7 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
           payload.reasoningEffort ?? activeTemplate?.reasoning_effort
         ),
         activeMessageEditId: '',
+        activeMessageEditDraft: '',
         detailInitialInputSeed: shouldReuse
           ? state.detailInitialInputSeed
           : (typeof payload.capturedText === 'string' ? payload.capturedText : ''),
@@ -1123,6 +1132,7 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
           detailInitialAttachmentsSeed: null,
           isInitialActionTurnPending: false,
           activeMessageEditId: '',
+        activeMessageEditDraft: '',
           pendingRequestMessages: [],
           pendingAssistantText: '',
           pendingStatusText: '',
@@ -1287,32 +1297,58 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
     toggleMessageEdit(messageId: string, nextContent?: string): void {
       const state = get();
       if (state.activeMessageEditId === messageId) {
-        if (typeof nextContent === 'string') {
-          get().commitMessageEdit(messageId, nextContent);
-        } else {
-          set({ activeMessageEditId: '' });
-        }
+        const contentToCommit = typeof nextContent === 'string'
+          ? nextContent
+          : state.activeMessageEditDraft;
+        get().commitMessageEdit(messageId, contentToCommit);
         return;
       }
-      set({ activeMessageEditId: messageId });
+      if (state.activeMessageEditId) {
+        get().commitActiveMessageEdit();
+      }
+      const target = get().getDisplayMessages().find((msg) => msg.id === messageId);
+      set({
+        activeMessageEditId: messageId,
+        activeMessageEditDraft: target?.content ?? ''
+      });
+    },
+
+    setActiveMessageEditDraft(draft: string): void {
+      set({ activeMessageEditDraft: draft });
+    },
+
+    commitActiveMessageEdit(): void {
+      const state = get();
+      if (!state.activeMessageEditId) {
+        return;
+      }
+      get().commitMessageEdit(state.activeMessageEditId, state.activeMessageEditDraft);
     },
 
     commitMessageEdit(messageId: string, nextContent: string): void {
-      set((state) => ({
-        detailMessages: state.detailMessages.map((msg) =>
-          msg.id === messageId ? { ...msg, content: nextContent } : msg
-        ),
-        activeMessageEditId: state.activeMessageEditId === messageId ? '' : state.activeMessageEditId
-      }));
+      set((state) => {
+        const isClosingActive = state.activeMessageEditId === messageId;
+        return {
+          detailMessages: state.detailMessages.map((msg) =>
+            msg.id === messageId ? { ...msg, content: nextContent } : msg
+          ),
+          activeMessageEditId: isClosingActive ? '' : state.activeMessageEditId,
+          activeMessageEditDraft: isClosingActive ? '' : state.activeMessageEditDraft
+        };
+      });
     },
 
     async copyMessage(messageId: string): Promise<void> {
-      const target = get().getDisplayMessages().find((msg) => msg.id === messageId);
+      const state = get();
+      const target = state.getDisplayMessages().find((msg) => msg.id === messageId);
       if (!target) {
         return;
       }
+      const textToCopy = state.activeMessageEditId === messageId
+        ? state.activeMessageEditDraft
+        : target.content;
       try {
-        await api.copyTextToClipboard(target.content);
+        await api.copyTextToClipboard(textToCopy);
         api.notify?.('Message copied.', 'success');
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Failed to copy message.';
@@ -1321,6 +1357,7 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
     },
 
     async replaceReviewText(): Promise<void> {
+      get().commitActiveMessageEdit();
       const text = get().getLatestAssistantText();
       if (!text) {
         return;
@@ -1407,8 +1444,15 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
         return state.pendingAssistantText;
       }
       for (let i = state.detailMessages.length - 1; i >= 0; i -= 1) {
-        if (state.detailMessages[i].role === 'assistant' && state.detailMessages[i].content.trim()) {
-          return state.detailMessages[i].content;
+        const msg = state.detailMessages[i];
+        if (msg.role !== 'assistant') {
+          continue;
+        }
+        const effectiveContent = state.activeMessageEditId === msg.id
+          ? state.activeMessageEditDraft
+          : msg.content;
+        if (effectiveContent.trim()) {
+          return effectiveContent;
         }
       }
       return '';
