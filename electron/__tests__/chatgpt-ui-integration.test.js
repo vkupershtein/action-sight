@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 
 const { ChatGptLanguageModel } = require('../chatgpt-ai-provider');
 const { consumeFullStream, streamChatCompletion, generateChatCompletion } = require('../ai-provider-client');
-const { extractMediaContentWithAi } = require('../web-page-extractor');
+const { extractMediaContentWithAi } = require('../../dist/electron/electron/web-access-manager');
 const { createAiExecutionEngine } = require('../../dist/electron/electron/ai-execution');
 const {
   createOpenRouterProviderAdapter,
@@ -118,7 +118,7 @@ test('extractMediaContentWithAi routes ChatGPT model requests without OpenRouter
     _isImage: false,
     model: 'chatgpt:custom-plan-model',
     getChatGptAccessToken: async () => 'test-chatgpt-token',
-    aiProviderClient: mockAiClient
+    generateMediaCompletion: mockAiClient.generateChatCompletion
   });
 
   assert.equal(result.status, 'success');
