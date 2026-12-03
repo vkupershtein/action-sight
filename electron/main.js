@@ -26,15 +26,12 @@ const {
   createOpenRouterProviderAdapter,
   createChatGptProviderAdapter
 } = require('../dist/electron/electron/ai-provider-adapters');
-const { createWebSearchOrchestrator } = require('./web-search-orchestrator');
-const { createWebPageExtractor } = require('./web-page-extractor');
-const { createWebFetchTools } = require('./web-fetch-tool');
-const { WebFetchCache } = require('./web-fetch-cache');
-const { InteractiveWebCaptureManager } = require('./interactive-web-capture-manager');
+const { createWebAccessManager, CACHE_DIR_NAME } = require('../dist/electron/electron/web-access-manager');
 const {
   normalizeTrustedExternalUrl,
   openUrlInDefaultBrowser,
-  attachExternalNavigationGuards
+  attachExternalNavigationGuards,
+  markWebContentsForInternalNavigation
 } = require('./external-link-handler');
 const {
   getAppTheme,
@@ -1108,9 +1105,17 @@ app.whenReady().then(() => {
 
   createWindow({ show: !shouldStartWindowHiddenAtLaunch() });
   
-  const webPageExtractor = createWebPageExtractor();
-  const interactiveWebCaptureManager = new InteractiveWebCaptureManager(mainWindow);
-  const webFetchCache = new WebFetchCache();
+  const webAccessManager = createWebAccessManager({
+    createBrowserWindow: (options) => new BrowserWindow(options),
+    getMainWindow: () => mainWindow,
+    markInternalNavigation: markWebContentsForInternalNavigation,
+    settingsStore: db,
+    generateMediaCompletion: generateChatCompletion,
+    getFallbackOpenRouterKey: () => openRouterManager.resolveApiKeyWithSource().apiKey,
+    cacheDir: path.join(app.getPath('userData'), CACHE_DIR_NAME),
+    logger: log,
+    debugLogDir: IS_DEBUG_LOG ? path.dirname(log.transports.file.getFile().path) : null
+  });
   aiExecutionEngine = createAiExecutionEngine({
     providers: [
       createOpenRouterProviderAdapter({
@@ -1126,16 +1131,8 @@ app.whenReady().then(() => {
       })
     ],
     routing: openRouterManager.getRoutingDeps(),
-    webSearchOrchestrator: createWebSearchOrchestrator({ db }),
-    createWebFetchTools: ({ providerId, credential, model, onEscalationStart }) => createWebFetchTools({
-      extractor: webPageExtractor,
-      interactiveCaptureManager: interactiveWebCaptureManager,
-      cache: webFetchCache,
-      getOpenRouterKey: () => (providerId === 'openrouter' ? credential : openRouterManager.resolveApiKeyWithSource().apiKey),
-      getChatGptAccessToken: () => (providerId === 'chatgpt' ? credential : null),
-      model,
-      onEscalationStart
-    })
+    webSearchOrchestrator: webAccessManager.getSearchOrchestrator(),
+    createWebFetchTools: (context) => webAccessManager.createToolsForRequest(context)
   });
 
   workflowManager = new WorkflowManager(

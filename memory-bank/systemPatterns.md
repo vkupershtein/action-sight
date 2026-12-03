@@ -61,23 +61,9 @@ ActionSight uses a standard Electron separation between main (Node.js/native) an
 - Isolates system messages to the SDK's top-level `system` option.
 - Accepts request-scoped `tools`, `activeTools`, and `stopWhen` so workflow-level tool exposure can vary per pass.
 
-### 7. Web Search Orchestrator (`electron/web-search-orchestrator.js`)
-- Manages adaptive search gating for web-enabled templates.
-- Evaluates search relevance via a first-pass model call. If a search query is generated, executes a second-pass query with the OpenRouter `web` plugin.
-
-### 8. Web Fetch Stack (`electron/web-fetch-tool.js`, `electron/web-fetch-cache.js`, `electron/web-page-extractor.js`, `electron/interactive-web-capture-manager.js`, `electron/youtube-transcript-helper.js`)
-- Exposes two AI SDK tools:
-  1. `fetch_web_page`: Takes `{ url }` and returns a rich structured result payload (`status`, `blockedReason`, `markdown`, etc.) using the ephemeral/interactive browser extraction flow.
-  2. `fetch_youtube_transcript`: Takes `{ urlOrId }` and retrieves transcripts for YouTube videos and Shorts using `YoutubeTranscriptHelper` (InnerTube player API with watch-page HTML parsing fallback) formatted as Markdown with timestamps.
-- Both tools integrate with `WebFetchCache` to store extracted Markdown content locally under `userData/web-fetch-cache` with SHA-256 canonical URL hashing. Subsequent requests serve cached Markdown directly (`fromCache: true`), bypassing network requests. Features automatic LRU eviction based on file modification timestamp (`mtime`) when cache exceeds the max capacity (configurable via `WEB_FETCH_CACHE_SIZE` env var, defaulting to 50 files).
-- The model-facing tool description for `fetch_web_page` must explicitly state that authentication/authorization, captcha, consent, and similar gates are handled by the host app through an embedded interactive browser rather than being treated as a hard stop.
-- Implements an **Auto-Escalating Fetch State Machine** managed by the host app rather than the model:
-  1. **Media Pre-Check**: Checks if the target URL resolves to a non-HTML media resource (PDF document or image via file extension or HTTP `Content-Type`). If detected, downloads the binary payload (capped at 20MB) and processes it directly via OpenRouter multimodal vision (`generateChatCompletion` with `type: 'file'` or `type: 'image'` attachment) into clean Markdown without spawning a browser window.
-  2. **Hidden Pass**: For HTML pages, attempts fetching via a hidden, ephemeral `BrowserWindow` (`web-page-extractor.js`).
-  3. **Page Classification**: Evaluates the rendered snapshot. If challenge signals (captcha, logins, cookie consent) or extremely low content (<400 chars) are detected, it classifies the page as `interactive_required`.
-  4. **Interactive Pass**: Automatically escalates to a visible browser window (`interactive-web-capture-manager.js`) using a single shared persistent partition (`persist:web-fetch-interactive`) so cookies/login state persist. It retries capture after each settled top-level navigation and on a polling interval, resolving back to the model once usable content is obtained, or timing out after 5 minutes.
-- Enforces strict web safety: revalidates every top-level navigation/redirect against localhost, private IP ranges, and non-web schemes, masks the User-Agent to avoid bot/automation blocks, and permits safe popup windows (as child windows sharing the partition) dynamically guarded by the same safety navigation checks to support OAuth/SSO login flows.
-- Keeps the user informed in review mode with status updates (e.g. "Waiting for page interaction...").
+### 7 & 8. Web Access Manager (`electron/web-access-manager.ts`, `electron/web-html-extractor.ts`)
+- Consolidates adaptive OpenRouter search planning (`getSearchOrchestrator()`), `fetch_web_page` / `fetch_youtube_transcript` tool creation (`createToolsForRequest()`), URL safety (SSRF/private-IP blocking), shared `BrowserWindow` hardening/UA-masking, media vision extraction, disk LRU caching (`WebFetchCache`), and the auto-escalating hidden → interactive browser flow into one deep TypeScript module behind injected `createBrowserWindow`, `fetchFn`, `settingsStore`, and `generateMediaCompletion` adapters.
+- Keeps the model-facing tool description advertising embedded authentication/captcha/consent handling, uses a persistent `persist:web-fetch-interactive` partition for interactive escalation with a Shadow DOM manual capture toolbar and 5-minute timeout, and caps extracted Markdown at 40,000 characters.
 
 ### 9. OpenRouter Manager & Model Routing (`electron/openrouter-manager.ts`, `src/shared/openrouter-providers.ts`)
 - Consolidates OpenRouter credentials (encrypted user key + shared key fallback), OAuth PKCE loopback flow, model selection, per-provider overrides, dynamic model catalog prewarming/pruning, and `global-settings.json` resolution (`reasoning_models`, `default_models`, `task_models`) into one deep TypeScript module behind explicit storage, `safeStorage`, HTTP, and browser adapters.
