@@ -14,7 +14,7 @@ const {
   formatModelDisplayName,
   normalizeModelsPayload,
   fetchDiscoveredModels
-} = require('../chatgpt-model-catalog');
+} = require('../../dist/electron/electron/chatgpt-account-manager');
 
 const {
   streamChatCompletion,

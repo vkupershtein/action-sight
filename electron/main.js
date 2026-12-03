@@ -19,7 +19,7 @@ const { GoogleDriveSyncProvider } = require('./google-drive-sync-provider');
 const { SyncEngine } = require('./sync-engine');
 const { initPromptTemplateCatalogManager, getPromptTemplateCatalog } = require('./prompt-template-config');
 const { createOpenRouterManager } = require('../dist/electron/electron/openrouter-manager');
-const { ChatGptSessionManager } = require('./chatgpt-session-manager');
+const { createChatGptAccountManager } = require('../dist/electron/electron/chatgpt-account-manager');
 const { transcribeAudio, streamChatCompletion, generateChatCompletion } = require('./ai-provider-client');
 const { createAiExecutionEngine } = require('../dist/electron/electron/ai-execution');
 const {
@@ -1067,7 +1067,11 @@ app.whenReady().then(() => {
   // Initialize database
   db = new Database(path.join(app.getPath('userData'), 'prompts.db'));
   initializeAppThemeSetting(db);
-  chatGptSessionManager = new ChatGptSessionManager(db, {
+  chatGptSessionManager = createChatGptAccountManager({
+    settingsStore: db,
+    secretStorage: safeStorage,
+    openExternal: (url) => shell.openExternal(url),
+    logger: log,
     onStatusChanged: broadcastChatGptStatusChanged,
     onSessionChanged: stopChatGptSessionWork
   });
@@ -1968,8 +1972,7 @@ ipcMain.handle('disconnect-chatgpt', async () => {
 
 ipcMain.handle('get-chatgpt-models', async () => {
   if (!chatGptSessionManager) return [];
-  const { getOrRefreshModelCatalog } = require('./chatgpt-model-catalog');
-  return getOrRefreshModelCatalog(chatGptSessionManager);
+  return chatGptSessionManager.getModels();
 });
 
 ipcMain.handle('get-llm-settings', async () => {
