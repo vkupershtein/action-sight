@@ -1,5 +1,5 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
-import { PROVIDER_CATALOG } from '../config/providers.js';
+import { PROVIDER_CATALOG } from '../../shared/openrouter-providers';
 import type { AppTheme, ChatGptStatus, SyncStatus } from '../../types/electron-api';
 
 export interface ProviderOverrideRow {

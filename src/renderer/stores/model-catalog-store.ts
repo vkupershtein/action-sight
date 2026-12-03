@@ -1,5 +1,5 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
-import { MODEL_OPTIONS } from '../config/model-options.js';
+import { MODEL_OPTIONS } from '../config/model-options';
 import type { ChatGptModelEntry, ChatGptStatus, LlmSettings } from '../../types/electron-api';
 
 export interface ModelOption {

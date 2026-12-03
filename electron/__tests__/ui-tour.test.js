@@ -8,7 +8,7 @@ const fs = require('fs');
  * @returns {object}
  */
 function loadTourGeometry() {
-  return require(path.join(__dirname, '../../dist/renderer-tests/stores/tour-geometry.js'));
+  return require(path.join(__dirname, '../../dist/renderer-tests/renderer/stores/tour-geometry.js'));
 }
 
 test('tour-steps.json configuration exists and matches expected schema for 8 steps', () => {

@@ -6,11 +6,11 @@ const assert = require('node:assert/strict');
 const { ChatGptLanguageModel } = require('../chatgpt-ai-provider');
 const { consumeFullStream, streamChatCompletion, generateChatCompletion } = require('../ai-provider-client');
 const { extractMediaContentWithAi } = require('../web-page-extractor');
-const { createAiExecutionEngine } = require('../../dist/electron/ai-execution');
+const { createAiExecutionEngine } = require('../../dist/electron/electron/ai-execution');
 const {
   createOpenRouterProviderAdapter,
   createChatGptProviderAdapter
-} = require('../../dist/electron/ai-provider-adapters');
+} = require('../../dist/electron/electron/ai-provider-adapters');
 
 /**
  * Create a mock readable stream from SSE text lines.
