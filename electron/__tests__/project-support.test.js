@@ -61,8 +61,7 @@ function loadMain({ config = { checkoutUrl }, configError, browserError } = {}) 
         return Boolean(url);
       }
     },
-    './ai-provider-client': { transcribeAudio: async (...args) => { requests.push(args); return 'Transcribed'; } },
-    './global-settings-manager': { getGlobalTaskModel: () => null }
+    './ai-provider-client': { transcribeAudio: async (...args) => { requests.push(args); return 'Transcribed'; } }
   };
   const context = vm.createContext({
     __dirname: path.join(__dirname, '..'),
@@ -165,7 +164,10 @@ test('expired legacy trial and revoked license do not block chat, audio or hotke
       trial_start_timestamp: '2000-01-01T00:00:00Z',
       polar_license_data: JSON.stringify({ status: 'revoked', expiresAt: '2000-01-01T00:00:00Z' })
     })[key] };
-    resolveOpenRouterApiKeyWithSource = () => ({ apiKey: 'test-key', source: 'user' });
+    openRouterManager = {
+      resolveApiKeyWithSource: () => ({ apiKey: 'test-key', source: 'user' }),
+      getGlobalTaskModel: () => null
+    };
     aiExecutionEngine = { resolveRoute: () => ({ model: 'test/model', localFallbackCandidates: [] }) };
     captureHotkeyInvocationContext = async () => ({ capturedText: 'Selected text', sourceHwnd: null });
     tryRunPinnedDefaultTemplate = () => false;

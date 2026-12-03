@@ -1,4 +1,11 @@
-export const PROVIDER_CATALOG = [
+export interface OpenRouterProviderEntry {
+  key: string;
+  modelOptionId: string;
+  modelOptionLabel: string;
+  overrideLabel: string;
+}
+
+export const PROVIDER_CATALOG: readonly OpenRouterProviderEntry[] = [
   {
     key: 'free',
     modelOptionId: 'openrouter/free',
@@ -52,6 +59,13 @@ export const PROVIDER_CATALOG = [
     modelOptionId: 'provider:moonshotai',
     modelOptionLabel: 'Kimi',
     overrideLabel: 'Kimi'
-  }   
-];
+  }
+] as const;
 
+export const PROVIDER_OVERRIDE_KEYS: readonly string[] = PROVIDER_CATALOG.map((entry) => entry.key);
+
+export const PROVIDER_SELECTION_KEYS: ReadonlySet<string> = new Set(
+  PROVIDER_OVERRIDE_KEYS
+    .filter((key) => key !== 'free')
+    .map((key) => `provider:${key}`)
+);

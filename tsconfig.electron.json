@@ -3,7 +3,7 @@
   "compilerOptions": {
     "module": "CommonJS",
     "moduleResolution": "node",
-    "rootDir": "electron",
+    "rootDir": ".",
     "outDir": "dist/electron",
     "sourceMap": true,
     "lib": ["ES2022"],
@@ -11,6 +11,7 @@
   },
   "include": [
     "src/types/**/*.d.ts",
+    "src/shared/**/*.ts",
     "electron/**/*.ts"
   ],
   "exclude": [

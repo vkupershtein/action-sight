@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Tray, Menu, clipboard, dialog, powerMonitor } = require('electron');
+const { app, BrowserWindow, ipcMain, Tray, Menu, clipboard, dialog, powerMonitor, safeStorage, shell } = require('electron');
 
 app.commandLine.appendSwitch('disable-features', 'WebAuthentication,WebAuthenticationCable');
 app.commandLine.appendSwitch('disable-bluetooth');
@@ -18,38 +18,19 @@ const ScreenshotCaptureService = require('./screenshot-capture');
 const { GoogleDriveSyncProvider } = require('./google-drive-sync-provider');
 const { SyncEngine } = require('./sync-engine');
 const { initPromptTemplateCatalogManager, getPromptTemplateCatalog } = require('./prompt-template-config');
-const {
-  getOpenRouterApiKey,
-  setOpenRouterApiKey,
-  getOpenRouterKeyStatus,
-  getOpenRouterAuthStatus,
-  setOpenRouterOAuthLastError,
-  setSelectedModel,
-  getProviderModelOverrides,
-  setProviderModelOverrides,
-  setProviderModelOverride,
-  getLlmSettings,
-  setLlmParams
-} = require('./openrouter-settings');
-const { startOpenRouterOAuthFlow } = require('./openrouter-oauth');
+const { createOpenRouterManager } = require('../dist/electron/electron/openrouter-manager');
 const { ChatGptSessionManager } = require('./chatgpt-session-manager');
-const { getSharedOpenRouterApiKey } = require('./openrouter-shared-key');
 const { transcribeAudio, streamChatCompletion, generateChatCompletion } = require('./ai-provider-client');
-const { createAiExecutionEngine } = require('../dist/electron/ai-execution');
+const { createAiExecutionEngine } = require('../dist/electron/electron/ai-execution');
 const {
   createOpenRouterProviderAdapter,
   createChatGptProviderAdapter
-} = require('../dist/electron/ai-provider-adapters');
+} = require('../dist/electron/electron/ai-provider-adapters');
 const { createWebSearchOrchestrator } = require('./web-search-orchestrator');
 const { createWebPageExtractor } = require('./web-page-extractor');
 const { createWebFetchTools } = require('./web-fetch-tool');
 const { WebFetchCache } = require('./web-fetch-cache');
 const { InteractiveWebCaptureManager } = require('./interactive-web-capture-manager');
-const {
-  normalizeProvider,
-  prewarmProviderSelections
-} = require('./openrouter-dynamic-routing');
-const { downloadGlobalSettings, getGlobalDefaultModel, getGlobalTaskModel } = require('./global-settings-manager');
 const {
   normalizeTrustedExternalUrl,
   openUrlInDefaultBrowser,
@@ -83,21 +64,8 @@ let syncProvider;
 let syncEngine;
 let tray = null;
 let originalBounds = null;
-let openRouterOAuthSession = null;
+let openRouterManager = null;
 let chatGptSessionManager = null;
-let openRouterDynamicRoutingState = {
-  source: 'not-started',
-  freePrimary: null,
-  freeFallback: null,
-  modelCatalog: {
-    providers: {},
-    free: []
-  },
-  availableModelIds: [],
-  providerSelections: {},
-  updatedAt: 0,
-  lastError: ''
-};
 const APP_SYNC_FILE_SUFFIX = '.pcsync.json';
 const MAX_ATTACHMENT_FILE_BYTES = 20 * 1024 * 1024;
 const IMAGE_MIME_BY_EXTENSION = Object.freeze({
@@ -180,55 +148,16 @@ function attachWebContentsDebugLogging(wc, label) {
   });
 }
 
-function buildOpenRouterAuthStatusPayload() {
-  const base = getOpenRouterAuthStatus(db);
-  return {
-    ...base,
-    authInProgress: Boolean(openRouterOAuthSession)
-  };
-}
-
-function resolveOpenRouterApiKeyWithSource() {
-  const userKey = getOpenRouterApiKey(db);
-  if (userKey) {
-    return { apiKey: userKey, source: 'user' };
-  }
-
-  const sharedKey = getSharedOpenRouterApiKey();
-  if (sharedKey) {
-    return { apiKey: sharedKey, source: 'shared' };
-  }
-
-  return { apiKey: null, source: 'none' };
-}
-
 /**
- * Broadcast provider override updates to every renderer window.
- * @param {Record<string, string>} overrides - Persisted provider override map.
+ * Broadcast an IPC message payload to every open renderer window.
+ * @param {string} channel - IPC channel name.
+ * @param {unknown} payload - Serializable payload.
  * @returns {void}
  */
-function broadcastProviderModelOverridesChanged(overrides) {
+function broadcastToWindows(channel, payload) {
   for (const window of BrowserWindow.getAllWindows()) {
     if (!window.isDestroyed()) {
-      window.webContents.send('provider-model-overrides-changed', overrides || {});
-    }
-  }
-}
-
-/**
- * Broadcast provider model catalog updates to every renderer window.
- * @returns {void}
- */
-function broadcastProviderModelCatalogChanged() {
-  const payload = {
-    source: openRouterDynamicRoutingState?.source || 'not-started',
-    updatedAt: Number(openRouterDynamicRoutingState?.updatedAt || 0),
-    modelCatalog: openRouterDynamicRoutingState?.modelCatalog || { providers: {}, free: [] }
-  };
-
-  for (const window of BrowserWindow.getAllWindows()) {
-    if (!window.isDestroyed()) {
-      window.webContents.send('provider-model-catalog-changed', payload);
+      window.webContents.send(channel, payload);
     }
   }
 }
@@ -272,55 +201,7 @@ function broadcastSyncDataChanged(payload) {
   }
 }
 
-/**
- * Reset stored provider overrides that no longer exist in OpenRouter models.
- * @returns {void}
- */
-function validateProviderOverridesAgainstAvailableModels() {
-  if (openRouterDynamicRoutingState?.source !== 'api') {
-    return;
-  }
 
-  const availableModelIds = new Set(openRouterDynamicRoutingState?.availableModelIds || []);
-  if (availableModelIds.size === 0) {
-    return;
-  }
-
-  const overrides = getProviderModelOverrides(db);
-  let changed = false;
-  const next = { ...overrides };
-
-  for (const [key, modelId] of Object.entries(overrides)) {
-    if (typeof modelId !== 'string' || !modelId.trim()) {
-      continue;
-    }
-
-    if (!availableModelIds.has(modelId)) {
-      delete next[key];
-      changed = true;
-    }
-  }
-
-  if (!changed) {
-    return;
-  }
-
-  const persisted = setProviderModelOverrides(db, next);
-  broadcastProviderModelOverridesChanged(persisted);
-}
-
-
-/**
- * Normalize legacy model IDs so old settings keep free routing.
- * @param {string} modelId - Stored model identifier.
- * @returns {string}
- */
-function normalizeLegacyModelId(modelId) {
-  if (modelId === 'openrouter/auto') {
-    return 'openrouter/free';
-  }
-  return modelId;
-}
 
 /**
  * Normalize an optional ISO-like timestamp string.
@@ -668,23 +549,7 @@ function parseBulkDeleteRangePayload(payload = {}) {
   };
 }
 
-/**
- * Refresh in-memory provider model routing table.
- * @returns {Promise<Object>}
- */
-async function refreshOpenRouterDynamicRoutingState() {
-  const { apiKey } = resolveOpenRouterApiKeyWithSource();
-  const nextState = await prewarmProviderSelections({ apiKey });
-  openRouterDynamicRoutingState = nextState;
-  validateProviderOverridesAgainstAvailableModels();
-  broadcastProviderModelCatalogChanged();
-  if (nextState.source === 'error') {
-    console.warn('[Main] Dynamic routing prewarm failed:', nextState.lastError);
-  } else {
-    console.log('[Main] Dynamic routing prewarm source:', nextState.source);
-  }
-  return nextState;
-}
+
 
 
 
@@ -709,14 +574,7 @@ function createCorrelationId() {
  * @param {string} [options.reasoningEffort] - Reasoning effort level (e.g. 'none', 'low', 'medium', 'high').
  * @returns {{model: string, fallbackModels: string[]|null, allowedModels: string[]|null, selectedModel: string, routingMode: string, localFallbackCandidates: string[]}}
  */
-function broadcastOpenRouterAuthChanged() {
-  const payload = buildOpenRouterAuthStatusPayload();
-  for (const window of BrowserWindow.getAllWindows()) {
-    if (!window.isDestroyed()) {
-      window.webContents.send('openrouter-auth-changed', payload);
-    }
-  }
-}
+
 
 /**
  * Broadcast sanitized ChatGPT session state to all renderer windows.
@@ -1217,7 +1075,22 @@ app.whenReady().then(() => {
   appDataTransfer = new AppDataTransferService({ db });
   historySearch = new HistorySearchService({ db });
   syncProvider = new GoogleDriveSyncProvider({ db });
-  void downloadGlobalSettings(db, app.getPath('userData')).catch((err) => {
+  openRouterManager = createOpenRouterManager({
+    settingsStore: db,
+    secretStorage: safeStorage,
+    userDataPath: app.getPath('userData'),
+    isPackaged: app.isPackaged,
+    resourcesPath: process.resourcesPath,
+    openExternal: (url) => shell.openExternal(url),
+    logger: log,
+    events: {
+      onAuthChanged: (status) => broadcastToWindows('openrouter-auth-changed', status),
+      onOverridesChanged: (overrides) => broadcastToWindows('provider-model-overrides-changed', overrides),
+      onCatalogChanged: (catalog) => broadcastToWindows('provider-model-catalog-changed', catalog),
+      onSelectedModelChanged: (modelId) => broadcastToWindows('selected-model-changed', modelId)
+    }
+  });
+  void openRouterManager.downloadGlobalSettings().catch((err) => {
     log.error('[Main] Failed to download global settings on startup:', err);
   });
   syncLaunchAtLoginFromSettings();
@@ -1237,8 +1110,8 @@ app.whenReady().then(() => {
   aiExecutionEngine = createAiExecutionEngine({
     providers: [
       createOpenRouterProviderAdapter({
-        getApiKey: () => resolveOpenRouterApiKeyWithSource().apiKey,
-        getTitleModel: () => getGlobalTaskModel(app.getPath('userData'), 'title_generation'),
+        getApiKey: () => openRouterManager.resolveApiKeyWithSource().apiKey,
+        getTitleModel: () => openRouterManager.getGlobalTaskModel('title_generation'),
         streamChatCompletion,
         generateChatCompletion
       }),
@@ -1248,18 +1121,13 @@ app.whenReady().then(() => {
         generateChatCompletion
       })
     ],
-    routing: {
-      normalizeLegacyModelId,
-      normalizeProvider,
-      getProviderOverrides: () => getProviderModelOverrides(db),
-      getGlobalDefaultModel: (providerKey, options) => getGlobalDefaultModel(app.getPath('userData'), providerKey, options)
-    },
+    routing: openRouterManager.getRoutingDeps(),
     webSearchOrchestrator: createWebSearchOrchestrator({ db }),
     createWebFetchTools: ({ providerId, credential, model, onEscalationStart }) => createWebFetchTools({
       extractor: webPageExtractor,
       interactiveCaptureManager: interactiveWebCaptureManager,
       cache: webFetchCache,
-      getOpenRouterKey: () => (providerId === 'openrouter' ? credential : resolveOpenRouterApiKeyWithSource().apiKey),
+      getOpenRouterKey: () => (providerId === 'openrouter' ? credential : openRouterManager.resolveApiKeyWithSource().apiKey),
       getChatGptAccessToken: () => (providerId === 'chatgpt' ? credential : null),
       model,
       onEscalationStart
@@ -1308,7 +1176,7 @@ app.whenReady().then(() => {
     console.warn('[Main] Failed to register hotkeys on startup:', syncHotkeysResult.error);
   }
 
-  void refreshOpenRouterDynamicRoutingState()
+  void openRouterManager.refreshDynamicRouting()
     .catch((error) => {
       console.warn('[Main] Startup routing refresh failed:', error?.message || error);
     });
@@ -1373,9 +1241,7 @@ app.on('before-quit', (event) => {
 
 app.on('will-quit', () => {
   chatGptSessionManager?.cancelAuthorization();
-  if (openRouterOAuthSession?.cancel) {
-    openRouterOAuthSession.cancel();
-  }
+  openRouterManager?.cancelOAuth();
 
   // Cleanup workflow manager
   if (workflowManager) {
@@ -2036,61 +1902,23 @@ ipcMain.handle('prompt-send-failed', async (event, error) => {
 
 // OpenRouter settings
 ipcMain.handle('get-openrouter-key-status', async () => {
-  return getOpenRouterKeyStatus(db);
+  return openRouterManager.getKeyStatus();
 });
 
 ipcMain.handle('set-openrouter-api-key', async (_event, apiKey) => {
-  const result = setOpenRouterApiKey(db, apiKey, { method: 'manual' });
-  if (result?.success) {
-    broadcastOpenRouterAuthChanged();
-    void refreshOpenRouterDynamicRoutingState();
-  }
-  return result;
+  return openRouterManager.setManualApiKey(apiKey);
 });
 
 ipcMain.handle('get-openrouter-auth-status', async () => {
-  return buildOpenRouterAuthStatusPayload();
+  return openRouterManager.getAuthStatus();
 });
 
 ipcMain.handle('start-openrouter-oauth', async () => {
-  if (openRouterOAuthSession) {
-    return { success: false, error: 'OpenRouter OAuth is already in progress.' };
-  }
-
-  try {
-    setOpenRouterOAuthLastError(db, '');
-    const session = startOpenRouterOAuthFlow({
-      timeoutMs: 180000,
-      scope: 'model.request'
-    });
-    openRouterOAuthSession = session;
-    broadcastOpenRouterAuthChanged();
-
-    const result = await session.promise;
-    const saveResult = setOpenRouterApiKey(db, result.apiKey, { method: 'oauth' });
-    if (!saveResult?.success) {
-      setOpenRouterOAuthLastError(db, saveResult?.error || 'Failed to store OAuth API key.');
-      return { success: false, error: saveResult?.error || 'Failed to store OAuth API key.' };
-    }
-
-    setOpenRouterOAuthLastError(db, '');
-    void refreshOpenRouterDynamicRoutingState();
-    return { success: true };
-  } catch (error) {
-    const message = error?.message || 'OpenRouter OAuth failed.';
-    setOpenRouterOAuthLastError(db, message);
-    return { success: false, error: message };
-  } finally {
-    openRouterOAuthSession = null;
-    broadcastOpenRouterAuthChanged();
-  }
+  return openRouterManager.startOAuth();
 });
 
 ipcMain.handle('cancel-openrouter-oauth', async () => {
-  if (openRouterOAuthSession?.cancel) {
-    openRouterOAuthSession.cancel();
-  }
-  return { success: true };
+  return openRouterManager.cancelOAuth();
 });
 
 ipcMain.handle('get-chatgpt-status', async () => {
@@ -2145,49 +1973,28 @@ ipcMain.handle('get-chatgpt-models', async () => {
 });
 
 ipcMain.handle('get-llm-settings', async () => {
-  return getLlmSettings(db);
+  return openRouterManager.getLlmSettings();
 });
 
 ipcMain.handle('get-provider-model-overrides', async () => {
-  return getProviderModelOverrides(db);
+  return openRouterManager.getProviderModelOverrides();
 });
 
 ipcMain.handle('set-provider-model-override', async (_event, providerKey, modelId) => {
   const nextModelId = modelId == null || modelId === '' ? null : String(modelId);
-  const result = setProviderModelOverride(db, providerKey, nextModelId);
-
-  if (result?.success && result.overrides) {
-    broadcastProviderModelOverridesChanged(result.overrides);
-  }
-
-  return result;
+  return openRouterManager.setProviderModelOverride(providerKey, nextModelId);
 });
 
 ipcMain.handle('get-provider-model-catalog', async () => {
-  return {
-    source: openRouterDynamicRoutingState?.source || 'not-started',
-    updatedAt: Number(openRouterDynamicRoutingState?.updatedAt || 0),
-    modelCatalog: openRouterDynamicRoutingState?.modelCatalog || { providers: {}, free: [] }
-  };
+  return openRouterManager.getProviderModelCatalog();
 });
 
 ipcMain.handle('set-selected-model', async (_event, modelId) => {
-  const normalizedModelId = normalizeLegacyModelId(modelId);
-  const result = setSelectedModel(db, normalizedModelId);
-
-  if (result?.success) {
-    for (const window of BrowserWindow.getAllWindows()) {
-      if (!window.isDestroyed()) {
-        window.webContents.send('selected-model-changed', normalizedModelId);
-      }
-    }
-  }
-
-  return result;
+  return openRouterManager.setSelectedModel(modelId);
 });
 
 ipcMain.handle('set-llm-params', async (_event, params) => {
-  return setLlmParams(db, params || {});
+  return openRouterManager.setLlmParams(params || {});
 });
 
 ipcMain.handle('open-external-url', async (_event, rawUrl) => {
@@ -2230,13 +2037,12 @@ ipcMain.handle('capture-screenshot-attachment', async () => {
  */
 ipcMain.handle('transcribe-audio', async (_event, arrayBuffer) => {
   try {
-    const { apiKey } = resolveOpenRouterApiKeyWithSource();
+    const { apiKey } = openRouterManager.resolveApiKeyWithSource();
     if (!apiKey) {
       log.error('Audio transcription IPC failed: OpenRouter API key is not configured.');
       return { success: false, error: 'OpenRouter API key is not configured. Please set it in Settings.' };
     }
-    const userDataPath = app.getPath('userData');
-    const audioModel = getGlobalTaskModel(userDataPath, 'audio_transcription') || 'openai/whisper-1';
+    const audioModel = openRouterManager.getGlobalTaskModel('audio_transcription') || 'openai/whisper-1';
     const text = await transcribeAudio(apiKey, arrayBuffer, audioModel);
     return { success: true, text };
   } catch (error) {

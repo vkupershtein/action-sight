@@ -79,11 +79,9 @@ ActionSight uses a standard Electron separation between main (Node.js/native) an
 - Enforces strict web safety: revalidates every top-level navigation/redirect against localhost, private IP ranges, and non-web schemes, masks the User-Agent to avoid bot/automation blocks, and permits safe popup windows (as child windows sharing the partition) dynamically guarded by the same safety navigation checks to support OAuth/SSO login flows.
 - Keeps the user informed in review mode with status updates (e.g. "Waiting for page interaction...").
 
-### 9. Model Routing (`electron/global-settings-manager.js`)
-- Resolves models through a 3-tier fallback chain:
-  1. User settings/overrides.
-  2. Downloaded/cached global configuration JSON (`reasoning_models` when reasoning is activated, falling back to `default_models` for provider defaults; `task_models` for task-specific models like `audio_transcription`, `title_generation`, `embeddings`).
-  3. Hardcoded defaults (`openrouter/free` and `openrouter/auto`, `openai/whisper-1` for audio transcription).
+### 9. OpenRouter Manager & Model Routing (`electron/openrouter-manager.ts`, `src/shared/openrouter-providers.ts`)
+- Consolidates OpenRouter credentials (encrypted user key + shared key fallback), OAuth PKCE loopback flow, model selection, per-provider overrides, dynamic model catalog prewarming/pruning, and `global-settings.json` resolution (`reasoning_models`, `default_models`, `task_models`) into one deep TypeScript module behind explicit storage, `safeStorage`, HTTP, and browser adapters.
+- Shares `PROVIDER_CATALOG` across backend validation and renderer menus from `src/shared/openrouter-providers.ts`.
 
 ### 10. Sync Engine (`electron/sync-engine.js`)
 - Connects to Google Drive (`appDataFolder`) using direct REST calls and OAuth PKCE.

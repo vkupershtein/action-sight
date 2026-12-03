@@ -13,6 +13,7 @@
   },
   "include": [
     "src/types/**/*.d.ts",
+    "src/shared/**/*.ts",
     "electron/**/*.ts",
     "src/renderer/**/*.ts",
     "src/renderer/**/*.tsx"

@@ -55,7 +55,7 @@ function extractDeclaredApiKeys(source: string): string[] {
 }
 
 test('ElectronAPI type declaration matches every key exposed by preload.js', () => {
-  const repoRoot = path.resolve(__dirname, '..', '..', '..');
+  const repoRoot = path.resolve(__dirname, '..', '..', '..', '..');
   const preloadSource = fs.readFileSync(path.join(repoRoot, 'electron', 'preload.js'), 'utf8');
   const typesSource = fs.readFileSync(path.join(repoRoot, 'src', 'types', 'electron-api.d.ts'), 'utf8');
 
