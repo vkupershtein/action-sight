@@ -534,10 +534,12 @@ export class AiExecutionEngine {
       }
     }
 
-    if (!credential) {
+    if (!credential && provider.requiresCredential) {
       callbacks.onError?.(provider.missingCredentialMessage);
       return { status: 'error', error: provider.missingCredentialMessage };
     }
+
+    const requestCredential = credential ?? '';
 
     const candidates = this.resolveCandidates(provider, input.model, input.modelCandidates);
     const executionState: ActiveExecutionState = {
@@ -551,7 +553,7 @@ export class AiExecutionEngine {
       providerId: provider.id,
       primaryModel: candidates[0],
       candidates,
-      credential
+      credential: requestCredential
     });
 
     let currentResponse = '';
@@ -569,7 +571,7 @@ export class AiExecutionEngine {
     const webFetchTools = input.enableWebFetch && this.createWebFetchTools
       ? this.createWebFetchTools({
         providerId: provider.id,
-        credential,
+        credential: requestCredential,
         model: candidates[0] ?? null,
         onEscalationStart: (reason) => {
           emitStatus(`Waiting for page interaction in browser window (${reason || 'consent'})...`);
@@ -641,7 +643,7 @@ export class AiExecutionEngine {
               }
 
               const result = await provider.streamCompletion({
-                apiKey: credential,
+                apiKey: requestCredential,
                 model: passConfig.model,
                 fallbackModels: passConfig.fallbackModels,
                 promptText: effectivePromptText,
@@ -811,7 +813,7 @@ export class AiExecutionEngine {
       }
     }
 
-    if (!credential) {
+    if (!credential && provider.requiresCredential) {
       if (provider.fallbackTitleToPromptOnError) {
         const fallback = buildPromptFallbackTitle(input.promptText);
         return fallback || null;
@@ -821,7 +823,7 @@ export class AiExecutionEngine {
 
     try {
       const result = await provider.generateCompletion({
-        apiKey: credential,
+        apiKey: credential ?? '',
         model: titleModel,
         messages: [
           { role: 'system', content: TITLE_SYSTEM_PROMPT },

@@ -7,6 +7,7 @@ ActionSight is a Windows desktop app that applies reusable actions to selected t
 - Global hotkey to capture selected text from any app.
 - Action system with `{{input}}` and parameter placeholders like `{{Tone: Formal, Casual}}`.
 - OpenRouter streaming via Vercel AI SDK with model selection (best free or provider based).
+- Custom OpenAI-compatible endpoint support, so local servers (Ollama, LM Studio, llama.cpp) or any hosted provider that speaks the OpenAI API can be used.
 - Response review modal with follow-ups and optional file attachments (images or PDFs).
 - Optional web search mode per action.
 - Interaction history with prompt and response details.
@@ -19,7 +20,7 @@ ActionSight is a Windows desktop app that applies reusable actions to selected t
 
 - Windows 10/11.
 - Node.js 18+ recommended (Electron 28 runtime).
-- An eligible ChatGPT account for ChatGPT plan usage, or an OpenRouter API key.
+- An eligible ChatGPT account for ChatGPT plan usage, an OpenRouter API key, or an OpenAI-compatible endpoint (local or hosted).
 - Build tools for native modules (Visual Studio Build Tools + Python 3) for `better-sqlite3` and `win-automation`.
 
 ## Installation
@@ -61,7 +62,7 @@ npx electron-rebuild
 ### One-time setup
 
 1. Open ActionSight from the system tray.
-2. Open Settings and connect ChatGPT under **ChatGPT Plan**, or add your OpenRouter API key (stored locally and encrypted).
+2. Open Settings and connect ChatGPT under **ChatGPT Plan**, add your OpenRouter API key (stored locally and encrypted), or configure a server under **Custom Endpoint**.
 3. Pick a default model from the Model dropdown.
 4. Create or customize actions.
 
@@ -70,6 +71,12 @@ npx electron-rebuild
 In Settings, choose **ChatGPT Plan → Continue with ChatGPT**, complete sign-in and permission approval in your browser, then select a model from the **ChatGPT Plan** group. This open-source desktop flow registers during sign-in; you do not need to obtain an app client ID or secret yourself. See [OpenAI's registration documentation](https://developers.openai.com/siwc/token-sharing-open-source/sign-in).
 
 Settings lets you continue with a saved account, add another account, cancel sign-in, or disconnect. Account registrations remain on this device after disconnect so later sign-ins can reuse them. Credentials use OS encryption and are excluded from cloud sync and data exports. If plan usage was not granted, reconnect to enable it. Voice transcription still requires a separately configured provider.
+
+### Connecting a custom endpoint
+
+In Settings, open **Custom Endpoint** and enter the base URL of a server that implements the OpenAI API (for example `http://localhost:11434/v1` for Ollama, or `http://localhost:1234/v1` for LM Studio). Use **Load Models** to list the models the server reports, or type a model name, then choose **Save & Use**.
+
+An API key is optional: leave it empty for local servers, or enter the token a hosted provider requires (stored locally and encrypted). Requests go directly to that endpoint with no OpenRouter routing, failover, or web-search plugin. The selected model appears in the model dropdown under **Custom Endpoint**.
 
 ### Everyday flow
 
@@ -102,6 +109,7 @@ A built-in catalog is available in the main window. You can also provide a remot
 - Hotkey not working: another app may own the same shortcut. Change it in Settings.
 - Native module build errors: install Visual Studio Build Tools and Python 3, then run `npm install` and `npx electron-rebuild`.
 - OpenRouter errors: check your key, model selection, and network connectivity.
+- Custom endpoint errors: confirm the server is running, that the base URL includes the API prefix it expects (usually `/v1`), and that the model name matches what the server reports.
 
 ## CI Build (GitHub Actions)
 

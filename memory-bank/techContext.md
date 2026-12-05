@@ -5,7 +5,7 @@
 - **Language**: JavaScript (CommonJS in `electron/`, ES modules in `src/renderer/`) with incremental TypeScript (`strict: true`, `jsx: "react-jsx"`, `jsxImportSource: "preact"`, `tsconfig.json` for repo-wide typechecking, `tsconfig.electron.json` emitting CommonJS to `dist/electron/`, `tsconfig.renderer-tests.json` compiling renderer store tests to `dist/renderer-tests/`, and shared IPC/domain types in `src/types/electron-api.d.ts`)
 - **Frontend Stack**: Preact + Zustand (`zustand/vanilla` for framework-agnostic TypeScript stores + `useVanillaStore` Preact hook) + Vite multi-entry bundling (`vite.config.mjs`) outputting all three renderer windows (`index.html`, `template-selector.html`, `snip-overlay.html`) and static assets to `dist/renderer/` with `base: './'` and `assetsInlineLimit: 0`
 - **Database**: SQLite via `better-sqlite3`
-- **AI/LLM Client**: Vercel AI SDK v6 (`ai`) and OpenRouter provider (`@openrouter/ai-sdk-provider`)
+- **AI/LLM Client**: Vercel AI SDK v6 (`ai`), OpenRouter provider (`@openrouter/ai-sdk-provider`), and `@ai-sdk/openai-compatible` for user-configured OpenAI-compatible endpoints
 - **Rendered Web Extraction**: Hidden Electron `BrowserWindow` rendering plus in-process HTML-to-Markdown cleanup for safe web-page fetches, with embedded interactive auth/consent fallback on allowed public hosts
 - **Cloud Sync**: Google Drive API (via direct Node `fetch` calls, no heavy Google Client SDK) and Google OAuth 2.0 PKCE
 - **System Automation**: Native C++ addon (`win-automation`) on Windows; AppleScript execution on macOS
@@ -99,7 +99,9 @@ CREATE TABLE settings (
   updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 ```
-*Key entries:* `global_hotkey`, `default_template_id`, `ui_theme`, `openrouter_api_key` (encrypted), `sync_enabled`, `sync_google_refresh_token` (encrypted).
+*Key entries:* `global_hotkey`, `default_template_id`, `ui_theme`, `openrouter_api_key` (encrypted), `sync_enabled`, `sync_google_refresh_token` (encrypted), `openai_compatible_base_url`, `openai_compatible_api_key` (encrypted), `openai_compatible_model`.
+
+`selected_model` may hold an `openai-compatible:<model>` identifier; the `openai-compatible:` prefix is app-internal and is stripped before the request reaches the endpoint.
 
 #### 3. `interactions`
 Logs conversation turns.

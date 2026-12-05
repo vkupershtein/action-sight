@@ -1,5 +1,5 @@
 import type { JSX } from 'preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { formatHotkeyForDisplay, maskEmail } from '../modules/utils.js';
 import type { SettingsStore } from '../stores/settings-store';
 import { useVanillaStore } from '../stores/use-store';
@@ -23,8 +23,17 @@ export function OnboardingModal({ store }: OnboardingModalProps): JSX.Element {
   const chatGptStatus = useVanillaStore(store, (state) => state.chatGptStatus);
   const syncStatus = useVanillaStore(store, (state) => state.syncStatus);
   const supportCheckoutUrl = useVanillaStore(store, (state) => state.supportCheckoutUrl);
+  const customEndpoint = useVanillaStore(store, (state) => state.customEndpoint);
 
   const [apiKeyInput, setApiKeyInput] = useState<string>('');
+  const [endpointBaseUrl, setEndpointBaseUrl] = useState<string>('');
+  const [endpointApiKey, setEndpointApiKey] = useState<string>('');
+  const [endpointModel, setEndpointModel] = useState<string>('');
+
+  useEffect(() => {
+    setEndpointBaseUrl(customEndpoint.baseUrl);
+    setEndpointModel(customEndpoint.model);
+  }, [customEndpoint.baseUrl, customEndpoint.model]);
 
   const handleBackdropClick = (event: MouseEvent): void => {
     if (event.target === event.currentTarget) {
@@ -36,6 +45,17 @@ export function OnboardingModal({ store }: OnboardingModalProps): JSX.Element {
     const saved = await store.getState().saveManualOpenRouterKey(apiKeyInput, 'onboarding');
     if (saved) {
       setApiKeyInput('');
+    }
+  };
+
+  const handleSaveCustomEndpoint = async (): Promise<void> => {
+    const saved = await store.getState().saveCustomEndpoint({
+      baseUrl: endpointBaseUrl,
+      apiKey: endpointApiKey,
+      model: endpointModel
+    });
+    if (saved) {
+      setEndpointApiKey('');
     }
   };
 
@@ -61,6 +81,10 @@ export function OnboardingModal({ store }: OnboardingModalProps): JSX.Element {
     : 'Not Connected';
 
   const openRouterBadgeText = openRouterStatus.hasKey ? 'Connected (Key Saved)' : 'Not Connected';
+  const customEndpointConnected = Boolean(customEndpoint.baseUrl && customEndpoint.model);
+  const customEndpointBadgeText = customEndpointConnected
+    ? `Connected (${customEndpoint.model})`
+    : 'Not Connected';
   const syncBadgeText = syncStatus.connected
     ? `Connected (${maskEmail(syncStatus.userEmail || '') || 'Google Drive'})`
     : 'Not Connected';
@@ -219,7 +243,7 @@ export function OnboardingModal({ store }: OnboardingModalProps): JSX.Element {
           <div className={currentStep === 0 ? 'onboarding-step-pane active' : 'onboarding-step-pane'} data-step-pane="0" id="stepPane0">
             <div className="onboarding-step-card">
               <h4 className="step-pane-title">AI Provider Connection</h4>
-              <p className="step-pane-desc">Connect your ChatGPT plan or OpenRouter to start generating responses.</p>
+              <p className="step-pane-desc">Connect your ChatGPT plan, OpenRouter, or a local OpenAI-compatible server to start generating responses.</p>
 
               <div style={{ marginBottom: '14px', padding: '12px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--bg-surface)' }}>
                 <div style={{ fontWeight: 600, fontSize: '13px', marginBottom: '4px' }}>ChatGPT Plus / Pro</div>
@@ -291,6 +315,71 @@ export function OnboardingModal({ store }: OnboardingModalProps): JSX.Element {
                     Save Key
                   </button>
                 </div>
+              </div>
+
+              <div className="auth-divider"><span>or</span></div>
+
+              <div style={{ marginTop: '12px', padding: '12px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--bg-surface)' }}>
+                <div style={{ fontWeight: 600, fontSize: '13px', marginBottom: '4px' }}>Custom Endpoint (OpenAI-compatible)</div>
+                <div className="settings-subtext" style={{ marginBottom: '8px' }}>
+                  Run local models on Ollama, LM Studio or llama.cpp, or any hosted provider with an OpenAI-compatible API.
+                </div>
+                <div className="onboarding-input-group">
+                  <input
+                    type="text"
+                    id="onboardingCustomEndpointBaseUrlInput"
+                    className="input-field"
+                    placeholder="http://localhost:11434/v1"
+                    autoComplete="off"
+                    value={endpointBaseUrl}
+                    onInput={(event) => setEndpointBaseUrl(event.currentTarget.value)}
+                  />
+                </div>
+                <div className="onboarding-input-group">
+                  <input
+                    type="password"
+                    id="onboardingCustomEndpointApiKeyInput"
+                    className="input-field"
+                    placeholder="API key (optional)"
+                    autoComplete="off"
+                    value={endpointApiKey}
+                    onInput={(event) => setEndpointApiKey(event.currentTarget.value)}
+                  />
+                </div>
+                <div className="onboarding-input-group">
+                  <input
+                    type="text"
+                    id="onboardingCustomEndpointModelInput"
+                    className="input-field"
+                    placeholder="Model (for example llama3.2)"
+                    autoComplete="off"
+                    value={endpointModel}
+                    onInput={(event) => setEndpointModel(event.currentTarget.value)}
+                  />
+                  <button
+                    type="button"
+                    id="onboardingSaveCustomEndpointBtn"
+                    className="btn btn-secondary"
+                    disabled={customEndpoint.saving}
+                    onClick={() => {
+                      void handleSaveCustomEndpoint();
+                    }}
+                  >
+                    {customEndpoint.saving ? 'Saving...' : 'Save & Use'}
+                  </button>
+                </div>
+                <div
+                  id="onboardingCustomEndpointStatusBadge"
+                  className={customEndpointConnected ? 'status-badge connected' : 'status-badge disconnected'}
+                  style={{ display: customEndpointConnected ? 'inline-block' : 'none' }}
+                >
+                  {customEndpointBadgeText}
+                </div>
+                {customEndpoint.error ? (
+                  <div className="settings-subtext" role="status">
+                    {customEndpoint.error}
+                  </div>
+                ) : null}
               </div>
             </div>
           </div>

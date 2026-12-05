@@ -1,5 +1,11 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import { MODEL_OPTIONS } from '../config/model-options';
+import {
+  buildOpenAiCompatibleModelId,
+  isOpenAiCompatibleModelId,
+  OPENAI_COMPATIBLE_PROVIDER_LABEL,
+  stripOpenAiCompatiblePrefix
+} from '../../shared/openai-compatible';
 import type { ChatGptModelEntry, ChatGptStatus, LlmSettings } from '../../types/electron-api';
 
 export interface ModelOption {
@@ -18,6 +24,8 @@ export interface ModelCatalogApi {
   setSelectedModel?: (modelId: string) => Promise<unknown>;
   getChatGptStatus?: () => Promise<ChatGptStatus | null | undefined>;
   getChatGptModels?: () => Promise<ChatGptModelEntry[] | null | undefined>;
+  getOpenAiCompatibleConfig?: () => Promise<{ baseUrl?: string | null; model?: string | null } | null | undefined>;
+  onOpenAiCompatibleConfigChanged?: (callback: () => void) => void;
   onSelectedModelChanged?: (callback: (modelId: string) => void) => void;
   onChatGptStatusChanged?: (callback: (status?: ChatGptStatus) => void) => void;
 }
@@ -29,9 +37,11 @@ export interface SelectModelOptions {
 export interface ModelCatalogState {
   selectedModelId: string;
   chatGptModels: ModelOption[];
+  customEndpointModels: ModelOption[];
   groupedOptions: ModelOptionGroup[];
   initialize: () => Promise<void>;
   refreshChatGptModels: () => Promise<ModelOption[]>;
+  refreshCustomEndpointModels: () => Promise<ModelOption[]>;
   selectModel: (modelId: string, options?: SelectModelOptions) => Promise<void>;
   applyExternalModelChange: (modelId: string) => void;
   resolveLabel: (modelId?: string, emptyFallback?: string) => string;
@@ -50,7 +60,8 @@ export type ModelCatalogStore = StoreApi<ModelCatalogState>;
 export function buildGroupedModelOptions(
   currentModelId: string,
   chatGptModels: ModelOption[],
-  baseModels: ModelOption[] = MODEL_OPTIONS
+  baseModels: ModelOption[] = MODEL_OPTIONS,
+  customEndpointModels: ModelOption[] = []
 ): ModelOptionGroup[] {
   const normalizedCurrent = String(currentModelId || '').trim();
   const options: ModelOptionGroup[] = [];
@@ -62,15 +73,22 @@ export function buildGroupedModelOptions(
     options.push({ group: null, items: [...baseModels] });
   }
 
+  if (customEndpointModels.length > 0) {
+    options.push({ group: OPENAI_COMPATIBLE_PROVIDER_LABEL, items: [...customEndpointModels] });
+  }
+
   const knownIds = new Set<string>([
     ...chatGptModels.map((model) => model.id),
-    ...baseModels.map((model) => model.id)
+    ...baseModels.map((model) => model.id),
+    ...customEndpointModels.map((model) => model.id)
   ]);
 
   if (normalizedCurrent && !knownIds.has(normalizedCurrent)) {
     const customLabel = normalizedCurrent.startsWith('chatgpt:')
       ? `ChatGPT: ${normalizedCurrent.slice('chatgpt:'.length)}`
-      : `Custom: ${normalizedCurrent}`;
+      : isOpenAiCompatibleModelId(normalizedCurrent)
+        ? stripOpenAiCompatiblePrefix(normalizedCurrent)
+        : `Custom: ${normalizedCurrent}`;
     options[0].items = [{ id: normalizedCurrent, label: customLabel }, ...options[0].items];
   }
 
@@ -110,7 +128,27 @@ export function resolveModelDisplayLabel(
     return `ChatGPT: ${normalizedModelId.slice('chatgpt:'.length)}`;
   }
 
+  if (isOpenAiCompatibleModelId(normalizedModelId)) {
+    return stripOpenAiCompatiblePrefix(normalizedModelId);
+  }
+
   return normalizedModelId;
+}
+
+/**
+ * Normalize raw OpenAI-compatible model names into renderer model options.
+ * @param {string[] | null | undefined} models - Model identifiers returned by IPC.
+ * @returns {ModelOption[]}
+ */
+function normalizeCustomEndpointModels(models: string[] | null | undefined): ModelOption[] {
+  if (!Array.isArray(models)) {
+    return [];
+  }
+
+  return models
+    .map((model) => (typeof model === 'string' ? model.trim() : ''))
+    .filter((model) => model.length > 0)
+    .map((model) => ({ id: buildOpenAiCompatibleModelId(model), label: model }));
 }
 
 /**
@@ -157,6 +195,7 @@ export function createModelCatalogStore(
   return createStore<ModelCatalogState>((set, get) => ({
     selectedModelId: '',
     chatGptModels: [],
+    customEndpointModels: [],
     groupedOptions: buildGroupedModelOptions('', [], baseModels),
 
     async refreshChatGptModels(): Promise<ModelOption[]> {
@@ -174,14 +213,19 @@ export function createModelCatalogStore(
           if (!currentStatus?.connected || currentAccount !== initialAccount) {
             set((state) => ({
               chatGptModels: [],
-              groupedOptions: buildGroupedModelOptions(state.selectedModelId, [], baseModels)
+              groupedOptions: buildGroupedModelOptions(state.selectedModelId, [], baseModels, state.customEndpointModels)
             }));
             return [];
           }
           const normalized = normalizeChatGptModels(rawModels);
           set((state) => ({
             chatGptModels: normalized,
-            groupedOptions: buildGroupedModelOptions(state.selectedModelId, normalized, baseModels)
+            groupedOptions: buildGroupedModelOptions(
+              state.selectedModelId,
+              normalized,
+              baseModels,
+              state.customEndpointModels
+            )
           }));
           return normalized;
         }
@@ -189,7 +233,7 @@ export function createModelCatalogStore(
         if (!disposed && generation === discoveryGeneration) {
           set((state) => ({
             chatGptModels: [],
-            groupedOptions: buildGroupedModelOptions(state.selectedModelId, [], baseModels)
+            groupedOptions: buildGroupedModelOptions(state.selectedModelId, [], baseModels, state.customEndpointModels)
           }));
         }
         return [];
@@ -201,9 +245,39 @@ export function createModelCatalogStore(
 
       set((state) => ({
         chatGptModels: [],
-        groupedOptions: buildGroupedModelOptions(state.selectedModelId, [], baseModels)
+        groupedOptions: buildGroupedModelOptions(state.selectedModelId, [], baseModels, state.customEndpointModels)
       }));
       return [];
+    },
+
+    async refreshCustomEndpointModels(): Promise<ModelOption[]> {
+      if (!api.getOpenAiCompatibleConfig) {
+        return get().customEndpointModels;
+      }
+
+      try {
+        const config = await api.getOpenAiCompatibleConfig();
+        if (disposed) {
+          return get().customEndpointModels;
+        }
+
+        const baseUrl = typeof config?.baseUrl === 'string' ? config.baseUrl.trim() : '';
+        const model = typeof config?.model === 'string' ? config.model.trim() : '';
+        const normalized = baseUrl && model ? normalizeCustomEndpointModels([model]) : [];
+
+        set((state) => ({
+          customEndpointModels: normalized,
+          groupedOptions: buildGroupedModelOptions(
+            state.selectedModelId,
+            state.chatGptModels,
+            baseModels,
+            normalized
+          )
+        }));
+        return normalized;
+      } catch {
+        return get().customEndpointModels;
+      }
     },
 
     async selectModel(modelId: string, options: SelectModelOptions = {}): Promise<void> {
@@ -214,7 +288,12 @@ export function createModelCatalogStore(
 
       set((state) => ({
         selectedModelId: normalizedModelId,
-        groupedOptions: buildGroupedModelOptions(normalizedModelId, state.chatGptModels, baseModels)
+        groupedOptions: buildGroupedModelOptions(
+          normalizedModelId,
+          state.chatGptModels,
+          baseModels,
+          state.customEndpointModels
+        )
       }));
 
       if (options.persist === false) {
@@ -237,7 +316,12 @@ export function createModelCatalogStore(
 
       set((state) => ({
         selectedModelId: normalizedModelId,
-        groupedOptions: buildGroupedModelOptions(normalizedModelId, state.chatGptModels, baseModels)
+        groupedOptions: buildGroupedModelOptions(
+          normalizedModelId,
+          state.chatGptModels,
+          baseModels,
+          state.customEndpointModels
+        )
       }));
     },
 
@@ -268,17 +352,28 @@ export function createModelCatalogStore(
       if (persistedModelId) {
         set((state) => ({
           selectedModelId: persistedModelId,
-          groupedOptions: buildGroupedModelOptions(persistedModelId, state.chatGptModels, baseModels)
+          groupedOptions: buildGroupedModelOptions(
+            persistedModelId,
+            state.chatGptModels,
+            baseModels,
+            state.customEndpointModels
+          )
         }));
       }
 
       await get().refreshChatGptModels();
+      await get().refreshCustomEndpointModels();
 
       if (!subscribed && !disposed) {
         subscribed = true;
         api.onChatGptStatusChanged?.(() => {
           if (!disposed) {
             void get().refreshChatGptModels();
+          }
+        });
+        api.onOpenAiCompatibleConfigChanged?.(() => {
+          if (!disposed) {
+            void get().refreshCustomEndpointModels();
           }
         });
         api.onSelectedModelChanged?.((modelId: string) => {

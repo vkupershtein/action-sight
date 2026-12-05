@@ -86,6 +86,25 @@ export interface LlmSettings {
   [key: string]: unknown;
 }
 
+export interface OpenAiCompatibleConfig {
+  baseUrl: string;
+  hasApiKey: boolean;
+  model: string;
+  encryptionAvailable: boolean;
+}
+
+export interface OpenAiCompatibleConfigResult {
+  success: boolean;
+  config?: OpenAiCompatibleConfig;
+  error?: string;
+}
+
+export interface OpenAiCompatibleModelsResult {
+  success: boolean;
+  models?: string[];
+  error?: string;
+}
+
 export interface SyncStatus {
   enabled?: boolean;
   syncEnabled?: boolean;
@@ -188,6 +207,16 @@ export interface ElectronAPI {
   startOpenRouterOAuth(): Promise<Record<string, unknown>>;
   cancelOpenRouterOAuth(): Promise<Record<string, unknown>>;
   onOpenRouterAuthChanged(callback: (payload: Record<string, unknown>) => void): void;
+
+  getOpenAiCompatibleConfig(): Promise<OpenAiCompatibleConfig>;
+  setOpenAiCompatibleConfig(patch: {
+    baseUrl?: string;
+    apiKey?: string;
+    model?: string;
+  }): Promise<OpenAiCompatibleConfigResult>;
+  clearOpenAiCompatibleApiKey(): Promise<OpenAiCompatibleConfigResult>;
+  listOpenAiCompatibleModels(): Promise<OpenAiCompatibleModelsResult>;
+  onOpenAiCompatibleConfigChanged(callback: (payload: OpenAiCompatibleConfig) => void): void;
 
   getChatGptStatus(): Promise<ChatGptStatus>;
   startChatGptAuth(options?: Record<string, unknown>): Promise<Record<string, unknown>>;

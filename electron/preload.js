@@ -163,6 +163,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
   onOpenRouterAuthChanged: (callback) => {
     ipcRenderer.on('openrouter-auth-changed', (_event, payload) => callback(payload));
   },
+  getOpenAiCompatibleConfig: () => ipcRenderer.invoke('get-openai-compatible-config'),
+  setOpenAiCompatibleConfig: (patch) => ipcRenderer.invoke('set-openai-compatible-config', patch),
+  clearOpenAiCompatibleApiKey: () => ipcRenderer.invoke('clear-openai-compatible-api-key'),
+  listOpenAiCompatibleModels: () => ipcRenderer.invoke('list-openai-compatible-models'),
+  onOpenAiCompatibleConfigChanged: (callback) => {
+    ipcRenderer.on('openai-compatible-config-changed', (_event, payload) => callback(payload));
+  },
   getChatGptStatus: () => ipcRenderer.invoke('get-chatgpt-status'),
   startChatGptAuth: (options) => ipcRenderer.invoke('start-chatgpt-auth', options),
   cancelChatGptAuth: () => ipcRenderer.invoke('cancel-chatgpt-auth'),

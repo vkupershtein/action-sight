@@ -1,5 +1,6 @@
 const { streamText, generateText } = require('ai');
 const { createOpenRouter } = require('@openrouter/ai-sdk-provider');
+const { createOpenAICompatible } = require('@ai-sdk/openai-compatible');
 const { ChatGptLanguageModel } = require('./chatgpt-ai-provider');
 const log = require('electron-log');
 
@@ -1009,6 +1010,35 @@ function buildChatGptModel(accessToken, model, enableWebSearch = false) {
 }
 
 /**
+ * Build a provider-bound model handle for a generic OpenAI-compatible endpoint.
+ * @param {Object} endpoint - Resolved endpoint base URL and optional API key.
+ * @param {string} endpoint.baseUrl - OpenAI-compatible base URL (for example http://localhost:11434/v1).
+ * @param {string} [endpoint.apiKey] - Optional bearer token.
+ * @param {string} model - Bare model identifier exposed by the endpoint.
+ * @returns {any}
+ */
+function buildCustomEndpointModel(endpoint, model) {
+  const baseUrl = typeof endpoint?.baseUrl === 'string' ? endpoint.baseUrl.trim() : '';
+  if (!baseUrl) {
+    throw new Error('OpenAI-compatible base URL is not configured.');
+  }
+
+  const modelId = typeof model === 'string' ? model.trim() : '';
+  if (!modelId) {
+    throw new Error('Missing model selection');
+  }
+
+  const apiKey = typeof endpoint?.apiKey === 'string' ? endpoint.apiKey.trim() : '';
+  const provider = createOpenAICompatible({
+    name: 'openai-compatible',
+    baseURL: baseUrl,
+    ...(apiKey ? { apiKey } : {})
+  });
+
+  return provider(modelId);
+}
+
+/**
  * Stream a text completion using Vercel AI SDK with OpenRouter provider.
  * @param {Object} params
  * @param {string} params.apiKey
@@ -1028,11 +1058,13 @@ function buildChatGptModel(accessToken, model, enableWebSearch = false) {
  * @param {Function} [params.onEvent]
  * @param {boolean} params.injectDateSystemMessage
  * @param {string} [params.traceLabel]
+ * @param {Object|null} [params.endpoint] - OpenAI-compatible endpoint override.
  * @returns {Promise<{text: string, model: string|null}>}
  */
 async function streamChatCompletion({
   apiKey,
   model,
+  endpoint = null,
   fallbackModels,
   promptText,
   messages,
@@ -1055,7 +1087,8 @@ async function streamChatCompletion({
   traceLabel = ''
 }) {
   const isChatGpt = isChatGptModel(model);
-  if (!apiKey) {
+  const isCustomEndpoint = Boolean(endpoint && typeof endpoint.baseUrl === 'string' && endpoint.baseUrl.trim());
+  if (!apiKey && !isCustomEndpoint) {
     throw new Error(isChatGpt ? 'Missing ChatGPT access token' : 'Missing OpenRouter API key');
   }
 
@@ -1070,15 +1103,17 @@ async function streamChatCompletion({
     injectDateSystemMessage
   });
 
-  const providerOptions = buildGenerationProviderOptions({
-    fallbackModels,
-    allowedModels,
-    enableWebSearch,
-    webPluginOptions,
-    costQualityTradeoff,
-    reasoningEffort,
-    model
-  });
+  const providerOptions = isCustomEndpoint
+    ? {}
+    : buildGenerationProviderOptions({
+      fallbackModels,
+      allowedModels,
+      enableWebSearch,
+      webPluginOptions,
+      costQualityTradeoff,
+      reasoningEffort,
+      model
+    });
 
   try {
     const exposedToolNames = Object.keys(tools || {});
@@ -1087,9 +1122,11 @@ async function streamChatCompletion({
       `request-start model=${model} webSearch=${enableWebSearch ? 'on' : 'off'} tools=${exposedToolNames.length > 0 ? exposedToolNames.join(',') : 'none'} activeTools=${Array.isArray(activeTools) && activeTools.length > 0 ? activeTools.join(',') : 'none'}`
     );
 
-    const activeModel = isChatGpt
-      ? buildChatGptModel(apiKey, model, enableWebSearch)
-      : buildOpenRouterModel(apiKey, model);
+    const activeModel = isCustomEndpoint
+      ? buildCustomEndpointModel(endpoint, model)
+      : isChatGpt
+        ? buildChatGptModel(apiKey, model, enableWebSearch)
+        : buildOpenRouterModel(apiKey, model);
 
     const result = streamText({
       model: activeModel,
@@ -1165,11 +1202,13 @@ async function streamChatCompletion({
  * @param {unknown} params.stopWhen
  * @param {AbortSignal} params.signal
  * @param {boolean} params.injectDateSystemMessage
+ * @param {Object|null} [params.endpoint] - OpenAI-compatible endpoint override.
  * @returns {Promise<{text: string, model: string|null}>}
  */
 async function generateChatCompletion({
   apiKey,
   model,
+  endpoint = null,
   fallbackModels,
   promptText,
   messages,
@@ -1189,7 +1228,8 @@ async function generateChatCompletion({
   reasoningEffort
 }) {
   const isChatGpt = isChatGptModel(model);
-  if (!apiKey) {
+  const isCustomEndpoint = Boolean(endpoint && typeof endpoint.baseUrl === 'string' && endpoint.baseUrl.trim());
+  if (!apiKey && !isCustomEndpoint) {
     throw new Error(isChatGpt ? 'Missing ChatGPT access token' : 'Missing OpenRouter API key');
   }
 
@@ -1204,20 +1244,24 @@ async function generateChatCompletion({
     injectDateSystemMessage
   });
 
-  const providerOptions = buildGenerationProviderOptions({
-    fallbackModels,
-    allowedModels,
-    enableWebSearch,
-    webPluginOptions,
-    costQualityTradeoff,
-    reasoningEffort,
-    model
-  });
+  const providerOptions = isCustomEndpoint
+    ? {}
+    : buildGenerationProviderOptions({
+      fallbackModels,
+      allowedModels,
+      enableWebSearch,
+      webPluginOptions,
+      costQualityTradeoff,
+      reasoningEffort,
+      model
+    });
 
   try {
-    const activeModel = isChatGpt
-      ? buildChatGptModel(apiKey, model, enableWebSearch)
-      : buildOpenRouterModel(apiKey, model);
+    const activeModel = isCustomEndpoint
+      ? buildCustomEndpointModel(endpoint, model)
+      : isChatGpt
+        ? buildChatGptModel(apiKey, model, enableWebSearch)
+        : buildOpenRouterModel(apiKey, model);
 
     const result = await generateText({
       model: activeModel,

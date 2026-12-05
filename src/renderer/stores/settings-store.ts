@@ -1,5 +1,6 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import { PROVIDER_CATALOG } from '../../shared/openrouter-providers';
+import { buildOpenAiCompatibleModelId } from '../../shared/openai-compatible';
 import type { AppTheme, ChatGptStatus, SyncStatus } from '../../types/electron-api';
 
 export interface ProviderOverrideRow {
@@ -61,6 +62,20 @@ export interface SettingsSyncState {
   userEmail: string | null;
 }
 
+export interface CustomEndpointConfigState {
+  baseUrl: string;
+  model: string;
+  hasApiKey: boolean;
+  encryptionAvailable: boolean;
+}
+
+export interface CustomEndpointState extends CustomEndpointConfigState {
+  models: string[];
+  loadingModels: boolean;
+  saving: boolean;
+  error: string | null;
+}
+
 export interface StatusNotice {
   message: string;
   type: 'info' | 'success' | 'error';
@@ -95,6 +110,16 @@ export interface SettingsApi {
   cancelOpenRouterOAuth?: () => Promise<unknown>;
   setOpenRouterApiKey?: (apiKey: string) => Promise<{ success?: boolean; error?: string }>;
   onOpenRouterAuthChanged?: (callback: (status?: Record<string, unknown>) => void) => void;
+  getOpenAiCompatibleConfig?: () => Promise<Record<string, unknown> | null | undefined>;
+  setOpenAiCompatibleConfig?: (patch: {
+    baseUrl?: string;
+    apiKey?: string;
+    model?: string;
+  }) => Promise<{ success?: boolean; config?: Record<string, unknown> | null; error?: string }>;
+  clearOpenAiCompatibleApiKey?: () => Promise<{ success?: boolean; error?: string }>;
+  listOpenAiCompatibleModels?: () => Promise<{ success?: boolean; models?: string[]; error?: string }>;
+  onOpenAiCompatibleConfigChanged?: (callback: (payload?: Record<string, unknown>) => void) => void;
+  setSelectedModel?: (modelId: string) => Promise<unknown>;
   getChatGptStatus?: () => Promise<ChatGptStatus | Record<string, unknown>>;
   startChatGptAuth?: (options?: { accountId?: string; newAccount?: boolean }) => Promise<{
     success?: boolean;
@@ -170,6 +195,7 @@ export interface SettingsStoreState {
   providerModelCatalog: ProviderModelCatalogData;
   providerModelCatalogSource: string;
   openProviderPopoverKey: string | null;
+  customEndpoint: CustomEndpointState;
   openRouterStatus: OpenRouterAuthState;
   openRouterStatusError: string | null;
   chatGptStatus: SettingsChatGptState;
@@ -207,6 +233,10 @@ export interface SettingsStoreState {
   setProviderOverride: (providerKey: string, modelId: string | null) => Promise<boolean>;
   openProviderPopover: (providerKey: string) => void;
   closeProviderPopover: () => void;
+  refreshCustomEndpoint: () => Promise<void>;
+  saveCustomEndpoint: (payload: { baseUrl: string; apiKey: string; model: string }) => Promise<boolean>;
+  clearCustomEndpointApiKey: () => Promise<void>;
+  loadCustomEndpointModels: () => Promise<void>;
   refreshOpenRouterAuthStatus: () => Promise<void>;
   connectOpenRouterOAuth: (source?: 'settings' | 'onboarding') => Promise<void>;
   cancelOpenRouterOAuth: () => Promise<void>;
@@ -261,6 +291,22 @@ export function normalizeAppTheme(value: unknown): AppTheme {
  */
 export function normalizeSettingsSectionKey(section: string | null | undefined): string {
   return typeof section === 'string' ? section.trim().toLowerCase() : '';
+}
+
+/**
+ * Normalize custom endpoint config payload from IPC into a stable shape.
+ * @param {Record<string, unknown> | null | undefined} payload - Raw config payload.
+ * @returns {CustomEndpointConfigState}
+ */
+export function normalizeCustomEndpointConfig(
+  payload: Record<string, unknown> | null | undefined
+): CustomEndpointConfigState {
+  return {
+    baseUrl: typeof payload?.baseUrl === 'string' ? payload.baseUrl : '',
+    model: typeof payload?.model === 'string' ? payload.model : '',
+    hasApiKey: payload?.hasApiKey === true,
+    encryptionAvailable: payload?.encryptionAvailable !== false
+  };
 }
 
 /**
@@ -555,6 +601,16 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
     providerModelCatalog: { providers: {}, free: [] },
     providerModelCatalogSource: 'not-started',
     openProviderPopoverKey: null,
+    customEndpoint: {
+      baseUrl: '',
+      model: '',
+      hasApiKey: false,
+      encryptionAvailable: true,
+      models: [],
+      loadingModels: false,
+      saving: false,
+      error: null
+    },
     openRouterStatus: {
       encryptionAvailable: true,
       authInProgress: false,
@@ -609,6 +665,12 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
           openRouterStatus: normalizeOpenRouterStatus(status),
           openRouterStatusError: null
         });
+      });
+
+      api.onOpenAiCompatibleConfigChanged?.((payload) => {
+        set((state) => ({
+          customEndpoint: { ...state.customEndpoint, ...normalizeCustomEndpointConfig(payload) }
+        }));
       });
 
       api.onChatGptStatusChanged?.((status) => {
@@ -723,6 +785,7 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
       await get().refreshLaunchAtLogin();
       await get().refreshTheme();
       await get().refreshOpenRouterAuthStatus();
+      await get().refreshCustomEndpoint();
       await get().refreshChatGptStatus();
       await get().refreshSyncStatus();
       await get().refreshProviderModels();
@@ -960,6 +1023,105 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
 
     closeProviderPopover() {
       set({ openProviderPopoverKey: null });
+    },
+
+    async refreshCustomEndpoint() {
+      if (!api.getOpenAiCompatibleConfig) return;
+      try {
+        const raw = await api.getOpenAiCompatibleConfig();
+        set((state) => ({
+          customEndpoint: { ...state.customEndpoint, ...normalizeCustomEndpointConfig(raw) }
+        }));
+      } catch {
+        set((state) => ({
+          customEndpoint: { ...state.customEndpoint, error: 'Failed to load the custom endpoint settings.' }
+        }));
+      }
+    },
+
+    async saveCustomEndpoint(payload) {
+      const baseUrl = String(payload.baseUrl || '').trim();
+      const model = String(payload.model || '').trim();
+
+      if (!baseUrl) {
+        api.notify?.('Enter a base URL for the custom endpoint.', 'error');
+        return false;
+      }
+      if (!model) {
+        api.notify?.('Enter or select a model for the custom endpoint.', 'error');
+        return false;
+      }
+
+      set((state) => ({ customEndpoint: { ...state.customEndpoint, saving: true, error: null } }));
+
+      try {
+        const result = await api.setOpenAiCompatibleConfig?.({
+          baseUrl,
+          apiKey: String(payload.apiKey || '').trim(),
+          model
+        });
+
+        if (!result?.success) {
+          const message = result?.error || 'Failed to save the custom endpoint.';
+          set((state) => ({ customEndpoint: { ...state.customEndpoint, saving: false, error: message } }));
+          api.notify?.(message, 'error');
+          return false;
+        }
+
+        const saved = normalizeCustomEndpointConfig(result.config);
+        set((state) => ({
+          customEndpoint: {
+            ...state.customEndpoint,
+            ...saved,
+            saving: false,
+            error: null
+          }
+        }));
+
+        await api.setSelectedModel?.(buildOpenAiCompatibleModelId(saved.model));
+        api.notify?.('Custom endpoint saved.', 'success');
+        return true;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Failed to save the custom endpoint.';
+        set((state) => ({ customEndpoint: { ...state.customEndpoint, saving: false, error: message } }));
+        api.notify?.(message, 'error');
+        return false;
+      }
+    },
+
+    async clearCustomEndpointApiKey() {
+      try {
+        const result = await api.clearOpenAiCompatibleApiKey?.();
+        if (result?.success === false) {
+          api.notify?.(result.error || 'Failed to clear the endpoint API key.', 'error');
+        }
+        await get().refreshCustomEndpoint();
+      } catch {
+        api.notify?.('Failed to clear the endpoint API key.', 'error');
+      }
+    },
+
+    async loadCustomEndpointModels() {
+      if (!api.listOpenAiCompatibleModels) return;
+      set((state) => ({ customEndpoint: { ...state.customEndpoint, loadingModels: true, error: null } }));
+
+      try {
+        const result = await api.listOpenAiCompatibleModels();
+        const models = result?.success && Array.isArray(result.models) ? result.models : [];
+        set((state) => ({
+          customEndpoint: {
+            ...state.customEndpoint,
+            loadingModels: false,
+            models: models.length > 0 ? models : state.customEndpoint.models,
+            error: result?.success ? null : (result?.error || 'Could not load models from the endpoint.')
+          }
+        }));
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Could not load models from the endpoint.';
+        set((state) => ({
+          customEndpoint: { ...state.customEndpoint, loadingModels: false, error: message }
+        }));
+      }
     },
 
     async refreshOpenRouterAuthStatus() {
@@ -1349,6 +1511,7 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
 
       await Promise.all([
         get().refreshOpenRouterAuthStatus(),
+        get().refreshCustomEndpoint(),
         get().refreshChatGptStatus(),
         get().loadSupportCheckoutUrl()
       ]);
@@ -1371,6 +1534,7 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
       set({ onboardingStep: clamped });
       if (clamped === 0) {
         void get().refreshOpenRouterAuthStatus();
+        void get().refreshCustomEndpoint();
         void get().refreshChatGptStatus();
       } else if (clamped === 1) {
         void get().refreshSyncStatus();

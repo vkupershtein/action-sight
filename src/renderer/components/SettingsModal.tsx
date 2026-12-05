@@ -22,6 +22,7 @@ const SETTINGS_NAV_ITEMS: Array<{ key: string; label: string }> = [
   { key: 'appearance', label: 'Theme' },
   { key: 'provider-models', label: 'Provider Models' },
   { key: 'openrouter', label: 'OpenRouter' },
+  { key: 'openai-compatible', label: 'Custom Endpoint' },
   { key: 'chatgpt', label: 'ChatGPT Plan' },
   { key: 'cloud-sync', label: 'Cloud Sync' },
   { key: 'support', label: 'Support the Project' },
@@ -111,7 +112,16 @@ export function SettingsModal({ store }: SettingsModalProps): JSX.Element {
   const pendingCleanupRange = useVanillaStore(store, (state) => state.pendingCleanupRange);
   const scrollSectionRequest = useVanillaStore(store, (state) => state.scrollSectionRequest);
 
+  const customEndpoint = useVanillaStore(store, (state) => state.customEndpoint);
   const [manualApiKey, setManualApiKey] = useState<string>('');
+  const [endpointBaseUrl, setEndpointBaseUrl] = useState<string>('');
+  const [endpointApiKey, setEndpointApiKey] = useState<string>('');
+  const [endpointModel, setEndpointModel] = useState<string>('');
+
+  useEffect(() => {
+    setEndpointBaseUrl(customEndpoint.baseUrl);
+    setEndpointModel(customEndpoint.model);
+  }, [customEndpoint.baseUrl, customEndpoint.model]);
 
   const contentRef = useRef<HTMLDivElement | null>(null);
   const hotkeyInputRef = useRef<HTMLInputElement | null>(null);
@@ -255,6 +265,17 @@ export function SettingsModal({ store }: SettingsModalProps): JSX.Element {
     const saved = await store.getState().saveManualOpenRouterKey(manualApiKey, 'settings');
     if (saved) {
       setManualApiKey('');
+    }
+  };
+
+  const handleSaveCustomEndpoint = async (): Promise<void> => {
+    const saved = await store.getState().saveCustomEndpoint({
+      baseUrl: endpointBaseUrl,
+      apiKey: endpointApiKey,
+      model: endpointModel
+    });
+    if (saved) {
+      setEndpointApiKey('');
     }
   };
 
@@ -693,6 +714,109 @@ export function SettingsModal({ store }: SettingsModalProps): JSX.Element {
                     </>
                   ) : null}
                 </div>
+              </div>
+            </div>
+
+            <div className="settings-section" data-settings-section="openai-compatible">
+              <h4>Custom Endpoint</h4>
+              <p className="settings-description">
+                Connect any server that speaks the OpenAI API: a local Ollama, LM Studio or llama.cpp instance, or another
+                hosted provider. Requests go straight to your endpoint with no OpenRouter routing.
+              </p>
+              <div className="manual-key-fallback">
+                <label htmlFor="customEndpointBaseUrlInput" className="settings-subtext" style={{ display: 'block', marginBottom: '6px' }}>
+                  Base URL
+                </label>
+                <input
+                  id="customEndpointBaseUrlInput"
+                  className="settings-input"
+                  placeholder="http://localhost:11434/v1"
+                  value={endpointBaseUrl}
+                  onInput={(event) => setEndpointBaseUrl(event.currentTarget.value)}
+                />
+                <label htmlFor="customEndpointApiKeyInput" className="settings-subtext" style={{ display: 'block', margin: '12px 0 6px' }}>
+                  API key (optional)
+                </label>
+                <input
+                  type="password"
+                  id="customEndpointApiKeyInput"
+                  className="settings-input"
+                  placeholder={customEndpoint.hasApiKey ? 'Saved — leave blank to keep it' : 'Leave empty for local servers'}
+                  value={endpointApiKey}
+                  onInput={(event) => setEndpointApiKey(event.currentTarget.value)}
+                />
+                <label htmlFor="customEndpointModelInput" className="settings-subtext" style={{ display: 'block', margin: '12px 0 6px' }}>
+                  Model
+                </label>
+                <div className="manual-key-row">
+                  <input
+                    id="customEndpointModelInput"
+                    className="settings-input"
+                    placeholder="llama3.2"
+                    value={endpointModel}
+                    onInput={(event) => setEndpointModel(event.currentTarget.value)}
+                  />
+                  <button
+                    id="loadCustomEndpointModelsBtn"
+                    className="btn btn-secondary"
+                    type="button"
+                    disabled={customEndpoint.loadingModels}
+                    onClick={() => {
+                      void store.getState().loadCustomEndpointModels();
+                    }}
+                  >
+                    {customEndpoint.loadingModels ? 'Loading...' : 'Load Models'}
+                  </button>
+                </div>
+                {customEndpoint.models.length > 0 ? (
+                  <select
+                    id="customEndpointModelSelect"
+                    aria-label="Models reported by the endpoint"
+                    value={customEndpoint.models.includes(endpointModel) ? endpointModel : ''}
+                    onChange={(event) => setEndpointModel(event.currentTarget.value)}
+                  >
+                    <option value="">Select a discovered model...</option>
+                    {customEndpoint.models.map((model) => (
+                      <option key={model} value={model}>
+                        {model}
+                      </option>
+                    ))}
+                  </select>
+                ) : null}
+                <div className="manual-key-row" style={{ marginTop: '12px' }}>
+                  <button
+                    id="saveCustomEndpointBtn"
+                    className="btn btn-outline"
+                    type="button"
+                    disabled={customEndpoint.saving}
+                    onClick={() => {
+                      void handleSaveCustomEndpoint();
+                    }}
+                  >
+                    {customEndpoint.saving ? 'Saving...' : 'Save & Use'}
+                  </button>
+                  <button
+                    id="clearCustomEndpointKeyBtn"
+                    className="btn btn-secondary"
+                    type="button"
+                    disabled={!customEndpoint.hasApiKey}
+                    onClick={() => {
+                      void store.getState().clearCustomEndpointApiKey();
+                    }}
+                  >
+                    Clear Key
+                  </button>
+                </div>
+                {customEndpoint.error ? (
+                  <div className="settings-subtext" role="status">
+                    {customEndpoint.error}
+                  </div>
+                ) : null}
+                {customEndpoint.baseUrl && customEndpoint.model ? (
+                  <div className="settings-subtext" role="status">
+                    Using {customEndpoint.model} at {customEndpoint.baseUrl}.
+                  </div>
+                ) : null}
               </div>
             </div>
 

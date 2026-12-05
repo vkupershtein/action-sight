@@ -57,8 +57,10 @@ async function bootstrapMainWindow(): Promise<void> {
     setSelectedModel: (modelId) => electronApi.setSelectedModel(modelId),
     getChatGptStatus: () => electronApi.getChatGptStatus(),
     getChatGptModels: () => electronApi.getChatGptModels(),
+    getOpenAiCompatibleConfig: () => electronApi.getOpenAiCompatibleConfig(),
     onSelectedModelChanged: (cb) => electronApi.onSelectedModelChanged?.(cb),
-    onChatGptStatusChanged: (cb) => electronApi.onChatGptStatusChanged?.(cb)
+    onChatGptStatusChanged: (cb) => electronApi.onChatGptStatusChanged?.(cb),
+    onOpenAiCompatibleConfigChanged: (cb) => electronApi.onOpenAiCompatibleConfigChanged?.(() => cb())
   });
 
   const workspaceStore = createWorkspaceStore({
@@ -194,6 +196,17 @@ async function bootstrapMainWindow(): Promise<void> {
     cancelOpenRouterOAuth: () => electronApi.cancelOpenRouterOAuth(),
     setOpenRouterApiKey: (apiKey) => electronApi.setOpenRouterApiKey(apiKey),
     onOpenRouterAuthChanged: (cb) => electronApi.onOpenRouterAuthChanged?.(cb),
+    getOpenAiCompatibleConfig: () =>
+      electronApi.getOpenAiCompatibleConfig() as unknown as Promise<Record<string, unknown>>,
+    setOpenAiCompatibleConfig: (patch) => electronApi.setOpenAiCompatibleConfig(patch) as Promise<{
+      success?: boolean;
+      config?: Record<string, unknown> | null;
+      error?: string;
+    }>,
+    clearOpenAiCompatibleApiKey: () => electronApi.clearOpenAiCompatibleApiKey(),
+    listOpenAiCompatibleModels: () => electronApi.listOpenAiCompatibleModels(),
+    onOpenAiCompatibleConfigChanged: (cb) => electronApi.onOpenAiCompatibleConfigChanged?.((payload) => cb(payload as unknown as Record<string, unknown>)),
+    setSelectedModel: (modelId) => electronApi.setSelectedModel(modelId),
     getChatGptStatus: () => electronApi.getChatGptStatus(),
     startChatGptAuth: (opts) => electronApi.startChatGptAuth?.(opts) ?? Promise.resolve({ success: false }),
     cancelChatGptAuth: () => electronApi.cancelChatGptAuth?.() ?? Promise.resolve(),

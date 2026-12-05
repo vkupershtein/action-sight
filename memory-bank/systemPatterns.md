@@ -38,7 +38,7 @@ ActionSight uses a standard Electron separation between main (Node.js/native) an
 ### 3. Workflow Manager (`electron/workflow-manager.js`) & AI Execution (`electron/ai-execution.ts`, `electron/ai-provider-adapters.ts`)
 - **Workflow Manager** orchestrates desktop workflow transitions (template selector, active selection capture, review mode, paste-back) and SQLite interaction persistence/broadcasting, delegating all AI execution to **AI Execution**.
 - **AI Execution (`AiExecutionEngine`)** is a deep TypeScript module owning model routing (`resolveRoute`), provider selection, credential resolution, streaming retries, multi-step search/fetch tool loops, citation formatting, provider-scoped cancellation (`abortActive`), and turn-1 Chat title generation (`generateChatTitle`), with zero SQLite or `BrowserWindow` dependencies.
-- **Provider Seam (`electron/ai-provider-adapters.ts`)**: Two concrete `ProviderAdapter` implementations (**OpenRouter** and **ChatGPT Plan**) wrap `ai-provider-client.js` / `chatgpt-ai-provider.js`, keeping all `chatgpt:` prefix checks, billing isolation, search strategy, and title-fallback rules behind the seam.
+- **Provider Seam (`electron/ai-provider-adapters.ts`)**: Three concrete `ProviderAdapter` implementations (**OpenRouter**, **ChatGPT Plan**, and **OpenAI-compatible**) wrap `ai-provider-client.js` / `chatgpt-ai-provider.js` / `@ai-sdk/openai-compatible`, keeping all `chatgpt:` and `openai-compatible:` prefix checks, billing isolation, search strategy, and title-fallback rules behind the seam. `ProviderAdapter.requiresCredential` marks adapters (such as a local endpoint) that run without an API key; the engine otherwise short-circuits with the adapter's `missingCredentialMessage`.
 - Supports conversation resumes by restoring message arrays and template metadata. See [glossary.md](glossary.md).
 
 ### 4. Database (`electron/database.js`)
@@ -68,6 +68,13 @@ ActionSight uses a standard Electron separation between main (Node.js/native) an
 ### 9. OpenRouter Manager & Model Routing (`electron/openrouter-manager.ts`, `src/shared/openrouter-providers.ts`)
 - Consolidates OpenRouter credentials (encrypted user key + shared key fallback), OAuth PKCE loopback flow, model selection, per-provider overrides, dynamic model catalog prewarming/pruning, and `global-settings.json` resolution (`reasoning_models`, `default_models`, `task_models`) into one deep TypeScript module behind explicit storage, `safeStorage`, HTTP, and browser adapters.
 - Shares `PROVIDER_CATALOG` across backend validation and renderer menus from `src/shared/openrouter-providers.ts`.
+
+### 9b. OpenAI-Compatible Endpoint Manager (`electron/openai-compatible-manager.ts`, `src/shared/openai-compatible.ts`)
+- Owns generic OpenAI-API-compatible endpoints (Ollama, LM Studio, llama.cpp, vLLM, hosted compatible providers) behind injected `settingsStore`, `secretStorage`, `fetchFn`, and logger adapters (zero `require('electron')`).
+- Persists `openai_compatible_base_url`, encrypted `openai_compatible_api_key`, and `openai_compatible_model`; normalizes http(s) base URLs, rejects invalid ones without overwriting stored values, and exposes `getEndpoint()` synchronously for request-time model construction.
+- Discovers models through `GET <baseUrl>/models` (OpenAI `data[]` and Ollama-style `models[]` payloads, optional bearer token, bounded timeout) for the Settings **Custom Endpoint** section.
+- Selected models are stored as `openai-compatible:<model>`; the shared helpers build/strip that prefix, and the adapter strips it and injects `{ baseUrl, apiKey }` before `ai-provider-client.js` builds a `createOpenAICompatible` model with no OpenRouter provider options.
+- No failover candidates, no search-planning pass, no web plugin: tool loops rely on the existing `fetch_web_page` / `fetch_youtube_transcript` tools only.
 
 ### 10. Sync Engine (`electron/sync-engine.js`)
 - Connects to Google Drive (`appDataFolder`) using direct REST calls and OAuth PKCE.
@@ -109,7 +116,7 @@ Select Text -> Hotkey -> (Bypass to Pinned Default OR Open Template Selector)
 
 ## High-Level IPC Channels
 - **Templates**: `get-templates`, `add-template`, `update-template`, `delete-template`.
-- **LLM / Key**: `llm-request`, `get-openrouter-key-status`, `set-openrouter-api-key`, `transcribe-audio`.
+- **LLM / Key**: `llm-request`, `get-openrouter-key-status`, `set-openrouter-api-key`, `get-openai-compatible-config`, `set-openai-compatible-config`, `clear-openai-compatible-api-key`, `list-openai-compatible-models`, `transcribe-audio`.
 - **Settings / Theme**: `get-hotkey`, `update-hotkey`, `get-llm-settings`, `set-llm-params`, `get-app-theme`, `set-app-theme`.
 - **Sync**: `get-sync-status`, `connect-sync`, `disconnect-sync`, `trigger-manual-sync`.
 - **History & Search**: `get-interactions`, `get-conversations-metadata`, `get-conversations-count`, `search-interactions`, `delete-interactions-by-period`.

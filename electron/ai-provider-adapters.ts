@@ -1,4 +1,14 @@
-export type ProviderId = 'openrouter' | 'chatgpt';
+import {
+  isOpenAiCompatibleModelId,
+  stripOpenAiCompatiblePrefix
+} from '../src/shared/openai-compatible';
+
+export type ProviderId = 'openrouter' | 'chatgpt' | 'openai-compatible';
+
+export interface ProviderEndpoint {
+  baseUrl: string;
+  apiKey: string;
+}
 
 export interface ProviderMessage {
   role: string;
@@ -20,6 +30,7 @@ export interface ProviderStreamEvent {
 export interface ProviderStreamParams {
   apiKey: string;
   model: string;
+  endpoint?: ProviderEndpoint | null;
   fallbackModels?: string[] | null;
   promptText: string;
   messages: ProviderMessage[];
@@ -55,6 +66,7 @@ export interface ProviderGenerateParams {
   apiKey: string;
   model: string;
   messages: ProviderMessage[];
+  endpoint?: ProviderEndpoint | null;
 }
 
 export interface ProviderGenerateResult {
@@ -64,6 +76,7 @@ export interface ProviderGenerateResult {
 export interface ProviderAdapter {
   readonly id: ProviderId;
   readonly missingCredentialMessage: string;
+  readonly requiresCredential: boolean;
   readonly supportsFallbackCandidates: boolean;
   readonly usesSearchPlanningPass: boolean;
   readonly fallbackTitleToPromptOnError: boolean;
@@ -87,6 +100,12 @@ export interface ChatGptAdapterDeps {
   generateChatCompletion: (params: ProviderGenerateParams) => Promise<ProviderGenerateResult>;
 }
 
+export interface OpenAiCompatibleAdapterDeps {
+  getEndpoint: () => ProviderEndpoint | null;
+  streamChatCompletion: (params: ProviderStreamParams) => Promise<ProviderStreamResult>;
+  generateChatCompletion: (params: ProviderGenerateParams) => Promise<ProviderGenerateResult>;
+}
+
 /**
  * Determine whether a model identifier targets the ChatGPT subscriber provider.
  * @param modelId Model identifier to inspect.
@@ -105,12 +124,16 @@ export function createOpenRouterProviderAdapter(deps: OpenRouterAdapterDeps): Pr
   return {
     id: 'openrouter',
     missingCredentialMessage: 'OpenRouter API key is missing.',
+    requiresCredential: true,
     supportsFallbackCandidates: true,
     usesSearchPlanningPass: true,
     fallbackTitleToPromptOnError: false,
 
     matchesModel(modelId: string): boolean {
-      return typeof modelId === 'string' && modelId.trim().length > 0 && !isChatGptModelId(modelId);
+      return typeof modelId === 'string'
+        && modelId.trim().length > 0
+        && !isChatGptModelId(modelId)
+        && !isOpenAiCompatibleModelId(modelId);
     },
 
     async resolveCredential(): Promise<string | null> {
@@ -142,6 +165,7 @@ export function createChatGptProviderAdapter(deps: ChatGptAdapterDeps): Provider
   return {
     id: 'chatgpt',
     missingCredentialMessage: 'ChatGPT account is not connected.',
+    requiresCredential: true,
     supportsFallbackCandidates: false,
     usesSearchPlanningPass: false,
     fallbackTitleToPromptOnError: true,
@@ -165,6 +189,67 @@ export function createChatGptProviderAdapter(deps: ChatGptAdapterDeps): Provider
 
     generateCompletion(params: ProviderGenerateParams): Promise<ProviderGenerateResult> {
       return deps.generateChatCompletion(params);
+    }
+  };
+}
+
+/**
+ * Create the generic OpenAI-compatible provider adapter for local or third-party endpoints.
+ * @param deps Injected endpoint resolver and transport functions.
+ * @returns ProviderAdapter configured for an OpenAI-compatible endpoint.
+ */
+export function createOpenAiCompatibleProviderAdapter(deps: OpenAiCompatibleAdapterDeps): ProviderAdapter {
+  const missingEndpointMessage =
+    'OpenAI-compatible endpoint is not configured. Add a base URL in Settings > Custom Endpoint.';
+
+  return {
+    id: 'openai-compatible',
+    missingCredentialMessage: missingEndpointMessage,
+    requiresCredential: false,
+    supportsFallbackCandidates: false,
+    usesSearchPlanningPass: false,
+    fallbackTitleToPromptOnError: true,
+
+    matchesModel(modelId: string): boolean {
+      return isOpenAiCompatibleModelId(modelId);
+    },
+
+    async resolveCredential(): Promise<string | null> {
+      const endpoint = deps.getEndpoint();
+      if (!endpoint) {
+        throw new Error(missingEndpointMessage);
+      }
+      return endpoint.apiKey;
+    },
+
+    resolveTitleModel(activeModel: string | null): string | null {
+      const bareModel = stripOpenAiCompatiblePrefix(activeModel);
+      return bareModel.length > 0 ? bareModel : null;
+    },
+
+    async streamCompletion(params: ProviderStreamParams): Promise<ProviderStreamResult> {
+      const endpoint = deps.getEndpoint();
+      if (!endpoint) {
+        throw new Error(missingEndpointMessage);
+      }
+      const result = await deps.streamChatCompletion({
+        ...params,
+        model: stripOpenAiCompatiblePrefix(params.model),
+        endpoint
+      });
+      return { ...result, model: params.model };
+    },
+
+    generateCompletion(params: ProviderGenerateParams): Promise<ProviderGenerateResult> {
+      const endpoint = deps.getEndpoint();
+      if (!endpoint) {
+        return Promise.reject(new Error(missingEndpointMessage));
+      }
+      return deps.generateChatCompletion({
+        ...params,
+        model: stripOpenAiCompatiblePrefix(params.model),
+        endpoint
+      });
     }
   };
 }

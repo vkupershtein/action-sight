@@ -19,12 +19,14 @@ const { GoogleDriveSyncProvider } = require('./google-drive-sync-provider');
 const { SyncEngine } = require('./sync-engine');
 const { initPromptTemplateCatalogManager, getPromptTemplateCatalog } = require('./prompt-template-config');
 const { createOpenRouterManager } = require('../dist/electron/electron/openrouter-manager');
+const { createOpenAiCompatibleManager } = require('../dist/electron/electron/openai-compatible-manager');
 const { createChatGptAccountManager } = require('../dist/electron/electron/chatgpt-account-manager');
 const { transcribeAudio, streamChatCompletion, generateChatCompletion } = require('./ai-provider-client');
 const { createAiExecutionEngine } = require('../dist/electron/electron/ai-execution');
 const {
   createOpenRouterProviderAdapter,
-  createChatGptProviderAdapter
+  createChatGptProviderAdapter,
+  createOpenAiCompatibleProviderAdapter
 } = require('../dist/electron/electron/ai-provider-adapters');
 const { createWebAccessManager, CACHE_DIR_NAME } = require('../dist/electron/electron/web-access-manager');
 const {
@@ -62,6 +64,7 @@ let syncEngine;
 let tray = null;
 let originalBounds = null;
 let openRouterManager = null;
+let openAiCompatibleManager = null;
 let chatGptSessionManager = null;
 const APP_SYNC_FILE_SUFFIX = '.pcsync.json';
 const MAX_ATTACHMENT_FILE_BYTES = 20 * 1024 * 1024;
@@ -1094,6 +1097,15 @@ app.whenReady().then(() => {
   void openRouterManager.downloadGlobalSettings().catch((err) => {
     log.error('[Main] Failed to download global settings on startup:', err);
   });
+  openAiCompatibleManager = createOpenAiCompatibleManager({
+    settingsStore: db,
+    secretStorage: safeStorage,
+    fetchFn: (url, init) => fetch(url, init),
+    logger: log,
+    events: {
+      onConfigChanged: (config) => broadcastToWindows('openai-compatible-config-changed', config)
+    }
+  });
   syncLaunchAtLoginFromSettings();
   
   // Initialize clipboard manager
@@ -1118,6 +1130,11 @@ app.whenReady().then(() => {
   });
   aiExecutionEngine = createAiExecutionEngine({
     providers: [
+      createOpenAiCompatibleProviderAdapter({
+        getEndpoint: () => openAiCompatibleManager.getEndpoint(),
+        streamChatCompletion,
+        generateChatCompletion
+      }),
       createOpenRouterProviderAdapter({
         getApiKey: () => openRouterManager.resolveApiKeyWithSource().apiKey,
         getTitleModel: () => openRouterManager.getGlobalTaskModel('title_generation'),
@@ -1920,6 +1937,22 @@ ipcMain.handle('start-openrouter-oauth', async () => {
 
 ipcMain.handle('cancel-openrouter-oauth', async () => {
   return openRouterManager.cancelOAuth();
+});
+
+ipcMain.handle('get-openai-compatible-config', async () => {
+  return openAiCompatibleManager.getConfig();
+});
+
+ipcMain.handle('set-openai-compatible-config', async (_event, patch) => {
+  return openAiCompatibleManager.setConfig(patch && typeof patch === 'object' ? patch : {});
+});
+
+ipcMain.handle('clear-openai-compatible-api-key', async () => {
+  return openAiCompatibleManager.clearApiKey();
+});
+
+ipcMain.handle('list-openai-compatible-models', async () => {
+  return openAiCompatibleManager.listModels();
 });
 
 ipcMain.handle('get-chatgpt-status', async () => {
