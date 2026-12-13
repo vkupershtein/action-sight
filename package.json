@@ -19,11 +19,11 @@
     "pretest": "npm run build:ts",
     "prepackage": "npm run build:ts && npm run build:renderer && npm run prepare:shared-openrouter-key && npm run prepare:global-settings-config && npm run prepare:google-drive-oauth-config && npm run prepare:polar-config && node scripts/generate-icns.js",
     "premake": "npm run build:ts && npm run build:renderer && npm run prepare:shared-openrouter-key && npm run prepare:global-settings-config && npm run prepare:google-drive-oauth-config && npm run prepare:polar-config && node scripts/generate-icns.js",
-    "start": "electron-forge start",
+    "start": "node scripts/run-forge.js start",
     "dev": "electron . --dev",
     "test": "node scripts/run-electron-tests.js",
-    "package": "electron-forge package",
-    "make": "electron-forge make",
+    "package": "node scripts/run-forge.js package",
+    "make": "node scripts/run-forge.js make",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix"
   },
@@ -35,6 +35,9 @@
   ],
   "author": "Vladimir Kupershtein",
   "license": "GPL-3.0-only",
+  "engines": {
+    "node": ">=18 <24"
+  },
   "devDependencies": {
     "@electron-forge/cli": "^7.10.2",
     "@electron-forge/maker-deb": "^7.10.2",

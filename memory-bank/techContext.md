@@ -13,7 +13,7 @@
 
 ## Development Environment
 - **Operating Systems**: Windows 10/11, macOS 10.15+ (Catalina and later)
-- **Node.js**: Version 18+ (ensures Electron ABI compatibility)
+- **Node.js**: Version 18–22 LTS (`engines.node: ">=18 <24"`, `.nvmrc` pinned to `22`) — Electron Forge's `extract-zip` hangs on Node 24+ (such as Node 26).
 - **Build Requirements**: Visual Studio Build Tools + Python 3 (Windows) or Xcode Command Line Tools (macOS) for native `better-sqlite3` and `win-automation` compilation.
 
 ## Project Structure
@@ -40,13 +40,13 @@ prompt-catcher/
 - `npm run generate:icons` -> Regenerates desktop/app `assets/icon.png`/`icon.ico`/`icon.icns` from the original revised Figma `assets/icon.svg`, plus Windows `assets/tray.ico` from the existing blue/orange circular `top_left_blue.png`. Runs a hidden Electron canvas renderer, retaining source fills/aspect ratio and transparent square padding. Generated assets are checked in; ordinary package builds do not need Figma access. Windows ICO includes 16–256px representations; macOS ICNS includes PNG representations through 1024px Retina.
 - App/installer icon paths in Forge continue to consume `icon.ico`/`icon.icns`; Windows tray explicitly consumes `tray.ico`. macOS runtime sets the full PNG on `app.dock`; there is no macOS tray. `scripts/generate-icns.js` refreshes an older ICNS when its PNG source is newer. Native macOS/installed-shell appearance remains unverified from Windows.
 - `node node_modules/electron/cli.js scripts/verify-app-icons.js` checks native Windows decoding, all container representations, transparency and production tray setup with an isolated stub; writes light/dark background previews under `.artifacts/app-icons/`.
-- `npm start` -> Starts the application via `electron-forge`.
+- `npm start` -> Starts the application via `scripts/run-forge.js` -> `electron-forge` (automatically switching to an installed Node 22 binary when invoked under Node 24+).
 - `npm run dev` -> Runs Electron locally in development mode.
 - `npm run typecheck` -> Runs `tsc --noEmit` across `src/types/`, `electron/**/*.ts`, and `src/renderer/**/*.{ts,tsx}`.
 - `npm run build:ts` -> Compiles `electron/**/*.ts` to `dist/electron/` and renderer store tests to `dist/renderer-tests/` (wired into `prestart`, `predev`, `pretest`, `prepackage`, and `premake`).
 - `npm run build:renderer` -> Bundles all three renderer HTML views (`index.html`, `template-selector.html`, `snip-overlay.html`) and copies `config/tour-steps.json` into `dist/renderer/` via Vite (wired into `prestart`, `predev`, `prepackage`, and `premake`).
 - `npm run test` -> Compiles TypeScript and runs `electron/__tests__/*.test.js`, `dist/electron/__tests__/*.test.js`, and `dist/renderer-tests/stores/__tests__/*.test.js` via Electron-as-Node (`ELECTRON_RUN_AS_NODE=1`).
-- `npm run package` / `npm run make` -> Packages/compiles platform installers.
+- `npm run package` / `npm run make` -> Packages/compiles platform installers via `scripts/run-forge.js` (automatically switching to an installed Node 22 binary when invoked under unsupported Node versions such as Node 26).
 - `npm run lint` / `npm run lint:fix` -> Runs ESLint checks.
 
 ---
