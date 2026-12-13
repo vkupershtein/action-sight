@@ -548,7 +548,7 @@ export function ComposerArea({
           {groupedOptions.map((group) => (
             <div key={group.group ?? 'default'}>
               {group.group ? (
-                <div className="model-dropdown-group-label">{group.group}</div>
+                <div className="model-dropdown-group-header">{group.group}</div>
               ) : null}
               {group.items.map((item) => {
                 const isActive = item.id === selectedModelId;
@@ -563,7 +563,7 @@ export function ComposerArea({
                       setIsReasoningModelOpen(false);
                     }}
                   >
-                    <span className="model-dropdown-item-label">{item.label}</span>
+                    <span className="label">{item.label}</span>
                   </button>
                 );
               })}
