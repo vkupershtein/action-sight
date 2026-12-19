@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
+import { isOpenAiCompatibleModelId } from '../src/shared/openai-compatible-presets';
 import type {
   SearchOrchestratorAdapter,
   WebFetchToolFactoryContext
@@ -341,6 +342,7 @@ export async function extractMediaContentWithAi(params: {
   } = params;
 
   const isChatGpt = typeof model === 'string' && model.startsWith('chatgpt:');
+  const isOpenAiCompat = isOpenAiCompatibleModelId(model);
   let apiKey: string | null = null;
   let chatGptAccessToken: string | null = null;
 
@@ -349,7 +351,7 @@ export async function extractMediaContentWithAi(params: {
     if (!chatGptAccessToken) {
       return buildToolErrorResult(url, 'ChatGPT access token is required to extract PDF or image content.', 'navigation_error', finalUrl);
     }
-  } else {
+  } else if (!isOpenAiCompat) {
     apiKey = getOpenRouterKey ? await getOpenRouterKey() : null;
     if (!apiKey) {
       return buildToolErrorResult(url, 'OpenRouter API key is required to extract PDF or image content.', 'navigation_error', finalUrl);
@@ -377,11 +379,11 @@ export async function extractMediaContentWithAi(params: {
 
   try {
     const rawModel = typeof model === 'string' ? model.trim() : '';
-    const providerWildcard = getProviderWildcard(rawModel);
+    const providerWildcard = isOpenAiCompat ? null : getProviderWildcard(rawModel);
     const response = await generateMediaCompletion({
       apiKey,
       chatGptAccessToken,
-      model: isChatGpt && rawModel ? rawModel : 'openrouter/auto',
+      model: (isChatGpt || isOpenAiCompat) && rawModel ? rawModel : 'openrouter/auto',
       costQualityTradeoff: 10,
       allowedModels: providerWildcard ? [providerWildcard] : null,
       promptText: extractionPrompt,
@@ -391,13 +393,14 @@ export async function extractMediaContentWithAi(params: {
     });
 
     const markdown = typeof response?.text === 'string' ? response.text.trim() : '';
+    const providerLabel = isOpenAiCompat ? 'active model vision' : (isChatGpt ? 'ChatGPT vision' : 'OpenRouter vision');
     return {
       status: 'success',
       blockedReason: null,
       url,
       finalUrl,
       title: parsedFileName,
-      description: `Extracted content from ${isPdf ? 'PDF document' : 'image'} via OpenRouter vision`,
+      description: `Extracted content from ${isPdf ? 'PDF document' : 'image'} via ${providerLabel}`,
       markdown: markdown || `[No readable text extracted from ${parsedFileName}]`,
       truncated: false,
       contentScore: 100,
@@ -405,8 +408,11 @@ export async function extractMediaContentWithAi(params: {
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
+    const failurePrefix = isOpenAiCompat
+      ? 'Failed to extract media content with the active model'
+      : 'Failed to extract media content via OpenRouter';
     return {
-      ...buildToolErrorResult(url, `Failed to extract media content via OpenRouter: ${message}`, 'navigation_error', finalUrl),
+      ...buildToolErrorResult(url, `${failurePrefix}: ${message}`, 'navigation_error', finalUrl),
       title: parsedFileName
     };
   }
@@ -523,7 +529,11 @@ export class WebAccessManager {
           useCount += 1;
           try {
             const result = await this.extractPage(url, {
-              getOpenRouterKey: () => (providerId === 'openrouter' ? credential : this.getFallbackOpenRouterKey()),
+              getOpenRouterKey: () => (
+                providerId === 'openrouter'
+                  ? credential
+                  : (providerId === 'openai-compatible' ? null : this.getFallbackOpenRouterKey())
+              ),
               getChatGptAccessToken: () => (providerId === 'chatgpt' ? credential : null),
               model
             });

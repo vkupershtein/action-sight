@@ -1,4 +1,6 @@
-export type ProviderId = 'openrouter' | 'chatgpt';
+import { isOpenAiCompatibleModelId } from '../src/shared/openai-compatible-presets';
+
+export type ProviderId = 'openrouter' | 'chatgpt' | 'openai-compatible';
 
 export interface ProviderMessage {
   role: string;
@@ -54,7 +56,9 @@ export interface ProviderStreamResult {
 export interface ProviderGenerateParams {
   apiKey: string;
   model: string;
-  messages: ProviderMessage[];
+  messages?: ProviderMessage[];
+  promptText?: string;
+  attachments?: unknown[];
 }
 
 export interface ProviderGenerateResult {
@@ -64,11 +68,13 @@ export interface ProviderGenerateResult {
 export interface ProviderAdapter {
   readonly id: ProviderId;
   readonly missingCredentialMessage: string;
+  readonly requiresCredential?: boolean;
   readonly supportsFallbackCandidates: boolean;
   readonly usesSearchPlanningPass: boolean;
   readonly fallbackTitleToPromptOnError: boolean;
+  readonly supportsToolFallbackWithoutTools?: boolean;
   matchesModel(modelId: string): boolean;
-  resolveCredential(): Promise<string | null>;
+  resolveCredential(modelId?: string): Promise<string | null>;
   resolveTitleModel(activeModel: string | null): string | null;
   streamCompletion(params: ProviderStreamParams): Promise<ProviderStreamResult>;
   generateCompletion(params: ProviderGenerateParams): Promise<ProviderGenerateResult>;
@@ -81,8 +87,12 @@ export interface OpenRouterAdapterDeps {
   generateChatCompletion: (params: ProviderGenerateParams) => Promise<ProviderGenerateResult>;
 }
 
-export interface ChatGptAdapterDeps {
-  getAccessToken: () => Promise<string | null>;
+export interface OpenAiCompatibleAdapterDeps {
+  resolveCredentialForModel: (modelId?: string) => Promise<{
+    credential: string | null;
+    requiresCredential: boolean;
+    missingMessage?: string;
+  }>;
   streamChatCompletion: (params: ProviderStreamParams) => Promise<ProviderStreamResult>;
   generateChatCompletion: (params: ProviderGenerateParams) => Promise<ProviderGenerateResult>;
 }
@@ -110,7 +120,12 @@ export function createOpenRouterProviderAdapter(deps: OpenRouterAdapterDeps): Pr
     fallbackTitleToPromptOnError: false,
 
     matchesModel(modelId: string): boolean {
-      return typeof modelId === 'string' && modelId.trim().length > 0 && !isChatGptModelId(modelId);
+      return (
+        typeof modelId === 'string' &&
+        modelId.trim().length > 0 &&
+        !isChatGptModelId(modelId) &&
+        !isOpenAiCompatibleModelId(modelId)
+      );
     },
 
     async resolveCredential(): Promise<string | null> {
@@ -133,6 +148,12 @@ export function createOpenRouterProviderAdapter(deps: OpenRouterAdapterDeps): Pr
   };
 }
 
+export interface ChatGptAdapterDeps {
+  getAccessToken: () => Promise<string | null>;
+  streamChatCompletion: (params: ProviderStreamParams) => Promise<ProviderStreamResult>;
+  generateChatCompletion: (params: ProviderGenerateParams) => Promise<ProviderGenerateResult>;
+}
+
 /**
  * Create the ChatGPT subscriber provider adapter wrapping the shared AI SDK client.
  * @param deps Injected ChatGPT token resolver and transport functions.
@@ -153,6 +174,49 @@ export function createChatGptProviderAdapter(deps: ChatGptAdapterDeps): Provider
     async resolveCredential(): Promise<string | null> {
       const token = await deps.getAccessToken();
       return typeof token === 'string' && token.trim().length > 0 ? token : null;
+    },
+
+    resolveTitleModel(activeModel: string | null): string | null {
+      return typeof activeModel === 'string' && activeModel.trim().length > 0 ? activeModel.trim() : null;
+    },
+
+    streamCompletion(params: ProviderStreamParams): Promise<ProviderStreamResult> {
+      return deps.streamChatCompletion(params);
+    },
+
+    generateCompletion(params: ProviderGenerateParams): Promise<ProviderGenerateResult> {
+      return deps.generateChatCompletion(params);
+    }
+  };
+}
+
+/**
+ * Create the OpenAI-compatible & local models provider adapter.
+ * @param deps Injected profile credential resolver and transport functions.
+ * @returns ProviderAdapter configured for OpenAI-compatible endpoints.
+ */
+export function createOpenAiCompatibleProviderAdapter(deps: OpenAiCompatibleAdapterDeps): ProviderAdapter {
+  return {
+    id: 'openai-compatible',
+    missingCredentialMessage: 'Endpoint API key is missing.',
+    requiresCredential: false,
+    supportsFallbackCandidates: false,
+    usesSearchPlanningPass: false,
+    fallbackTitleToPromptOnError: true,
+    supportsToolFallbackWithoutTools: true,
+
+    matchesModel(modelId: string): boolean {
+      return isOpenAiCompatibleModelId(modelId);
+    },
+
+    async resolveCredential(modelId?: string): Promise<string | null> {
+      const resolved = await deps.resolveCredentialForModel(modelId);
+      if (resolved.requiresCredential && (!resolved.credential || !resolved.credential.trim())) {
+        throw new Error(resolved.missingMessage || 'API key is required for this endpoint.');
+      }
+      return typeof resolved.credential === 'string' && resolved.credential.trim().length > 0
+        ? resolved.credential.trim()
+        : null;
     },
 
     resolveTitleModel(activeModel: string | null): string | null {

@@ -2455,3 +2455,129 @@
     grid-template-columns: minmax(80px, 1fr) minmax(0, 2fr);
   }
 }
+
+/* --------------------------------------------------------------------------
+   Unified API Keys & Local Models Card
+   -------------------------------------------------------------------------- */
+
+.api-key-unified-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.api-key-provider-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.api-key-provider-select {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.api-compat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.api-compat-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.api-compat-field-full {
+  grid-column: 1 / -1;
+}
+
+.api-compat-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+
+.api-compat-feedback {
+  margin-top: 8px;
+  font-size: 12px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+}
+
+.api-compat-feedback.is-success {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+.api-compat-feedback.is-error {
+  color: #e05252;
+  border-color: rgba(224, 82, 82, 0.45);
+}
+
+.api-compat-saved-list {
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.api-compat-saved-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+}
+
+.api-compat-saved-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.api-compat-saved-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.api-compat-badge {
+  font-size: 10px;
+  font-weight: 500;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+
+.api-compat-saved-url {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.api-compat-saved-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}

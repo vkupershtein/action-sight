@@ -2,6 +2,53 @@ export type AppTheme = 'light' | 'dark';
 
 export type ReasoningEffort = 'none' | 'low' | 'medium' | 'high';
 
+export interface OpenAiCompatProfile {
+  id: string;
+  name: string;
+  presetId: 'ollama' | 'lmstudio' | 'llamacpp' | 'alibaba' | 'xai' | 'deepseek' | 'custom';
+  baseUrl: string;
+  hasApiKey: boolean;
+  manualModels: string[];
+  alibabaRegion?: 'intl' | 'cn' | 'us';
+  alibabaSearchStrategy?: 'turbo' | 'max' | 'agent';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface OpenAiCompatSaveInput {
+  id?: string | null;
+  name?: string;
+  presetId?: string;
+  baseUrl?: string;
+  apiKey?: string | null;
+  clearApiKey?: boolean;
+  manualModels?: string[] | string;
+  alibabaRegion?: 'intl' | 'cn' | 'us';
+  alibabaSearchStrategy?: 'turbo' | 'max' | 'agent';
+}
+
+export interface OpenAiCompatModelEntry {
+  id: string;
+  name: string;
+  source: 'discovered' | 'manual';
+}
+
+export interface OpenAiCompatProfileModels {
+  profileId: string;
+  profileName: string;
+  presetId: OpenAiCompatProfile['presetId'];
+  models: OpenAiCompatModelEntry[];
+  discoveryError?: string;
+}
+
+export interface OpenAiCompatTestResult {
+  ok: boolean;
+  modelCount: number;
+  models: OpenAiCompatModelEntry[];
+  latencyMs: number;
+  error?: string;
+}
+
 export interface ActionTemplate {
   id: number;
   sync_id?: string | null;
@@ -195,6 +242,22 @@ export interface ElectronAPI {
   disconnectChatGpt(): Promise<Record<string, unknown>>;
   getChatGptModels(): Promise<ChatGptModelEntry[]>;
   onChatGptStatusChanged(callback: (payload: ChatGptStatus) => void): void;
+
+  getOpenAiCompatProfiles(): Promise<OpenAiCompatProfile[]>;
+  saveOpenAiCompatProfile(profileInput: OpenAiCompatSaveInput): Promise<{
+    success: boolean;
+    profile?: OpenAiCompatProfile;
+    profiles?: OpenAiCompatProfile[];
+    error?: string;
+  }>;
+  deleteOpenAiCompatProfile(profileId: string): Promise<{
+    success: boolean;
+    profiles?: OpenAiCompatProfile[];
+    error?: string;
+  }>;
+  testOpenAiCompatConnection(testInput: Record<string, unknown>): Promise<OpenAiCompatTestResult>;
+  getOpenAiCompatModels(): Promise<OpenAiCompatProfileModels[]>;
+  onOpenAiCompatProfilesChanged(callback: (profiles: OpenAiCompatProfile[]) => void): void;
 
   getLlmSettings(): Promise<LlmSettings>;
   getProviderModelOverrides(): Promise<Record<string, string>>;

@@ -57,8 +57,10 @@ async function bootstrapMainWindow(): Promise<void> {
     setSelectedModel: (modelId) => electronApi.setSelectedModel(modelId),
     getChatGptStatus: () => electronApi.getChatGptStatus(),
     getChatGptModels: () => electronApi.getChatGptModels(),
+    getOpenAiCompatModels: () => electronApi.getOpenAiCompatModels?.() ?? Promise.resolve([]),
     onSelectedModelChanged: (cb) => electronApi.onSelectedModelChanged?.(cb),
-    onChatGptStatusChanged: (cb) => electronApi.onChatGptStatusChanged?.(cb)
+    onChatGptStatusChanged: (cb) => electronApi.onChatGptStatusChanged?.(cb),
+    onOpenAiCompatProfilesChanged: (cb) => electronApi.onOpenAiCompatProfilesChanged?.(cb)
   });
 
   const workspaceStore = createWorkspaceStore({
@@ -77,9 +79,13 @@ async function bootstrapMainWindow(): Promise<void> {
     setAppTheme: (theme) => electronApi.setAppTheme(theme),
     applyTheme: (theme) => applyThemeToDocument(theme),
     getOpenRouterAuthStatus: () => electronApi.getOpenRouterAuthStatus(),
+    getChatGptStatus: () => electronApi.getChatGptStatus() as unknown as Promise<Record<string, unknown>>,
+    getOpenAiCompatProfiles: () => electronApi.getOpenAiCompatProfiles?.() ?? Promise.resolve([]),
     getSyncStatus: () => electronApi.getSyncStatus(),
     isWindowMaximized: () => electronApi.isWindowMaximized?.() ?? Promise.resolve(false),
     onOpenRouterAuthChanged: (cb) => electronApi.onOpenRouterAuthChanged?.(cb),
+    onChatGptStatusChanged: (cb) => electronApi.onChatGptStatusChanged?.(cb),
+    onOpenAiCompatProfilesChanged: (cb) => electronApi.onOpenAiCompatProfilesChanged?.(cb),
     onSyncStatusChanged: (cb) => electronApi.onSyncStatusChanged?.(cb),
     onSyncDataChanged: (cb) => electronApi.onSyncDataChanged?.(cb),
     onAppThemeChanged: (cb) => electronApi.onAppThemeChanged?.(cb),
@@ -199,6 +205,17 @@ async function bootstrapMainWindow(): Promise<void> {
     cancelChatGptAuth: () => electronApi.cancelChatGptAuth?.() ?? Promise.resolve(),
     disconnectChatGpt: () => electronApi.disconnectChatGpt?.() ?? Promise.resolve({ success: false }),
     onChatGptStatusChanged: (cb) => electronApi.onChatGptStatusChanged?.((payload) => cb(payload as unknown as Record<string, unknown>)),
+    getOpenAiCompatProfiles: () => electronApi.getOpenAiCompatProfiles?.() ?? Promise.resolve([]),
+    saveOpenAiCompatProfile: (input) => electronApi.saveOpenAiCompatProfile?.(input) ?? Promise.resolve({ success: false }),
+    deleteOpenAiCompatProfile: (profileId) => electronApi.deleteOpenAiCompatProfile?.(profileId) ?? Promise.resolve({ success: false }),
+    testOpenAiCompatConnection: (input) => electronApi.testOpenAiCompatConnection?.(input) ?? Promise.resolve({
+      ok: false,
+      modelCount: 0,
+      models: [],
+      latencyMs: 0,
+      error: 'Unavailable'
+    }),
+    onOpenAiCompatProfilesChanged: (cb) => electronApi.onOpenAiCompatProfilesChanged?.(cb),
     getSyncStatus: () => electronApi.getSyncStatus(),
     connectGoogleSync: () => electronApi.connectGoogleSync(),
     disconnectGoogleSync: () => electronApi.disconnectGoogleSync(),

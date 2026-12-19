@@ -1,5 +1,5 @@
 import type { JSX } from 'preact';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { buildAcceleratorFromKeyboardEvent } from '../modules/accelerators.js';
 import { formatHotkeyForDisplay, maskAccountLabel, maskEmail } from '../modules/utils.js';
 import {
@@ -11,6 +11,7 @@ import {
   type SettingsStore
 } from '../stores/settings-store';
 import { useVanillaStore } from '../stores/use-store';
+import { ApiKeyConnectionCard } from './ApiKeyConnectionCard';
 
 export interface SettingsModalProps {
   store: SettingsStore;
@@ -23,6 +24,7 @@ const SETTINGS_NAV_ITEMS: Array<{ key: string; label: string }> = [
   { key: 'provider-models', label: 'Provider Models' },
   { key: 'openrouter', label: 'OpenRouter' },
   { key: 'chatgpt', label: 'ChatGPT Plan' },
+  { key: 'api-keys', label: 'API Keys & Local' },
   { key: 'cloud-sync', label: 'Cloud Sync' },
   { key: 'support', label: 'Support the Project' },
   { key: 'history-cleanup', label: 'History Cleanup' }
@@ -110,8 +112,6 @@ export function SettingsModal({ store }: SettingsModalProps): JSX.Element {
   const cleanupStatus = useVanillaStore(store, (state) => state.cleanupStatus);
   const pendingCleanupRange = useVanillaStore(store, (state) => state.pendingCleanupRange);
   const scrollSectionRequest = useVanillaStore(store, (state) => state.scrollSectionRequest);
-
-  const [manualApiKey, setManualApiKey] = useState<string>('');
 
   const contentRef = useRef<HTMLDivElement | null>(null);
   const hotkeyInputRef = useRef<HTMLInputElement | null>(null);
@@ -249,13 +249,6 @@ export function SettingsModal({ store }: SettingsModalProps): JSX.Element {
     const targetBtn = nextTheme === 'dark' ? themeDarkBtnRef.current : themeLightBtnRef.current;
     targetBtn?.focus();
     void store.getState().changeTheme(nextTheme);
-  };
-
-  const handleSaveManualKey = async (): Promise<void> => {
-    const saved = await store.getState().saveManualOpenRouterKey(manualApiKey, 'settings');
-    if (saved) {
-      setManualApiKey('');
-    }
   };
 
   const hotkeyDisplayValue = isRecordingHotkey
@@ -738,31 +731,6 @@ export function SettingsModal({ store }: SettingsModalProps): JSX.Element {
                 <span className={openRouterDotClass} aria-hidden="true" />
                 <span className="status-indicator-text">{openRouterStatusMessage}</span>
               </div>
-              <div className="manual-key-fallback" style={{ marginTop: '14px' }}>
-                <label htmlFor="manualOpenrouterKeyInput" className="settings-subtext" style={{ display: 'block', marginBottom: '6px' }}>
-                  Or enter API key manually:
-                </label>
-                <div className="manual-key-row">
-                  <input
-                    type="password"
-                    id="manualOpenrouterKeyInput"
-                    placeholder="sk-or-v1-..."
-                    className="settings-input"
-                    value={manualApiKey}
-                    onInput={(event) => setManualApiKey(event.currentTarget.value)}
-                  />
-                  <button
-                    id="saveManualOpenrouterKeyBtn"
-                    className="btn btn-secondary"
-                    type="button"
-                    onClick={() => {
-                      void handleSaveManualKey();
-                    }}
-                  >
-                    Save Key
-                  </button>
-                </div>
-              </div>
             </div>
 
             <div className="settings-section" data-settings-section="chatgpt">
@@ -879,6 +847,17 @@ export function SettingsModal({ store }: SettingsModalProps): JSX.Element {
                   </a>
                 </div>
               </div>
+            </div>
+
+            <div className="settings-section" data-settings-section="api-keys">
+              <h4>API Keys &amp; Local Models</h4>
+              <p className="settings-description">Connect using an API key (OpenRouter, Alibaba Cloud, xAI, DeepSeek) or a local OpenAI-compatible server (Ollama, LM Studio, llama.cpp). Keys stay encrypted on this device and are not synced.</p>
+              <ApiKeyConnectionCard
+                store={store}
+                mode="settings"
+                openRouterInputId="manualOpenrouterKeyInput"
+                openRouterSaveBtnId="saveManualOpenrouterKeyBtn"
+              />
             </div>
 
             <div className="settings-section" data-settings-section="cloud-sync">

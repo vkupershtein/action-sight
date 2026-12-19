@@ -72,9 +72,9 @@ export function StatusBar({ workspaceStore, onOpenSettingsSection }: StatusBarPr
           className="status-pill"
           id="connectStatusPill"
           type="button"
-          title="Open OpenRouter settings"
-          aria-label="Open OpenRouter settings"
-          onClick={() => onOpenSettingsSection('openrouter')}
+          title="Open AI connection settings"
+          aria-label="Open AI connection settings"
+          onClick={() => onOpenSettingsSection(connectStatus.targetSection || 'api-keys')}
         >
           <span className={`status-dot${connectStatus.connected ? ' connected' : ''}`} id="statusDot" />
           <span id="statusText">{connectStatus.label}</span>

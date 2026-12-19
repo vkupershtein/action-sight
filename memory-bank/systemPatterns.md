@@ -38,7 +38,7 @@ ActionSight uses a standard Electron separation between main (Node.js/native) an
 ### 3. Workflow Manager (`electron/workflow-manager.js`) & AI Execution (`electron/ai-execution.ts`, `electron/ai-provider-adapters.ts`)
 - **Workflow Manager** orchestrates desktop workflow transitions (template selector, active selection capture, review mode, paste-back) and SQLite interaction persistence/broadcasting, delegating all AI execution to **AI Execution**.
 - **AI Execution (`AiExecutionEngine`)** is a deep TypeScript module owning model routing (`resolveRoute`), provider selection, credential resolution, streaming retries, multi-step search/fetch tool loops, citation formatting, provider-scoped cancellation (`abortActive`), and turn-1 Chat title generation (`generateChatTitle`), with zero SQLite or `BrowserWindow` dependencies.
-- **Provider Seam (`electron/ai-provider-adapters.ts`)**: Two concrete `ProviderAdapter` implementations (**OpenRouter** and **ChatGPT Plan**) wrap `ai-provider-client.js` / `chatgpt-ai-provider.js`, keeping all `chatgpt:` prefix checks, billing isolation, search strategy, and title-fallback rules behind the seam.
+- **Provider Seam (`electron/ai-provider-adapters.ts`)**: Three concrete `ProviderAdapter` implementations (**OpenRouter**, **ChatGPT Plan**, and **OpenAI-Compatible**) wrap `ai-provider-client.js`, `chatgpt-ai-provider.js`, and `openai-compatible-client.ts`, keeping prefix checks (`chatgpt:`, `openai-compat:`), billing isolation, preset request hooks (Alibaba DashScope `enable_search`), and title-fallback rules behind the seam.
 - Supports conversation resumes by restoring message arrays and template metadata. See [glossary.md](glossary.md).
 
 ### 4. Database (`electron/database.js`)

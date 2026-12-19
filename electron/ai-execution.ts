@@ -179,6 +179,31 @@ export function buildPromptFallbackTitle(promptText: unknown): string {
 }
 
 /**
+ * Determine whether a provider error indicates the selected model or endpoint rejected tool schemas.
+ * @param error Thrown provider error.
+ * @returns True when tools are unsupported by the model/endpoint.
+ */
+function isToolUnsupportedError(error: unknown): boolean {
+  const err = error as { message?: unknown; statusCode?: unknown; code?: unknown } | null | undefined;
+  const message = typeof err?.message === 'string' ? err.message.toLowerCase() : '';
+  if (!message) {
+    return false;
+  }
+  if (
+    message.includes('does not support tools') ||
+    message.includes('tools are not supported') ||
+    message.includes('tools is not supported') ||
+    message.includes('tool use is not supported') ||
+    message.includes('function calling is not supported') ||
+    message.includes('unsupported tool')
+  ) {
+    return true;
+  }
+  const status = Number(err?.statusCode ?? err?.code);
+  return status === 400 && (message.includes('tools') || message.includes('function_call'));
+}
+
+/**
  * Determine whether a failed model attempt should be retried on the same candidate before falling back.
  * @param error Error thrown by the provider stream.
  * @param retryCount Current retry index for this candidate.
@@ -525,7 +550,7 @@ export class AiExecutionEngine {
       credential = input.credential;
     } else {
       try {
-        credential = await provider.resolveCredential();
+        credential = await provider.resolveCredential(input.model);
       } catch (error) {
         const errObj = error as { message?: string; code?: string };
         const message = errObj?.message || provider.missingCredentialMessage;
@@ -534,11 +559,12 @@ export class AiExecutionEngine {
       }
     }
 
-    if (!credential) {
+    if (!credential && provider.requiresCredential !== false) {
       callbacks.onError?.(provider.missingCredentialMessage);
       return { status: 'error', error: provider.missingCredentialMessage };
     }
 
+    const effectiveCredential = credential ?? '';
     const candidates = this.resolveCandidates(provider, input.model, input.modelCandidates);
     const executionState: ActiveExecutionState = {
       controller: new AbortController(),
@@ -551,7 +577,7 @@ export class AiExecutionEngine {
       providerId: provider.id,
       primaryModel: candidates[0],
       candidates,
-      credential
+      credential: effectiveCredential
     });
 
     let currentResponse = '';
@@ -569,7 +595,7 @@ export class AiExecutionEngine {
     const webFetchTools = input.enableWebFetch && this.createWebFetchTools
       ? this.createWebFetchTools({
         providerId: provider.id,
-        credential,
+        credential: effectiveCredential,
         model: candidates[0] ?? null,
         onEscalationStart: (reason) => {
           emitStatus(`Waiting for page interaction in browser window (${reason || 'consent'})...`);
@@ -592,6 +618,7 @@ export class AiExecutionEngine {
           continue;
         }
         let sameCandidateRetryCount = 0;
+        let disableToolsForRequest = false;
 
         while (sameCandidateRetryCount <= this.maxSameCandidateRetries) {
           if (executionState.controller.signal.aborted) {
@@ -628,7 +655,7 @@ export class AiExecutionEngine {
                 candidate,
                 enableWebSearch: Boolean(input.enableWebSearch),
                 fallbackModels: input.fallbackModels ?? null,
-                webFetchTools,
+                webFetchTools: disableToolsForRequest ? null : webFetchTools,
                 executionMessages,
                 currentMessages,
                 searchPlan: requestState.searchPlan,
@@ -641,7 +668,7 @@ export class AiExecutionEngine {
               }
 
               const result = await provider.streamCompletion({
-                apiKey: credential,
+                apiKey: effectiveCredential,
                 model: passConfig.model,
                 fallbackModels: passConfig.fallbackModels,
                 promptText: effectivePromptText,
@@ -727,6 +754,18 @@ export class AiExecutionEngine {
             }
 
             lastError = error;
+            if (
+              provider.supportsToolFallbackWithoutTools &&
+              !disableToolsForRequest &&
+              Boolean(webFetchTools) &&
+              isToolUnsupportedError(error)
+            ) {
+              disableToolsForRequest = true;
+              currentResponse = '';
+              emitStatus('Model does not support web tools; retrying without tools...');
+              callbacks.onResetOutput?.();
+              continue;
+            }
             if (shouldRetrySameCandidate(error, sameCandidateRetryCount, this.maxSameCandidateRetries)) {
               sameCandidateRetryCount += 1;
               await this.delay(500 * (sameCandidateRetryCount + 1));
@@ -805,13 +844,13 @@ export class AiExecutionEngine {
       credential = input.credential;
     } else {
       try {
-        credential = await provider.resolveCredential();
+        credential = await provider.resolveCredential(activeModel ?? undefined);
       } catch {
         credential = null;
       }
     }
 
-    if (!credential) {
+    if (!credential && provider.requiresCredential !== false) {
       if (provider.fallbackTitleToPromptOnError) {
         const fallback = buildPromptFallbackTitle(input.promptText);
         return fallback || null;
@@ -821,7 +860,7 @@ export class AiExecutionEngine {
 
     try {
       const result = await provider.generateCompletion({
-        apiKey: credential,
+        apiKey: credential ?? '',
         model: titleModel,
         messages: [
           { role: 'system', content: TITLE_SYSTEM_PROMPT },

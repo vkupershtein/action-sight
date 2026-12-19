@@ -22,6 +22,7 @@ import {
 export interface ConnectStatusView {
   connected: boolean;
   label: string;
+  targetSection?: 'openrouter' | 'chatgpt' | 'api-keys';
 }
 
 export interface SyncStatusView {
@@ -51,9 +52,13 @@ export interface WorkspaceApi {
   setAppTheme: (theme: AppTheme) => Promise<{ success?: boolean; error?: string } | unknown>;
   applyTheme?: (theme: AppTheme) => void;
   getOpenRouterAuthStatus: () => Promise<Record<string, unknown>>;
+  getChatGptStatus?: () => Promise<Record<string, unknown>>;
+  getOpenAiCompatProfiles?: () => Promise<unknown[]>;
   getSyncStatus: () => Promise<SyncStatus>;
   isWindowMaximized?: () => Promise<boolean>;
   onOpenRouterAuthChanged?: (callback: () => void) => void;
+  onChatGptStatusChanged?: (callback: () => void) => void;
+  onOpenAiCompatProfilesChanged?: (callback: () => void) => void;
   onSyncStatusChanged?: (callback: (status: SyncStatus) => void) => void;
   onSyncDataChanged?: (callback: () => void) => void;
   onAppThemeChanged?: (callback: (theme: AppTheme) => void) => void;
@@ -318,6 +323,16 @@ export function createWorkspaceStore(api: WorkspaceApi): WorkspaceStore {
       if (!subscribed) {
         subscribed = true;
         api.onOpenRouterAuthChanged?.(() => {
+          if (!disposed) {
+            void get().refreshConnectStatus();
+          }
+        });
+        api.onChatGptStatusChanged?.(() => {
+          if (!disposed) {
+            void get().refreshConnectStatus();
+          }
+        });
+        api.onOpenAiCompatProfilesChanged?.(() => {
           if (!disposed) {
             void get().refreshConnectStatus();
           }
@@ -833,20 +848,31 @@ export function createWorkspaceStore(api: WorkspaceApi): WorkspaceStore {
 
     async refreshConnectStatus(): Promise<void> {
       try {
-        const status = await api.getOpenRouterAuthStatus();
+        const [orStatus, cgStatus, compatProfiles] = await Promise.all([
+          api.getOpenRouterAuthStatus().catch(() => null),
+          api.getChatGptStatus ? api.getChatGptStatus().catch(() => null) : Promise.resolve(null),
+          api.getOpenAiCompatProfiles ? api.getOpenAiCompatProfiles().catch(() => []) : Promise.resolve([])
+        ]);
         if (disposed) {
           return;
         }
-        const connected = Boolean(status?.connected || status?.hasKey);
+        const orConnected = Boolean(orStatus?.connected || orStatus?.hasKey);
+        const cgConnected = Boolean(cgStatus?.connected && (cgStatus?.hasPlanUse || cgStatus?.hasDirectUseGrant));
+        const compatConnected = Array.isArray(compatProfiles) && compatProfiles.length > 0;
+        const connected = orConnected || cgConnected || compatConnected;
+        const targetSection: 'openrouter' | 'chatgpt' | 'api-keys' = orConnected
+          ? 'openrouter'
+          : (cgConnected ? 'chatgpt' : 'api-keys');
         set({
           connectStatus: {
             connected,
-            label: connected ? 'Connected' : 'Not Connected'
+            label: connected ? 'Connected' : 'Not Connected',
+            targetSection
           }
         });
       } catch {
         if (!disposed) {
-          set({ connectStatus: { connected: false, label: 'Not Connected' } });
+          set({ connectStatus: { connected: false, label: 'Not Connected', targetSection: 'api-keys' } });
         }
       }
     },

@@ -1,8 +1,8 @@
 import type { JSX } from 'preact';
-import { useState } from 'preact/hooks';
 import { formatHotkeyForDisplay, maskEmail } from '../modules/utils.js';
 import type { SettingsStore } from '../stores/settings-store';
 import { useVanillaStore } from '../stores/use-store';
+import { ApiKeyConnectionCard } from './ApiKeyConnectionCard';
 
 export interface OnboardingModalProps {
   store: SettingsStore;
@@ -24,18 +24,9 @@ export function OnboardingModal({ store }: OnboardingModalProps): JSX.Element {
   const syncStatus = useVanillaStore(store, (state) => state.syncStatus);
   const supportCheckoutUrl = useVanillaStore(store, (state) => state.supportCheckoutUrl);
 
-  const [apiKeyInput, setApiKeyInput] = useState<string>('');
-
   const handleBackdropClick = (event: MouseEvent): void => {
     if (event.target === event.currentTarget) {
       void store.getState().closeOnboarding();
-    }
-  };
-
-  const handleSaveApiKey = async (): Promise<void> => {
-    const saved = await store.getState().saveManualOpenRouterKey(apiKeyInput, 'onboarding');
-    if (saved) {
-      setApiKeyInput('');
     }
   };
 
@@ -248,9 +239,9 @@ export function OnboardingModal({ store }: OnboardingModalProps): JSX.Element {
               <div className="auth-divider"><span>or</span></div>
 
               <div style={{ marginTop: '12px', padding: '12px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--bg-surface)' }}>
-                <div style={{ fontWeight: 600, fontSize: '13px', marginBottom: '4px' }}>OpenRouter</div>
-                <div className="settings-subtext" style={{ marginBottom: '8px' }}>Access additional providers and audio voice transcription.</div>
-                <div className="step-action-row" style={{ marginBottom: '8px' }}>
+                <div style={{ fontWeight: 600, fontSize: '13px', marginBottom: '4px' }}>OpenRouter OAuth</div>
+                <div className="settings-subtext" style={{ marginBottom: '8px' }}>1-click OAuth login for cloud models and voice transcription.</div>
+                <div className="step-action-row" style={{ marginBottom: '4px' }}>
                   <button
                     type="button"
                     id="onboardingConnectOpenRouterBtn"
@@ -266,31 +257,23 @@ export function OnboardingModal({ store }: OnboardingModalProps): JSX.Element {
                 <div
                   id="onboardingOpenRouterStatusBadge"
                   className={openRouterStatus.hasKey ? 'status-badge connected' : 'status-badge disconnected'}
-                  style={{ display: 'none', marginBottom: '8px' }}
+                  style={{ display: 'none', marginTop: '8px' }}
                 >
                   {openRouterBadgeText}
                 </div>
-                <div className="onboarding-input-group">
-                  <input
-                    type="password"
-                    id="onboardingApiKeyInput"
-                    className="input-field"
-                    placeholder="sk-or-v1..."
-                    autoComplete="off"
-                    value={apiKeyInput}
-                    onInput={(event) => setApiKeyInput(event.currentTarget.value)}
-                  />
-                  <button
-                    type="button"
-                    id="onboardingSaveApiKeyBtn"
-                    className="btn btn-secondary"
-                    onClick={() => {
-                      void handleSaveApiKey();
-                    }}
-                  >
-                    Save Key
-                  </button>
-                </div>
+              </div>
+
+              <div className="auth-divider"><span>or</span></div>
+
+              <div style={{ marginTop: '12px', padding: '12px', borderRadius: '8px', border: '1px solid var(--border)', background: 'var(--bg-surface)' }}>
+                <div style={{ fontWeight: 600, fontSize: '13px', marginBottom: '4px' }}>Connect with API Key or Local Model</div>
+                <div className="settings-subtext" style={{ marginBottom: '8px' }}>Use an API key or connect Ollama, LM Studio, or llama.cpp.</div>
+                <ApiKeyConnectionCard
+                  store={store}
+                  mode="onboarding"
+                  openRouterInputId="onboardingApiKeyInput"
+                  openRouterSaveBtnId="onboardingSaveApiKeyBtn"
+                />
               </div>
             </div>
           </div>

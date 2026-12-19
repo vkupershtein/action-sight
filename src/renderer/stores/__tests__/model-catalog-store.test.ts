@@ -188,4 +188,47 @@ describe('ModelCatalogStore', () => {
     assert.equal(resolveModelDisplayLabel('chatgpt:unlisted-slug', []), 'ChatGPT: unlisted-slug');
     assert.equal(resolveModelDisplayLabel('', [], undefined, 'Select'), 'Select');
   });
+
+  it('groups discovered OpenAI-compatible profiles by profile name and resolves labels', async () => {
+    const fake = createFakeModelApi({ selectedModel: 'openai-compat:ollama-1:llama3.2:latest' });
+    let onProfilesChangedCb: (() => void) | null = null;
+    let compatCalls = 0;
+    const api: ModelCatalogApi = {
+      ...fake.api,
+      async getOpenAiCompatModels() {
+        compatCalls += 1;
+        return [
+          {
+            profileId: 'ollama-1',
+            profileName: 'Ollama',
+            presetId: 'ollama',
+            models: [{ id: 'llama3.2:latest', name: 'llama3.2:latest', source: 'discovered' }]
+          },
+          {
+            profileId: 'ali-1',
+            profileName: 'Alibaba Cloud Model Studio',
+            presetId: 'alibaba',
+            models: [{ id: 'qwen-plus', name: 'qwen-plus', source: 'manual' }]
+          }
+        ];
+      },
+      onOpenAiCompatProfilesChanged(cb) {
+        onProfilesChangedCb = () => cb([]);
+      }
+    };
+
+    const store = createModelCatalogStore(api);
+    await store.getState().initialize();
+
+    const groups = store.getState().groupedOptions;
+    assert.equal(groups.some((g) => g.group === 'Ollama' && g.items[0].id === 'openai-compat:ollama-1:llama3.2:latest'), true);
+    assert.equal(groups.some((g) => g.group === 'Alibaba Cloud Model Studio' && g.items[0].id === 'openai-compat:ali-1:qwen-plus'), true);
+    assert.equal(groups.some((g) => g.group === 'OpenRouter'), true);
+    assert.equal(store.getState().resolveLabel(), 'Ollama: llama3.2:latest');
+
+    const triggerChange = onProfilesChangedCb as (() => void) | null;
+    triggerChange?.();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(compatCalls >= 2, true);
+  });
 });

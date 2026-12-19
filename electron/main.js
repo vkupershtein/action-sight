@@ -20,11 +20,26 @@ const { SyncEngine } = require('./sync-engine');
 const { initPromptTemplateCatalogManager, getPromptTemplateCatalog } = require('./prompt-template-config');
 const { createOpenRouterManager } = require('../dist/electron/electron/openrouter-manager');
 const { createChatGptAccountManager } = require('../dist/electron/electron/chatgpt-account-manager');
-const { transcribeAudio, streamChatCompletion, generateChatCompletion } = require('./ai-provider-client');
+const { createOpenAiCompatibleManager } = require('../dist/electron/electron/openai-compatible-manager');
+const { createOpenAiCompatibleTransport } = require('../dist/electron/electron/openai-compatible-client');
+const {
+  getOpenAiCompatiblePreset,
+  isOpenAiCompatibleModelId,
+  parseOpenAiCompatModelId
+} = require('../dist/electron/src/shared/openai-compatible-presets');
+const {
+  transcribeAudio,
+  streamChatCompletion,
+  generateChatCompletion,
+  buildRequestPayload,
+  consumeFullStream,
+  normalizeProviderError
+} = require('./ai-provider-client');
 const { createAiExecutionEngine } = require('../dist/electron/electron/ai-execution');
 const {
   createOpenRouterProviderAdapter,
-  createChatGptProviderAdapter
+  createChatGptProviderAdapter,
+  createOpenAiCompatibleProviderAdapter
 } = require('../dist/electron/electron/ai-provider-adapters');
 const { createWebAccessManager, CACHE_DIR_NAME } = require('../dist/electron/electron/web-access-manager');
 const {
@@ -63,6 +78,7 @@ let tray = null;
 let originalBounds = null;
 let openRouterManager = null;
 let chatGptSessionManager = null;
+let openAiCompatibleManager = null;
 const APP_SYNC_FILE_SUFFIX = '.pcsync.json';
 const MAX_ATTACHMENT_FILE_BYTES = 20 * 1024 * 1024;
 const IMAGE_MIME_BY_EXTENSION = Object.freeze({
@@ -1094,6 +1110,29 @@ app.whenReady().then(() => {
   void openRouterManager.downloadGlobalSettings().catch((err) => {
     log.error('[Main] Failed to download global settings on startup:', err);
   });
+  openAiCompatibleManager = createOpenAiCompatibleManager({
+    settingsStore: db,
+    secretStorage: safeStorage,
+    logger: log
+  });
+  const openAiCompatibleTransport = createOpenAiCompatibleTransport({
+    aiHelpers: {
+      buildRequestPayload,
+      consumeFullStream,
+      normalizeProviderError
+    },
+    resolveTarget: (fullModelId) => {
+      const parsed = parseOpenAiCompatModelId(fullModelId);
+      if (!parsed || !openAiCompatibleManager) return null;
+      const secretEntry = openAiCompatibleManager.getProfileSecret(parsed.profileId);
+      if (!secretEntry) return null;
+      return {
+        profile: secretEntry.profile,
+        apiKey: secretEntry.apiKey,
+        modelId: parsed.modelId
+      };
+    }
+  });
   syncLaunchAtLoginFromSettings();
   
   // Initialize clipboard manager
@@ -1110,7 +1149,17 @@ app.whenReady().then(() => {
     getMainWindow: () => mainWindow,
     markInternalNavigation: markWebContentsForInternalNavigation,
     settingsStore: db,
-    generateMediaCompletion: generateChatCompletion,
+    generateMediaCompletion: (req) => {
+      if (isOpenAiCompatibleModelId(req?.model)) {
+        return openAiCompatibleTransport.generateChatCompletion({
+          apiKey: '',
+          model: req.model,
+          promptText: req.promptText,
+          attachments: req.attachments
+        });
+      }
+      return generateChatCompletion(req);
+    },
     getFallbackOpenRouterKey: () => openRouterManager.resolveApiKeyWithSource().apiKey,
     cacheDir: path.join(app.getPath('userData'), CACHE_DIR_NAME),
     logger: log,
@@ -1128,6 +1177,26 @@ app.whenReady().then(() => {
         getAccessToken: () => chatGptSessionManager.getValidAccessToken(),
         streamChatCompletion,
         generateChatCompletion
+      }),
+      createOpenAiCompatibleProviderAdapter({
+        resolveCredentialForModel: async (modelId) => {
+          const parsed = parseOpenAiCompatModelId(modelId);
+          if (!parsed || !openAiCompatibleManager) {
+            throw new Error('Invalid OpenAI-compatible model identifier.');
+          }
+          const secretEntry = openAiCompatibleManager.getProfileSecret(parsed.profileId);
+          if (!secretEntry) {
+            throw new Error(`Configured endpoint profile "${parsed.profileId}" was not found.`);
+          }
+          const preset = getOpenAiCompatiblePreset(secretEntry.profile.presetId);
+          return {
+            credential: secretEntry.apiKey,
+            requiresCredential: preset.apiKeyRequired,
+            missingMessage: `${secretEntry.profile.name} requires an API key.`
+          };
+        },
+        streamChatCompletion: openAiCompatibleTransport.streamChatCompletion,
+        generateChatCompletion: openAiCompatibleTransport.generateChatCompletion
       })
     ],
     routing: openRouterManager.getRoutingDeps(),
@@ -1970,6 +2039,52 @@ ipcMain.handle('disconnect-chatgpt', async () => {
 ipcMain.handle('get-chatgpt-models', async () => {
   if (!chatGptSessionManager) return [];
   return chatGptSessionManager.getModels();
+});
+
+ipcMain.handle('get-openai-compat-profiles', async () => {
+  return openAiCompatibleManager ? openAiCompatibleManager.listProfiles() : [];
+});
+
+ipcMain.handle('save-openai-compat-profile', async (_event, profileInput) => {
+  if (!openAiCompatibleManager) {
+    return { success: false, error: 'OpenAI-compatible manager not initialized.' };
+  }
+  try {
+    const profile = openAiCompatibleManager.saveProfile(profileInput || {});
+    aiExecutionEngine?.abortActive({ provider: 'openai-compatible', reason: 'profile-changed' });
+    const profiles = openAiCompatibleManager.listProfiles();
+    broadcastToWindows('openai-compat-profiles-changed', profiles);
+    return { success: true, profile, profiles };
+  } catch (error) {
+    return { success: false, error: error instanceof Error ? error.message : String(error) };
+  }
+});
+
+ipcMain.handle('delete-openai-compat-profile', async (_event, profileId) => {
+  if (!openAiCompatibleManager) {
+    return { success: false, error: 'OpenAI-compatible manager not initialized.' };
+  }
+  try {
+    const deleted = openAiCompatibleManager.deleteProfile(String(profileId || ''));
+    aiExecutionEngine?.abortActive({ provider: 'openai-compatible', reason: 'profile-changed' });
+    const profiles = openAiCompatibleManager.listProfiles();
+    broadcastToWindows('openai-compat-profiles-changed', profiles);
+    return { success: deleted, profiles };
+  } catch (error) {
+    return { success: false, error: error instanceof Error ? error.message : String(error) };
+  }
+});
+
+ipcMain.handle('test-openai-compat-connection', async (_event, testInput) => {
+  if (!openAiCompatibleManager) {
+    return { ok: false, modelCount: 0, models: [], latencyMs: 0, error: 'OpenAI-compatible manager not initialized.' };
+  }
+  return openAiCompatibleManager.testConnection(testInput || {});
+});
+
+ipcMain.handle('get-openai-compat-models', async () => {
+  if (!openAiCompatibleManager) return [];
+  return openAiCompatibleManager.discoverAllModels();
 });
 
 ipcMain.handle('get-llm-settings', async () => {

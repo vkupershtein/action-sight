@@ -1,6 +1,13 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import { PROVIDER_CATALOG } from '../../shared/openrouter-providers';
-import type { AppTheme, ChatGptStatus, SyncStatus } from '../../types/electron-api';
+import type {
+  AppTheme,
+  ChatGptStatus,
+  OpenAiCompatProfile,
+  OpenAiCompatSaveInput,
+  OpenAiCompatTestResult,
+  SyncStatus
+} from '../../types/electron-api';
 
 export interface ProviderOverrideRow {
   key: string;
@@ -105,6 +112,20 @@ export interface SettingsApi {
   cancelChatGptAuth?: () => Promise<unknown>;
   disconnectChatGpt?: () => Promise<{ success?: boolean; error?: string; status?: Record<string, unknown> }>;
   onChatGptStatusChanged?: (callback: (status?: Record<string, unknown>) => void) => void;
+  getOpenAiCompatProfiles?: () => Promise<OpenAiCompatProfile[]>;
+  saveOpenAiCompatProfile?: (profileInput: OpenAiCompatSaveInput) => Promise<{
+    success?: boolean;
+    profile?: OpenAiCompatProfile;
+    profiles?: OpenAiCompatProfile[];
+    error?: string;
+  }>;
+  deleteOpenAiCompatProfile?: (profileId: string) => Promise<{
+    success?: boolean;
+    profiles?: OpenAiCompatProfile[];
+    error?: string;
+  }>;
+  testOpenAiCompatConnection?: (testInput: Record<string, unknown>) => Promise<OpenAiCompatTestResult>;
+  onOpenAiCompatProfilesChanged?: (callback: (profiles?: OpenAiCompatProfile[]) => void) => void;
   getSyncStatus?: () => Promise<SyncStatus | Record<string, unknown>>;
   connectGoogleSync?: () => Promise<{ success?: boolean; error?: string }>;
   disconnectGoogleSync?: () => Promise<{ success?: boolean; error?: string }>;
@@ -175,6 +196,11 @@ export interface SettingsStoreState {
   chatGptStatus: SettingsChatGptState;
   chatGptStatusError: string | null;
   selectedChatGptAccountId: string;
+  openAiCompatProfiles: OpenAiCompatProfile[];
+  openAiCompatSaving: boolean;
+  openAiCompatTesting: boolean;
+  openAiCompatTestResult: OpenAiCompatTestResult | null;
+  openAiCompatError: string | null;
   syncStatus: SettingsSyncState;
   syncActionInProgress: boolean;
   manualSyncOverlayVisible: boolean;
@@ -218,6 +244,11 @@ export interface SettingsStoreState {
   cancelChatGptAuth: () => Promise<void>;
   disconnectChatGpt: () => Promise<void>;
   openChatGptUsageSettings: () => Promise<void>;
+  refreshOpenAiCompatProfiles: () => Promise<void>;
+  saveOpenAiCompatProfile: (input: OpenAiCompatSaveInput) => Promise<boolean>;
+  deleteOpenAiCompatProfile: (profileId: string) => Promise<boolean>;
+  testOpenAiCompatConnection: (input: Record<string, unknown>) => Promise<OpenAiCompatTestResult | null>;
+  clearOpenAiCompatFeedback: () => void;
   refreshSyncStatus: () => Promise<void>;
   connectGoogleSync: (source?: 'settings' | 'onboarding') => Promise<void>;
   disconnectGoogleSync: () => Promise<void>;
@@ -575,6 +606,11 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
     },
     chatGptStatusError: null,
     selectedChatGptAccountId: '',
+    openAiCompatProfiles: [],
+    openAiCompatSaving: false,
+    openAiCompatTesting: false,
+    openAiCompatTestResult: null,
+    openAiCompatError: null,
     syncStatus: {
       configured: false,
       connected: false,
@@ -617,6 +653,12 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
           chatGptStatus: normalized,
           chatGptStatusError: null,
           selectedChatGptAccountId: normalized.activeAccountId || normalized.pendingAccountId || ''
+        });
+      });
+
+      api.onOpenAiCompatProfilesChanged?.((profiles) => {
+        set({
+          openAiCompatProfiles: Array.isArray(profiles) ? profiles : []
         });
       });
 
@@ -724,6 +766,7 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
       await get().refreshTheme();
       await get().refreshOpenRouterAuthStatus();
       await get().refreshChatGptStatus();
+      await get().refreshOpenAiCompatProfiles();
       await get().refreshSyncStatus();
       await get().refreshProviderModels();
     },
@@ -1101,6 +1144,103 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
       await api.openExternalUrl?.('https://chatgpt.com/#settings');
     },
 
+    async refreshOpenAiCompatProfiles() {
+      if (!api.getOpenAiCompatProfiles) return;
+      try {
+        const profiles = await api.getOpenAiCompatProfiles();
+        set({
+          openAiCompatProfiles: Array.isArray(profiles) ? profiles : [],
+          openAiCompatError: null
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Failed to load endpoint profiles.';
+        set({ openAiCompatError: message });
+      }
+    },
+
+    async saveOpenAiCompatProfile(input) {
+      if (!api.saveOpenAiCompatProfile) return false;
+      set({ openAiCompatSaving: true, openAiCompatError: null });
+      try {
+        const result = await api.saveOpenAiCompatProfile(input);
+        if (result?.success) {
+          set({
+            openAiCompatSaving: false,
+            openAiCompatProfiles: Array.isArray(result.profiles) ? result.profiles : get().openAiCompatProfiles,
+            openAiCompatError: null
+          });
+          api.notify?.(`Saved endpoint "${result.profile?.name || input.name || 'Endpoint'}".`, 'success');
+          return true;
+        }
+        const message = result?.error || 'Failed to save endpoint profile.';
+        set({ openAiCompatSaving: false, openAiCompatError: message });
+        api.notify?.(message, 'error');
+        return false;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Failed to save endpoint profile.';
+        set({ openAiCompatSaving: false, openAiCompatError: message });
+        api.notify?.(message, 'error');
+        return false;
+      }
+    },
+
+    async deleteOpenAiCompatProfile(profileId) {
+      if (!api.deleteOpenAiCompatProfile) return false;
+      set({ openAiCompatError: null });
+      try {
+        const result = await api.deleteOpenAiCompatProfile(profileId);
+        if (result?.success) {
+          set({
+            openAiCompatProfiles: Array.isArray(result.profiles)
+              ? result.profiles
+              : get().openAiCompatProfiles.filter((entry) => entry.id !== profileId)
+          });
+          api.notify?.('Endpoint removed.', 'info');
+          return true;
+        }
+        const message = result?.error || 'Failed to delete endpoint profile.';
+        set({ openAiCompatError: message });
+        return false;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Failed to delete endpoint profile.';
+        set({ openAiCompatError: message });
+        return false;
+      }
+    },
+
+    async testOpenAiCompatConnection(input) {
+      if (!api.testOpenAiCompatConnection) return null;
+      set({ openAiCompatTesting: true, openAiCompatError: null, openAiCompatTestResult: null });
+      try {
+        const result = await api.testOpenAiCompatConnection(input);
+        set({
+          openAiCompatTesting: false,
+          openAiCompatTestResult: result,
+          openAiCompatError: result.ok ? null : (result.error || 'Connection test failed.')
+        });
+        return result;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Connection test failed.';
+        const failedResult: OpenAiCompatTestResult = {
+          ok: false,
+          modelCount: 0,
+          models: [],
+          latencyMs: 0,
+          error: message
+        };
+        set({
+          openAiCompatTesting: false,
+          openAiCompatTestResult: failedResult,
+          openAiCompatError: message
+        });
+        return failedResult;
+      }
+    },
+
+    clearOpenAiCompatFeedback() {
+      set({ openAiCompatTestResult: null, openAiCompatError: null });
+    },
+
     async refreshSyncStatus() {
       if (!api.getSyncStatus) return;
       try {
@@ -1350,6 +1490,7 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
       await Promise.all([
         get().refreshOpenRouterAuthStatus(),
         get().refreshChatGptStatus(),
+        get().refreshOpenAiCompatProfiles(),
         get().loadSupportCheckoutUrl()
       ]);
     },
@@ -1372,6 +1513,7 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
       if (clamped === 0) {
         void get().refreshOpenRouterAuthStatus();
         void get().refreshChatGptStatus();
+        void get().refreshOpenAiCompatProfiles();
       } else if (clamped === 1) {
         void get().refreshSyncStatus();
       }

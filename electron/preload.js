@@ -171,6 +171,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
   onChatGptStatusChanged: (callback) => {
     ipcRenderer.on('chatgpt-status-changed', (_event, payload) => callback(payload));
   },
+  getOpenAiCompatProfiles: () => ipcRenderer.invoke('get-openai-compat-profiles'),
+  saveOpenAiCompatProfile: (profileInput) => ipcRenderer.invoke('save-openai-compat-profile', profileInput),
+  deleteOpenAiCompatProfile: (profileId) => ipcRenderer.invoke('delete-openai-compat-profile', profileId),
+  testOpenAiCompatConnection: (testInput) => ipcRenderer.invoke('test-openai-compat-connection', testInput),
+  getOpenAiCompatModels: () => ipcRenderer.invoke('get-openai-compat-models'),
+  onOpenAiCompatProfilesChanged: (callback) => {
+    ipcRenderer.on('openai-compat-profiles-changed', (_event, payload) => callback(payload));
+  },
   getLlmSettings: () => ipcRenderer.invoke('get-llm-settings'),
   getProviderModelOverrides: () => ipcRenderer.invoke('get-provider-model-overrides'),
   setProviderModelOverride: (providerKey, modelId) => ipcRenderer.invoke('set-provider-model-override', providerKey, modelId),
