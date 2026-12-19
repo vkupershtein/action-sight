@@ -20,9 +20,11 @@ export function StatusBar({ workspaceStore, onOpenSettingsSection }: StatusBarPr
   const syncStatus = useVanillaStore(workspaceStore, (s) => s.syncStatus);
   const appVersion = useVanillaStore(workspaceStore, (s) => s.appVersion);
 
-  const syncDotClass = syncStatus.error
-    ? 'status-dot error'
-    : (syncStatus.syncing ? 'status-dot syncing pulsing' : (syncStatus.enabled ? 'status-dot connected' : 'status-dot'));
+  const syncState = syncStatus.error
+    ? 'error'
+    : (syncStatus.syncing ? 'syncing' : (syncStatus.enabled ? 'connected' : 'off'));
+  const syncDotClass = `status-dot ${syncState}${syncStatus.syncing ? ' pulsing' : ''}`;
+  const connectState = connectStatus.connected ? 'connected' : 'error';
 
   return (
     <div className="statusbar">
@@ -58,7 +60,7 @@ export function StatusBar({ workspaceStore, onOpenSettingsSection }: StatusBarPr
           <span>Support the Project</span>
         </button>
         <button
-          className="status-pill"
+          className={`status-pill status-pill-${syncState}`}
           id="syncStatusPill"
           type="button"
           title={syncStatus.title}
@@ -69,14 +71,14 @@ export function StatusBar({ workspaceStore, onOpenSettingsSection }: StatusBarPr
           <span id="syncStatusText">{syncStatus.label}</span>
         </button>
         <button
-          className="status-pill"
+          className={`status-pill status-pill-${connectState}`}
           id="connectStatusPill"
           type="button"
           title="Open AI connection settings"
           aria-label="Open AI connection settings"
           onClick={() => onOpenSettingsSection(connectStatus.targetSection || 'api-keys')}
         >
-          <span className={`status-dot${connectStatus.connected ? ' connected' : ''}`} id="statusDot" />
+          <span className={`status-dot ${connectState}`} id="statusDot" />
           <span id="statusText">{connectStatus.label}</span>
         </button>
         <span className="statusbar-item" id="statusbarVersion">{`v${appVersion}`}</span>
