@@ -28,6 +28,50 @@ const LOCAL_PRESETS = OPENAI_COMPATIBLE_PRESETS.filter((preset) => preset.group 
 const CUSTOM_PRESETS = OPENAI_COMPATIBLE_PRESETS.filter((preset) => preset.group === 'custom');
 
 /**
+ * Determine whether the selected provider choice is the custom endpoint preset.
+ * @param {ApiProviderChoice} choice - Selected provider option.
+ * @returns {boolean}
+ */
+function isCustomPreset(choice: ApiProviderChoice): boolean {
+  return choice === 'custom';
+}
+
+/**
+ * Resolve the effective profile name for saving an OpenAI-compatible endpoint.
+ * @param {OpenAiCompatiblePresetId} choice - Selected OpenAI-compatible preset ID.
+ * @param {string} profileName - Current profile name state.
+ * @returns {string}
+ */
+function resolveEffectiveProfileName(choice: OpenAiCompatiblePresetId, profileName: string): string {
+  if (isCustomPreset(choice)) {
+    return profileName;
+  }
+  return profileName || getOpenAiCompatiblePreset(choice).defaultName;
+}
+
+/**
+ * Resolve the effective base URL for testing or saving an OpenAI-compatible endpoint.
+ * @param {OpenAiCompatiblePresetId} choice - Selected OpenAI-compatible preset ID.
+ * @param {string} baseUrl - Current base URL state.
+ * @param {AlibabaRegion} alibabaRegion - Selected Alibaba Cloud region.
+ * @returns {string}
+ */
+function resolveEffectiveBaseUrl(
+  choice: OpenAiCompatiblePresetId,
+  baseUrl: string,
+  alibabaRegion: AlibabaRegion
+): string {
+  if (choice === 'alibaba') {
+    return resolveAlibabaBaseUrl(alibabaRegion);
+  }
+  const preset = getOpenAiCompatiblePreset(choice);
+  if (preset.group === 'cloud') {
+    return preset.defaultBaseUrl;
+  }
+  return baseUrl;
+}
+
+/**
  * Render the unified compact API Key & Local Model connection form and saved endpoints list.
  * @param {ApiKeyConnectionCardProps} props - Component props.
  * @returns {JSX.Element}
@@ -100,7 +144,7 @@ export function ApiKeyConnectionCard({
     await store.getState().testOpenAiCompatConnection({
       profileId: editingProfileId,
       presetId: selectedChoice,
-      baseUrl,
+      baseUrl: resolveEffectiveBaseUrl(selectedChoice, baseUrl, alibabaRegion),
       apiKey: apiKeyInput
     });
   };
@@ -110,8 +154,8 @@ export function ApiKeyConnectionCard({
     const saved = await store.getState().saveOpenAiCompatProfile({
       id: editingProfileId,
       presetId: selectedChoice,
-      name: profileName,
-      baseUrl,
+      name: resolveEffectiveProfileName(selectedChoice, profileName),
+      baseUrl: resolveEffectiveBaseUrl(selectedChoice, baseUrl, alibabaRegion),
       apiKey: apiKeyInput || undefined,
       manualModels: manualModelsInput,
       ...(selectedChoice === 'alibaba' ? { alibabaRegion, alibabaSearchStrategy } : {})
@@ -130,6 +174,10 @@ export function ApiKeyConnectionCard({
 
   const activePreset = selectedChoice === 'openrouter' ? null : getOpenAiCompatiblePreset(selectedChoice);
   const selectId = mode === 'settings' ? 'settingsApiKeyProviderSelect' : 'onboardingApiKeyProviderSelect';
+  const showCustomFields = isCustomPreset(selectedChoice);
+  const showBaseUrl = activePreset ? activePreset.group !== 'cloud' : false;
+  const showAlibabaRegion = selectedChoice === 'alibaba';
+  const showAlibabaSearch = selectedChoice === 'alibaba' && mode === 'settings';
 
   return (
     <div className="api-key-unified-card">
@@ -192,49 +240,87 @@ export function ApiKeyConnectionCard({
       ) : (
         <div className="api-key-provider-fields">
           <div className="api-compat-grid">
-            <div className="api-compat-field">
-              <label className="settings-subtext">Profile Name</label>
-              <input
-                type="text"
-                className="settings-input"
-                placeholder={activePreset?.defaultName || 'Endpoint name'}
-                value={profileName}
-                onInput={(event) => setProfileName(event.currentTarget.value)}
-              />
-            </div>
-
-            {selectedChoice === 'alibaba' ? (
+            {showCustomFields ? (
               <div className="api-compat-field">
-                <label className="settings-subtext">Region</label>
-                <select
-                  className="api-key-provider-select"
-                  value={alibabaRegion}
-                  onChange={(event) => {
-                    const nextRegion = event.currentTarget.value as AlibabaRegion;
-                    setAlibabaRegion(nextRegion);
-                    setBaseUrl(resolveAlibabaBaseUrl(nextRegion));
-                  }}
-                >
-                  {(Object.keys(ALIBABA_REGION_LABELS) as AlibabaRegion[]).map((regionKey) => (
-                    <option key={regionKey} value={regionKey}>{ALIBABA_REGION_LABELS[regionKey]}</option>
-                  ))}
-                </select>
+                <label className="api-compat-label">Profile Name</label>
+                <input
+                  type="text"
+                  className="settings-input"
+                  placeholder={activePreset?.defaultName || 'Endpoint name'}
+                  value={profileName}
+                  onInput={(event) => setProfileName(event.currentTarget.value)}
+                />
               </div>
             ) : null}
 
-            <div className="api-compat-field api-compat-field-full">
-              <label className="settings-subtext">Base URL</label>
-              <input
-                type="text"
-                className="settings-input"
-                placeholder="http://localhost:11434/v1"
-                value={baseUrl}
-                onInput={(event) => setBaseUrl(event.currentTarget.value)}
-              />
-            </div>
+            {showAlibabaRegion ? (
+              showAlibabaSearch ? (
+                <div className="api-compat-row-2">
+                  <div className="api-compat-field">
+                    <label className="api-compat-label">Region</label>
+                    <select
+                      className="api-key-provider-select"
+                      value={alibabaRegion}
+                      onChange={(event) => {
+                        const nextRegion = event.currentTarget.value as AlibabaRegion;
+                        setAlibabaRegion(nextRegion);
+                        setBaseUrl(resolveAlibabaBaseUrl(nextRegion));
+                      }}
+                    >
+                      {(Object.keys(ALIBABA_REGION_LABELS) as AlibabaRegion[]).map((regionKey) => (
+                        <option key={regionKey} value={regionKey}>{ALIBABA_REGION_LABELS[regionKey]}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="api-compat-field">
+                    <label className="api-compat-label">Web Search Strategy</label>
+                    <select
+                      className="api-key-provider-select"
+                      value={alibabaSearchStrategy}
+                      onChange={(event) => setAlibabaSearchStrategy(event.currentTarget.value as AlibabaSearchStrategy)}
+                    >
+                      {ALIBABA_SEARCH_STRATEGIES.map((strategy) => (
+                        <option key={strategy} value={strategy}>{strategy}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              ) : (
+                <div className="api-compat-field">
+                  <label className="api-compat-label">Region</label>
+                  <select
+                    className="api-key-provider-select"
+                    value={alibabaRegion}
+                    onChange={(event) => {
+                      const nextRegion = event.currentTarget.value as AlibabaRegion;
+                      setAlibabaRegion(nextRegion);
+                      setBaseUrl(resolveAlibabaBaseUrl(nextRegion));
+                    }}
+                  >
+                    {(Object.keys(ALIBABA_REGION_LABELS) as AlibabaRegion[]).map((regionKey) => (
+                      <option key={regionKey} value={regionKey}>{ALIBABA_REGION_LABELS[regionKey]}</option>
+                    ))}
+                  </select>
+                </div>
+              )
+            ) : null}
+
+            {showBaseUrl ? (
+              <div className="api-compat-field">
+                <label className="api-compat-label">Base URL</label>
+                <input
+                  type="text"
+                  className="settings-input"
+                  placeholder="http://localhost:11434/v1"
+                  value={baseUrl}
+                  onInput={(event) => setBaseUrl(event.currentTarget.value)}
+                />
+              </div>
+            ) : null}
 
             <div className="api-compat-field">
-              <label className="settings-subtext">
+              <label className="api-compat-label">
                 {activePreset?.apiKeyRequired ? 'API Key (Required)' : 'API Key (Optional)'}
               </label>
               <input
@@ -247,31 +333,18 @@ export function ApiKeyConnectionCard({
               />
             </div>
 
-            {selectedChoice === 'alibaba' ? (
+            {showCustomFields ? (
               <div className="api-compat-field">
-                <label className="settings-subtext">Web Search Strategy</label>
-                <select
-                  className="api-key-provider-select"
-                  value={alibabaSearchStrategy}
-                  onChange={(event) => setAlibabaSearchStrategy(event.currentTarget.value as AlibabaSearchStrategy)}
-                >
-                  {ALIBABA_SEARCH_STRATEGIES.map((strategy) => (
-                    <option key={strategy} value={strategy}>{strategy}</option>
-                  ))}
-                </select>
+                <label className="api-compat-label">Manual Model IDs (optional, comma-separated)</label>
+                <input
+                  type="text"
+                  className="settings-input"
+                  placeholder="e.g. llama3.2:latest, qwen2.5:14b"
+                  value={manualModelsInput}
+                  onInput={(event) => setManualModelsInput(event.currentTarget.value)}
+                />
               </div>
             ) : null}
-
-            <div className="api-compat-field api-compat-field-full">
-              <label className="settings-subtext">Manual Model IDs (optional, comma-separated)</label>
-              <input
-                type="text"
-                className="settings-input"
-                placeholder="e.g. llama3.2:latest, qwen2.5:14b"
-                value={manualModelsInput}
-                onInput={(event) => setManualModelsInput(event.currentTarget.value)}
-              />
-            </div>
           </div>
 
           <div className="api-compat-actions">

@@ -346,8 +346,8 @@
 .modal-root textarea,
 .modal-root select {
   padding: 8px 12px;
-  background-color: var(--pc-surface-2);
-  border: 1px solid var(--pc-border);
+  background-color: var(--modal-input-bg);
+  border: 1px solid var(--modal-input-border);
   border-radius: 6px;
   font-size: 13px;
   font-family: inherit;
@@ -1700,7 +1700,7 @@
   gap: 7px;
 }
 
-.modal-root #settingsModal :where(input[type="password"], input[type="date"], select) {
+.modal-root #settingsModal :where(input[type="text"]:not(.settings-shortcut-input), input[type="password"], input[type="date"], select) {
   height: 26px;
   min-width: 0;
   padding: 0 7px;
@@ -1712,7 +1712,7 @@
   color: var(--settings-body-text);
 }
 
-.modal-root #settingsModal :where(input[type="password"], input[type="date"], select):is(:hover, :focus) {
+.modal-root #settingsModal :where(input[type="text"]:not(.settings-shortcut-input), input[type="password"], input[type="date"], select):is(:hover, :focus) {
   border-color: var(--dropdown-border-hover);
 }
 
@@ -2460,48 +2460,99 @@
    Unified API Keys & Local Models Card
    -------------------------------------------------------------------------- */
 
-.api-key-unified-card {
+.modal-root .api-key-unified-card {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 
-.api-key-provider-row {
+.modal-root .api-key-provider-row {
   display: flex;
   align-items: center;
   gap: 10px;
 }
 
-.api-key-provider-select {
-  flex: 1;
+.modal-root .api-key-unified-card :is(input[type="text"], input[type="password"]) {
+  width: 100%;
   min-width: 0;
   height: 28px;
   padding: 0 8px;
+  background-color: var(--settings-input, var(--dropdown-bg));
+  border: 1px solid var(--dropdown-border);
   border-radius: 6px;
-  border: 1px solid var(--border);
-  background: var(--bg-surface);
-  color: var(--text);
+  font-family: inherit;
   font-size: 12px;
+  color: var(--settings-body-text, var(--pc-text));
 }
 
-.api-compat-grid {
+.modal-root .api-key-unified-card :is(input[type="text"], input[type="password"])::placeholder {
+  color: var(--pc-muted);
+}
+
+.modal-root .api-key-unified-card :is(input[type="text"], input[type="password"]):is(:hover, :focus) {
+  border-color: var(--dropdown-border-hover);
+}
+
+.modal-root .api-key-unified-card select.api-key-provider-select {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  padding: 0 26px 0 8px;
+  line-height: normal;
+  font-size: 12px;
+  appearance: none;
+  border-radius: 6px;
+  border: 1px solid var(--dropdown-border);
+  background: var(--settings-select-bg, var(--dropdown-bg)) url('../../assets/icons/day/ic_arrow_list-open.svg') no-repeat right 8px center;
+  color: var(--dropdown-trigger-text);
+  cursor: pointer;
+}
+
+:root[data-theme="dark"] .modal-root .api-key-unified-card select.api-key-provider-select {
+  background-image: url('../../assets/icons/night/ic_arrow_list-open.svg');
+}
+
+.modal-root .api-key-unified-card select.api-key-provider-select:is(:hover, :focus) {
+  border-color: var(--dropdown-border-hover);
+}
+
+.modal-root #settingsModal .api-key-unified-card :is(input[type="text"], input[type="password"], select.api-key-provider-select) {
+  height: 26px;
+}
+
+.modal-root .onboarding-card .api-key-unified-card .btn {
+  min-height: 28px;
+  padding: 4px 12px;
+}
+
+.modal-root .api-compat-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.modal-root .api-compat-row-2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
-.api-compat-field {
+.modal-root .api-compat-field {
   display: flex;
   flex-direction: column;
   gap: 4px;
   min-width: 0;
 }
 
-.api-compat-field-full {
-  grid-column: 1 / -1;
+.modal-root .api-compat-label {
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 15px;
+  color: var(--settings-muted, var(--pc-muted-2));
 }
 
-.api-compat-actions {
+.modal-root .api-compat-actions {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -2509,7 +2560,7 @@
   flex-wrap: wrap;
 }
 
-.api-compat-feedback {
+.modal-root .api-compat-feedback {
   margin-top: 8px;
   font-size: 12px;
   padding: 6px 8px;
@@ -2517,17 +2568,17 @@
   border: 1px solid var(--border);
 }
 
-.api-compat-feedback.is-success {
+.modal-root .api-compat-feedback.is-success {
   color: var(--text);
   border-color: var(--accent);
 }
 
-.api-compat-feedback.is-error {
+.modal-root .api-compat-feedback.is-error {
   color: #e05252;
   border-color: rgba(224, 82, 82, 0.45);
 }
 
-.api-compat-saved-list {
+.modal-root .api-compat-saved-list {
   margin-top: 6px;
   padding-top: 8px;
   border-top: 1px solid var(--border);
@@ -2536,7 +2587,7 @@
   gap: 6px;
 }
 
-.api-compat-saved-row {
+.modal-root .api-compat-saved-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2544,15 +2595,15 @@
   padding: 6px 8px;
   border-radius: 6px;
   border: 1px solid var(--border);
-  background: var(--bg-surface);
+  background: var(--settings-input, var(--dropdown-bg));
 }
 
-.api-compat-saved-meta {
+.modal-root .api-compat-saved-meta {
   min-width: 0;
   flex: 1;
 }
 
-.api-compat-saved-title {
+.modal-root .api-compat-saved-title {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -2560,7 +2611,7 @@
   font-weight: 600;
 }
 
-.api-compat-badge {
+.modal-root .api-compat-badge {
   font-size: 10px;
   font-weight: 500;
   padding: 1px 6px;
@@ -2569,13 +2620,13 @@
   color: var(--text-muted);
 }
 
-.api-compat-saved-url {
+.modal-root .api-compat-saved-url {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.api-compat-saved-actions {
+.modal-root .api-compat-saved-actions {
   display: flex;
   align-items: center;
   gap: 6px;
