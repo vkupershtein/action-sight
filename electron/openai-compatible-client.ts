@@ -247,7 +247,7 @@ async function buildOpenAiCompatibleLanguageModel(
     ...(target.apiKey ? { apiKey: target.apiKey } : {}),
     fetch: fetchFn
   });
-  return provider.chatModel(target.modelId) as unknown as LanguageModel;
+  return provider.chatModel(target.modelId);
 }
 
 /**

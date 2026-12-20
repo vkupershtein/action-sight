@@ -8,7 +8,8 @@ import {
 } from '../ai-provider-adapters';
 import {
   buildPresetRequestHook,
-  createFetchWithPresetHook
+  createFetchWithPresetHook,
+  createOpenAiCompatibleTransport
 } from '../openai-compatible-client';
 import type { SanitizedOpenAiCompatibleProfile } from '../openai-compatible-manager';
 
@@ -192,4 +193,65 @@ test('Alibaba preset hook injects enable_search and search_options and parses se
     events.some((e) => e.type === 'source' && e.source?.url === 'https://example.com/news' && e.source?.title === 'Example News'),
     true
   );
+});
+
+test('createOpenAiCompatibleClient executes real AI SDK generateText without model spec version mismatch', async () => {
+  let capturedUrl = '';
+  let capturedModel = '';
+
+  const client = createOpenAiCompatibleTransport({
+    resolveTarget: () => ({
+      profile: {
+        id: 'custom-1',
+        name: 'Custom',
+        presetId: 'custom',
+        baseUrl: 'http://127.0.0.1:11434/v1',
+        hasApiKey: false,
+        manualModels: [],
+        createdAt: '2026-12-20T00:00:00.000Z',
+        updatedAt: '2026-12-20T00:00:00.000Z'
+      },
+      apiKey: null,
+      modelId: 'qwen3:30b-a3b'
+    }),
+    aiHelpers: {
+      buildRequestPayload: ({ promptText }) => ({
+        messages: [{ role: 'user', content: promptText || '' }]
+      }),
+      consumeFullStream: async () => ({ fullText: '', streamError: null }),
+      normalizeProviderError: (error) => (error instanceof Error ? error : new Error(String(error)))
+    },
+    fetchFn: async (input, init) => {
+      capturedUrl = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      const body = JSON.parse(String(init?.body || '{}')) as { model?: string };
+      capturedModel = body.model || '';
+      return new Response(
+        JSON.stringify({
+          id: 'chatcmpl-test',
+          object: 'chat.completion',
+          created: 1700000000,
+          model: 'qwen3:30b-a3b',
+          choices: [
+            {
+              index: 0,
+              message: { role: 'assistant', content: 'Colab OK' },
+              finish_reason: 'stop'
+            }
+          ],
+          usage: { prompt_tokens: 5, completion_tokens: 2, total_tokens: 7 }
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      );
+    }
+  });
+
+  const result = await client.generateChatCompletion({
+    model: 'openai-compat:custom-1:qwen3:30b-a3b',
+    apiKey: '',
+    promptText: 'Say Colab OK'
+  });
+
+  assert.equal(result.text, 'Colab OK');
+  assert.equal(capturedUrl, 'http://127.0.0.1:11434/v1/chat/completions');
+  assert.equal(capturedModel, 'qwen3:30b-a3b');
 });
