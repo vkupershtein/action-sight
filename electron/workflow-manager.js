@@ -170,7 +170,10 @@ class WorkflowManager {
       && Number.isFinite(previousTemplateId) && previousTemplateId > 0
       && Number.isFinite(nextTemplateId) && nextTemplateId > 0
       && previousTemplateId === nextTemplateId;
-    if (!isSameSavedTemplate) {
+    const shouldReuseConversation = isSameSavedTemplate
+      && this.currentInvocationOptions.reuseCurrentChat
+      && !this.currentInvocationOptions.forceNewConversation;
+    if (!shouldReuseConversation) {
       this.currentConversationId = null;
       this.currentTurnIndex = 0;
     }

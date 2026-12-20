@@ -240,8 +240,9 @@ function buildMessagesFromInteractions(turns: InteractionRecord[]): ChatMessage[
 
 /**
  * Determine whether an incoming shortcut action should continue the currently open chat.
- * Always starts a new conversation unless the active chat belongs to the exact same saved action.
- * @param {object} params - Active session and incoming template identifiers.
+ * Only reuses when the chat area is visible with messages, reuseCurrentChat is explicitly allowed,
+ * forceNewConversation is false, and the active chat belongs to the exact same saved action.
+ * @param {object} params - Active session, visibility/reuse flags, and incoming template identifiers.
  * @returns {boolean}
  */
 function shouldReuseCurrentConversation(params: {
@@ -250,11 +251,17 @@ function shouldReuseCurrentConversation(params: {
   currentToolId: number | null;
   hasActiveInlineTemplate: boolean;
   currentConversationId: string;
+  hasVisibleMessages: boolean;
+  forceNewConversation: boolean;
+  reuseCurrentChat: boolean;
 }): boolean {
+  if (params.forceNewConversation || !params.reuseCurrentChat) {
+    return false;
+  }
   if (params.isInlineAction || params.hasActiveInlineTemplate) {
     return false;
   }
-  if (!params.currentConversationId) {
+  if (!params.currentConversationId || !params.hasVisibleMessages) {
     return false;
   }
   if (params.incomingTemplateId === null || params.currentToolId === null) {
@@ -922,12 +929,17 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
         .filter((item): item is NonNullable<typeof item> => item !== null);
       const requestAttachments = await buildRequestAttachmentParts(incomingAttachments, api);
 
+      const forceNewConversation = Boolean(payload.forceNewConversation);
+      const reuseCurrentChat = Boolean(payload.reuseCurrentChat) && !forceNewConversation;
       const shouldReuse = shouldReuseCurrentConversation({
         isInlineAction: isInlineExecution,
         incomingTemplateId: resolvedToolId,
         currentToolId,
         hasActiveInlineTemplate: Boolean(state.reviewInlineTemplate),
-        currentConversationId: state.detailConversationId
+        currentConversationId: state.detailConversationId,
+        hasVisibleMessages: state.detailMessages.length > 0,
+        forceNewConversation,
+        reuseCurrentChat
       });
 
       const conversationId = shouldReuse
@@ -1079,12 +1091,17 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
         return { resolvedToolId: matchedTemplate?.id ?? null, layoutMode, shouldClearSelectedHistory: false };
       }
 
+      const forceNewConversation = Boolean(payload.forceNewConversation);
+      const reuseCurrentChat = Boolean(payload.reuseCurrentChat) && !forceNewConversation;
       const shouldReuse = shouldReuseCurrentConversation({
         isInlineAction: Boolean(inlineTemplate),
         incomingTemplateId: matchedTemplate?.id ?? null,
         currentToolId,
         hasActiveInlineTemplate: Boolean(state.reviewInlineTemplate),
-        currentConversationId: state.detailConversationId
+        currentConversationId: state.detailConversationId,
+        hasVisibleMessages: state.detailMessages.length > 0,
+        forceNewConversation,
+        reuseCurrentChat
       });
 
       const rawAttachments = Array.isArray(payload.initialSelectedAttachments)

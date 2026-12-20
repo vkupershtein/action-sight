@@ -252,7 +252,9 @@ describe('ChatSessionStore', () => {
         templateName: translateTool.name,
         capturedText: 'Good night',
         deferInitialLlmStart: false,
-        allowReplace: true
+        allowReplace: true,
+        reuseCurrentChat: true,
+        forceNewConversation: false
       },
       templates,
       translateTool.id
@@ -265,7 +267,9 @@ describe('ChatSessionStore', () => {
     const bgResult = await store.getState().handleProcessTemplateBackground(
       {
         template: translateTool,
-        capturedText: 'Good night'
+        capturedText: 'Good night',
+        reuseCurrentChat: true,
+        forceNewConversation: false
       },
       templates,
       'openrouter/free',
@@ -290,7 +294,9 @@ describe('ChatSessionStore', () => {
       {
         template: translateTool,
         capturedText: 'Fresh start',
-        allowReplace: true
+        allowReplace: true,
+        reuseCurrentChat: true,
+        forceNewConversation: false
       },
       templates,
       'openrouter/free',
@@ -299,6 +305,102 @@ describe('ChatSessionStore', () => {
     assert.equal(fake.requests.length, 3);
     assert.notEqual(fake.requests[2].conversationId, activeConversationId);
     assert.equal(fake.requests[2].turnIndex, 1);
+  });
+
+  it('starts a new conversation for the same action when window is hidden or reuseCurrentChat is not set', async () => {
+    const fake = createFakeChatApi();
+    const store = createChatSessionStore(fake.api);
+    const translateTool = normalizeTemplate({
+      id: 7,
+      name: 'Translate',
+      prompt: 'Translate to Spanish: {{input}}'
+    });
+    const templates = [translateTool];
+
+    store.getState().openToolAsNewChat(translateTool);
+    store.getState().setComposerText('Good morning');
+    await store.getState().sendMessage(translateTool, 'openrouter/free');
+    store.getState().handleMainStreamComplete({ responseText: 'Buenos dias' });
+    const previousConversationId = store.getState().detailConversationId;
+    assert.ok(previousConversationId);
+
+    const hiddenReviewResult = await store.getState().handleEnterReviewMode(
+      {
+        templateId: translateTool.id,
+        templateName: translateTool.name,
+        capturedText: 'Good evening',
+        deferInitialLlmStart: true,
+        forceNewConversation: true,
+        reuseCurrentChat: false
+      },
+      templates,
+      translateTool.id
+    );
+    assert.equal(hiddenReviewResult.shouldClearSelectedHistory, true);
+    assert.equal(store.getState().detailConversationId, '');
+    assert.equal(store.getState().detailTurnIndex, 0);
+    assert.deepEqual(store.getState().detailMessages, []);
+
+    store.getState().openToolAsNewChat(translateTool);
+    store.getState().setComposerText('Hello again');
+    await store.getState().sendMessage(translateTool, 'openrouter/free');
+    store.getState().handleMainStreamComplete({ responseText: 'Hola de nuevo' });
+    const secondConversationId = store.getState().detailConversationId;
+    assert.ok(secondConversationId);
+
+    const omittedFlagBgResult = await store.getState().handleProcessTemplateBackground(
+      {
+        template: translateTool,
+        capturedText: 'Good night'
+      },
+      templates,
+      'openrouter/free',
+      translateTool.id
+    );
+    assert.equal(omittedFlagBgResult.shouldClearSelectedHistory, true);
+    const lastRequest = fake.requests[fake.requests.length - 1];
+    assert.notEqual(lastRequest.conversationId, secondConversationId);
+    assert.equal(lastRequest.turnIndex, 1);
+    assert.deepEqual(lastRequest.messages, [
+      { role: 'user', content: 'Translate to Spanish: Good night' }
+    ]);
+  });
+
+  it('starts a new conversation when reuseCurrentChat is true but chat area has no visible messages', async () => {
+    const fake = createFakeChatApi();
+    const store = createChatSessionStore(fake.api);
+    const translateTool = normalizeTemplate({
+      id: 7,
+      name: 'Translate',
+      prompt: 'Translate to Spanish: {{input}}'
+    });
+    const templates = [translateTool];
+
+    store.setState({
+      detailConversationId: 'stale-empty-conv',
+      detailTurnIndex: 2,
+      detailMessages: []
+    });
+
+    const bgResult = await store.getState().handleProcessTemplateBackground(
+      {
+        template: translateTool,
+        capturedText: 'No visible messages',
+        reuseCurrentChat: true,
+        forceNewConversation: false
+      },
+      templates,
+      'openrouter/free',
+      translateTool.id
+    );
+
+    assert.equal(bgResult.shouldClearSelectedHistory, true);
+    assert.equal(fake.requests.length, 1);
+    assert.notEqual(fake.requests[0].conversationId, 'stale-empty-conv');
+    assert.equal(fake.requests[0].turnIndex, 1);
+    assert.deepEqual(fake.requests[0].messages, [
+      { role: 'user', content: 'Translate to Spanish: No visible messages' }
+    ]);
   });
 
   it('commits active unsaved inline message edits when replacing review text', async () => {
