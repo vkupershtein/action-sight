@@ -3,7 +3,7 @@
 ## Technology Stack
 - **Desktop Runtime**: Electron 28
 - **Language**: JavaScript (CommonJS in `electron/`, ES modules in `src/renderer/`) with incremental TypeScript (`strict: true`, `jsx: "react-jsx"`, `jsxImportSource: "preact"`, `tsconfig.json` for repo-wide typechecking, `tsconfig.electron.json` emitting CommonJS to `dist/electron/`, `tsconfig.renderer-tests.json` compiling renderer store tests to `dist/renderer-tests/`, and shared IPC/domain types in `src/types/electron-api.d.ts`)
-- **Frontend Stack**: Preact + Zustand (`zustand/vanilla` for framework-agnostic TypeScript stores + `useVanillaStore` Preact hook) + Vite multi-entry bundling (`vite.config.mjs`) outputting all three renderer windows (`index.html`, `template-selector.html`, `snip-overlay.html`) and static assets to `dist/renderer/` with `base: './'` and `assetsInlineLimit: 0`
+- **Frontend Stack**: Preact + Zustand (`zustand/vanilla` for framework-agnostic TypeScript stores + `useVanillaStore` Preact hook) + Vite multi-entry bundling (`vite.config.mjs`) outputting all three renderer windows (`index.html`, `template-selector.html`, `snip-overlay.html`) and static assets (including local KaTeX fonts/CSS and lazy-loaded Mermaid chunks) to `dist/renderer/` with `base: './'` and `assetsInlineLimit: 0`
 - **Database**: SQLite via `better-sqlite3`
 - **AI/LLM Client**: Vercel AI SDK v6 (`ai`) with `@openrouter/ai-sdk-provider`, `@ai-sdk/openai@^3`, `@ai-sdk/anthropic@^3`, `@ai-sdk/google@^3`, and `@ai-sdk/openai-compatible` (`specificationVersion: 'v3'`)
 - **Rendered Web Extraction**: Hidden Electron `BrowserWindow` rendering plus in-process HTML-to-Markdown cleanup for safe web-page fetches, with embedded interactive auth/consent fallback on allowed public hosts

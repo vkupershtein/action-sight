@@ -1,12 +1,14 @@
 import { Fragment, type JSX } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { renderMarkdownToSafeHtml } from '../modules/markdown.js';
+import { parseRichMarkdownSegments } from '../modules/rich-markdown';
 import { openProjectSupport } from '../modules/project-support.js';
 import { formatHotkeyForDisplay } from '../modules/utils.js';
 import type { ChatSessionStore } from '../stores/chat-session-store';
 import { useVanillaStore } from '../stores/use-store';
 import type { WorkspaceStore } from '../stores/workspace-store';
 import { formatTimeLabel } from '../stores/workspace-utils';
+import { CodePreviewBlock, MermaidBlock } from './RichMarkdownBlocks';
 
 export interface ChatStreamProps {
   workspaceStore: WorkspaceStore;
@@ -38,6 +40,7 @@ function renderHotkeyHintParts(hotkey: string): JSX.Element[] {
  */
 export function ChatStream({ workspaceStore, chatSessionStore }: ChatStreamProps): JSX.Element {
   const globalHotkey = useVanillaStore(workspaceStore, (s) => s.globalHotkey);
+  const theme = useVanillaStore(workspaceStore, (s) => s.theme);
   const detailMessages = useVanillaStore(chatSessionStore, (s) => s.detailMessages);
   const pendingRequestMessages = useVanillaStore(chatSessionStore, (s) => s.pendingRequestMessages);
   const pendingAssistantText = useVanillaStore(chatSessionStore, (s) => s.pendingAssistantText);
@@ -144,6 +147,39 @@ export function ChatStream({ workspaceStore, chatSessionStore }: ChatStreamProps
                         target.style.height = `${target.scrollHeight}px`;
                       }}
                     />
+                  ) : isAssistant ? (
+                    <div className="chat-msg-content">
+                      {parseRichMarkdownSegments(message.content).map((segment, segmentIndex) => {
+                        if (segment.type === 'mermaid') {
+                          return (
+                            <MermaidBlock
+                              key={`seg-mermaid-${segmentIndex}`}
+                              code={segment.code}
+                              isComplete={segment.isComplete}
+                              theme={theme}
+                            />
+                          );
+                        }
+                        if (segment.type === 'code-preview') {
+                          return (
+                            <CodePreviewBlock
+                              key={`seg-preview-${segmentIndex}`}
+                              language={segment.language}
+                              code={segment.code}
+                              isComplete={segment.isComplete}
+                              theme={theme}
+                            />
+                          );
+                        }
+                        return (
+                          <div
+                            key={`seg-md-${segmentIndex}`}
+                            className="chat-msg-markdown-segment"
+                            dangerouslySetInnerHTML={{ __html: renderMarkdownToSafeHtml(segment.content) }}
+                          />
+                        );
+                      })}
+                    </div>
                   ) : (
                     <div
                       className="chat-msg-content"

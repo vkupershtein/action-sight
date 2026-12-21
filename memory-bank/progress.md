@@ -1,5 +1,9 @@
 # Progress: PromptCatcher
 
+## Richer Markdown Rendering — Ticket 04 (December 21, 2026)
+
+Implemented KaTeX math rendering, lazy-loaded Mermaid diagrams (with Source/Diagram toggle, Copy, and Download SVG), and strictly sandboxed `sandbox=""` HTML/SVG iframe previews in `ChatStream.tsx`, `src/renderer/modules/markdown.js`, `src/renderer/modules/rich-markdown.ts`, `src/renderer/components/RichMarkdownBlocks.tsx`, and `src/renderer/styles.css`. KaTeX CSS/fonts and Mermaid chunks bundle locally into `dist/renderer/assets/` with zero external network requests, and streaming/invalid math or Mermaid blocks fall back gracefully to raw code. Also added `.artifacts/11-tool-driven-rich-ui-and-media.md` for future tool-driven rich UI and inline web media.
+
 ## Desktop, Dock and Tray Icons N (November 20, 2026)
 
 Resolved the last design-plan reference ambiguity with user-supplied Figma `2356:850`. Original revised full artwork now supplies desktop/app PNG/ICO/ICNS and macOS Dock (including explicit runtime Dock setup); Windows tray uses separate ICO representations of the existing blue/orange circular `top_left_blue.png` header mark in either theme. Header/rocket artwork remains unchanged. `npm run generate:icons` renders original sources without recoloring/distortion and creates standard/HiDPI Windows sizes plus macOS representations through 1024px. The existing macOS preparation script refreshes stale ICNS output when its source changes.
