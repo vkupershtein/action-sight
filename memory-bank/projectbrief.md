@@ -20,7 +20,7 @@ ActionSight acts as a fast bridge between a user's current workflow and LLMs:
 7. **Interactive Onboarding & UI Tour**: 4-step Setup Wizard and 8-step interactive JSON-driven Guided UI Tour with spotlight mask cutouts and settings revisit options.
 8. **Threaded History & Storage**: SQLite-backed interaction history with FTS5 search indexing, lazy conversion of orphaned action threads to Chat, and infinite scroll pagination.
 9. **Cloud Sync**: Row-level Google Drive sync (appDataFolder) for templates and event-log interaction history using custom conflict resolution and tombstones.
-10. **Project Support & System Tray**: Free GPLv3 app with optional Polar project support from Settings, onboarding and the status bar, plus system tray operation with global/action hotkeys. No trial, activation, device fingerprinting or paid-access checks.
+10. **Project Support & System Tray**: Free GPLv3 app with optional Buy Me a Coffee project support from Settings, onboarding, the assistant message toolbar, and the status bar, plus system tray operation with global/action hotkeys. No trial, activation, device fingerprinting or paid-access checks.
 
 ## Target Platforms
 - Windows 10/11
@@ -31,5 +31,5 @@ ActionSight acts as a fast bridge between a user's current workflow and LLMs:
 - SQLite (`better-sqlite3`) for local storage, FTS5 for history search.
 - Vercel AI SDK v6 + `@openrouter/ai-sdk-provider` for LLM integration with direct OpenRouter streaming.
 - Google OAuth 2.0 PKCE + Drive API for decentralized event-log sync.
-- Required `POLAR_CHECKOUT_URL` embedded at build time for optional Polar support checkout; startup fails clearly if configuration is missing or invalid. See [licensingSpec.md](licensingSpec.md).
+- Optional `BUYMEACOFFEE_URL` embedded at build time for Buy Me a Coffee project support; missing/invalid values do not block startup and show a toast notification when clicked. See [licensingSpec.md](licensingSpec.md).
 - OS credential manager (`safeStorage`) for encrypting API keys and sync credentials.

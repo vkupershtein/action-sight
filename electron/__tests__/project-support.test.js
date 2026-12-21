@@ -8,7 +8,7 @@ const { spawnSync } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
 const { loadSupportConfig, resolveSupportConfig } = require('../support-config');
 
-const checkoutUrl = 'https://polar.sh/checkout/project-support';
+const supportUrl = 'https://buymeacoffee.com/actionsight';
 
 /** Create an isolated configuration directory and safely remove it after testing. */
 function useDirectory(context) {
@@ -22,7 +22,7 @@ function useDirectory(context) {
 }
 
 /** Run actual main-process callbacks with native services and networking isolated. */
-function loadMain({ config = { checkoutUrl }, configError, browserError } = {}) {
+function loadMain({ config = { supportUrl }, browserError, databaseStub } = {}) {
   const handlers = new Map();
   const ready = [];
   const errors = [];
@@ -49,11 +49,9 @@ function loadMain({ config = { checkoutUrl }, configError, browserError } = {}) 
     'electron-log': logger,
     'electron-squirrel-startup': false,
     './support-config': {
-      loadSupportConfig: () => {
-        if (configError) throw configError;
-        return config;
-      }
+      loadSupportConfig: () => config
     },
+    ...(databaseStub ? { './database': databaseStub } : {}),
     './external-link-handler': {
       openUrlInDefaultBrowser: async (url) => {
         if (browserError) throw browserError;
@@ -81,75 +79,99 @@ function loadMain({ config = { checkoutUrl }, configError, browserError } = {}) 
   return { context, handlers, ready, errors, exits, opened, requests };
 }
 
-test('support URL is required, trimmed and validated without a generic fallback', () => {
-  assert.deepEqual(resolveSupportConfig({ POLAR_CHECKOUT_URL: ` ${checkoutUrl} ` }), { checkoutUrl });
-  assert.deepEqual(resolveSupportConfig({}, { checkoutUrl }), { checkoutUrl });
+test('support URL is trimmed, validated, and falls back to empty without throwing', () => {
+  const warnings = [];
+  const logger = { warn: (message) => warnings.push(message) };
+  assert.deepEqual(resolveSupportConfig({ BUYMEACOFFEE_URL: ` ${supportUrl} ` }, {}, logger), { supportUrl });
+  assert.deepEqual(resolveSupportConfig({}, { supportUrl }, logger), { supportUrl });
   for (const value of ['', '  ']) {
-    assert.throws(() => resolveSupportConfig({ POLAR_CHECKOUT_URL: value }, { checkoutUrl }), /POLAR_CHECKOUT_URL is required/);
+    assert.deepEqual(resolveSupportConfig({ BUYMEACOFFEE_URL: value }, { supportUrl }, logger), { supportUrl: '' });
   }
-  assert.throws(() => resolveSupportConfig({}, {}), /POLAR_CHECKOUT_URL is required/);
-  for (const value of ['not a url', 'javascript:alert(1)', 'file:///tmp/app', 'http://polar.sh', 'https://user:secret@polar.sh']) {
-    assert.throws(() => resolveSupportConfig({ POLAR_CHECKOUT_URL: value }), /POLAR_CHECKOUT_URL must be a valid HTTPS URL/);
+  assert.deepEqual(resolveSupportConfig({}, {}, logger), { supportUrl: '' });
+  assert.equal(warnings.length, 0);
+  for (const value of ['not a url', 'javascript:alert(1)', 'file:///tmp/app', 'http://buymeacoffee.com/actionsight', 'https://user:secret@buymeacoffee.com/actionsight']) {
+    assert.deepEqual(resolveSupportConfig({ BUYMEACOFFEE_URL: value }, {}, logger), { supportUrl: '' });
   }
+  assert.equal(warnings.length, 5);
+  assert.ok(warnings.every((message) => /BUYMEACOFFEE_URL must be a valid HTTPS URL/.test(message)));
 });
 
 test('installed apps read the resource directory and explicit environment takes precedence', (context) => {
   const resourcesPath = useDirectory(context);
-  fs.writeFileSync(path.join(resourcesPath, 'polar-config.json'), JSON.stringify({ checkoutUrl }));
-  const options = { env: {}, isPackaged: true, resourcesPath, cwd: 'unused' };
-  assert.deepEqual(loadSupportConfig(options), { checkoutUrl });
-  const overrideUrl = 'https://sandbox.polar.sh/checkout/project-support';
-  assert.deepEqual(loadSupportConfig({ ...options, env: { POLAR_CHECKOUT_URL: overrideUrl } }), { checkoutUrl: overrideUrl });
-  assert.throws(() => loadSupportConfig({ ...options, env: { POLAR_CHECKOUT_URL: '' } }), /is required/);
-  fs.writeFileSync(path.join(resourcesPath, 'polar-config.json'), '{invalid');
-  assert.throws(() => loadSupportConfig(options), /Cannot read polar-config.json/);
-  assert.deepEqual(loadSupportConfig({ ...options, env: { POLAR_CHECKOUT_URL: overrideUrl } }), { checkoutUrl: overrideUrl });
+  const warnings = [];
+  const logger = { warn: (message) => warnings.push(message) };
+  fs.writeFileSync(path.join(resourcesPath, 'support-config.json'), JSON.stringify({ supportUrl }));
+  const options = { env: {}, isPackaged: true, resourcesPath, cwd: 'unused', logger };
+  assert.deepEqual(loadSupportConfig(options), { supportUrl });
+  const overrideUrl = 'https://buymeacoffee.com/override';
+  assert.deepEqual(loadSupportConfig({ ...options, env: { BUYMEACOFFEE_URL: overrideUrl } }), { supportUrl: overrideUrl });
+  assert.deepEqual(loadSupportConfig({ ...options, env: { BUYMEACOFFEE_URL: '' } }), { supportUrl: '' });
+  fs.writeFileSync(path.join(resourcesPath, 'support-config.json'), '{invalid');
+  assert.deepEqual(loadSupportConfig(options), { supportUrl: '' });
+  assert.ok(warnings.some((message) => /Cannot read support-config\.json/.test(message)));
+  assert.deepEqual(loadSupportConfig({ ...options, env: { BUYMEACOFFEE_URL: overrideUrl } }), { supportUrl: overrideUrl });
 });
 
-test('development loads the generated resource and refuses to start without configuration', (context) => {
+test('development loads the generated resource and starts cleanly when unconfigured', (context) => {
   const cwd = useDirectory(context);
-  assert.throws(() => loadSupportConfig({ env: {}, cwd }), /is required/);
+  assert.deepEqual(loadSupportConfig({ env: {}, cwd }), { supportUrl: '' });
   fs.mkdirSync(path.join(cwd, 'build'));
-  fs.writeFileSync(path.join(cwd, 'build/polar-config.json'), JSON.stringify({ checkoutUrl }));
-  assert.deepEqual(loadSupportConfig({ env: {}, cwd }), { checkoutUrl });
+  fs.writeFileSync(path.join(cwd, 'build/support-config.json'), JSON.stringify({ supportUrl }));
+  assert.deepEqual(loadSupportConfig({ env: {}, cwd }), { supportUrl });
 });
 
 test('build embeds only the support URL and clears stale configuration when missing', (context) => {
   const cwd = useDirectory(context);
-  const scriptPath = path.join(__dirname, '../../scripts/embed-polar-config.js');
+  const scriptPath = path.join(__dirname, '../../scripts/embed-support-config.js');
   const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1' };
-  delete env.POLAR_CHECKOUT_URL;
-  fs.writeFileSync(path.join(cwd, '.env'), `POLAR_CHECKOUT_URL="${checkoutUrl}"\nPOLAR_ORGANIZATION_ID=obsolete`);
+  delete env.BUYMEACOFFEE_URL;
+  fs.writeFileSync(path.join(cwd, '.env'), `BUYMEACOFFEE_URL="${supportUrl}"\nPOLAR_ORGANIZATION_ID=obsolete`);
   const built = spawnSync(process.execPath, [scriptPath], { cwd, env, encoding: 'utf8' });
   assert.equal(built.status, 0, built.stderr);
-  const resource = JSON.parse(fs.readFileSync(path.join(cwd, 'build/polar-config.json'), 'utf8'));
-  assert.equal(resource.checkoutUrl, checkoutUrl);
+  const resource = JSON.parse(fs.readFileSync(path.join(cwd, 'build/support-config.json'), 'utf8'));
+  assert.equal(resource.supportUrl, supportUrl);
   assert.equal(resource.organizationId, undefined);
   fs.unlinkSync(path.join(cwd, '.env'));
   const missing = spawnSync(process.execPath, [scriptPath], { cwd, env, encoding: 'utf8' });
-  assert.equal(missing.status, 1, missing.stderr);
-  assert.match(missing.stderr, /POLAR_CHECKOUT_URL is required/);
-  assert.equal(JSON.parse(fs.readFileSync(path.join(cwd, 'build/polar-config.json'), 'utf8')).checkoutUrl, '');
+  assert.equal(missing.status, 0, missing.stderr);
+  assert.match(missing.stdout, /wrote empty project support resource/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(cwd, 'build/support-config.json'), 'utf8')).supportUrl, '');
 });
 
-test('main startup logs missing checkout configuration and exits before initializing services', () => {
-  const main = loadMain({ configError: new Error('POLAR_CHECKOUT_URL is required; application startup aborted.') });
-  main.ready[0]();
-  assert.deepEqual(main.exits, [1]);
-  assert.ok(main.errors.some((message) => message.includes('POLAR_CHECKOUT_URL is required; application startup aborted.')));
+test('main startup continues when support URL is missing without license handlers', () => {
+  let databaseReached = false;
+  const main = loadMain({
+    config: { supportUrl: '' },
+    databaseStub: function MockDatabase() {
+      databaseReached = true;
+      throw new Error('STOP_AFTER_SUPPORT_CONFIG');
+    }
+  });
+  assert.throws(() => main.ready[0](), /STOP_AFTER_SUPPORT_CONFIG/);
+  assert.equal(databaseReached, true);
+  assert.deepEqual(main.exits, []);
+  assert.equal(vm.runInContext('supportConfig?.supportUrl', main.context), '');
   assert.equal(main.handlers.has('get-licensing-status'), false);
   assert.equal(main.handlers.has('activate-license-key'), false);
   assert.equal(main.handlers.has('deactivate-license-key'), false);
 });
 
-test('support checkout opens its configured URL and reports browser failures', async () => {
+test('support link opens configured URL, returns unavailable when missing, and reports browser failures', async () => {
   const main = loadMain();
-  vm.runInContext(`supportConfig = ${JSON.stringify({ checkoutUrl })}`, main.context);
-  assert.equal(await main.handlers.get('get-support-checkout-url')(), checkoutUrl);
+  vm.runInContext(`supportConfig = ${JSON.stringify({ supportUrl })}`, main.context);
+  assert.equal(await main.handlers.get('get-support-url')(), supportUrl);
   assert.equal((await main.handlers.get('open-project-support')()).success, true);
-  assert.deepEqual(main.opened, [checkoutUrl]);
+  assert.deepEqual(main.opened, [supportUrl]);
+
+  const unconfigured = loadMain();
+  vm.runInContext('supportConfig = { supportUrl: "" }', unconfigured.context);
+  assert.equal(await unconfigured.handlers.get('get-support-url')(), '');
+  const missingResult = await unconfigured.handlers.get('open-project-support')();
+  assert.equal(missingResult.success, false);
+  assert.equal(missingResult.error, 'Project support link is currently unavailable.');
+
   const failed = loadMain({ browserError: new Error('Browser unavailable') });
-  vm.runInContext(`supportConfig = ${JSON.stringify({ checkoutUrl })}`, failed.context);
+  vm.runInContext(`supportConfig = ${JSON.stringify({ supportUrl })}`, failed.context);
   const result = await failed.handlers.get('open-project-support')();
   assert.equal(result.success, false);
   assert.match(result.error, /browser/);
@@ -186,7 +208,7 @@ test('expired legacy trial and revoked license do not block chat, audio or hotke
   assert.deepEqual(Array.from(main.context.executed), ['test/model', 'Selected text']);
 });
 
-test('renderer support helper reports failed checkout attempts without a success reminder', async () => {
+test('renderer support helper reports failed support link attempts without a success reminder', async () => {
   const moduleUrl = pathToFileURL(path.join(__dirname, '../../src/renderer/modules/project-support.js'));
   const { openProjectSupport } = await import(moduleUrl.href);
   const messages = [];

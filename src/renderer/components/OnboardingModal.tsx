@@ -3,6 +3,7 @@ import { formatHotkeyForDisplay, maskEmail } from '../modules/utils.js';
 import type { SettingsStore } from '../stores/settings-store';
 import { useVanillaStore } from '../stores/use-store';
 import { ApiKeyConnectionCard } from './ApiKeyConnectionCard';
+import { WebSearchSettingsCard } from './WebSearchSettingsCard';
 
 export interface OnboardingModalProps {
   store: SettingsStore;
@@ -22,7 +23,7 @@ export function OnboardingModal({ store }: OnboardingModalProps): JSX.Element {
   const openRouterStatus = useVanillaStore(store, (state) => state.openRouterStatus);
   const chatGptStatus = useVanillaStore(store, (state) => state.chatGptStatus);
   const syncStatus = useVanillaStore(store, (state) => state.syncStatus);
-  const supportCheckoutUrl = useVanillaStore(store, (state) => state.supportCheckoutUrl);
+  const supportUrl = useVanillaStore(store, (state) => state.supportUrl);
 
   const handleBackdropClick = (event: MouseEvent): void => {
     if (event.target === event.currentTarget) {
@@ -129,7 +130,7 @@ export function OnboardingModal({ store }: OnboardingModalProps): JSX.Element {
             role="tab"
             aria-selected={currentStep === 1 ? 'true' : 'false'}
             aria-controls="stepPane1"
-            aria-label="Step 2: Cloud Sync"
+            aria-label="Step 2: Web Search"
             onClick={() => store.getState().setOnboardingStep(1)}
           >
             <span className="step-bracket-box" aria-hidden="true">
@@ -146,7 +147,7 @@ export function OnboardingModal({ store }: OnboardingModalProps): JSX.Element {
                 <img className="theme-icon-dark" src="../../assets/icons/night/ic_onbording_step-2(3).svg" alt="" />
               </span>
             </span>
-            <span className="step-label">Cloud Sync</span>
+            <span className="step-label">Web Search</span>
           </button>
 
           <div className="step-connector" />
@@ -159,7 +160,7 @@ export function OnboardingModal({ store }: OnboardingModalProps): JSX.Element {
             role="tab"
             aria-selected={currentStep === 2 ? 'true' : 'false'}
             aria-controls="stepPane2"
-            aria-label="Step 3: App Guide"
+            aria-label="Step 3: Cloud Sync"
             onClick={() => store.getState().setOnboardingStep(2)}
           >
             <span className="step-bracket-box" aria-hidden="true">
@@ -176,7 +177,7 @@ export function OnboardingModal({ store }: OnboardingModalProps): JSX.Element {
                 <img className="theme-icon-dark" src="../../assets/icons/night/ic_onbording_step-3(3).svg" alt="" />
               </span>
             </span>
-            <span className="step-label">App Guide</span>
+            <span className="step-label">Cloud Sync</span>
           </button>
 
           <div className="step-connector" />
@@ -189,7 +190,7 @@ export function OnboardingModal({ store }: OnboardingModalProps): JSX.Element {
             role="tab"
             aria-selected={currentStep === 3 ? 'true' : 'false'}
             aria-controls="stepPane3"
-            aria-label="Step 4: Support the Project"
+            aria-label="Step 4: App Guide"
             onClick={() => store.getState().setOnboardingStep(3)}
           >
             <span className="step-bracket-box" aria-hidden="true">
@@ -200,6 +201,40 @@ export function OnboardingModal({ store }: OnboardingModalProps): JSX.Element {
               <span className="step-icon-active">
                 <img className="theme-icon-light" src="../../assets/icons/day/ic_onbording_step-4(2).svg" alt="" />
                 <img className="theme-icon-dark" src="../../assets/icons/night/ic_onbording_step-4(2).svg" alt="" />
+              </span>
+              <span className="step-icon-completed">
+                <img className="theme-icon-light" src="../../assets/icons/day/ic_onbording_step-4(1).svg" alt="" />
+                <img className="theme-icon-dark" src="../../assets/icons/night/ic_onbording_step-4(1).svg" alt="" />
+              </span>
+            </span>
+            <span className="step-label">App Guide</span>
+          </button>
+
+          <div className="step-connector" />
+
+          <button
+            type="button"
+            className={stepClass(4)}
+            data-step-index="4"
+            id="stepNav4"
+            role="tab"
+            aria-selected={currentStep === 4 ? 'true' : 'false'}
+            aria-controls="stepPane4"
+            aria-label="Step 5: Support the Project"
+            onClick={() => store.getState().setOnboardingStep(4)}
+          >
+            <span className="step-bracket-box" aria-hidden="true">
+              <span className="step-icon-default">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                  <path d="M5 1.5H2.5V14.5H5M11 1.5H13.5V14.5H11" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+                  <text x="8" y="11" textAnchor="middle" fill="currentColor" fontSize="9" fontWeight="600">5</text>
+                </svg>
+              </span>
+              <span className="step-icon-active">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                  <path d="M5 1.5H2.5V14.5H5M11 1.5H13.5V14.5H11" stroke="#FF822E" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+                  <text x="8" y="11" textAnchor="middle" fill="#FF822E" fontSize="9" fontWeight="700">5</text>
+                </svg>
               </span>
             </span>
             <span className="step-label">Support the Project</span>
@@ -280,6 +315,14 @@ export function OnboardingModal({ store }: OnboardingModalProps): JSX.Element {
 
           <div className={currentStep === 1 ? 'onboarding-step-pane active' : 'onboarding-step-pane'} data-step-pane="1" id="stepPane1">
             <div className="onboarding-step-card">
+              <h4 className="step-pane-title">Web Search</h4>
+              <p className="step-pane-desc">Choose how Web Access searches the live web. Works out of the box with DuckDuckGo, or add Tavily, Brave, Exa, or SearXNG.</p>
+              <WebSearchSettingsCard store={store} mode="onboarding" />
+            </div>
+          </div>
+
+          <div className={currentStep === 2 ? 'onboarding-step-pane active' : 'onboarding-step-pane'} data-step-pane="2" id="stepPane2">
+            <div className="onboarding-step-card">
               <h4 className="step-pane-title">Google Drive Sync</h4>
               <p className="step-pane-desc">Sync actions and chat history through Google Drive.</p>
 
@@ -308,7 +351,7 @@ export function OnboardingModal({ store }: OnboardingModalProps): JSX.Element {
             </div>
           </div>
 
-          <div className={currentStep === 2 ? 'onboarding-step-pane active' : 'onboarding-step-pane'} data-step-pane="2" id="stepPane2">
+          <div className={currentStep === 3 ? 'onboarding-step-pane active' : 'onboarding-step-pane'} data-step-pane="3" id="stepPane3">
             <div className="onboarding-step-card">
               <h4 className="step-pane-title">App Guide</h4>
               <p className="step-pane-desc">Learn the main ways to use ActionSight.</p>
@@ -374,7 +417,7 @@ export function OnboardingModal({ store }: OnboardingModalProps): JSX.Element {
             </div>
           </div>
 
-          <div className={currentStep === 3 ? 'onboarding-step-pane active' : 'onboarding-step-pane'} data-step-pane="3" id="stepPane3">
+          <div className={currentStep === 4 ? 'onboarding-step-pane active' : 'onboarding-step-pane'} data-step-pane="4" id="stepPane4">
             <div className="onboarding-step-card">
               <h4 className="step-pane-title">Support the Project</h4>
               <p className="step-pane-desc">ActionSight is free and open source. All features are available to everyone.</p>
@@ -384,7 +427,7 @@ export function OnboardingModal({ store }: OnboardingModalProps): JSX.Element {
                 <a
                   id="onboardingSupportProjectBtn"
                   className="btn-text btn-text-accent onboarding-checkout-link"
-                  href={supportCheckoutUrl || undefined}
+                  href={supportUrl || '#'}
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={(event) => {
@@ -395,7 +438,7 @@ export function OnboardingModal({ store }: OnboardingModalProps): JSX.Element {
                   Sponsor the Development <span aria-hidden="true">&#8599;</span>
                 </a>
               </div>
-              <p className="onboarding-card-subtext">Opens the Polar checkout page in your browser.</p>
+              <p className="onboarding-card-subtext">Opens the Buy Me a Coffee page in your browser.</p>
 
               <div className="onboarding-checkbox-row" style={{ marginTop: '14px' }}>
                 <label className="custom-checkbox-row">
@@ -433,7 +476,7 @@ export function OnboardingModal({ store }: OnboardingModalProps): JSX.Element {
               type="button"
               id="onboardingNextBtn"
               className="btn-text btn-text-accent"
-              style={{ display: currentStep === 3 ? 'none' : 'inline-flex' }}
+              style={{ display: currentStep === 4 ? 'none' : 'inline-flex' }}
               onClick={() => store.getState().setOnboardingStep(currentStep + 1)}
             >
               Next &#8250;
@@ -442,7 +485,7 @@ export function OnboardingModal({ store }: OnboardingModalProps): JSX.Element {
               type="button"
               id="onboardingGotItBtn"
               className="btn-text btn-text-accent"
-              style={{ display: currentStep === 3 ? 'inline-flex' : 'none' }}
+              style={{ display: currentStep === 4 ? 'inline-flex' : 'none' }}
               onClick={() => {
                 void store.getState().closeOnboarding();
               }}

@@ -16,7 +16,7 @@ ActionSight removes this friction with a global hotkey, an embedded modal worksp
 - Encrypted local storage for user credentials (OpenRouter API key and Google Drive sync tokens) using OS credential manager (`safeStorage`).
 - Dynamic provider and task model resolution (`reasoning_models`, `default_models`, `task_models` for title generation and voice transcription).
 - Unified review workspace for editing responses, managing attachments, toggling Web Access, and conducting multi-turn chats.
-- Free and open-source distribution under GPLv3 (`GPL-3.0-only`), with optional project support through a configured Polar checkout. Every feature is available without activation or a trial.
+- Free and open-source distribution under GPLv3 (`GPL-3.0-only`), with optional project support through a configured Buy Me a Coffee link (`BUYMEACOFFEE_URL`). Every feature is available without activation or a trial.
 
 ## Problems Being Solved
 1. Context-switching overhead and workflow disruption.

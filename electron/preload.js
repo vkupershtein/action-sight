@@ -60,7 +60,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   disconnectGoogleSync: () => ipcRenderer.invoke('sync-disconnect'),
   runSyncNow: () => ipcRenderer.invoke('sync-run-now'),
   openProjectSupport: () => ipcRenderer.invoke('open-project-support'),
-  getSupportCheckoutUrl: () => ipcRenderer.invoke('get-support-checkout-url'),
+  getSupportUrl: () => ipcRenderer.invoke('get-support-url'),
   showConfirmDialog: (payload) => ipcRenderer.invoke('show-confirm-dialog', payload),
   onAppThemeChanged: (callback) => {
     ipcRenderer.on('app-theme-changed', (_event, theme) => callback(theme));
@@ -186,6 +186,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getDirectByokModels: () => ipcRenderer.invoke('get-direct-byok-models'),
   onDirectByokChanged: (callback) => {
     ipcRenderer.on('direct-byok-changed', (_event, payload) => callback(payload));
+  },
+  getWebSearchStatus: () => ipcRenderer.invoke('get-web-search-status'),
+  setWebSearchMode: (mode) => ipcRenderer.invoke('set-web-search-mode', mode),
+  saveWebSearchProviderConfig: (providerId, config) => ipcRenderer.invoke('save-web-search-provider-config', providerId, config),
+  clearWebSearchProviderConfig: (providerId) => ipcRenderer.invoke('clear-web-search-provider-config', providerId),
+  testWebSearchProvider: (providerId, overrideConfig, query) => ipcRenderer.invoke('test-web-search-provider', providerId, overrideConfig, query),
+  onWebSearchChanged: (callback) => {
+    ipcRenderer.on('web-search-changed', (_event, payload) => callback(payload));
   },
   getLlmSettings: () => ipcRenderer.invoke('get-llm-settings'),
   getProviderModelOverrides: () => ipcRenderer.invoke('get-provider-model-overrides'),

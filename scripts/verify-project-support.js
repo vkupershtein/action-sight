@@ -12,6 +12,7 @@ async function initialize(window) {
   await window.webContents.executeJavaScript(`(async () => {
     window.supportCalls = 0;
     window.supportFails = false;
+    window.supportUrl = 'https://buymeacoffee.com/actionsight';
     window.finished = 0;
     window.copiedMessages = [];
     window.editedMessages = [];
@@ -27,9 +28,12 @@ async function initialize(window) {
       getPromptTemplateCatalog: async () => ({ templates: [], categories: [] }),
       getChatGptStatus: async () => ({ connected: false, accounts: [] }),
       getChatGptModels: async () => [],
-      getSupportCheckoutUrl: async () => 'https://polar.sh/checkout/project-support',
+      getSupportUrl: async () => window.supportUrl,
       openProjectSupport: async () => {
         window.supportCalls += 1;
+        if (!window.supportUrl) {
+          return { success: false, error: 'Project support link is currently unavailable.' };
+        }
         return { success: !window.supportFails, error: 'Browser unavailable' };
       },
       getHotkey: async () => 'Control+Space',
@@ -72,7 +76,7 @@ async function initialize(window) {
 async function verifyMessageSupport(window) {
   await window.webContents.executeJavaScript('window.renderSupportMessages()');
   window.webContents.sendInputEvent({ type: 'mouseMove', x: 1, y: 1 });
-  await window.webContents.executeJavaScript('new Promise((resolve) => setTimeout(resolve, 180))');
+  await window.webContents.executeJavaScript('new Promise((resolve) => setTimeout(resolve, 250))');
   const initial = await window.webContents.executeJavaScript(`(() => {
     const message = document.querySelector('.chat-msg.assistant');
     const rect = message.querySelector('.chat-msg-body').getBoundingClientRect();
@@ -150,7 +154,7 @@ async function verify() {
           await tick();
           await window.showOnboarding({ hotkey: 'Control+Space' });
           await tick();
-          document.querySelectorAll('.step-nav-item')[3].click();
+          document.querySelectorAll('.step-nav-item')[4].click();
           await tick();
           const overlay = document.getElementById('onboardingOverlay');
           document.getElementById('onboardingSupportProjectBtn').click();
@@ -164,7 +168,7 @@ async function verify() {
             staysOpen: overlay.classList.contains('active'),
             finishVisible: finishStyle.display !== 'none' && !finish.disabled,
             equalProminence: finishStyle.fontSize === supportStyle.fontSize && finishStyle.color === supportStyle.color,
-            checkoutLink: support.tagName === 'A' && support.href === 'https://polar.sh/checkout/project-support',
+            checkoutLink: support.tagName === 'A' && support.href === 'https://buymeacoffee.com/actionsight',
             checkoutVisible: support.getBoundingClientRect().height > 0 && supportStyle.visibility === 'visible',
             obsoleteControls: Boolean(document.querySelector('#licenseKeyInput, #licenseStatusPill, #onboardingActivateLicenseBtn')),
             supportLabel: document.getElementById('supportProjectPill').textContent.trim(),
@@ -198,6 +202,31 @@ async function verify() {
       return document.getElementById('notification-banner')?.textContent;
     })()`);
     assert.match(errorText, /Browser unavailable/);
+
+    const missingUrlError = await window.webContents.executeJavaScript(`(async () => {
+      window.supportFails = false;
+      window.supportUrl = '';
+      await window.showOnboarding({ hotkey: 'Control+Space' });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      document.querySelectorAll('.step-nav-item')[4].click();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      const support = document.getElementById('onboardingSupportProjectBtn');
+      if (!support || support.getBoundingClientRect().height <= 0) {
+        throw new Error('Onboarding support link must remain visible when BUYMEACOFFEE_URL is missing');
+      }
+      support.click();
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      const onboardingToast = document.getElementById('notification-banner')?.textContent;
+      document.getElementById('onboardingGotItBtn').click();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      await window.renderSupportMessages();
+      document.querySelector('.chat-msg.assistant .msg-support-btn').click();
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      const chatToast = document.getElementById('notification-banner')?.textContent;
+      return { onboardingToast, chatToast };
+    })()`);
+    assert.match(missingUrlError.onboardingToast, /Project support link is currently unavailable\./);
+    assert.match(missingUrlError.chatToast, /Project support link is currently unavailable\./);
     console.log('Project support renderer checks passed: all entry points, assistant message hover/alignment/actions, both themes, two widths, optional completion and browser errors.');
   } finally {
     window.destroy();

@@ -4,11 +4,11 @@ const { resolveSupportConfig } = require('../electron/support-config');
 
 const ENV_FILE = path.join(process.cwd(), '.env');
 const OUTPUT_DIR = path.join(process.cwd(), 'build');
-const OUTPUT_FILE = path.join(OUTPUT_DIR, 'polar-config.json');
+const OUTPUT_FILE = path.join(OUTPUT_DIR, 'support-config.json');
 
 /**
  * Parse dotenv format file contents.
- * @param {string} content 
+ * @param {string} content
  * @returns {Record<string, string>}
  */
 function parseDotEnv(content) {
@@ -35,37 +35,34 @@ function parseDotEnv(content) {
 
 /**
  * Read and validate the support URL from process env or the local .env file.
- * @returns {{ checkoutUrl: string }}
+ * @returns {{ supportUrl: string }}
  */
 function readEnvMap() {
-  const parsed = fs.existsSync(ENV_FILE) ? parseDotEnv(fs.readFileSync(ENV_FILE, 'utf-8')) : {};
-  return resolveSupportConfig({ POLAR_CHECKOUT_URL: process.env.POLAR_CHECKOUT_URL ?? parsed.POLAR_CHECKOUT_URL });
+  const rawValue = process.env.BUYMEACOFFEE_URL !== undefined
+    ? process.env.BUYMEACOFFEE_URL
+    : (fs.existsSync(ENV_FILE) ? parseDotEnv(fs.readFileSync(ENV_FILE, 'utf-8')).BUYMEACOFFEE_URL : undefined);
+  return resolveSupportConfig({ BUYMEACOFFEE_URL: rawValue });
 }
 
 /**
- * Write the required project support resource or fail the build clearly.
+ * Write the project support resource, overwriting any stale configuration.
  * @returns {void}
  */
 function main() {
-  let config;
-  try {
-    config = readEnvMap();
-  } catch (error) {
-    fs.mkdirSync(OUTPUT_DIR, { recursive: true });
-    fs.writeFileSync(OUTPUT_FILE, JSON.stringify({ checkoutUrl: '' }), 'utf-8');
-    console.error(`[build] ${error.message}`);
-    process.exitCode = 1;
-    return;
-  }
+  const config = readEnvMap();
   fs.mkdirSync(OUTPUT_DIR, { recursive: true });
   const finalConfig = {
-    checkoutUrl: config.checkoutUrl,
+    supportUrl: config.supportUrl,
     generatedAt: new Date().toISOString()
   };
 
   fs.writeFileSync(OUTPUT_FILE, JSON.stringify(finalConfig, null, 2), 'utf-8');
 
-  console.log('[build] Embedded project support checkout resource.');
+  if (config.supportUrl) {
+    console.log('[build] Embedded project support URL resource.');
+  } else {
+    console.log('[build] BUYMEACOFFEE_URL missing or invalid; wrote empty project support resource.');
+  }
 }
 
 main();

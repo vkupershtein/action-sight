@@ -1,5 +1,42 @@
 export type AppTheme = 'light' | 'dark';
 
+export type WebSearchProviderId = 'duckduckgo' | 'tavily' | 'brave' | 'exa' | 'searxng';
+
+export type WebSearchMode = 'default' | WebSearchProviderId | 'disabled';
+
+export interface WebSearchResultItem {
+  title: string;
+  url: string;
+  snippet: string;
+  publishedDate?: string;
+}
+
+export interface WebSearchProviderConfigStatus {
+  hasKey?: boolean;
+  baseUrl?: string | null;
+  updatedAt: string | null;
+}
+
+export interface WebSearchStatus {
+  activeMode: WebSearchMode;
+  providers: Record<WebSearchProviderId, WebSearchProviderConfigStatus>;
+}
+
+export interface WebSearchSaveConfigInput {
+  apiKey?: string;
+  baseUrl?: string;
+}
+
+export interface WebSearchTestResult {
+  ok: boolean;
+  providerId: WebSearchProviderId;
+  providerLabel: string;
+  resultCount: number;
+  results: WebSearchResultItem[];
+  latencyMs: number;
+  error?: string;
+}
+
 export type ReasoningEffort = 'none' | 'low' | 'medium' | 'high' | 'xhigh';
 
 export type DirectByokProviderId = 'openai' | 'anthropic' | 'google';
@@ -211,7 +248,7 @@ export interface ElectronAPI {
   disconnectGoogleSync(): Promise<Record<string, unknown>>;
   runSyncNow(): Promise<Record<string, unknown>>;
   openProjectSupport(): Promise<Record<string, unknown>>;
-  getSupportCheckoutUrl(): Promise<string>;
+  getSupportUrl(): Promise<string>;
   showConfirmDialog(payload: Record<string, unknown>): Promise<Record<string, unknown>>;
   onAppThemeChanged(callback: (theme: AppTheme) => void): void;
   onSyncStatusChanged(callback: (payload: SyncStatus) => void): void;
@@ -303,6 +340,29 @@ export interface ElectronAPI {
   testDirectByokConnection(providerId: DirectByokProviderId, apiKey?: string | null): Promise<DirectByokTestResult>;
   getDirectByokModels(): Promise<DirectByokProviderModels[]>;
   onDirectByokChanged(callback: (status: DirectByokStatusMap) => void): void;
+
+  getWebSearchStatus(): Promise<WebSearchStatus>;
+  setWebSearchMode(mode: WebSearchMode): Promise<{
+    success: boolean;
+    status?: WebSearchStatus;
+    error?: string;
+  }>;
+  saveWebSearchProviderConfig(providerId: WebSearchProviderId, config: WebSearchSaveConfigInput): Promise<{
+    success: boolean;
+    status?: WebSearchStatus;
+    error?: string;
+  }>;
+  clearWebSearchProviderConfig(providerId: WebSearchProviderId): Promise<{
+    success: boolean;
+    status?: WebSearchStatus;
+    error?: string;
+  }>;
+  testWebSearchProvider(
+    providerId: WebSearchProviderId,
+    overrideConfig?: WebSearchSaveConfigInput,
+    query?: string
+  ): Promise<WebSearchTestResult>;
+  onWebSearchChanged(callback: (status: WebSearchStatus) => void): void;
 
   getLlmSettings(): Promise<LlmSettings>;
   getProviderModelOverrides(): Promise<Record<string, string>>;

@@ -14,7 +14,7 @@ jobs:
     runs-on: windows-latest
     env:
       OPENROUTER_SHARED_API_KEY: ${{ secrets.OPENROUTER_SHARED_API_KEY }}
-      POLAR_CHECKOUT_URL: ${{ secrets.POLAR_CHECKOUT_URL }}
+      BUYMEACOFFEE_URL: ${{ secrets.BUYMEACOFFEE_URL }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4

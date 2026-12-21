@@ -13,6 +13,7 @@ import {
 import {
   createChatGptProviderAdapter,
   createDirectByokProviderAdapter,
+  createOpenAiCompatibleProviderAdapter,
   createOpenRouterProviderAdapter,
   type ProviderAdapter,
   type ProviderGenerateParams,
@@ -462,4 +463,119 @@ test('Direct BYOK adapters route openai:, anthropic:, google: with strict billin
     activeModel: 'google:gemini-2.5-pro'
   });
   assert.equal(fallbackTitle, 'How to bake sourdough bread');
+});
+
+test('AiExecutionEngine routes pluggable web_search tool, overrides native search, and handles disabled mode', async () => {
+  const seenCalls: Array<{
+    model: string;
+    enableWebSearch: boolean;
+    toolNames: string[];
+  }> = [];
+  const statuses: string[] = [];
+
+  const providers: ProviderAdapter[] = [
+    createOpenRouterProviderAdapter({
+      getApiKey: () => 'or-key',
+      getTitleModel: () => 'openai/gpt-4o-mini',
+      streamChatCompletion: async (params) => {
+        seenCalls.push({
+          model: params.model,
+          enableWebSearch: params.enableWebSearch,
+          toolNames: Object.keys(params.tools ?? {})
+        });
+        params.onEvent({ type: 'tool-call', toolName: 'web_search' });
+        params.onEvent({ type: 'tool-result', toolName: 'web_search' });
+        return { text: 'Answer from Tavily', model: params.model };
+      },
+      generateChatCompletion: async () => ({ text: 'Title' })
+    }),
+    createOpenAiCompatibleProviderAdapter({
+      resolveCredentialForModel: async () => ({ credential: null, requiresCredential: false }),
+      hasNativeWebSearchForModel: (modelId) => modelId.includes('alibaba'),
+      streamChatCompletion: async (params) => {
+        seenCalls.push({
+          model: params.model,
+          enableWebSearch: params.enableWebSearch,
+          toolNames: Object.keys(params.tools ?? {})
+        });
+        return { text: 'Local answer', model: params.model };
+      },
+      generateChatCompletion: async () => ({ text: 'Local Title' })
+    })
+  ];
+
+  let mode: 'native' | 'tool' | 'disabled' = 'tool';
+  const engine = createAiExecutionEngine({
+    providers,
+    routing: {
+      normalizeLegacyModelId: (m) => m,
+      normalizeProvider: (r) => r,
+      getProviderOverrides: () => ({}),
+      getGlobalDefaultModel: () => null
+    },
+    createWebFetchTools: () => ({
+      fetch_web_page: {},
+      fetch_youtube_transcript: {}
+    }),
+    resolveWebSearchForRequest: ({ hasNativeWebSearch }) => {
+      if (mode === 'disabled') {
+        return { strategy: 'disabled' };
+      }
+      if (mode === 'native' && hasNativeWebSearch) {
+        return { strategy: 'native' };
+      }
+      return {
+        strategy: 'tool',
+        providerLabel: hasNativeWebSearch ? 'Tavily' : 'DuckDuckGo',
+        tools: { web_search: {} }
+      };
+    },
+    delay: async () => undefined
+  });
+
+  const overrideOutcome = await engine.execute(
+    {
+      promptText: 'Latest release?',
+      model: 'anthropic/claude-sonnet',
+      enableWebSearch: true,
+      enableWebFetch: true
+    },
+    {
+      onStatus: (status) => statuses.push(status)
+    }
+  );
+  assert.equal(overrideOutcome.status, 'completed');
+  assert.equal(seenCalls[0].enableWebSearch, false);
+  assert.deepEqual(seenCalls[0].toolNames.sort(), ['fetch_web_page', 'fetch_youtube_transcript', 'web_search']);
+  assert.ok(statuses.includes('Searching web via Tavily...'));
+  assert.ok(statuses.includes('Web search complete. Preparing answer...'));
+
+  mode = 'native';
+  await engine.execute({
+    promptText: 'Local search?',
+    model: 'openai-compat:ollama:llama3.2',
+    enableWebSearch: true,
+    enableWebFetch: true
+  });
+  assert.equal(seenCalls[1].enableWebSearch, false);
+  assert.deepEqual(seenCalls[1].toolNames.sort(), ['fetch_web_page', 'fetch_youtube_transcript', 'web_search']);
+
+  await engine.execute({
+    promptText: 'Alibaba search?',
+    model: 'openai-compat:alibaba:qwen-plus',
+    enableWebSearch: true,
+    enableWebFetch: true
+  });
+  assert.equal(seenCalls[2].enableWebSearch, true);
+  assert.deepEqual(seenCalls[2].toolNames.sort(), ['fetch_web_page', 'fetch_youtube_transcript']);
+
+  mode = 'disabled';
+  await engine.execute({
+    promptText: 'Fetch only?',
+    model: 'openai-compat:ollama:llama3.2',
+    enableWebSearch: true,
+    enableWebFetch: true
+  });
+  assert.equal(seenCalls[3].enableWebSearch, false);
+  assert.deepEqual(seenCalls[3].toolNames.sort(), ['fetch_web_page', 'fetch_youtube_transcript']);
 });

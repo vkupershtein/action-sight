@@ -13,7 +13,7 @@ ActionSight is a Windows desktop app that applies reusable actions to selected t
 - Action library for fast starter actions.
 - System tray integration and background operation.
 - Local-first storage in SQLite.
-- Free and open source, with optional project support through Polar.
+- Free and open source, with optional project support through Buy Me a Coffee.
 
 ## Requirements
 
@@ -30,13 +30,13 @@ ActionSight is a Windows desktop app that applies reusable actions to selected t
 npm install
 ```
 
-2. Set `POLAR_CHECKOUT_URL` in your environment or a local `.env` file to your Polar support checkout URL:
+2. Optionally set `BUYMEACOFFEE_URL` in your environment or a local `.env` file to your Buy Me a Coffee page URL:
 
 ```dotenv
-POLAR_CHECKOUT_URL=https://polar.sh/checkout/your-support-checkout
+BUYMEACOFFEE_URL=https://buymeacoffee.com/your-page
 ```
 
-This must be a valid HTTPS URL. The app logs an error and exits if it is missing or invalid. The preparation script embeds it into `build/polar-config.json` for installed apps; installer users do not need an environment variable. A runtime environment value overrides the embedded resource, including an explicitly empty value, which prevents startup. Builds require current configuration and do not reuse an old generated URL.
+This should be a valid HTTPS URL. If it is missing, empty, or invalid, the app still builds and starts normally, and clicking a support button shows a toast notification that the link is unavailable. The preparation script embeds it into `build/support-config.json` for installed apps; installer users do not need an environment variable. A runtime environment value overrides the embedded resource, including an explicitly empty value. Builds always overwrite any stale embedded URL.
 
 3. Run the app:
 
@@ -96,7 +96,7 @@ A built-in catalog is available in the main window. You can also provide a remot
 
 ## Troubleshooting
 
-- Missing `POLAR_CHECKOUT_URL`: configure your Polar support checkout URL and rerun `npm start` or rebuild the installer. Startup logs `POLAR_CHECKOUT_URL is required; application startup aborted.` when no configuration is available.
+- Unavailable project support link: if `BUYMEACOFFEE_URL` was not configured or was invalid, set it in `.env` or your environment and rerun `npm start` or rebuild the installer.
 - Missing API key: open Settings and save a key, then retry.
 - Model not selected: choose a model in the main window.
 - Hotkey not working: another app may own the same shortcut. Change it in Settings.
@@ -115,7 +115,7 @@ This repo includes `.github/workflows/build-installer.yml` to:
 Required GitHub repository secrets:
 
 - `OPENROUTER_SHARED_API_KEY` -> shared fallback key baked at build time.
-- `POLAR_CHECKOUT_URL` -> required Polar support checkout URL baked into the installer.
+- `BUYMEACOFFEE_URL` -> optional Buy Me a Coffee support URL baked into the installer.
 
 Workflow triggers:
 
@@ -138,4 +138,4 @@ Copyright (c) 2026 Vladimir Kupershtein. Licensed under [GNU GPL version 3](LICE
 
 ## Support the Project
 
-ActionSight is free and open source. All app features are available without a trial, activation key, or paid plan. Choose **Support the Project** in the status bar, Settings, or the right side of an assistant message toolbar on hover, or **Sponsor the Development** during onboarding, to open the configured Polar checkout in your browser. Sponsorship is optional and does not change app access. OpenRouter usage remains subject to your provider's charges.
+ActionSight is free and open source. All app features are available without a trial, activation key, or paid plan. Choose **Support the Project** in the status bar, Settings, or the right side of an assistant message toolbar on hover, or **Sponsor the Development** during onboarding, to open the configured Buy Me a Coffee page in your browser (or see a notification if the link is not configured). Sponsorship is optional and does not change app access. OpenRouter usage remains subject to your provider's charges.

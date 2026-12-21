@@ -1,5 +1,6 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import { PROVIDER_CATALOG } from '../../shared/openrouter-providers';
+import { createEmptyWebSearchStatus } from '../../shared/web-search-providers';
 import type {
   AppTheme,
   ChatGptStatus,
@@ -9,7 +10,12 @@ import type {
   OpenAiCompatProfile,
   OpenAiCompatSaveInput,
   OpenAiCompatTestResult,
-  SyncStatus
+  SyncStatus,
+  WebSearchMode,
+  WebSearchProviderId,
+  WebSearchSaveConfigInput,
+  WebSearchStatus,
+  WebSearchTestResult
 } from '../../types/electron-api';
 
 const EMPTY_DIRECT_BYOK_STATUS: DirectByokStatusMap = {
@@ -148,6 +154,28 @@ export interface SettingsApi {
   }>;
   testDirectByokConnection?: (providerId: DirectByokProviderId, apiKey?: string | null) => Promise<DirectByokTestResult>;
   onDirectByokChanged?: (callback: (status?: DirectByokStatusMap) => void) => void;
+  getWebSearchStatus?: () => Promise<WebSearchStatus>;
+  setWebSearchMode?: (mode: WebSearchMode) => Promise<{
+    success?: boolean;
+    status?: WebSearchStatus;
+    error?: string;
+  }>;
+  saveWebSearchProviderConfig?: (providerId: WebSearchProviderId, config: WebSearchSaveConfigInput) => Promise<{
+    success?: boolean;
+    status?: WebSearchStatus;
+    error?: string;
+  }>;
+  clearWebSearchProviderConfig?: (providerId: WebSearchProviderId) => Promise<{
+    success?: boolean;
+    status?: WebSearchStatus;
+    error?: string;
+  }>;
+  testWebSearchProvider?: (
+    providerId: WebSearchProviderId,
+    overrideConfig?: WebSearchSaveConfigInput,
+    query?: string
+  ) => Promise<WebSearchTestResult>;
+  onWebSearchChanged?: (callback: (status?: WebSearchStatus) => void) => void;
   getSyncStatus?: () => Promise<SyncStatus | Record<string, unknown>>;
   connectGoogleSync?: () => Promise<{ success?: boolean; error?: string }>;
   disconnectGoogleSync?: () => Promise<{ success?: boolean; error?: string }>;
@@ -165,7 +193,7 @@ export interface SettingsApi {
     callback: (payload?: { source?: string; modelCatalog?: ProviderModelCatalogData }) => void
   ) => void;
   openProjectSupport?: () => Promise<{ success?: boolean; error?: string }>;
-  getSupportCheckoutUrl?: () => Promise<string>;
+  getSupportUrl?: () => Promise<string>;
   openExternalUrl?: (url: string) => Promise<unknown>;
   previewDeleteInteractionsByPeriod?: (payload: {
     dateFrom: string | null;
@@ -228,10 +256,16 @@ export interface SettingsStoreState {
   directByokTesting: boolean;
   directByokTestResult: DirectByokTestResult | null;
   directByokError: string | null;
+  webSearchStatus: WebSearchStatus;
+  webSearchSaving: boolean;
+  webSearchTesting: boolean;
+  webSearchTestResult: WebSearchTestResult | null;
+  webSearchError: string | null;
+  webSearchStatusMessage: string | null;
   syncStatus: SettingsSyncState;
   syncActionInProgress: boolean;
   manualSyncOverlayVisible: boolean;
-  supportCheckoutUrl: string;
+  supportUrl: string;
   cleanupPreset: string;
   cleanupFromDate: string;
   cleanupToDate: string;
@@ -281,11 +315,21 @@ export interface SettingsStoreState {
   clearDirectByokKey: (providerId: DirectByokProviderId) => Promise<boolean>;
   testDirectByokConnection: (providerId: DirectByokProviderId, apiKey?: string | null) => Promise<DirectByokTestResult | null>;
   clearDirectByokFeedback: () => void;
+  refreshWebSearchStatus: () => Promise<void>;
+  setWebSearchMode: (mode: WebSearchMode) => Promise<boolean>;
+  saveWebSearchProviderConfig: (providerId: WebSearchProviderId, config: WebSearchSaveConfigInput) => Promise<boolean>;
+  clearWebSearchProviderConfig: (providerId: WebSearchProviderId) => Promise<boolean>;
+  testWebSearchProvider: (
+    providerId: WebSearchProviderId,
+    overrideConfig?: WebSearchSaveConfigInput,
+    query?: string
+  ) => Promise<WebSearchTestResult | null>;
+  clearWebSearchFeedback: () => void;
   refreshSyncStatus: () => Promise<void>;
   connectGoogleSync: (source?: 'settings' | 'onboarding') => Promise<void>;
   disconnectGoogleSync: () => Promise<void>;
   runGoogleSyncNow: () => Promise<void>;
-  loadSupportCheckoutUrl: () => Promise<void>;
+  loadSupportUrl: () => Promise<void>;
   openProjectSupport: () => Promise<void>;
   setCleanupPreset: (preset: string) => void;
   setCleanupDates: (patch: { fromDate?: string; toDate?: string }) => void;
@@ -648,6 +692,12 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
     directByokTesting: false,
     directByokTestResult: null,
     directByokError: null,
+    webSearchStatus: createEmptyWebSearchStatus(),
+    webSearchSaving: false,
+    webSearchTesting: false,
+    webSearchTestResult: null,
+    webSearchError: null,
+    webSearchStatusMessage: null,
     syncStatus: {
       configured: false,
       connected: false,
@@ -661,7 +711,7 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
     },
     syncActionInProgress: false,
     manualSyncOverlayVisible: false,
-    supportCheckoutUrl: '',
+    supportUrl: '',
     cleanupPreset: '30d',
     cleanupFromDate: '',
     cleanupToDate: '',
@@ -705,6 +755,12 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
         });
       });
 
+      api.onWebSearchChanged?.((status) => {
+        set({
+          webSearchStatus: status && typeof status === 'object' ? status : createEmptyWebSearchStatus()
+        });
+      });
+
       api.onSyncStatusChanged?.((status) => {
         set({ syncStatus: normalizeSyncStatus(status) });
       });
@@ -732,7 +788,7 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
         await get().openOnboarding(payload?.hotkey || fallbackHotkey || null);
       });
 
-      void get().loadSupportCheckoutUrl();
+      void get().loadSupportUrl();
     },
 
     async openSettings(options = {}) {
@@ -811,6 +867,7 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
       await get().refreshChatGptStatus();
       await get().refreshOpenAiCompatProfiles();
       await get().refreshDirectByokStatus();
+      await get().refreshWebSearchStatus();
       await get().refreshSyncStatus();
       await get().refreshProviderModels();
     },
@@ -1381,6 +1438,127 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
       set({ directByokTestResult: null, directByokError: null });
     },
 
+    async refreshWebSearchStatus() {
+      if (!api.getWebSearchStatus) return;
+      try {
+        const status = await api.getWebSearchStatus();
+        set({
+          webSearchStatus: status && typeof status === 'object' ? status : createEmptyWebSearchStatus()
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Failed to load web search status.';
+        set({ webSearchError: message });
+      }
+    },
+
+    async setWebSearchMode(mode) {
+      if (!api.setWebSearchMode) return false;
+      set({ webSearchSaving: true, webSearchError: null, webSearchStatusMessage: null });
+      try {
+        const result = await api.setWebSearchMode(mode);
+        if (result?.success) {
+          set({
+            webSearchSaving: false,
+            webSearchStatus: result.status ?? get().webSearchStatus,
+            webSearchError: null,
+            webSearchStatusMessage: 'Search provider updated.'
+          });
+          return true;
+        }
+        set({
+          webSearchSaving: false,
+          webSearchError: result?.error || 'Failed to update search provider.'
+        });
+        return false;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Failed to update search provider.';
+        set({ webSearchSaving: false, webSearchError: message });
+        return false;
+      }
+    },
+
+    async saveWebSearchProviderConfig(providerId, config) {
+      if (!api.saveWebSearchProviderConfig) return false;
+      set({ webSearchSaving: true, webSearchError: null, webSearchStatusMessage: null, webSearchTestResult: null });
+      try {
+        const result = await api.saveWebSearchProviderConfig(providerId, config);
+        if (result?.success) {
+          set({
+            webSearchSaving: false,
+            webSearchStatus: result.status ?? get().webSearchStatus,
+            webSearchError: null,
+            webSearchStatusMessage: 'Configuration saved.'
+          });
+          return true;
+        }
+        set({
+          webSearchSaving: false,
+          webSearchError: result?.error || 'Failed to save configuration.'
+        });
+        return false;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Failed to save configuration.';
+        set({ webSearchSaving: false, webSearchError: message });
+        return false;
+      }
+    },
+
+    async clearWebSearchProviderConfig(providerId) {
+      if (!api.clearWebSearchProviderConfig) return false;
+      set({ webSearchError: null, webSearchStatusMessage: null, webSearchTestResult: null });
+      try {
+        const result = await api.clearWebSearchProviderConfig(providerId);
+        if (result?.success) {
+          set({
+            webSearchStatus: result.status ?? get().webSearchStatus,
+            webSearchStatusMessage: 'Configuration cleared.'
+          });
+          return true;
+        }
+        set({ webSearchError: result?.error || 'Failed to clear configuration.' });
+        return false;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Failed to clear configuration.';
+        set({ webSearchError: message });
+        return false;
+      }
+    },
+
+    async testWebSearchProvider(providerId, overrideConfig, query) {
+      if (!api.testWebSearchProvider) return null;
+      set({ webSearchTesting: true, webSearchError: null, webSearchStatusMessage: null, webSearchTestResult: null });
+      try {
+        const result = await api.testWebSearchProvider(providerId, overrideConfig, query);
+        set({
+          webSearchTesting: false,
+          webSearchTestResult: result,
+          webSearchError: result.ok ? null : (result.error || 'Search test failed.')
+        });
+        return result;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Search test failed.';
+        const failedResult: WebSearchTestResult = {
+          ok: false,
+          providerId,
+          providerLabel: providerId,
+          resultCount: 0,
+          results: [],
+          latencyMs: 0,
+          error: message
+        };
+        set({
+          webSearchTesting: false,
+          webSearchTestResult: failedResult,
+          webSearchError: message
+        });
+        return failedResult;
+      }
+    },
+
+    clearWebSearchFeedback() {
+      set({ webSearchTestResult: null, webSearchError: null, webSearchStatusMessage: null });
+    },
+
     async refreshSyncStatus() {
       if (!api.getSyncStatus) return;
       try {
@@ -1453,15 +1631,13 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
       }
     },
 
-    async loadSupportCheckoutUrl() {
-      if (!api.getSupportCheckoutUrl) return;
+    async loadSupportUrl() {
+      if (!api.getSupportUrl) return;
       try {
-        const url = await api.getSupportCheckoutUrl();
-        if (typeof url === 'string' && url) {
-          set({ supportCheckoutUrl: url });
-        }
+        const url = await api.getSupportUrl();
+        set({ supportUrl: typeof url === 'string' ? url : '' });
       } catch {
-        // Leave supportCheckoutUrl empty if unavailable.
+        set({ supportUrl: '' });
       }
     },
 
@@ -1632,7 +1808,8 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
         get().refreshChatGptStatus(),
         get().refreshOpenAiCompatProfiles(),
         get().refreshDirectByokStatus(),
-        get().loadSupportCheckoutUrl()
+        get().refreshWebSearchStatus(),
+        get().loadSupportUrl()
       ]);
     },
 
@@ -1649,7 +1826,7 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
     },
 
     setOnboardingStep(index: number) {
-      const clamped = Math.max(0, Math.min(3, index));
+      const clamped = Math.max(0, Math.min(4, index));
       set({ onboardingStep: clamped });
       if (clamped === 0) {
         void get().refreshOpenRouterAuthStatus();
@@ -1657,6 +1834,8 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
         void get().refreshOpenAiCompatProfiles();
         void get().refreshDirectByokStatus();
       } else if (clamped === 1) {
+        void get().refreshWebSearchStatus();
+      } else if (clamped === 2) {
         void get().refreshSyncStatus();
       }
     },
@@ -1668,7 +1847,7 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
     startOnboardingTour() {
       set({ onboardingTourActive: true });
       api.onStartGuidedTour?.(() => {
-        set({ onboardingTourActive: false, onboardingStep: 3 });
+        set({ onboardingTourActive: false, onboardingStep: 4 });
       });
     }
   }));

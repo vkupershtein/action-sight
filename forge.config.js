@@ -19,9 +19,9 @@ if (fs.existsSync(globalSettingsConfigPath)) {
   extraResources.push(globalSettingsConfigPath);
 }
 
-const polarConfigPath = path.join(process.cwd(), 'build', 'polar-config.json');
-if (fs.existsSync(polarConfigPath)) {
-  extraResources.push(polarConfigPath);
+const supportConfigPath = path.join(process.cwd(), 'build', 'support-config.json');
+if (fs.existsSync(supportConfigPath)) {
+  extraResources.push(supportConfigPath);
 }
 
 module.exports = {

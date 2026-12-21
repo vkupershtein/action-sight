@@ -1859,8 +1859,8 @@
 }
 
 .modal-root .onboarding-card {
-  width: min(94vw, 560px);
-  max-width: 560px;
+  width: min(94vw, 620px);
+  max-width: 620px;
   max-height: calc(100vh - 32px);
   border-radius: 10px;
   background-color: #E1E6F1;
@@ -1928,7 +1928,7 @@
   align-items: center;
   justify-content: space-between;
   min-height: 28px;
-  padding: 4px 24px;
+  padding: 4px 20px;
   background: #FFFFFF;
   flex-shrink: 0;
 }
@@ -1940,7 +1940,7 @@
 .modal-root .step-nav-item {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   background: none;
   border: none;
   cursor: pointer;

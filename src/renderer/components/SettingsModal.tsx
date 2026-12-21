@@ -12,6 +12,7 @@ import {
 } from '../stores/settings-store';
 import { useVanillaStore } from '../stores/use-store';
 import { ApiKeyConnectionCard } from './ApiKeyConnectionCard';
+import { WebSearchSettingsCard } from './WebSearchSettingsCard';
 
 export interface SettingsModalProps {
   store: SettingsStore;
@@ -25,6 +26,7 @@ const SETTINGS_NAV_ITEMS: Array<{ key: string; label: string }> = [
   { key: 'openrouter', label: 'OpenRouter' },
   { key: 'chatgpt', label: 'ChatGPT Plan' },
   { key: 'api-keys', label: 'API Keys & Local' },
+  { key: 'web-search', label: 'Web Search' },
   { key: 'cloud-sync', label: 'Cloud Sync' },
   { key: 'support', label: 'Support the Project' },
   { key: 'history-cleanup', label: 'History Cleanup' }
@@ -858,6 +860,11 @@ export function SettingsModal({ store }: SettingsModalProps): JSX.Element {
                 openRouterInputId="manualOpenrouterKeyInput"
                 openRouterSaveBtnId="saveManualOpenrouterKeyBtn"
               />
+            </div>
+
+            <div className="settings-section" data-settings-section="web-search">
+              <h4>Web Search</h4>
+              <WebSearchSettingsCard store={store} mode="settings" />
             </div>
 
             <div className="settings-section" data-settings-section="cloud-sync">

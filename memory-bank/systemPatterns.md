@@ -61,9 +61,10 @@ ActionSight uses a standard Electron separation between main (Node.js/native) an
 - Isolates system messages to the SDK's top-level `system` option.
 - Accepts request-scoped `tools`, `activeTools`, and `stopWhen` so workflow-level tool exposure can vary per pass.
 
-### 7 & 8. Web Access Manager (`electron/web-access-manager.ts`, `electron/web-html-extractor.ts`)
+### 7 & 8. Web Access Manager (`electron/web-access-manager.ts`, `electron/web-html-extractor.ts`) & Web Search Providers (`electron/web-search-providers.ts`)
 - Consolidates adaptive OpenRouter search planning (`getSearchOrchestrator()`), `fetch_web_page` / `fetch_youtube_transcript` tool creation (`createToolsForRequest()`), URL safety (SSRF/private-IP blocking), shared `BrowserWindow` hardening/UA-masking, media vision extraction, disk LRU caching (`WebFetchCache`), and the auto-escalating hidden → interactive browser flow into one deep TypeScript module behind injected `createBrowserWindow`, `fetchFn`, `settingsStore`, and `generateMediaCompletion` adapters.
 - Keeps the model-facing tool description advertising embedded authentication/captcha/consent handling, uses a persistent `persist:web-fetch-interactive` partition for interactive escalation with a Shadow DOM manual capture toolbar and 5-minute timeout, and caps extracted Markdown at 40,000 characters.
+- **Web Search Provider Manager (`electron/web-search-providers.ts`)** exposes the `SearchProvider` seam (DuckDuckGo, Tavily, Brave Search, Exa, SearXNG) with local-only encrypted credentials (`web_search_settings_v1`), priority routing in `AiExecutionEngine` (configured provider overrides native search; `Default` uses native search on capable adapters and DuckDuckGo `web_search` fallback on local/custom endpoints; `Disabled` keeps URL fetch tools active), and bounded `web_search` tool outputs (5 default / 8 max results, 400-char snippets, max 3 calls/turn).
 
 ### 9. OpenRouter Manager & Model Routing (`electron/openrouter-manager.ts`, `src/shared/openrouter-providers.ts`)
 - Consolidates OpenRouter credentials (encrypted user key + shared key fallback), OAuth PKCE loopback flow, model selection, per-provider overrides, dynamic model catalog prewarming/pruning, and `global-settings.json` resolution (`reasoning_models`, `default_models`, `task_models`) into one deep TypeScript module behind explicit storage, `safeStorage`, HTTP, and browser adapters.
@@ -75,10 +76,10 @@ ActionSight uses a standard Electron separation between main (Node.js/native) an
 - Uses tombstones (`deleted_at`) for safe deletion propagation.
 
 ### Project Support
-- `electron/support-config.js` owns checkout URL resolution and validation, shared with the build embedding script. No default homepage URL or stale build URL fallback is allowed.
-- Main startup validates the required URL before initializing storage or windows, logs configuration failures and exits with status 1.
-- `open-project-support` IPC opens checkout; read-only `get-support-checkout-url` supplies the onboarding anchor href. The main process chooses the URL and uses `openUrlInDefaultBrowser`; renderer buttons share one error-handling adapter in `modules/project-support.js`.
-- App features have no license/trial gates or donor status. Settings, status bar and optional onboarding step 4 offer support independently of app use.
+- `electron/support-config.js` owns support URL resolution and validation (`BUYMEACOFFEE_URL` / `build/support-config.json`), shared with `scripts/embed-support-config.js`. No default URL or stale build URL fallback is allowed.
+- Main startup loads `supportConfig` without aborting if `BUYMEACOFFEE_URL` is missing, empty, or invalid (logging a warning on invalid values).
+- `open-project-support` IPC opens the configured Buy Me a Coffee URL via `openUrlInDefaultBrowser`, or returns `{ success: false, error: 'Project support link is currently unavailable.' }` when unconfigured so the renderer shows a toast notification. Read-only `get-support-url` supplies the onboarding anchor href; all entry points remain rendered and share `modules/project-support.js` / `SettingsStore.openProjectSupport`.
+- App features have no license/trial gates or donor status. Settings, status bar, assistant message toolbar, and onboarding step 5 offer support independently of app use.
 - Detailed source licensing, upgrade and checkout behavior is recorded in [licensingSpec.md](licensingSpec.md).
 
 ### 11. Renderer Architecture (`src/renderer/*` -> `dist/renderer/*`)

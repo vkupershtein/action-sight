@@ -80,6 +80,7 @@ export interface ProviderAdapter {
   readonly usesSearchPlanningPass: boolean;
   readonly fallbackTitleToPromptOnError: boolean;
   readonly supportsToolFallbackWithoutTools?: boolean;
+  hasNativeWebSearch?: (modelId: string) => boolean;
   matchesModel(modelId: string): boolean;
   resolveCredential(modelId?: string): Promise<string | null>;
   resolveTitleModel(activeModel: string | null): string | null;
@@ -100,6 +101,7 @@ export interface OpenAiCompatibleAdapterDeps {
     requiresCredential: boolean;
     missingMessage?: string;
   }>;
+  hasNativeWebSearchForModel?: (modelId: string) => boolean;
   streamChatCompletion: (params: ProviderStreamParams) => Promise<ProviderStreamResult>;
   generateChatCompletion: (params: ProviderGenerateParams) => Promise<ProviderGenerateResult>;
 }
@@ -125,6 +127,7 @@ export function createOpenRouterProviderAdapter(deps: OpenRouterAdapterDeps): Pr
     supportsFallbackCandidates: true,
     usesSearchPlanningPass: true,
     fallbackTitleToPromptOnError: false,
+    hasNativeWebSearch: () => true,
 
     matchesModel(modelId: string): boolean {
       return (
@@ -174,6 +177,7 @@ export function createChatGptProviderAdapter(deps: ChatGptAdapterDeps): Provider
     supportsFallbackCandidates: false,
     usesSearchPlanningPass: false,
     fallbackTitleToPromptOnError: true,
+    hasNativeWebSearch: () => true,
 
     matchesModel(modelId: string): boolean {
       return isChatGptModelId(modelId);
@@ -212,6 +216,7 @@ export function createOpenAiCompatibleProviderAdapter(deps: OpenAiCompatibleAdap
     usesSearchPlanningPass: false,
     fallbackTitleToPromptOnError: true,
     supportsToolFallbackWithoutTools: true,
+    hasNativeWebSearch: (modelId: string) => Boolean(deps.hasNativeWebSearchForModel?.(modelId)),
 
     matchesModel(modelId: string): boolean {
       return isOpenAiCompatibleModelId(modelId);
@@ -265,6 +270,7 @@ export function createDirectByokProviderAdapter(deps: DirectByokAdapterDeps): Pr
     usesSearchPlanningPass: false,
     fallbackTitleToPromptOnError: true,
     supportsToolFallbackWithoutTools: true,
+    hasNativeWebSearch: () => true,
 
     matchesModel(modelId: string): boolean {
       const parsed = parseDirectByokModelId(modelId);

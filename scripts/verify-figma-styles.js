@@ -29,7 +29,7 @@ async function initialize(window) {
       getAppVersion: async () => '1.3.2',
       checkOnboarding: async () => ({ onboardingShown: true }),
       getPromptTemplateCatalog: async () => ({ templates: [], categories: [] }),
-      getSupportCheckoutUrl: async () => 'https://polar.sh/checkout/fixture',
+      getSupportUrl: async () => 'https://buymeacoffee.com/fixture',
       getHotkey: async () => 'Control+Space',
       getLaunchAtLogin: async () => ({ enabled: false }),
       getAppTheme: async () => 'light',
@@ -157,7 +157,7 @@ async function inspectOnboarding(window) {
     await window.showOnboarding();
     await new Promise((resolve) => setTimeout(resolve, 30));
     const states = [];
-    for (let index = 0; index < 4; index += 1) {
+    for (let index = 0; index < 5; index += 1) {
       document.getElementById('stepNav' + index).click();
       await new Promise((resolve) => setTimeout(resolve, 30));
       const navs = [...document.querySelectorAll('.step-nav-item')];
@@ -170,7 +170,7 @@ async function inspectOnboarding(window) {
           return { loaded: icon.complete && icon.naturalWidth > 0, width: rect.width, height: rect.height };
         }) });
     }
-    document.getElementById('stepNav2').click();
+    document.getElementById('stepNav3').click();
     await new Promise((resolve) => setTimeout(resolve, 30));
     const features = [...document.querySelectorAll('.guide-icon img')];
     await Promise.all(features.map((icon) => icon.decode().catch(() => {})));
@@ -197,7 +197,7 @@ async function inspectAssets(window) {
     }), headerControls: ['floatingNewChatBtn', 'floatingActionParamsBtn'].every((id) =>
       Boolean(document.getElementById(id).closest('.menubar'))),
       projectSupport: Boolean(document.getElementById('supportProjectPill')) &&
-        document.getElementById('stepNav3').textContent.includes('Support the Project') &&
+        document.getElementById('stepNav4').textContent.includes('Support the Project') &&
         !document.getElementById('licenseStatusPill') };
   })()`);
 }

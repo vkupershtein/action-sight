@@ -28,7 +28,7 @@ async function initialize(window) {
       getAppVersion: async () => '1.3.2',
       checkOnboarding: async () => ({ onboardingShown: true }),
       getPromptTemplateCatalog: async () => ({ templates: [], categories: [] }),
-      getSupportCheckoutUrl: async () => 'https://polar.sh/checkout/fixture',
+      getSupportUrl: async () => 'https://buymeacoffee.com/fixture',
       getHotkey: async () => 'Control+Space',
       getLaunchAtLogin: async () => ({ enabled: false }),
       getAppTheme: async () => 'light',

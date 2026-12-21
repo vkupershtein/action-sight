@@ -40,6 +40,18 @@ export interface WebFetchToolFactoryContext {
 
 export type WebFetchToolFactory = (context: WebFetchToolFactoryContext) => Record<string, unknown> | null;
 
+export interface WebSearchToolResolution {
+  strategy: 'native' | 'tool' | 'disabled';
+  providerLabel?: string;
+  tools?: Record<string, unknown>;
+}
+
+export type WebSearchToolResolver = (context: {
+  providerId: ProviderId;
+  model: string;
+  hasNativeWebSearch: boolean;
+}) => WebSearchToolResolution | null;
+
 export interface AiExecutionRoutingDeps {
   normalizeLegacyModelId: (modelId: string) => string;
   normalizeProvider: (providerRaw: string) => string | null;
@@ -52,6 +64,7 @@ export interface AiExecutionEngineDeps {
   routing: AiExecutionRoutingDeps;
   webSearchOrchestrator?: SearchOrchestratorAdapter | null;
   createWebFetchTools?: WebFetchToolFactory | null;
+  resolveWebSearchForRequest?: WebSearchToolResolver | null;
   delay?: (ms: number) => Promise<void>;
   maxSameCandidateRetries?: number;
   maxToolSteps?: number;
@@ -322,6 +335,7 @@ export class AiExecutionEngine {
   private readonly routing: AiExecutionRoutingDeps;
   private readonly webSearchOrchestrator: SearchOrchestratorAdapter | null;
   private readonly createWebFetchTools: WebFetchToolFactory | null;
+  private readonly resolveWebSearchForRequest: WebSearchToolResolver | null;
   private readonly delay: (ms: number) => Promise<void>;
   private readonly maxSameCandidateRetries: number;
   private readonly maxToolSteps: number;
@@ -336,6 +350,7 @@ export class AiExecutionEngine {
     this.routing = deps.routing;
     this.webSearchOrchestrator = deps.webSearchOrchestrator ?? null;
     this.createWebFetchTools = deps.createWebFetchTools ?? null;
+    this.resolveWebSearchForRequest = deps.resolveWebSearchForRequest ?? null;
     this.delay = deps.delay ?? defaultDelay;
     this.maxSameCandidateRetries = deps.maxSameCandidateRetries ?? 1;
     this.maxToolSteps = deps.maxToolSteps ?? 5;
@@ -634,6 +649,22 @@ export class AiExecutionEngine {
           }
 
           resolvedModel = candidate;
+          const hasNativeWebSearch = Boolean(provider.hasNativeWebSearch?.(candidate));
+          const searchResolution = input.enableWebSearch && this.resolveWebSearchForRequest
+            ? this.resolveWebSearchForRequest({
+              providerId: provider.id,
+              model: candidate,
+              hasNativeWebSearch
+            })
+            : null;
+          const effectiveEnableWebSearch = searchResolution
+            ? searchResolution.strategy === 'native'
+            : Boolean(input.enableWebSearch);
+          const webSearchTools = searchResolution?.strategy === 'tool' && searchResolution.tools
+            ? searchResolution.tools
+            : null;
+          const activeSearchProviderLabel = searchResolution?.providerLabel ?? null;
+
           callbacks.onAttempt?.({
             model: candidate,
             attemptIndex: i,
@@ -653,9 +684,10 @@ export class AiExecutionEngine {
               const passConfig = this.buildPassConfig({
                 provider,
                 candidate,
-                enableWebSearch: Boolean(input.enableWebSearch),
+                enableWebSearch: effectiveEnableWebSearch,
                 fallbackModels: input.fallbackModels ?? null,
                 webFetchTools: disableToolsForRequest ? null : webFetchTools,
+                webSearchTools: disableToolsForRequest ? null : webSearchTools,
                 executionMessages,
                 currentMessages,
                 searchPlan: requestState.searchPlan,
@@ -690,11 +722,11 @@ export class AiExecutionEngine {
                 traceLabel: buildTraceLabel({
                   candidate: passConfig.model,
                   loopStep: step,
-                  enableWebSearch: passConfig.enableWebSearch || passConfig.runningSearchPlanningPass,
+                  enableWebSearch: passConfig.enableWebSearch || passConfig.runningSearchPlanningPass || Boolean(webSearchTools),
                   enableWebFetch: Boolean(webFetchTools)
                 }),
                 onEvent: (event) => {
-                  this.handleStreamEvent(event, currentSources, () => currentStatusText, emitStatus);
+                  this.handleStreamEvent(event, currentSources, () => currentStatusText, emitStatus, activeSearchProviderLabel);
                 },
                 onDelta: ({ fullText, model }) => {
                   currentResponse = fullText;
@@ -710,7 +742,7 @@ export class AiExecutionEngine {
 
               if (
                 provider.usesSearchPlanningPass &&
-                Boolean(input.enableWebSearch) &&
+                effectiveEnableWebSearch &&
                 this.webSearchOrchestrator &&
                 this.webSearchOrchestrator.shouldRunSearchRequest(result)
               ) {
@@ -757,7 +789,7 @@ export class AiExecutionEngine {
             if (
               provider.supportsToolFallbackWithoutTools &&
               !disableToolsForRequest &&
-              Boolean(webFetchTools) &&
+              Boolean(webFetchTools || webSearchTools) &&
               isToolUnsupportedError(error)
             ) {
               disableToolsForRequest = true;
@@ -918,6 +950,7 @@ export class AiExecutionEngine {
     enableWebSearch: boolean;
     fallbackModels: string[] | null;
     webFetchTools: Record<string, unknown> | null;
+    webSearchTools: Record<string, unknown> | null;
     executionMessages: ProviderMessage[];
     currentMessages: ProviderMessage[];
     searchPlan: SearchPlan | null;
@@ -944,6 +977,14 @@ export class AiExecutionEngine {
     let activeTools: string[] | undefined;
     let stopWhen: unknown;
 
+    const localTools: Record<string, unknown> = {
+      ...(params.webFetchTools ?? {}),
+      ...(params.webSearchTools ?? {})
+    };
+    const localToolNames = Object.keys(localTools);
+    const hasLocalTools = localToolNames.length > 0;
+    const localStopWhen = params.webSearchTools ? stepCountIs(6) : stepCountIs(4);
+
     const runningSearchPlanningPass =
       params.provider.usesSearchPlanningPass &&
       params.enableWebSearch &&
@@ -952,10 +993,10 @@ export class AiExecutionEngine {
 
     if (!params.provider.usesSearchPlanningPass) {
       enableWebSearch = params.enableWebSearch;
-      if (params.webFetchTools) {
-        tools = { ...params.webFetchTools };
-        activeTools = ['fetch_web_page', 'fetch_youtube_transcript'];
-        stopWhen = stepCountIs(4);
+      if (hasLocalTools) {
+        tools = { ...localTools };
+        activeTools = localToolNames;
+        stopWhen = localStopWhen;
       }
     } else if (runningSearchPlanningPass && this.webSearchOrchestrator) {
       fallbackModels = null;
@@ -981,20 +1022,20 @@ export class AiExecutionEngine {
       }
     }
 
-    if (params.provider.usesSearchPlanningPass && runningSearchPlanningPass && params.webFetchTools) {
+    if (params.provider.usesSearchPlanningPass && runningSearchPlanningPass && hasLocalTools) {
       tools = {
         ...(tools ?? {}),
-        ...params.webFetchTools
+        ...localTools
       };
-      activeTools = ['prepare_web_search_context', 'fetch_web_page', 'fetch_youtube_transcript'];
-      stopWhen = [hasToolCall('prepare_web_search_context'), stepCountIs(4)];
-    } else if (params.provider.usesSearchPlanningPass && !runningSearchPlanningPass && params.webFetchTools) {
+      activeTools = ['prepare_web_search_context', ...localToolNames];
+      stopWhen = [hasToolCall('prepare_web_search_context'), localStopWhen];
+    } else if (params.provider.usesSearchPlanningPass && !runningSearchPlanningPass && hasLocalTools) {
       tools = {
         ...(tools ?? {}),
-        ...params.webFetchTools
+        ...localTools
       };
-      activeTools = ['fetch_web_page', 'fetch_youtube_transcript'];
-      stopWhen = stepCountIs(4);
+      activeTools = localToolNames;
+      stopWhen = localStopWhen;
     }
 
     return {
@@ -1022,7 +1063,8 @@ export class AiExecutionEngine {
     event: ProviderStreamEvent,
     sources: CitationSource[],
     getStatusText: () => string,
-    emitStatus: (statusText: string) => void
+    emitStatus: (statusText: string) => void,
+    searchProviderLabel: string | null = null
   ): void {
     if (!event || typeof event !== 'object') {
       return;
@@ -1069,6 +1111,10 @@ export class AiExecutionEngine {
         emitStatus('Preparing web search...');
         return;
       }
+      if (event.toolName === 'web_search') {
+        emitStatus(`Searching web via ${searchProviderLabel || 'web'}...`);
+        return;
+      }
       if (event.toolName === 'fetch_web_page') {
         emitStatus('Fetching webpage...');
       }
@@ -1081,6 +1127,10 @@ export class AiExecutionEngine {
     if (event.type === 'tool-result') {
       if (event.toolName === 'prepare_web_search_context') {
         emitStatus('Preparing web search...');
+        return;
+      }
+      if (event.toolName === 'web_search') {
+        emitStatus('Web search complete. Preparing answer...');
         return;
       }
       if (event.toolName === 'fetch_web_page') {

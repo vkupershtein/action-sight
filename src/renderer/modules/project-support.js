@@ -1,6 +1,6 @@
 import { showNotification } from './notifications.js';
 
-/** Open the configured project support checkout and report browser failures. */
+/** Open the configured project support page and report browser or configuration failures. */
 export async function openProjectSupport(electronAPI = window.electronAPI, notify = showNotification) {
   try {
     const result = await electronAPI.openProjectSupport();

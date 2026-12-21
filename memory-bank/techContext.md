@@ -54,9 +54,9 @@ prompt-catcher/
 ## Project Support and Source License
 
 - Source license: `GPL-3.0-only`, with official root `LICENSE`, package metadata and README copyright notice.
-- Required build/development configuration: `POLAR_CHECKOUT_URL` in process environment or `.env`. `npm run prepare:polar-config` embeds a validated HTTPS checkout URL in `build/polar-config.json`; Forge includes it as an installer resource.
-- Runtime loader: `electron/support-config.js`; environment overrides embedded resources. Missing or invalid configuration logs through electron-log and exits with status 1 before service initialization. Preparation fails rather than keeping a stale URL.
-- One `open-project-support` IPC handler opens the configured checkout through the existing external-link adapter. Three UI entry points use shared `modules/project-support.js`; sponsorship does not affect access.
+- Optional build/development configuration: `BUYMEACOFFEE_URL` in process environment or `.env`. `npm run prepare:support-config` embeds a validated HTTPS URL (or empty string if missing/invalid) in `build/support-config.json`; Forge includes it as an installer resource.
+- Runtime loader: `electron/support-config.js`; environment overrides embedded resources. Missing, empty, or invalid configuration logs a warning (for invalid values) and leaves `supportUrl` empty without aborting startup. Preparation overwrites any stale URL.
+- One `open-project-support` IPC handler opens the configured Buy Me a Coffee URL through the existing external-link adapter, or returns `"Project support link is currently unavailable."` for renderer toast notification. Four UI entry points (Status bar, Settings, Assistant message toolbar, Onboarding Step 5) use shared `modules/project-support.js` / `SettingsStore.openProjectSupport`; sponsorship does not affect access.
 - Old licensing/trial managers and hardware fingerprinting are removed. Legacy local trial/license records remain unused.
 - `node node_modules/electron/cli.js scripts/verify-project-support.js` verifies production support UI in hidden offscreen windows with isolated IPC and no network requests.
 

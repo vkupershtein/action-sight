@@ -23,6 +23,8 @@ const { createChatGptAccountManager } = require('../dist/electron/electron/chatg
 const { createOpenAiCompatibleManager } = require('../dist/electron/electron/openai-compatible-manager');
 const { createOpenAiCompatibleTransport } = require('../dist/electron/electron/openai-compatible-client');
 const { createDirectByokManager } = require('../dist/electron/electron/direct-byok-manager');
+const { createWebSearchProviderManager } = require('../dist/electron/electron/web-search-providers');
+const { createEmptyWebSearchStatus } = require('../dist/electron/src/shared/web-search-providers');
 const {
   createDirectByokTransport,
   transcribeAudioWithOpenAi
@@ -87,6 +89,7 @@ let openRouterManager = null;
 let chatGptSessionManager = null;
 let openAiCompatibleManager = null;
 let directByokManager = null;
+let webSearchManager = null;
 const APP_SYNC_FILE_SUFFIX = '.pcsync.json';
 const MAX_ATTACHMENT_FILE_BYTES = 20 * 1024 * 1024;
 const IMAGE_MIME_BY_EXTENSION = Object.freeze({
@@ -1068,13 +1071,7 @@ app.on('web-contents-created', (_event, webContents) => {
 });
 
 app.whenReady().then(() => {
-  try {
-    supportConfig = loadSupportConfig({ isPackaged: app.isPackaged });
-  } catch (error) {
-    log.error(`[Main] ${error.message}`);
-    app.exit(1);
-    return;
-  }
+  supportConfig = loadSupportConfig({ isPackaged: app.isPackaged, logger: log });
   if (IS_DEBUG_LOG) {
     log.info('[Main] Debug logging enabled');
     log.info(`[Main] Log file: ${log.transports.file.getFile().path}`);
@@ -1124,6 +1121,11 @@ app.whenReady().then(() => {
     logger: log
   });
   directByokManager = createDirectByokManager({
+    settingsStore: db,
+    secretStorage: safeStorage,
+    logger: log
+  });
+  webSearchManager = createWebSearchProviderManager({
     settingsStore: db,
     secretStorage: safeStorage,
     logger: log
@@ -1224,6 +1226,14 @@ app.whenReady().then(() => {
             missingMessage: `${secretEntry.profile.name} requires an API key.`
           };
         },
+        hasNativeWebSearchForModel: (modelId) => {
+          const parsed = parseOpenAiCompatModelId(modelId);
+          if (!parsed || !openAiCompatibleManager) {
+            return false;
+          }
+          const secretEntry = openAiCompatibleManager.getProfileSecret(parsed.profileId);
+          return secretEntry?.profile?.presetId === 'alibaba';
+        },
         streamChatCompletion: openAiCompatibleTransport.streamChatCompletion,
         generateChatCompletion: openAiCompatibleTransport.generateChatCompletion
       }),
@@ -1237,7 +1247,8 @@ app.whenReady().then(() => {
     ],
     routing: openRouterManager.getRoutingDeps(),
     webSearchOrchestrator: webAccessManager.getSearchOrchestrator(),
-    createWebFetchTools: (context) => webAccessManager.createToolsForRequest(context)
+    createWebFetchTools: (context) => webAccessManager.createToolsForRequest(context),
+    resolveWebSearchForRequest: (context) => (webSearchManager ? webSearchManager.resolveToolsForRequest(context) : null)
   });
 
   workflowManager = new WorkflowManager(
@@ -1732,10 +1743,13 @@ ipcMain.handle('sync-run-now', async () => {
   }
 });
 
-/** Open the configured support checkout in the system browser. */
-async function openProjectSupportCheckout() {
+/** Open the configured project support page in the system browser. */
+async function openProjectSupport() {
+  if (!supportConfig?.supportUrl) {
+    return { success: false, error: 'Project support link is currently unavailable.' };
+  }
   try {
-    const opened = await openUrlInDefaultBrowser(supportConfig?.checkoutUrl);
+    const opened = await openUrlInDefaultBrowser(supportConfig.supportUrl);
     return opened ? { success: true } : { success: false, error: 'Unable to open project support.' };
   } catch (error) {
     log.error('[Main] Failed to open project support:', error);
@@ -1743,8 +1757,8 @@ async function openProjectSupportCheckout() {
   }
 }
 
-ipcMain.handle('open-project-support', openProjectSupportCheckout);
-ipcMain.handle('get-support-checkout-url', () => supportConfig?.checkoutUrl || '');
+ipcMain.handle('open-project-support', openProjectSupport);
+ipcMain.handle('get-support-url', () => supportConfig?.supportUrl || '');
 
 ipcMain.handle('get-launch-at-login', async () => {
   return getLaunchAtLoginState();
@@ -2172,6 +2186,67 @@ ipcMain.handle('test-direct-byok-connection', async (_event, providerId, apiKey)
 ipcMain.handle('get-direct-byok-models', async () => {
   if (!directByokManager) return [];
   return directByokManager.discoverAllModels();
+});
+
+ipcMain.handle('get-web-search-status', async () => {
+  if (!webSearchManager) {
+    return createEmptyWebSearchStatus();
+  }
+  return webSearchManager.getStatus();
+});
+
+ipcMain.handle('set-web-search-mode', async (_event, mode) => {
+  if (!webSearchManager) {
+    return { success: false, error: 'Web search manager not initialized.' };
+  }
+  try {
+    const status = webSearchManager.setActiveMode(mode);
+    broadcastToWindows('web-search-changed', status);
+    return { success: true, status };
+  } catch (error) {
+    return { success: false, error: error instanceof Error ? error.message : String(error) };
+  }
+});
+
+ipcMain.handle('save-web-search-provider-config', async (_event, providerId, config) => {
+  if (!webSearchManager) {
+    return { success: false, error: 'Web search manager not initialized.' };
+  }
+  try {
+    const status = webSearchManager.saveProviderConfig(providerId, config);
+    broadcastToWindows('web-search-changed', status);
+    return { success: true, status };
+  } catch (error) {
+    return { success: false, error: error instanceof Error ? error.message : String(error) };
+  }
+});
+
+ipcMain.handle('clear-web-search-provider-config', async (_event, providerId) => {
+  if (!webSearchManager) {
+    return { success: false, error: 'Web search manager not initialized.' };
+  }
+  try {
+    const status = webSearchManager.clearProviderConfig(providerId);
+    broadcastToWindows('web-search-changed', status);
+    return { success: true, status };
+  } catch (error) {
+    return { success: false, error: error instanceof Error ? error.message : String(error) };
+  }
+});
+
+ipcMain.handle('test-web-search-provider', async (_event, providerId, overrideConfig, query) => {
+  if (!webSearchManager) {
+    return {
+      ok: false,
+      providerId: providerId || 'duckduckgo',
+      providerLabel: String(providerId || 'DuckDuckGo'),
+      resultCount: 0,
+      results: [],
+      latencyMs: 0,
+      error: 'Web search manager not initialized.'
+    };
+  }
+  return webSearchManager.testSearch(providerId, overrideConfig, query);
 });
 
 ipcMain.handle('get-llm-settings', async () => {

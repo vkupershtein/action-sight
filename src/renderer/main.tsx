@@ -9,6 +9,7 @@ import { createChatSessionStore, type ChatSessionStore, type ReviewModePayload, 
 import { createModelCatalogStore, type ModelCatalogStore } from './stores/model-catalog-store';
 import { createSettingsStore, type SettingsStore } from './stores/settings-store';
 import { createWorkspaceStore, type WorkspaceStore } from './stores/workspace-store';
+import { createEmptyWebSearchStatus } from '../shared/web-search-providers';
 import type { ActionTemplate, DirectByokStatusMap } from '../types/electron-api';
 
 const EMPTY_DIRECT_BYOK_STATUS: DirectByokStatusMap = {
@@ -238,6 +239,20 @@ async function bootstrapMainWindow(): Promise<void> {
       error: 'Unavailable'
     }),
     onDirectByokChanged: (cb) => electronApi.onDirectByokChanged?.(cb),
+    getWebSearchStatus: () => electronApi.getWebSearchStatus?.() ?? Promise.resolve(createEmptyWebSearchStatus()),
+    setWebSearchMode: (mode) => electronApi.setWebSearchMode?.(mode) ?? Promise.resolve({ success: false }),
+    saveWebSearchProviderConfig: (providerId, config) => electronApi.saveWebSearchProviderConfig?.(providerId, config) ?? Promise.resolve({ success: false }),
+    clearWebSearchProviderConfig: (providerId) => electronApi.clearWebSearchProviderConfig?.(providerId) ?? Promise.resolve({ success: false }),
+    testWebSearchProvider: (providerId, overrideConfig, query) => electronApi.testWebSearchProvider?.(providerId, overrideConfig, query) ?? Promise.resolve({
+      ok: false,
+      providerId,
+      providerLabel: providerId,
+      resultCount: 0,
+      results: [],
+      latencyMs: 0,
+      error: 'Unavailable'
+    }),
+    onWebSearchChanged: (cb) => electronApi.onWebSearchChanged?.(cb),
     getSyncStatus: () => electronApi.getSyncStatus(),
     connectGoogleSync: () => electronApi.connectGoogleSync(),
     disconnectGoogleSync: () => electronApi.disconnectGoogleSync(),
@@ -253,7 +268,7 @@ async function bootstrapMainWindow(): Promise<void> {
     onProviderModelOverridesChanged: (cb) => electronApi.onProviderModelOverridesChanged?.(cb as (payload: Record<string, unknown>) => void),
     onProviderModelCatalogChanged: (cb) => electronApi.onProviderModelCatalogChanged?.(cb as (payload: Record<string, unknown>) => void),
     openProjectSupport: () => electronApi.openProjectSupport(),
-    getSupportCheckoutUrl: () => electronApi.getSupportCheckoutUrl(),
+    getSupportUrl: () => electronApi.getSupportUrl(),
     openExternalUrl: (url) => electronApi.openExternalUrl?.(url) ?? Promise.resolve(),
     previewDeleteInteractionsByPeriod: (payload) => electronApi.previewDeleteInteractionsByPeriod(payload),
     deleteInteractionsByPeriod: (payload) => electronApi.deleteInteractionsByPeriod(payload),

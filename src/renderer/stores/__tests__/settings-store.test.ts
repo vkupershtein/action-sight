@@ -117,8 +117,8 @@ function createFakeSettingsApi(initial?: {
         }
       };
     },
-    async getSupportCheckoutUrl() {
-      return initial?.supportUrl ?? 'https://buy.polar.sh/actionsight';
+    async getSupportUrl() {
+      return initial?.supportUrl ?? 'https://buymeacoffee.com/actionsight';
     },
     async previewDeleteInteractionsByPeriod() {
       return { success: true, conversationCount: initial?.previewCount ?? 4 };
@@ -212,26 +212,81 @@ describe('SettingsStore', () => {
     assert.ok(formatSyncDetails(store.getState().syncStatus).includes('Connected: Yes'));
   });
 
-  it('shares onboarding step navigation, guided tour completion, and checkout URL', async () => {
-    const fake = createFakeSettingsApi({ supportUrl: 'https://buy.polar.sh/test' });
+  it('shares onboarding step navigation, guided tour completion, and support URL', async () => {
+    const fake = createFakeSettingsApi({ supportUrl: 'https://buymeacoffee.com/test' });
     const store = createSettingsStore(fake.api);
 
     await store.getState().openOnboarding('Control+Space');
     assert.equal(store.getState().onboardingOpen, true);
     assert.equal(store.getState().onboardingStep, 0);
-    assert.equal(store.getState().supportCheckoutUrl, 'https://buy.polar.sh/test');
+    assert.equal(store.getState().supportUrl, 'https://buymeacoffee.com/test');
 
-    store.getState().setOnboardingStep(2);
+    store.getState().setOnboardingStep(3);
     store.getState().startOnboardingTour();
     assert.equal(store.getState().onboardingTourActive, true);
     fake.completeTour();
     assert.equal(store.getState().onboardingTourActive, false);
-    assert.equal(store.getState().onboardingStep, 3);
+    assert.equal(store.getState().onboardingStep, 4);
 
     store.getState().setDontShowOnboardingAgain(true);
     await store.getState().closeOnboarding();
     assert.equal(store.getState().onboardingOpen, false);
     assert.equal(fake.getOnboardingSeen(), true);
     assert.equal(fake.getAccessibilityChecks(), 1);
+  });
+
+  it('manages web search mode, provider config, and test search feedback', async () => {
+    const fake = createFakeSettingsApi();
+    let currentStatus = {
+      activeMode: 'default' as const,
+      providers: {
+        duckduckgo: { updatedAt: null },
+        tavily: { hasKey: false, updatedAt: null },
+        brave: { hasKey: false, updatedAt: null },
+        exa: { hasKey: false, updatedAt: null },
+        searxng: { baseUrl: null, updatedAt: null }
+      }
+    };
+    fake.api.getWebSearchStatus = async () => currentStatus;
+    fake.api.setWebSearchMode = async (mode) => {
+      currentStatus = { ...currentStatus, activeMode: mode as typeof currentStatus.activeMode };
+      return { success: true, status: currentStatus };
+    };
+    fake.api.saveWebSearchProviderConfig = async (providerId, config) => {
+      currentStatus = {
+        ...currentStatus,
+        providers: {
+          ...currentStatus.providers,
+          [providerId]: providerId === 'searxng'
+            ? { baseUrl: config.baseUrl ?? null, updatedAt: '2026-12-21T00:00:00.000Z' }
+            : { hasKey: true, updatedAt: '2026-12-21T00:00:00.000Z' }
+        }
+      };
+      return { success: true, status: currentStatus };
+    };
+    fake.api.testWebSearchProvider = async (providerId) => ({
+      ok: true,
+      providerId,
+      providerLabel: 'Brave Search',
+      resultCount: 2,
+      results: [{ title: 'Result 1', url: 'https://example.com', snippet: 'Snippet' }],
+      latencyMs: 42
+    });
+
+    const store = createSettingsStore(fake.api);
+    await store.getState().refreshWebSearchStatus();
+    assert.equal(store.getState().webSearchStatus.activeMode, 'default');
+
+    const modeOk = await store.getState().setWebSearchMode('brave');
+    assert.equal(modeOk, true);
+    assert.equal(store.getState().webSearchStatus.activeMode, 'brave');
+
+    const savedOk = await store.getState().saveWebSearchProviderConfig('brave', { apiKey: 'BSA-123' });
+    assert.equal(savedOk, true);
+    assert.equal(store.getState().webSearchStatus.providers.brave.hasKey, true);
+
+    const testResult = await store.getState().testWebSearchProvider('brave');
+    assert.equal(testResult?.ok, true);
+    assert.equal(store.getState().webSearchTestResult?.resultCount, 2);
   });
 });
