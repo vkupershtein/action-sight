@@ -779,27 +779,32 @@ export class WebAccessManager {
 
       const timeoutId = setTimeout(() => {
         if (this.activeCapture) {
-          this.activeCapture.reject(
-            buildToolErrorResult(this.activeCapture.url, 'Interactive capture timed out after 5 minutes.', 'timeout')
-          );
+          const active = this.activeCapture;
           this.clearActiveCapture();
+          this.closeInteractiveWindow();
+          active.reject(
+            buildToolErrorResult(active.url, 'Interactive capture timed out after 5 minutes.', 'timeout')
+          );
         }
       }, this.interactiveTimeoutMs);
 
       const attemptCapture = async (): Promise<void> => {
-        if (!this.interactiveWindow || this.interactiveWindow.isDestroyed()) return;
+        if (!this.activeCapture || !this.interactiveWindow || this.interactiveWindow.isDestroyed()) return;
         try {
           const snapshot = await this.interactiveWindow.webContents.executeJavaScript(
             buildPageSnapshotScript({ injectToolbar: true }),
             true
           );
+          if (!this.activeCapture) return;
+
           const finalUrl = snapshot?.url || this.interactiveWindow.webContents.getURL?.() || url;
           if (!finalUrl || finalUrl === 'about:blank') return;
 
           const finalAllowed = isUrlAllowedForWebFetch(finalUrl);
           if (!finalAllowed.ok) {
-            reject(buildToolErrorResult(url, `Final URL blocked: ${finalAllowed.error}`, 'navigation_error', finalUrl));
             this.clearActiveCapture();
+            this.closeInteractiveWindow();
+            reject(buildToolErrorResult(url, `Final URL blocked: ${finalAllowed.error}`, 'navigation_error', finalUrl));
             return;
           }
 
@@ -824,6 +829,14 @@ export class WebAccessManager {
 
           if (classification.status === 'success') {
             this.saveDebugCapture(snapshot?.html || '', readable.markdown, 'interactive');
+            this.clearActiveCapture();
+            this.closeInteractiveWindow();
+
+            const mainWindow = this.getMainWindow();
+            if (mainWindow && !mainWindow.isDestroyed()) {
+              mainWindow.focus();
+            }
+
             resolve({
               status: 'success',
               blockedReason: null,
@@ -836,12 +849,6 @@ export class WebAccessManager {
               contentScore: classification.contentScore,
               error: null
             });
-            this.clearActiveCapture();
-
-            const mainWindow = this.getMainWindow();
-            if (mainWindow && !mainWindow.isDestroyed()) {
-              mainWindow.focus();
-            }
           } else {
             onStatusUpdate?.(classification.blockedReason);
           }
@@ -869,6 +876,10 @@ export class WebAccessManager {
     });
   }
 
+  /**
+   * Return the active interactive BrowserWindow, creating and hardening one if needed.
+   * @returns Persistent-partition interactive BrowserWindow.
+   */
   private ensureInteractiveWindow(): BrowserWindowLike {
     if (this.interactiveWindow && !this.interactiveWindow.isDestroyed()) {
       return this.interactiveWindow;
@@ -892,10 +903,12 @@ export class WebAccessManager {
       parentWindow: win,
       onUnsafeNavigation: (errorMessage, blockedUrl) => {
         if (this.activeCapture) {
-          this.activeCapture.reject(
-            buildToolErrorResult(this.activeCapture.url, errorMessage, 'navigation_error', blockedUrl)
-          );
+          const active = this.activeCapture;
           this.clearActiveCapture();
+          this.closeInteractiveWindow();
+          active.reject(
+            buildToolErrorResult(active.url, errorMessage, 'navigation_error', blockedUrl)
+          );
         }
       }
     });
@@ -909,16 +922,31 @@ export class WebAccessManager {
     win.on('closed', () => {
       this.interactiveWindow = null;
       if (this.activeCapture) {
-        this.activeCapture.reject(
-          buildToolErrorResult(this.activeCapture.url, 'User closed the interactive browser window.', 'cancelled')
-        );
+        const active = this.activeCapture;
         this.clearActiveCapture();
+        active.reject(
+          buildToolErrorResult(active.url, 'User closed the interactive browser window.', 'cancelled')
+        );
       }
     });
 
     return win;
   }
 
+  /**
+   * Destroy and clear the interactive BrowserWindow if it is still open.
+   */
+  private closeInteractiveWindow(): void {
+    const win = this.interactiveWindow;
+    this.interactiveWindow = null;
+    if (win && !win.isDestroyed()) {
+      win.destroy();
+    }
+  }
+
+  /**
+   * Clear timers and state for the currently active interactive capture.
+   */
   private clearActiveCapture(): void {
     if (!this.activeCapture) return;
     clearTimeout(this.activeCapture.timeoutId);

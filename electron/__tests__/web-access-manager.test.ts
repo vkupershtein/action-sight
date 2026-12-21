@@ -55,6 +55,9 @@ function createFakeBrowserWindow(
     },
     get userAgent() {
       return userAgent;
+    },
+    get isDestroyed() {
+      return destroyed;
     }
   };
 
@@ -86,7 +89,9 @@ function createFakeBrowserWindow(
     },
     isDestroyed: () => destroyed,
     destroy: () => {
+      if (destroyed) return;
       destroyed = true;
+      controller.emitWindow('closed');
     },
     show: () => {
       shown = true;
@@ -231,6 +236,7 @@ test('WebAccessManager escalates from hidden pass to interactive pass when login
   const escalations: Array<string | undefined> = [];
   const longBody = 'Authenticated dashboard content loaded after user completed verification flow. '.repeat(8);
   let call = 0;
+  const interactiveCtrls: FakeWindowController[] = [];
 
   try {
     const manager = createWebAccessManager({
@@ -248,7 +254,7 @@ test('WebAccessManager escalates from hidden pass to interactive pass when login
             }
           }).windowRef;
         }
-        return createFakeBrowserWindow({
+        const fake = createFakeBrowserWindow({
           snapshot: {
             url: 'https://app.example.com/dashboard',
             title: 'Dashboard',
@@ -258,7 +264,9 @@ test('WebAccessManager escalates from hidden pass to interactive pass when login
           onLoadUrl: (_url, ctrl) => {
             setTimeout(() => ctrl.emitWebContents('did-finish-load'), 5);
           }
-        }).windowRef;
+        });
+        interactiveCtrls.push(fake.controller);
+        return fake.windowRef;
       }
     });
 
@@ -276,6 +284,50 @@ test('WebAccessManager escalates from hidden pass to interactive pass when login
     assert.equal(result.status, 'success');
     assert.equal(escalations[0], 'login');
     assert.equal(call, 2);
+    assert.equal(interactiveCtrls[0]?.isDestroyed, true);
+  } finally {
+    fs.rmSync(cacheDir, { recursive: true, force: true });
+  }
+});
+
+test('WebAccessManager closes interactive BrowserWindow after manual Capture Page click and allows subsequent captures', async () => {
+  const cacheDir = makeTempDir('web-access-manual-capture-');
+  const mainFake = createFakeBrowserWindow();
+  const createdInteractiveCtrls: FakeWindowController[] = [];
+
+  try {
+    const manager = createWebAccessManager({
+      cacheDir,
+      settleDelayMs: 0,
+      logger: createNoopLogger(),
+      getMainWindow: () => mainFake.windowRef,
+      createBrowserWindow: () => {
+        const fake = createFakeBrowserWindow({
+          snapshot: {
+            url: 'https://app.example.com/short',
+            title: 'Short Page',
+            html: '<html><body><main><p>Short authenticated content.</p></main></body></html>',
+            forceCapture: true
+          },
+          onLoadUrl: (_url, ctrl) => {
+            setTimeout(() => ctrl.emitWebContents('did-finish-load'), 5);
+          }
+        });
+        createdInteractiveCtrls.push(fake.controller);
+        return fake.windowRef;
+      }
+    });
+
+    const firstResult = await manager.captureInteractive('https://app.example.com/short');
+    assert.equal(firstResult.status, 'success');
+    assert.equal(createdInteractiveCtrls.length, 1);
+    assert.equal(createdInteractiveCtrls[0].isDestroyed, true);
+    assert.equal(mainFake.controller.isFocused, true);
+
+    const secondResult = await manager.captureInteractive('https://app.example.com/short');
+    assert.equal(secondResult.status, 'success');
+    assert.equal(createdInteractiveCtrls.length, 2);
+    assert.equal(createdInteractiveCtrls[1].isDestroyed, true);
   } finally {
     fs.rmSync(cacheDir, { recursive: true, force: true });
   }

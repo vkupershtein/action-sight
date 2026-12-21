@@ -428,6 +428,8 @@ export function buildPageSnapshotScript(options: { injectToolbar?: boolean } = {
       btn.onclick = (e) => {
         e.preventDefault();
         e.stopPropagation();
+        btn.disabled = true;
+        btn.textContent = 'Capturing...';
         window.__actionSightForceCapture = true;
       };
 
