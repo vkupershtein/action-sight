@@ -159,13 +159,16 @@ export function getOrderedToolsForSidebar<T extends Partial<ActionTemplate>>(
 }
 
 /**
- * Normalize one reasoning effort value to the four-level canonical union.
+ * Normalize one reasoning effort value to the five-level canonical union.
  * @param {unknown} value - Raw reasoning effort value.
  * @returns {ReasoningEffort}
  */
 export function normalizeReasoningEffort(value: unknown): ReasoningEffort {
   const normalized = String(value || '').trim().toLowerCase();
-  if (normalized === 'low' || normalized === 'medium' || normalized === 'high') {
+  if (normalized === 'minimal') {
+    return 'low';
+  }
+  if (normalized === 'low' || normalized === 'medium' || normalized === 'high' || normalized === 'xhigh') {
     return normalized;
   }
   return 'none';

@@ -1,6 +1,12 @@
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
 import {
+  DIRECT_BYOK_PROVIDERS,
+  getDirectByokProviderMeta,
+  isDirectByokProviderId,
+  type DirectByokProviderId
+} from '../../shared/direct-byok-providers';
+import {
   ALIBABA_REGION_LABELS,
   ALIBABA_SEARCH_STRATEGIES,
   getOpenAiCompatiblePreset,
@@ -14,7 +20,7 @@ import type { OpenAiCompatProfile } from '../../types/electron-api';
 import type { SettingsStore } from '../stores/settings-store';
 import { useVanillaStore } from '../stores/use-store';
 
-export type ApiProviderChoice = 'openrouter' | OpenAiCompatiblePresetId;
+export type ApiProviderChoice = 'openrouter' | DirectByokProviderId | OpenAiCompatiblePresetId;
 
 export interface ApiKeyConnectionCardProps {
   store: SettingsStore;
@@ -72,7 +78,7 @@ function resolveEffectiveBaseUrl(
 }
 
 /**
- * Render the unified compact API Key & Local Model connection form and saved endpoints list.
+ * Render the unified compact API Key & Local Model connection form and saved connections list.
  * @param {ApiKeyConnectionCardProps} props - Component props.
  * @returns {JSX.Element}
  */
@@ -84,10 +90,16 @@ export function ApiKeyConnectionCard({
 }: ApiKeyConnectionCardProps): JSX.Element {
   const openRouterStatus = useVanillaStore(store, (state) => state.openRouterStatus);
   const profiles = useVanillaStore(store, (state) => state.openAiCompatProfiles);
-  const saving = useVanillaStore(store, (state) => state.openAiCompatSaving);
-  const testing = useVanillaStore(store, (state) => state.openAiCompatTesting);
-  const testResult = useVanillaStore(store, (state) => state.openAiCompatTestResult);
-  const errorMessage = useVanillaStore(store, (state) => state.openAiCompatError);
+  const compatSaving = useVanillaStore(store, (state) => state.openAiCompatSaving);
+  const compatTesting = useVanillaStore(store, (state) => state.openAiCompatTesting);
+  const compatTestResult = useVanillaStore(store, (state) => state.openAiCompatTestResult);
+  const compatErrorMessage = useVanillaStore(store, (state) => state.openAiCompatError);
+
+  const directByokStatus = useVanillaStore(store, (state) => state.directByokStatus);
+  const directSaving = useVanillaStore(store, (state) => state.directByokSaving);
+  const directTesting = useVanillaStore(store, (state) => state.directByokTesting);
+  const directTestResult = useVanillaStore(store, (state) => state.directByokTestResult);
+  const directErrorMessage = useVanillaStore(store, (state) => state.directByokError);
 
   const [selectedChoice, setSelectedChoice] = useState<ApiProviderChoice>('openrouter');
   const [openRouterKeyInput, setOpenRouterKeyInput] = useState<string>('');
@@ -100,6 +112,10 @@ export function ApiKeyConnectionCard({
   const [alibabaSearchStrategy, setAlibabaSearchStrategy] = useState<AlibabaSearchStrategy>('turbo');
   const [editingHasKey, setEditingHasKey] = useState<boolean>(false);
 
+  const isDirectChoice = isDirectByokProviderId(selectedChoice);
+  const directMeta = isDirectChoice ? getDirectByokProviderMeta(selectedChoice) : undefined;
+  const directHasKey = isDirectChoice ? Boolean(directByokStatus[selectedChoice]?.hasKey) : false;
+
   const applyPresetDefaults = (choice: ApiProviderChoice): void => {
     setSelectedChoice(choice);
     setEditingProfileId(null);
@@ -107,8 +123,9 @@ export function ApiKeyConnectionCard({
     setApiKeyInput('');
     setManualModelsInput('');
     store.getState().clearOpenAiCompatFeedback();
+    store.getState().clearDirectByokFeedback();
 
-    if (choice === 'openrouter') {
+    if (choice === 'openrouter' || isDirectByokProviderId(choice)) {
       return;
     }
 
@@ -130,6 +147,16 @@ export function ApiKeyConnectionCard({
     setAlibabaRegion(profile.alibabaRegion ?? 'intl');
     setAlibabaSearchStrategy(profile.alibabaSearchStrategy ?? 'turbo');
     store.getState().clearOpenAiCompatFeedback();
+    store.getState().clearDirectByokFeedback();
+  };
+
+  const startEditingDirectProvider = (providerId: DirectByokProviderId): void => {
+    setSelectedChoice(providerId);
+    setEditingProfileId(null);
+    setEditingHasKey(Boolean(directByokStatus[providerId]?.hasKey));
+    setApiKeyInput('');
+    store.getState().clearOpenAiCompatFeedback();
+    store.getState().clearDirectByokFeedback();
   };
 
   const handleSaveOpenRouterKey = async (): Promise<void> => {
@@ -141,6 +168,10 @@ export function ApiKeyConnectionCard({
 
   const handleTestConnection = async (): Promise<void> => {
     if (selectedChoice === 'openrouter') return;
+    if (isDirectByokProviderId(selectedChoice)) {
+      await store.getState().testDirectByokConnection(selectedChoice, apiKeyInput || null);
+      return;
+    }
     await store.getState().testOpenAiCompatConnection({
       profileId: editingProfileId,
       presetId: selectedChoice,
@@ -149,8 +180,16 @@ export function ApiKeyConnectionCard({
     });
   };
 
-  const handleSaveProfile = async (): Promise<void> => {
+  const handleSaveConnection = async (): Promise<void> => {
     if (selectedChoice === 'openrouter') return;
+    if (isDirectByokProviderId(selectedChoice)) {
+      const saved = await store.getState().saveDirectByokKey(selectedChoice, apiKeyInput);
+      if (saved) {
+        setApiKeyInput('');
+        setEditingHasKey(true);
+      }
+      return;
+    }
     const saved = await store.getState().saveOpenAiCompatProfile({
       id: editingProfileId,
       presetId: selectedChoice,
@@ -172,12 +211,20 @@ export function ApiKeyConnectionCard({
     }
   };
 
-  const activePreset = selectedChoice === 'openrouter' ? null : getOpenAiCompatiblePreset(selectedChoice);
+  const activePreset = (selectedChoice === 'openrouter' || isDirectChoice)
+    ? null
+    : getOpenAiCompatiblePreset(selectedChoice);
   const selectId = mode === 'settings' ? 'settingsApiKeyProviderSelect' : 'onboardingApiKeyProviderSelect';
   const showCustomFields = isCustomPreset(selectedChoice);
   const showBaseUrl = activePreset ? activePreset.group !== 'cloud' : false;
   const showAlibabaRegion = selectedChoice === 'alibaba';
   const showAlibabaSearch = selectedChoice === 'alibaba' && mode === 'settings';
+  const saving = isDirectChoice ? directSaving : compatSaving;
+  const testing = isDirectChoice ? directTesting : compatTesting;
+  const testResult = isDirectChoice ? directTestResult : compatTestResult;
+  const errorMessage = isDirectChoice ? directErrorMessage : compatErrorMessage;
+  const hasSavedKeyForForm = isDirectChoice ? directHasKey : editingHasKey;
+  const connectedDirectProviders = DIRECT_BYOK_PROVIDERS.filter((meta) => directByokStatus[meta.id]?.hasKey);
 
   return (
     <div className="api-key-unified-card">
@@ -191,6 +238,9 @@ export function ApiKeyConnectionCard({
         >
           <optgroup label="Cloud APIs">
             <option value="openrouter">OpenRouter API Key</option>
+            {DIRECT_BYOK_PROVIDERS.map((meta) => (
+              <option key={meta.id} value={meta.id}>{meta.label}</option>
+            ))}
             {CLOUD_PRESETS.map((preset) => (
               <option key={preset.id} value={preset.id}>{preset.label}</option>
             ))}
@@ -321,13 +371,17 @@ export function ApiKeyConnectionCard({
 
             <div className="api-compat-field">
               <label className="api-compat-label">
-                {activePreset?.apiKeyRequired ? 'API Key (Required)' : 'API Key (Optional)'}
+                {isDirectChoice || activePreset?.apiKeyRequired ? 'API Key (Required)' : 'API Key (Optional)'}
               </label>
               <input
                 type="password"
                 autoComplete="off"
                 className="settings-input"
-                placeholder={editingHasKey ? 'Saved (leave blank to keep)' : (activePreset?.apiKeyPlaceholder || 'Optional')}
+                placeholder={
+                  hasSavedKeyForForm
+                    ? 'Saved (leave blank to keep)'
+                    : (directMeta?.apiKeyPlaceholder || activePreset?.apiKeyPlaceholder || 'Optional')
+                }
                 value={apiKeyInput}
                 onInput={(event) => setApiKeyInput(event.currentTarget.value)}
               />
@@ -363,10 +417,14 @@ export function ApiKeyConnectionCard({
               className="btn btn-primary"
               disabled={saving || testing}
               onClick={() => {
-                void handleSaveProfile();
+                void handleSaveConnection();
               }}
             >
-              {saving ? 'Saving...' : (editingProfileId ? 'Update Endpoint' : 'Save Endpoint')}
+              {saving
+                ? 'Saving...'
+                : isDirectChoice
+                  ? (directHasKey ? 'Update Key' : 'Save Key')
+                  : (editingProfileId ? 'Update Endpoint' : 'Save Endpoint')}
             </button>
             {editingProfileId ? (
               <button
@@ -391,11 +449,40 @@ export function ApiKeyConnectionCard({
         </div>
       )}
 
-      {mode === 'settings' && profiles.length > 0 ? (
+      {mode === 'settings' && (connectedDirectProviders.length > 0 || profiles.length > 0) ? (
         <div className="api-compat-saved-list" id="savedOpenAiCompatList">
           <div className="settings-subtext" style={{ marginBottom: '6px', fontWeight: 600 }}>
-            Saved Endpoints
+            Saved Connections
           </div>
+          {connectedDirectProviders.map((meta) => (
+            <div key={meta.id} className="api-compat-saved-row" data-direct-provider-id={meta.id}>
+              <div className="api-compat-saved-meta">
+                <div className="api-compat-saved-title">
+                  <span>{meta.label}</span>
+                  <span className="api-compat-badge">Key Saved</span>
+                </div>
+                <div className="settings-subtext api-compat-saved-url">Direct API</div>
+              </div>
+              <div className="api-compat-saved-actions">
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => startEditingDirectProvider(meta.id)}
+                >
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => {
+                    void store.getState().clearDirectByokKey(meta.id);
+                  }}
+                >
+                  Delete
+                </button>
+              </div>
+            </div>
+          ))}
           {profiles.map((profile) => (
             <div key={profile.id} className="api-compat-saved-row" data-profile-id={profile.id}>
               <div className="api-compat-saved-meta">

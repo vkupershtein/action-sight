@@ -12,6 +12,7 @@ import {
 } from '../ai-execution';
 import {
   createChatGptProviderAdapter,
+  createDirectByokProviderAdapter,
   createOpenRouterProviderAdapter,
   type ProviderAdapter,
   type ProviderGenerateParams,
@@ -379,4 +380,86 @@ test('generateChatTitle respects provider title rules and sanitizes titles', asy
     }),
     'How do I configure electron'
   );
+});
+
+test('Direct BYOK adapters route openai:, anthropic:, google: with strict billing isolation and title model resolution', async () => {
+  let openRouterCalled = false;
+  const seenGenerateModels: string[] = [];
+
+  const providers: ProviderAdapter[] = [
+    createOpenRouterProviderAdapter({
+      getApiKey: () => 'or-key',
+      getTitleModel: () => null,
+      streamChatCompletion: async () => {
+        openRouterCalled = true;
+        return { text: 'or', model: 'openrouter/auto' };
+      },
+      generateChatCompletion: async () => ({ text: 'OR' })
+    }),
+    createDirectByokProviderAdapter({
+      providerId: 'openai',
+      getApiKey: () => null,
+      getTitleModel: () => 'gpt-5.6-terra',
+      streamChatCompletion: async () => ({ text: 'openai ok', model: 'openai:gpt-4o' }),
+      generateChatCompletion: async (params) => {
+        seenGenerateModels.push(params.model);
+        return { text: 'OpenAI Title' };
+      }
+    }),
+    createDirectByokProviderAdapter({
+      providerId: 'anthropic',
+      getApiKey: () => 'sk-ant-test',
+      getTitleModel: () => 'claude-haiku-4-5',
+      streamChatCompletion: async () => ({ text: 'anthropic ok', model: 'anthropic:claude-sonnet-5' }),
+      generateChatCompletion: async (params) => {
+        seenGenerateModels.push(params.model);
+        return { text: 'Anthropic Title' };
+      }
+    }),
+    createDirectByokProviderAdapter({
+      providerId: 'google',
+      getApiKey: () => 'AIza-test',
+      getTitleModel: () => null,
+      streamChatCompletion: async () => ({ text: 'google ok', model: 'google:gemini-2.5-pro' }),
+      generateChatCompletion: async () => {
+        throw new Error('quota exceeded');
+      }
+    })
+  ];
+
+  const engine = createAiExecutionEngine({
+    providers,
+    routing: {
+      normalizeLegacyModelId: (m) => m,
+      normalizeProvider: (r) => r,
+      getProviderOverrides: () => ({}),
+      getGlobalDefaultModel: () => null
+    },
+    delay: async () => undefined
+  });
+
+  const route = engine.resolveRoute('anthropic:claude-sonnet-5');
+  assert.equal(route.providerId, 'anthropic');
+  assert.equal(route.fallbackModels, null);
+
+  const missingKeyOutcome = await engine.execute({
+    promptText: 'Hello',
+    model: 'openai:gpt-4o'
+  });
+  assert.equal(missingKeyOutcome.status, 'error');
+  assert.match(missingKeyOutcome.error || '', /OpenAI API key is missing/i);
+  assert.equal(openRouterCalled, false);
+
+  const title = await engine.generateChatTitle({
+    promptText: 'Explain microservices architecture',
+    activeModel: 'anthropic:claude-sonnet-5'
+  });
+  assert.equal(title, 'Anthropic Title');
+  assert.deepEqual(seenGenerateModels, ['anthropic:claude-haiku-4-5']);
+
+  const fallbackTitle = await engine.generateChatTitle({
+    promptText: 'How to bake sourdough bread at home',
+    activeModel: 'google:gemini-2.5-pro'
+  });
+  assert.equal(fallbackTitle, 'How to bake sourdough bread');
 });

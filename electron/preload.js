@@ -179,6 +179,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
   onOpenAiCompatProfilesChanged: (callback) => {
     ipcRenderer.on('openai-compat-profiles-changed', (_event, payload) => callback(payload));
   },
+  getDirectByokStatus: () => ipcRenderer.invoke('get-direct-byok-status'),
+  saveDirectByokKey: (providerId, apiKey) => ipcRenderer.invoke('save-direct-byok-key', providerId, apiKey),
+  clearDirectByokKey: (providerId) => ipcRenderer.invoke('clear-direct-byok-key', providerId),
+  testDirectByokConnection: (providerId, apiKey) => ipcRenderer.invoke('test-direct-byok-connection', providerId, apiKey),
+  getDirectByokModels: () => ipcRenderer.invoke('get-direct-byok-models'),
+  onDirectByokChanged: (callback) => {
+    ipcRenderer.on('direct-byok-changed', (_event, payload) => callback(payload));
+  },
   getLlmSettings: () => ipcRenderer.invoke('get-llm-settings'),
   getProviderModelOverrides: () => ipcRenderer.invoke('get-provider-model-overrides'),
   setProviderModelOverride: (providerKey, modelId) => ipcRenderer.invoke('set-provider-model-override', providerKey, modelId),

@@ -1,6 +1,36 @@
 export type AppTheme = 'light' | 'dark';
 
-export type ReasoningEffort = 'none' | 'low' | 'medium' | 'high';
+export type ReasoningEffort = 'none' | 'low' | 'medium' | 'high' | 'xhigh';
+
+export type DirectByokProviderId = 'openai' | 'anthropic' | 'google';
+
+export interface DirectByokProviderStatus {
+  hasKey: boolean;
+  updatedAt: string | null;
+}
+
+export type DirectByokStatusMap = Record<DirectByokProviderId, DirectByokProviderStatus>;
+
+export interface DirectByokModelEntry {
+  id: string;
+  name: string;
+  source: 'discovered' | 'curated';
+}
+
+export interface DirectByokProviderModels {
+  providerId: DirectByokProviderId;
+  providerLabel: string;
+  models: DirectByokModelEntry[];
+  discoveryError?: string;
+}
+
+export interface DirectByokTestResult {
+  ok: boolean;
+  modelCount: number;
+  models: DirectByokModelEntry[];
+  latencyMs: number;
+  error?: string;
+}
 
 export interface OpenAiCompatProfile {
   id: string;
@@ -258,6 +288,21 @@ export interface ElectronAPI {
   testOpenAiCompatConnection(testInput: Record<string, unknown>): Promise<OpenAiCompatTestResult>;
   getOpenAiCompatModels(): Promise<OpenAiCompatProfileModels[]>;
   onOpenAiCompatProfilesChanged(callback: (profiles: OpenAiCompatProfile[]) => void): void;
+
+  getDirectByokStatus(): Promise<DirectByokStatusMap>;
+  saveDirectByokKey(providerId: DirectByokProviderId, apiKey: string): Promise<{
+    success: boolean;
+    status?: DirectByokStatusMap;
+    error?: string;
+  }>;
+  clearDirectByokKey(providerId: DirectByokProviderId): Promise<{
+    success: boolean;
+    status?: DirectByokStatusMap;
+    error?: string;
+  }>;
+  testDirectByokConnection(providerId: DirectByokProviderId, apiKey?: string | null): Promise<DirectByokTestResult>;
+  getDirectByokModels(): Promise<DirectByokProviderModels[]>;
+  onDirectByokChanged(callback: (status: DirectByokStatusMap) => void): void;
 
   getLlmSettings(): Promise<LlmSettings>;
   getProviderModelOverrides(): Promise<Record<string, string>>;

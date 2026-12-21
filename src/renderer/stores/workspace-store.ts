@@ -3,6 +3,7 @@ import type {
   ActionTemplate,
   AppTheme,
   ConversationMetadata,
+  DirectByokStatusMap,
   InteractionRecord,
   SyncStatus
 } from '../../types/electron-api';
@@ -54,11 +55,13 @@ export interface WorkspaceApi {
   getOpenRouterAuthStatus: () => Promise<Record<string, unknown>>;
   getChatGptStatus?: () => Promise<Record<string, unknown>>;
   getOpenAiCompatProfiles?: () => Promise<unknown[]>;
+  getDirectByokStatus?: () => Promise<DirectByokStatusMap>;
   getSyncStatus: () => Promise<SyncStatus>;
   isWindowMaximized?: () => Promise<boolean>;
   onOpenRouterAuthChanged?: (callback: () => void) => void;
   onChatGptStatusChanged?: (callback: () => void) => void;
   onOpenAiCompatProfilesChanged?: (callback: () => void) => void;
+  onDirectByokChanged?: (callback: () => void) => void;
   onSyncStatusChanged?: (callback: (status: SyncStatus) => void) => void;
   onSyncDataChanged?: (callback: () => void) => void;
   onAppThemeChanged?: (callback: (theme: AppTheme) => void) => void;
@@ -333,6 +336,11 @@ export function createWorkspaceStore(api: WorkspaceApi): WorkspaceStore {
           }
         });
         api.onOpenAiCompatProfilesChanged?.(() => {
+          if (!disposed) {
+            void get().refreshConnectStatus();
+          }
+        });
+        api.onDirectByokChanged?.(() => {
           if (!disposed) {
             void get().refreshConnectStatus();
           }
@@ -848,10 +856,11 @@ export function createWorkspaceStore(api: WorkspaceApi): WorkspaceStore {
 
     async refreshConnectStatus(): Promise<void> {
       try {
-        const [orStatus, cgStatus, compatProfiles] = await Promise.all([
+        const [orStatus, cgStatus, compatProfiles, directByokStatus] = await Promise.all([
           api.getOpenRouterAuthStatus().catch(() => null),
           api.getChatGptStatus ? api.getChatGptStatus().catch(() => null) : Promise.resolve(null),
-          api.getOpenAiCompatProfiles ? api.getOpenAiCompatProfiles().catch(() => []) : Promise.resolve([])
+          api.getOpenAiCompatProfiles ? api.getOpenAiCompatProfiles().catch(() => []) : Promise.resolve([]),
+          api.getDirectByokStatus ? api.getDirectByokStatus().catch(() => null) : Promise.resolve(null)
         ]);
         if (disposed) {
           return;
@@ -859,7 +868,10 @@ export function createWorkspaceStore(api: WorkspaceApi): WorkspaceStore {
         const orConnected = Boolean(orStatus?.connected || orStatus?.hasKey);
         const cgConnected = Boolean(cgStatus?.connected && (cgStatus?.hasPlanUse || cgStatus?.hasDirectUseGrant));
         const compatConnected = Array.isArray(compatProfiles) && compatProfiles.length > 0;
-        const connected = orConnected || cgConnected || compatConnected;
+        const directConnected = Boolean(
+          directByokStatus && Object.values(directByokStatus).some((entry) => Boolean(entry?.hasKey))
+        );
+        const connected = orConnected || cgConnected || compatConnected || directConnected;
         const targetSection: 'openrouter' | 'chatgpt' | 'api-keys' = orConnected
           ? 'openrouter'
           : (cgConnected ? 'chatgpt' : 'api-keys');

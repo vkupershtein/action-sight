@@ -1,6 +1,7 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type {
   ChatGptStatus,
+  DirectByokStatusMap,
   InteractionRecord,
   LlmSettings,
   ReasoningEffort
@@ -49,6 +50,7 @@ export interface ChatSessionApi {
   copyTextToClipboard: (text: string) => Promise<unknown>;
   getOpenRouterKeyStatus?: () => Promise<{ hasKey?: boolean }>;
   getChatGptStatus?: () => Promise<ChatGptStatus>;
+  getDirectByokStatus?: () => Promise<DirectByokStatusMap>;
   transcribeAudio?: (arrayBuffer: ArrayBuffer) => Promise<{ success?: boolean; text?: string; error?: string }>;
   notify?: (message: string, type?: 'info' | 'success' | 'warning' | 'error') => void;
   onMainStreamCompleted?: () => void;
@@ -1401,16 +1403,21 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
 
     async checkVoiceCapability(): Promise<boolean> {
       try {
-        const [orStatus, chatGptStatus] = await Promise.all([
+        const [orStatus, chatGptStatus, directByokStatus] = await Promise.all([
           api.getOpenRouterKeyStatus ? api.getOpenRouterKeyStatus() : Promise.resolve({ hasKey: true }),
-          api.getChatGptStatus ? api.getChatGptStatus() : Promise.resolve({ connected: false })
+          api.getChatGptStatus ? api.getChatGptStatus() : Promise.resolve({ connected: false }),
+          api.getDirectByokStatus ? api.getDirectByokStatus() : Promise.resolve(null)
         ]);
-        if (!orStatus?.hasKey && chatGptStatus?.connected) {
+        const hasOpenAiByok = Boolean(directByokStatus?.openai?.hasKey);
+        if (hasOpenAiByok || orStatus?.hasKey) {
+          return true;
+        }
+        if (chatGptStatus?.connected || directByokStatus?.anthropic?.hasKey || directByokStatus?.google?.hasKey) {
           api.notify?.(
-            'Voice transcription requires an OpenRouter connection. Please configure OpenRouter in Settings.',
+            'Voice transcription requires an OpenAI API key or OpenRouter connection. Please configure one in Settings.',
             'info'
           );
-          api.onOpenSettingsSection?.('openrouter');
+          api.onOpenSettingsSection?.('api-keys');
           return false;
         }
         return true;

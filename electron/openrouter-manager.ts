@@ -1016,6 +1016,36 @@ export class OpenRouterManager {
   }
 
   /**
+   * Resolve a provider-specific title-generation model ID for direct BYOK providers from cached global settings.
+   * @param providerId - Direct BYOK provider identifier ('openai' | 'anthropic' | 'google').
+   * @returns Provider-native model ID (without vendor prefix) or null.
+   */
+  getGlobalDirectTitleModel(providerId: 'openai' | 'anthropic' | 'google'): string | null {
+    const filePath = path.join(this.userDataPath, GLOBAL_SETTINGS_FILE_NAME);
+    const data = this.readJsonFile<{
+      task_models?: { title_generation_by_provider?: Record<string, unknown> };
+      default_models?: Record<string, unknown>;
+    }>(filePath);
+    if (!data || typeof data !== 'object') return null;
+
+    const byProvider = data.task_models?.title_generation_by_provider;
+    const rawFromTask = byProvider && typeof byProvider === 'object' ? byProvider[providerId] : null;
+    const rawFromDefault = data.default_models && typeof data.default_models === 'object'
+      ? data.default_models[providerId]
+      : null;
+    const candidate = typeof rawFromTask === 'string' && rawFromTask.trim().length > 0
+      ? rawFromTask.trim()
+      : (typeof rawFromDefault === 'string' && rawFromDefault.trim().length > 0 ? rawFromDefault.trim() : null);
+
+    if (!candidate) {
+      return null;
+    }
+
+    const prefix = `${providerId}/`;
+    return candidate.startsWith(prefix) ? candidate.slice(prefix.length).trim() : candidate;
+  }
+
+  /**
    * Build the typed routing dependency adapter required by AiExecutionEngine.
    * @returns Routing dependency implementation.
    */

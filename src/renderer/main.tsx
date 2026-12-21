@@ -9,7 +9,13 @@ import { createChatSessionStore, type ChatSessionStore, type ReviewModePayload, 
 import { createModelCatalogStore, type ModelCatalogStore } from './stores/model-catalog-store';
 import { createSettingsStore, type SettingsStore } from './stores/settings-store';
 import { createWorkspaceStore, type WorkspaceStore } from './stores/workspace-store';
-import type { ActionTemplate } from '../types/electron-api';
+import type { ActionTemplate, DirectByokStatusMap } from '../types/electron-api';
+
+const EMPTY_DIRECT_BYOK_STATUS: DirectByokStatusMap = {
+  openai: { hasKey: false, updatedAt: null },
+  anthropic: { hasKey: false, updatedAt: null },
+  google: { hasKey: false, updatedAt: null }
+};
 
 export interface ActionSightAppHandle {
   workspaceStore: WorkspaceStore;
@@ -57,9 +63,11 @@ async function bootstrapMainWindow(): Promise<void> {
     setSelectedModel: (modelId) => electronApi.setSelectedModel(modelId),
     getChatGptStatus: () => electronApi.getChatGptStatus(),
     getChatGptModels: () => electronApi.getChatGptModels(),
+    getDirectByokModels: () => electronApi.getDirectByokModels?.() ?? Promise.resolve([]),
     getOpenAiCompatModels: () => electronApi.getOpenAiCompatModels?.() ?? Promise.resolve([]),
     onSelectedModelChanged: (cb) => electronApi.onSelectedModelChanged?.(cb),
     onChatGptStatusChanged: (cb) => electronApi.onChatGptStatusChanged?.(cb),
+    onDirectByokChanged: (cb) => electronApi.onDirectByokChanged?.(cb),
     onOpenAiCompatProfilesChanged: (cb) => electronApi.onOpenAiCompatProfilesChanged?.(cb)
   });
 
@@ -81,11 +89,13 @@ async function bootstrapMainWindow(): Promise<void> {
     getOpenRouterAuthStatus: () => electronApi.getOpenRouterAuthStatus(),
     getChatGptStatus: () => electronApi.getChatGptStatus() as unknown as Promise<Record<string, unknown>>,
     getOpenAiCompatProfiles: () => electronApi.getOpenAiCompatProfiles?.() ?? Promise.resolve([]),
+    getDirectByokStatus: () => electronApi.getDirectByokStatus?.() ?? Promise.resolve(EMPTY_DIRECT_BYOK_STATUS),
     getSyncStatus: () => electronApi.getSyncStatus(),
     isWindowMaximized: () => electronApi.isWindowMaximized?.() ?? Promise.resolve(false),
     onOpenRouterAuthChanged: (cb) => electronApi.onOpenRouterAuthChanged?.(cb),
     onChatGptStatusChanged: (cb) => electronApi.onChatGptStatusChanged?.(cb),
     onOpenAiCompatProfilesChanged: (cb) => electronApi.onOpenAiCompatProfilesChanged?.(cb),
+    onDirectByokChanged: (cb) => electronApi.onDirectByokChanged?.(cb),
     onSyncStatusChanged: (cb) => electronApi.onSyncStatusChanged?.(cb),
     onSyncDataChanged: (cb) => electronApi.onSyncDataChanged?.(cb),
     onAppThemeChanged: (cb) => electronApi.onAppThemeChanged?.(cb),
@@ -116,6 +126,7 @@ async function bootstrapMainWindow(): Promise<void> {
     copyTextToClipboard: (text) => electronApi.copyTextToClipboard(text),
     getOpenRouterKeyStatus: () => electronApi.getOpenRouterKeyStatus() as Promise<{ hasKey?: boolean }>,
     getChatGptStatus: () => electronApi.getChatGptStatus(),
+    getDirectByokStatus: () => electronApi.getDirectByokStatus?.() ?? Promise.resolve(EMPTY_DIRECT_BYOK_STATUS),
     transcribeAudio: (buf) => electronApi.transcribeAudio(buf) as Promise<{ success?: boolean; text?: string; error?: string }>,
     notify: (message, type) => showNotification(message, type || 'info'),
     onMainStreamCompleted: () => {
@@ -216,6 +227,17 @@ async function bootstrapMainWindow(): Promise<void> {
       error: 'Unavailable'
     }),
     onOpenAiCompatProfilesChanged: (cb) => electronApi.onOpenAiCompatProfilesChanged?.(cb),
+    getDirectByokStatus: () => electronApi.getDirectByokStatus?.() ?? Promise.resolve(EMPTY_DIRECT_BYOK_STATUS),
+    saveDirectByokKey: (providerId, apiKey) => electronApi.saveDirectByokKey?.(providerId, apiKey) ?? Promise.resolve({ success: false }),
+    clearDirectByokKey: (providerId) => electronApi.clearDirectByokKey?.(providerId) ?? Promise.resolve({ success: false }),
+    testDirectByokConnection: (providerId, apiKey) => electronApi.testDirectByokConnection?.(providerId, apiKey) ?? Promise.resolve({
+      ok: false,
+      modelCount: 0,
+      models: [],
+      latencyMs: 0,
+      error: 'Unavailable'
+    }),
+    onDirectByokChanged: (cb) => electronApi.onDirectByokChanged?.(cb),
     getSyncStatus: () => electronApi.getSyncStatus(),
     connectGoogleSync: () => electronApi.connectGoogleSync(),
     disconnectGoogleSync: () => electronApi.disconnectGoogleSync(),

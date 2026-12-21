@@ -61,6 +61,9 @@
     "zustand": "^5.1.0"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "^3.0.148",
+    "@ai-sdk/google": "^3.0.156",
+    "@ai-sdk/openai": "^3.0.150",
     "@ai-sdk/openai-compatible": "^2.0.96",
     "@openrouter/ai-sdk-provider": "^2.9.0",
     "ai": "^6.0.194",

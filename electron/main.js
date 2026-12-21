@@ -22,6 +22,12 @@ const { createOpenRouterManager } = require('../dist/electron/electron/openroute
 const { createChatGptAccountManager } = require('../dist/electron/electron/chatgpt-account-manager');
 const { createOpenAiCompatibleManager } = require('../dist/electron/electron/openai-compatible-manager');
 const { createOpenAiCompatibleTransport } = require('../dist/electron/electron/openai-compatible-client');
+const { createDirectByokManager } = require('../dist/electron/electron/direct-byok-manager');
+const {
+  createDirectByokTransport,
+  transcribeAudioWithOpenAi
+} = require('../dist/electron/electron/direct-byok-client');
+const { isDirectByokModelId } = require('../dist/electron/src/shared/direct-byok-providers');
 const {
   getOpenAiCompatiblePreset,
   isOpenAiCompatibleModelId,
@@ -39,7 +45,8 @@ const { createAiExecutionEngine } = require('../dist/electron/electron/ai-execut
 const {
   createOpenRouterProviderAdapter,
   createChatGptProviderAdapter,
-  createOpenAiCompatibleProviderAdapter
+  createOpenAiCompatibleProviderAdapter,
+  createDirectByokProviderAdapter
 } = require('../dist/electron/electron/ai-provider-adapters');
 const { createWebAccessManager, CACHE_DIR_NAME } = require('../dist/electron/electron/web-access-manager');
 const {
@@ -79,6 +86,7 @@ let originalBounds = null;
 let openRouterManager = null;
 let chatGptSessionManager = null;
 let openAiCompatibleManager = null;
+let directByokManager = null;
 const APP_SYNC_FILE_SUFFIX = '.pcsync.json';
 const MAX_ATTACHMENT_FILE_BYTES = 20 * 1024 * 1024;
 const IMAGE_MIME_BY_EXTENSION = Object.freeze({
@@ -1115,6 +1123,19 @@ app.whenReady().then(() => {
     secretStorage: safeStorage,
     logger: log
   });
+  directByokManager = createDirectByokManager({
+    settingsStore: db,
+    secretStorage: safeStorage,
+    logger: log
+  });
+  const directByokTransport = createDirectByokTransport({
+    getApiKey: (providerId) => directByokManager.getApiKey(providerId),
+    aiHelpers: {
+      buildRequestPayload,
+      consumeFullStream,
+      normalizeProviderError
+    }
+  });
   const openAiCompatibleTransport = createOpenAiCompatibleTransport({
     aiHelpers: {
       buildRequestPayload,
@@ -1150,6 +1171,14 @@ app.whenReady().then(() => {
     markInternalNavigation: markWebContentsForInternalNavigation,
     settingsStore: db,
     generateMediaCompletion: (req) => {
+      if (isDirectByokModelId(req?.model)) {
+        return directByokTransport.generateChatCompletion({
+          apiKey: '',
+          model: req.model,
+          promptText: req.promptText,
+          attachments: req.attachments
+        });
+      }
       if (isOpenAiCompatibleModelId(req?.model)) {
         return openAiCompatibleTransport.generateChatCompletion({
           apiKey: '',
@@ -1197,7 +1226,14 @@ app.whenReady().then(() => {
         },
         streamChatCompletion: openAiCompatibleTransport.streamChatCompletion,
         generateChatCompletion: openAiCompatibleTransport.generateChatCompletion
-      })
+      }),
+      ...(['openai', 'anthropic', 'google'].map((providerId) => createDirectByokProviderAdapter({
+        providerId,
+        getApiKey: () => directByokManager.getApiKey(providerId),
+        getTitleModel: () => openRouterManager.getGlobalDirectTitleModel(providerId),
+        streamChatCompletion: directByokTransport.streamChatCompletion,
+        generateChatCompletion: directByokTransport.generateChatCompletion
+      })))
     ],
     routing: openRouterManager.getRoutingDeps(),
     webSearchOrchestrator: webAccessManager.getSearchOrchestrator(),
@@ -2087,6 +2123,57 @@ ipcMain.handle('get-openai-compat-models', async () => {
   return openAiCompatibleManager.discoverAllModels();
 });
 
+ipcMain.handle('get-direct-byok-status', async () => {
+  if (!directByokManager) {
+    return {
+      openai: { hasKey: false, updatedAt: null },
+      anthropic: { hasKey: false, updatedAt: null },
+      google: { hasKey: false, updatedAt: null }
+    };
+  }
+  return directByokManager.getStatus();
+});
+
+ipcMain.handle('save-direct-byok-key', async (_event, providerId, apiKey) => {
+  if (!directByokManager) {
+    return { success: false, error: 'Direct BYOK manager not initialized.' };
+  }
+  try {
+    const status = directByokManager.saveApiKey(providerId, apiKey);
+    aiExecutionEngine?.abortActive({ provider: providerId, reason: 'key-changed' });
+    broadcastToWindows('direct-byok-changed', status);
+    return { success: true, status };
+  } catch (error) {
+    return { success: false, error: error instanceof Error ? error.message : String(error) };
+  }
+});
+
+ipcMain.handle('clear-direct-byok-key', async (_event, providerId) => {
+  if (!directByokManager) {
+    return { success: false, error: 'Direct BYOK manager not initialized.' };
+  }
+  try {
+    const status = directByokManager.clearApiKey(providerId);
+    aiExecutionEngine?.abortActive({ provider: providerId, reason: 'key-cleared' });
+    broadcastToWindows('direct-byok-changed', status);
+    return { success: true, status };
+  } catch (error) {
+    return { success: false, error: error instanceof Error ? error.message : String(error) };
+  }
+});
+
+ipcMain.handle('test-direct-byok-connection', async (_event, providerId, apiKey) => {
+  if (!directByokManager) {
+    return { ok: false, modelCount: 0, models: [], latencyMs: 0, error: 'Direct BYOK manager not initialized.' };
+  }
+  return directByokManager.testConnection(providerId, apiKey);
+});
+
+ipcMain.handle('get-direct-byok-models', async () => {
+  if (!directByokManager) return [];
+  return directByokManager.discoverAllModels();
+});
+
 ipcMain.handle('get-llm-settings', async () => {
   return openRouterManager.getLlmSettings();
 });
@@ -2152,12 +2239,21 @@ ipcMain.handle('capture-screenshot-attachment', async () => {
  */
 ipcMain.handle('transcribe-audio', async (_event, arrayBuffer) => {
   try {
+    const audioModel = openRouterManager.getGlobalTaskModel('audio_transcription') || 'openai/whisper-1';
+    const openAiKey = directByokManager ? directByokManager.getApiKey('openai') : null;
+    if (openAiKey) {
+      const text = await transcribeAudioWithOpenAi(openAiKey, arrayBuffer, audioModel);
+      return { success: true, text };
+    }
+
     const { apiKey } = openRouterManager.resolveApiKeyWithSource();
     if (!apiKey) {
-      log.error('Audio transcription IPC failed: OpenRouter API key is not configured.');
-      return { success: false, error: 'OpenRouter API key is not configured. Please set it in Settings.' };
+      log.error('Audio transcription IPC failed: Neither OpenAI API key nor OpenRouter key is configured.');
+      return {
+        success: false,
+        error: 'Voice transcription requires an OpenAI API key or OpenRouter connection. Please configure one in Settings.'
+      };
     }
-    const audioModel = openRouterManager.getGlobalTaskModel('audio_transcription') || 'openai/whisper-1';
     const text = await transcribeAudio(apiKey, arrayBuffer, audioModel);
     return { success: true, text };
   } catch (error) {

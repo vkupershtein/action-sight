@@ -532,7 +532,7 @@ export class WebAccessManager {
               getOpenRouterKey: () => (
                 providerId === 'openrouter'
                   ? credential
-                  : (providerId === 'openai-compatible' ? null : this.getFallbackOpenRouterKey())
+                  : (providerId === 'chatgpt' ? this.getFallbackOpenRouterKey() : null)
               ),
               getChatGptAccessToken: () => (providerId === 'chatgpt' ? credential : null),
               model

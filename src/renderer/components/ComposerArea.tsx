@@ -20,26 +20,34 @@ export interface ComposerAreaProps {
   onCloseParamsPopover: () => void;
 }
 
-const EFFORT_LEVELS: ReasoningEffort[] = ['none', 'low', 'medium', 'high'];
+const EFFORT_LEVELS: ReasoningEffort[] = ['none', 'low', 'medium', 'high', 'xhigh'];
 const EFFORT_META: Record<ReasoningEffort, { index: number; label: string; desc: string }> = {
   none: { index: 0, label: 'Default', desc: 'Default reasoning effort' },
   low: { index: 1, label: 'Low', desc: 'Fast response, basic reasoning' },
   medium: { index: 2, label: 'Medium', desc: 'Balanced speed and depth' },
-  high: { index: 3, label: 'High', desc: 'Max depth and insight' }
+  high: { index: 3, label: 'High', desc: 'Max depth and insight' },
+  xhigh: { index: 4, label: 'X-High', desc: 'Extra-high reasoning depth' }
 };
-const FILL_WIDTHS = ['0%', '33.3%', '66.6%', '100%'];
-const THUMB_LEFTS = ['0px', 'calc(33.333% - 10.667px)', 'calc(66.667% - 21.333px)', 'calc(100% - 32px)'];
+const FILL_WIDTHS = ['0%', '25%', '50%', '75%', '100%'];
+const THUMB_LEFTS = [
+  '0px',
+  'calc(25% - 8px)',
+  'calc(50% - 16px)',
+  'calc(75% - 24px)',
+  'calc(100% - 32px)'
+];
 
 /**
- * Map a relative slider click fraction [0, 1] to one of the four discrete reasoning effort levels.
+ * Map a relative slider click fraction [0, 1] to one of the five discrete reasoning effort levels.
  * @param {number} ratio - Normalized pointer position along the track.
  * @returns {ReasoningEffort}
  */
 function ratioToEffort(ratio: number): ReasoningEffort {
-  if (ratio < 0.16) return 'none';
-  if (ratio < 0.5) return 'low';
-  if (ratio < 0.83) return 'medium';
-  return 'high';
+  if (ratio < 0.125) return 'none';
+  if (ratio < 0.375) return 'low';
+  if (ratio < 0.625) return 'medium';
+  if (ratio < 0.875) return 'high';
+  return 'xhigh';
 }
 
 /**
@@ -579,7 +587,7 @@ export function ComposerArea({
           tabIndex={0}
           aria-label="Reasoning effort"
           aria-valuemin={0}
-          aria-valuemax={3}
+          aria-valuemax={4}
           aria-valuenow={effortMeta.index}
           aria-valuetext={effortMeta.label}
           title={effortMeta.desc}
@@ -612,6 +620,7 @@ export function ComposerArea({
             <span className="slider-dot" data-step="1" title="Low" />
             <span className="slider-dot" data-step="2" title="Medium" />
             <span className="slider-dot" data-step="3" title="High" />
+            <span className="slider-dot" data-step="4" title="X-High" />
           </div>
           <div
             className="reasoning-thumb"

@@ -146,7 +146,7 @@ describe('ChatSessionStore', () => {
 
     const allowed = await store.getState().checkVoiceCapability();
     assert.equal(allowed, false);
-    assert.deepEqual(fake.openedSettingsSections, ['openrouter']);
+    assert.deepEqual(fake.openedSettingsSections, ['api-keys']);
     assert.equal(fake.notifications[0]?.type, 'info');
   });
 

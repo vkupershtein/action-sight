@@ -251,7 +251,6 @@ export function TemplateModal({ store }: TemplateModalProps): JSX.Element {
                   onChange={(event) => store.getState().updateDraft({ reasoningEffort: event.currentTarget.value })}
                 >
                   <option value="none">Default (let model decide)</option>
-                  <option value="minimal">Minimal</option>
                   <option value="low">Low</option>
                   <option value="medium">Medium</option>
                   <option value="high">High</option>

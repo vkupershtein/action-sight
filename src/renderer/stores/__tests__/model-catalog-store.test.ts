@@ -231,4 +231,47 @@ describe('ModelCatalogStore', () => {
     await new Promise((resolve) => setTimeout(resolve, 10));
     assert.equal(compatCalls >= 2, true);
   });
+
+  it('groups connected Direct BYOK providers, resolves labels, and refreshes on direct-byok-changed', async () => {
+    const fake = createFakeModelApi({ selectedModel: 'anthropic:claude-sonnet-5' });
+    let onDirectChangedCb: (() => void) | null = null;
+    let directCalls = 0;
+
+    const api: ModelCatalogApi = {
+      ...fake.api,
+      async getDirectByokModels() {
+        directCalls += 1;
+        return [
+          {
+            providerId: 'openai',
+            providerLabel: 'OpenAI',
+            models: [{ id: 'gpt-4o', name: 'gpt-4o', source: 'discovered' }]
+          },
+          {
+            providerId: 'anthropic',
+            providerLabel: 'Anthropic',
+            models: [{ id: 'claude-sonnet-5', name: 'Claude Sonnet 5', source: 'curated' }]
+          }
+        ];
+      },
+      onDirectByokChanged(cb) {
+        onDirectChangedCb = () => cb();
+      }
+    };
+
+    const store = createModelCatalogStore(api);
+    await store.getState().initialize();
+
+    const groups = store.getState().groupedOptions;
+    assert.equal(groups.some((g) => g.group === 'OpenAI' && g.items[0].id === 'openai:gpt-4o'), true);
+    assert.equal(groups.some((g) => g.group === 'Anthropic' && g.items[0].id === 'anthropic:claude-sonnet-5'), true);
+    assert.equal(groups.some((g) => g.group === 'OpenRouter'), true);
+    assert.equal(store.getState().resolveLabel(), 'Anthropic: Claude Sonnet 5');
+    assert.equal(store.getState().resolveLabel('google:gemini-2.5-pro'), 'Google Gemini: gemini-2.5-pro');
+
+    const triggerChange = onDirectChangedCb as (() => void) | null;
+    triggerChange?.();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(directCalls >= 2, true);
+  });
 });

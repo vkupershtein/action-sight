@@ -1,5 +1,11 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import {
+  formatDirectByokModelId,
+  getDirectByokProviderMeta,
+  isDirectByokModelId,
+  parseDirectByokModelId
+} from '../../shared/direct-byok-providers';
+import {
   formatOpenAiCompatModelId,
   isOpenAiCompatibleModelId,
   parseOpenAiCompatModelId
@@ -8,6 +14,8 @@ import { MODEL_OPTIONS } from '../config/model-options';
 import type {
   ChatGptModelEntry,
   ChatGptStatus,
+  DirectByokProviderModels,
+  DirectByokStatusMap,
   LlmSettings,
   OpenAiCompatProfile,
   OpenAiCompatProfileModels
@@ -30,9 +38,11 @@ export interface ModelCatalogApi {
   getChatGptStatus?: () => Promise<ChatGptStatus | null | undefined>;
   getChatGptModels?: () => Promise<ChatGptModelEntry[] | null | undefined>;
   getOpenAiCompatModels?: () => Promise<OpenAiCompatProfileModels[] | null | undefined>;
+  getDirectByokModels?: () => Promise<DirectByokProviderModels[] | null | undefined>;
   onSelectedModelChanged?: (callback: (modelId: string) => void) => void;
   onChatGptStatusChanged?: (callback: (status?: ChatGptStatus) => void) => void;
   onOpenAiCompatProfilesChanged?: (callback: (profiles?: OpenAiCompatProfile[]) => void) => void;
+  onDirectByokChanged?: (callback: (status?: DirectByokStatusMap) => void) => void;
 }
 
 export interface SelectModelOptions {
@@ -42,10 +52,12 @@ export interface SelectModelOptions {
 export interface ModelCatalogState {
   selectedModelId: string;
   chatGptModels: ModelOption[];
+  directByokGroups: ModelOptionGroup[];
   openAiCompatGroups: ModelOptionGroup[];
   groupedOptions: ModelOptionGroup[];
   initialize: () => Promise<void>;
   refreshChatGptModels: () => Promise<ModelOption[]>;
+  refreshDirectByokModels: () => Promise<ModelOptionGroup[]>;
   refreshOpenAiCompatModels: () => Promise<ModelOptionGroup[]>;
   selectModel: (modelId: string, options?: SelectModelOptions) => Promise<void>;
   applyExternalModelChange: (modelId: string) => void;
@@ -66,16 +78,21 @@ export function buildGroupedModelOptions(
   currentModelId: string,
   chatGptModels: ModelOption[],
   baseModels: ModelOption[] = MODEL_OPTIONS,
-  openAiCompatGroups: ModelOptionGroup[] = []
+  openAiCompatGroups: ModelOptionGroup[] = [],
+  directByokGroups: ModelOptionGroup[] = []
 ): ModelOptionGroup[] {
   const normalizedCurrent = String(currentModelId || '').trim();
   const options: ModelOptionGroup[] = [];
+  const validDirectGroups = directByokGroups.filter((group) => group.items.length > 0);
   const validCompatGroups = openAiCompatGroups.filter((group) => group.items.length > 0);
-  const hasProviderGroups = chatGptModels.length > 0 || validCompatGroups.length > 0;
+  const hasProviderGroups = chatGptModels.length > 0 || validDirectGroups.length > 0 || validCompatGroups.length > 0;
 
   if (hasProviderGroups) {
     if (chatGptModels.length > 0) {
       options.push({ group: 'ChatGPT Plan', items: [...chatGptModels] });
+    }
+    for (const directGroup of validDirectGroups) {
+      options.push({ group: directGroup.group, items: [...directGroup.items] });
     }
     for (const compatGroup of validCompatGroups) {
       options.push({ group: compatGroup.group, items: [...compatGroup.items] });
@@ -87,6 +104,7 @@ export function buildGroupedModelOptions(
 
   const knownIds = new Set<string>([
     ...chatGptModels.map((model) => model.id),
+    ...validDirectGroups.flatMap((group) => group.items.map((model) => model.id)),
     ...validCompatGroups.flatMap((group) => group.items.map((model) => model.id)),
     ...baseModels.map((model) => model.id)
   ]);
@@ -95,6 +113,10 @@ export function buildGroupedModelOptions(
     let customLabel = `Custom: ${normalizedCurrent}`;
     if (normalizedCurrent.startsWith('chatgpt:')) {
       customLabel = `ChatGPT: ${normalizedCurrent.slice('chatgpt:'.length)}`;
+    } else if (isDirectByokModelId(normalizedCurrent)) {
+      const parsed = parseDirectByokModelId(normalizedCurrent);
+      const meta = parsed ? getDirectByokProviderMeta(parsed.providerId) : undefined;
+      customLabel = parsed ? `${meta?.label || parsed.providerId}: ${parsed.modelId}` : normalizedCurrent;
     } else if (isOpenAiCompatibleModelId(normalizedCurrent)) {
       const parsed = parseOpenAiCompatModelId(normalizedCurrent);
       customLabel = parsed ? parsed.modelId : normalizedCurrent;
@@ -118,7 +140,8 @@ export function resolveModelDisplayLabel(
   chatGptModels: ModelOption[],
   baseModels: ModelOption[] = MODEL_OPTIONS,
   emptyFallback = 'Select Model',
-  openAiCompatGroups: ModelOptionGroup[] = []
+  openAiCompatGroups: ModelOptionGroup[] = [],
+  directByokGroups: ModelOptionGroup[] = []
 ): string {
   const normalizedModelId = String(modelId || '').trim();
   if (!normalizedModelId) {
@@ -128,6 +151,13 @@ export function resolveModelDisplayLabel(
   const discoveredMatch = chatGptModels.find((item) => item.id === normalizedModelId);
   if (discoveredMatch) {
     return discoveredMatch.label;
+  }
+
+  for (const group of directByokGroups) {
+    const directMatch = group.items.find((item) => item.id === normalizedModelId);
+    if (directMatch) {
+      return group.group ? `${group.group}: ${directMatch.label}` : directMatch.label;
+    }
   }
 
   for (const group of openAiCompatGroups) {
@@ -144,6 +174,12 @@ export function resolveModelDisplayLabel(
 
   if (normalizedModelId.startsWith('chatgpt:')) {
     return `ChatGPT: ${normalizedModelId.slice('chatgpt:'.length)}`;
+  }
+
+  if (isDirectByokModelId(normalizedModelId)) {
+    const parsed = parseDirectByokModelId(normalizedModelId);
+    const meta = parsed ? getDirectByokProviderMeta(parsed.providerId) : undefined;
+    return parsed ? `${meta?.label || parsed.providerId}: ${parsed.modelId}` : normalizedModelId;
   }
 
   if (isOpenAiCompatibleModelId(normalizedModelId)) {
@@ -181,6 +217,37 @@ function hasPlanDiscoveryAccess(status: ChatGptStatus | null | undefined): boole
   return Boolean(status?.connected && (status.hasPlanUse || status.hasDirectUseGrant));
 }
 
+/**
+ * Normalize discovered Direct BYOK provider model results into grouped ModelOptionGroups.
+ * @param {DirectByokProviderModels[] | null | undefined} providerResults - Raw provider model results from IPC.
+ * @returns {ModelOptionGroup[]}
+ */
+function normalizeDirectByokGroups(
+  providerResults: DirectByokProviderModels[] | null | undefined
+): ModelOptionGroup[] {
+  if (!Array.isArray(providerResults)) {
+    return [];
+  }
+
+  return providerResults
+    .filter((entry) => typeof entry?.providerId === 'string' && Array.isArray(entry?.models) && entry.models.length > 0)
+    .map((entry) => ({
+      group: entry.providerLabel || getDirectByokProviderMeta(entry.providerId)?.label || entry.providerId,
+      items: entry.models
+        .filter((model) => typeof model?.id === 'string' && model.id.trim().length > 0)
+        .map((model) => ({
+          id: formatDirectByokModelId(entry.providerId, model.id),
+          label: model.name || model.id
+        }))
+    }))
+    .filter((group) => group.items.length > 0);
+}
+
+/**
+ * Normalize discovered OpenAI-compatible profile results into grouped ModelOptionGroups.
+ * @param {OpenAiCompatProfileModels[] | null | undefined} profileResults - Raw profile model results from IPC.
+ * @returns {ModelOptionGroup[]}
+ */
 function normalizeOpenAiCompatGroups(
   profileResults: OpenAiCompatProfileModels[] | null | undefined
 ): ModelOptionGroup[] {
@@ -213,6 +280,7 @@ export function createModelCatalogStore(
   baseModels: ModelOption[] = MODEL_OPTIONS
 ): ModelCatalogStore {
   let discoveryGeneration = 0;
+  let directByokDiscoveryGeneration = 0;
   let compatDiscoveryGeneration = 0;
   let subscribed = false;
   let disposed = false;
@@ -220,8 +288,45 @@ export function createModelCatalogStore(
   return createStore<ModelCatalogState>((set, get) => ({
     selectedModelId: '',
     chatGptModels: [],
+    directByokGroups: [],
     openAiCompatGroups: [],
-    groupedOptions: buildGroupedModelOptions('', [], baseModels, []),
+    groupedOptions: buildGroupedModelOptions('', [], baseModels, [], []),
+
+    async refreshDirectByokModels(): Promise<ModelOptionGroup[]> {
+      const generation = ++directByokDiscoveryGeneration;
+      try {
+        const rawGroups = await api.getDirectByokModels?.();
+        if (disposed || generation !== directByokDiscoveryGeneration) {
+          return get().directByokGroups;
+        }
+        const normalized = normalizeDirectByokGroups(rawGroups);
+        set((state) => ({
+          directByokGroups: normalized,
+          groupedOptions: buildGroupedModelOptions(
+            state.selectedModelId,
+            state.chatGptModels,
+            baseModels,
+            state.openAiCompatGroups,
+            normalized
+          )
+        }));
+        return normalized;
+      } catch {
+        if (!disposed && generation === directByokDiscoveryGeneration) {
+          set((state) => ({
+            directByokGroups: [],
+            groupedOptions: buildGroupedModelOptions(
+              state.selectedModelId,
+              state.chatGptModels,
+              baseModels,
+              state.openAiCompatGroups,
+              []
+            )
+          }));
+        }
+        return [];
+      }
+    },
 
     async refreshOpenAiCompatModels(): Promise<ModelOptionGroup[]> {
       const generation = ++compatDiscoveryGeneration;
@@ -237,7 +342,8 @@ export function createModelCatalogStore(
             state.selectedModelId,
             state.chatGptModels,
             baseModels,
-            normalized
+            normalized,
+            state.directByokGroups
           )
         }));
         return normalized;
@@ -245,7 +351,13 @@ export function createModelCatalogStore(
         if (!disposed && generation === compatDiscoveryGeneration) {
           set((state) => ({
             openAiCompatGroups: [],
-            groupedOptions: buildGroupedModelOptions(state.selectedModelId, state.chatGptModels, baseModels, [])
+            groupedOptions: buildGroupedModelOptions(
+              state.selectedModelId,
+              state.chatGptModels,
+              baseModels,
+              [],
+              state.directByokGroups
+            )
           }));
         }
         return [];
@@ -271,7 +383,8 @@ export function createModelCatalogStore(
                 state.selectedModelId,
                 [],
                 baseModels,
-                state.openAiCompatGroups
+                state.openAiCompatGroups,
+                state.directByokGroups
               )
             }));
             return [];
@@ -283,7 +396,8 @@ export function createModelCatalogStore(
               state.selectedModelId,
               normalized,
               baseModels,
-              state.openAiCompatGroups
+              state.openAiCompatGroups,
+              state.directByokGroups
             )
           }));
           return normalized;
@@ -296,7 +410,8 @@ export function createModelCatalogStore(
               state.selectedModelId,
               [],
               baseModels,
-              state.openAiCompatGroups
+              state.openAiCompatGroups,
+              state.directByokGroups
             )
           }));
         }
@@ -313,7 +428,8 @@ export function createModelCatalogStore(
           state.selectedModelId,
           [],
           baseModels,
-          state.openAiCompatGroups
+          state.openAiCompatGroups,
+          state.directByokGroups
         )
       }));
       return [];
@@ -331,7 +447,8 @@ export function createModelCatalogStore(
           normalizedModelId,
           state.chatGptModels,
           baseModels,
-          state.openAiCompatGroups
+          state.openAiCompatGroups,
+          state.directByokGroups
         )
       }));
 
@@ -359,7 +476,8 @@ export function createModelCatalogStore(
           normalizedModelId,
           state.chatGptModels,
           baseModels,
-          state.openAiCompatGroups
+          state.openAiCompatGroups,
+          state.directByokGroups
         )
       }));
     },
@@ -372,7 +490,8 @@ export function createModelCatalogStore(
         state.chatGptModels,
         baseModels,
         emptyFallback,
-        state.openAiCompatGroups
+        state.openAiCompatGroups,
+        state.directByokGroups
       );
     },
 
@@ -401,13 +520,15 @@ export function createModelCatalogStore(
             persistedModelId,
             state.chatGptModels,
             baseModels,
-            state.openAiCompatGroups
+            state.openAiCompatGroups,
+            state.directByokGroups
           )
         }));
       }
 
       await Promise.all([
         get().refreshChatGptModels(),
+        get().refreshDirectByokModels(),
         get().refreshOpenAiCompatModels()
       ]);
 
@@ -416,6 +537,11 @@ export function createModelCatalogStore(
         api.onChatGptStatusChanged?.(() => {
           if (!disposed) {
             void get().refreshChatGptModels();
+          }
+        });
+        api.onDirectByokChanged?.(() => {
+          if (!disposed) {
+            void get().refreshDirectByokModels();
           }
         });
         api.onOpenAiCompatProfilesChanged?.(() => {

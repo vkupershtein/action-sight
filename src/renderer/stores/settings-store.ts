@@ -3,11 +3,20 @@ import { PROVIDER_CATALOG } from '../../shared/openrouter-providers';
 import type {
   AppTheme,
   ChatGptStatus,
+  DirectByokProviderId,
+  DirectByokStatusMap,
+  DirectByokTestResult,
   OpenAiCompatProfile,
   OpenAiCompatSaveInput,
   OpenAiCompatTestResult,
   SyncStatus
 } from '../../types/electron-api';
+
+const EMPTY_DIRECT_BYOK_STATUS: DirectByokStatusMap = {
+  openai: { hasKey: false, updatedAt: null },
+  anthropic: { hasKey: false, updatedAt: null },
+  google: { hasKey: false, updatedAt: null }
+};
 
 export interface ProviderOverrideRow {
   key: string;
@@ -126,6 +135,19 @@ export interface SettingsApi {
   }>;
   testOpenAiCompatConnection?: (testInput: Record<string, unknown>) => Promise<OpenAiCompatTestResult>;
   onOpenAiCompatProfilesChanged?: (callback: (profiles?: OpenAiCompatProfile[]) => void) => void;
+  getDirectByokStatus?: () => Promise<DirectByokStatusMap>;
+  saveDirectByokKey?: (providerId: DirectByokProviderId, apiKey: string) => Promise<{
+    success?: boolean;
+    status?: DirectByokStatusMap;
+    error?: string;
+  }>;
+  clearDirectByokKey?: (providerId: DirectByokProviderId) => Promise<{
+    success?: boolean;
+    status?: DirectByokStatusMap;
+    error?: string;
+  }>;
+  testDirectByokConnection?: (providerId: DirectByokProviderId, apiKey?: string | null) => Promise<DirectByokTestResult>;
+  onDirectByokChanged?: (callback: (status?: DirectByokStatusMap) => void) => void;
   getSyncStatus?: () => Promise<SyncStatus | Record<string, unknown>>;
   connectGoogleSync?: () => Promise<{ success?: boolean; error?: string }>;
   disconnectGoogleSync?: () => Promise<{ success?: boolean; error?: string }>;
@@ -201,6 +223,11 @@ export interface SettingsStoreState {
   openAiCompatTesting: boolean;
   openAiCompatTestResult: OpenAiCompatTestResult | null;
   openAiCompatError: string | null;
+  directByokStatus: DirectByokStatusMap;
+  directByokSaving: boolean;
+  directByokTesting: boolean;
+  directByokTestResult: DirectByokTestResult | null;
+  directByokError: string | null;
   syncStatus: SettingsSyncState;
   syncActionInProgress: boolean;
   manualSyncOverlayVisible: boolean;
@@ -249,6 +276,11 @@ export interface SettingsStoreState {
   deleteOpenAiCompatProfile: (profileId: string) => Promise<boolean>;
   testOpenAiCompatConnection: (input: Record<string, unknown>) => Promise<OpenAiCompatTestResult | null>;
   clearOpenAiCompatFeedback: () => void;
+  refreshDirectByokStatus: () => Promise<void>;
+  saveDirectByokKey: (providerId: DirectByokProviderId, apiKey: string) => Promise<boolean>;
+  clearDirectByokKey: (providerId: DirectByokProviderId) => Promise<boolean>;
+  testDirectByokConnection: (providerId: DirectByokProviderId, apiKey?: string | null) => Promise<DirectByokTestResult | null>;
+  clearDirectByokFeedback: () => void;
   refreshSyncStatus: () => Promise<void>;
   connectGoogleSync: (source?: 'settings' | 'onboarding') => Promise<void>;
   disconnectGoogleSync: () => Promise<void>;
@@ -611,6 +643,11 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
     openAiCompatTesting: false,
     openAiCompatTestResult: null,
     openAiCompatError: null,
+    directByokStatus: { ...EMPTY_DIRECT_BYOK_STATUS },
+    directByokSaving: false,
+    directByokTesting: false,
+    directByokTestResult: null,
+    directByokError: null,
     syncStatus: {
       configured: false,
       connected: false,
@@ -659,6 +696,12 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
       api.onOpenAiCompatProfilesChanged?.((profiles) => {
         set({
           openAiCompatProfiles: Array.isArray(profiles) ? profiles : []
+        });
+      });
+
+      api.onDirectByokChanged?.((status) => {
+        set({
+          directByokStatus: status && typeof status === 'object' ? status : { ...EMPTY_DIRECT_BYOK_STATUS }
         });
       });
 
@@ -767,6 +810,7 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
       await get().refreshOpenRouterAuthStatus();
       await get().refreshChatGptStatus();
       await get().refreshOpenAiCompatProfiles();
+      await get().refreshDirectByokStatus();
       await get().refreshSyncStatus();
       await get().refreshProviderModels();
     },
@@ -1241,6 +1285,102 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
       set({ openAiCompatTestResult: null, openAiCompatError: null });
     },
 
+    async refreshDirectByokStatus() {
+      if (!api.getDirectByokStatus) return;
+      try {
+        const status = await api.getDirectByokStatus();
+        set({
+          directByokStatus: status && typeof status === 'object' ? status : { ...EMPTY_DIRECT_BYOK_STATUS },
+          directByokError: null
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Failed to load direct provider status.';
+        set({ directByokError: message });
+      }
+    },
+
+    async saveDirectByokKey(providerId, apiKey) {
+      if (!api.saveDirectByokKey) return false;
+      set({ directByokSaving: true, directByokError: null });
+      try {
+        const result = await api.saveDirectByokKey(providerId, apiKey);
+        if (result?.success) {
+          set({
+            directByokSaving: false,
+            directByokStatus: result.status ?? get().directByokStatus,
+            directByokError: null
+          });
+          api.notify?.(`Saved ${providerId} API key.`, 'success');
+          return true;
+        }
+        const message = result?.error || 'Failed to save API key.';
+        set({ directByokSaving: false, directByokError: message });
+        api.notify?.(message, 'error');
+        return false;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Failed to save API key.';
+        set({ directByokSaving: false, directByokError: message });
+        api.notify?.(message, 'error');
+        return false;
+      }
+    },
+
+    async clearDirectByokKey(providerId) {
+      if (!api.clearDirectByokKey) return false;
+      set({ directByokError: null });
+      try {
+        const result = await api.clearDirectByokKey(providerId);
+        if (result?.success) {
+          set({
+            directByokStatus: result.status ?? get().directByokStatus,
+            directByokError: null
+          });
+          api.notify?.(`${providerId} API key removed.`, 'info');
+          return true;
+        }
+        const message = result?.error || 'Failed to clear API key.';
+        set({ directByokError: message });
+        return false;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Failed to clear API key.';
+        set({ directByokError: message });
+        return false;
+      }
+    },
+
+    async testDirectByokConnection(providerId, apiKey) {
+      if (!api.testDirectByokConnection) return null;
+      set({ directByokTesting: true, directByokError: null, directByokTestResult: null });
+      try {
+        const result = await api.testDirectByokConnection(providerId, apiKey);
+        set({
+          directByokTesting: false,
+          directByokTestResult: result,
+          directByokError: result.ok ? null : (result.error || 'Connection test failed.')
+        });
+        return result;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Connection test failed.';
+        const failedResult: DirectByokTestResult = {
+          ok: false,
+          modelCount: 0,
+          models: [],
+          latencyMs: 0,
+          error: message
+        };
+        set({
+          directByokTesting: false,
+          directByokTestResult: failedResult,
+          directByokError: message
+        });
+        return failedResult;
+      }
+    },
+
+    clearDirectByokFeedback() {
+      set({ directByokTestResult: null, directByokError: null });
+    },
+
     async refreshSyncStatus() {
       if (!api.getSyncStatus) return;
       try {
@@ -1491,6 +1631,7 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
         get().refreshOpenRouterAuthStatus(),
         get().refreshChatGptStatus(),
         get().refreshOpenAiCompatProfiles(),
+        get().refreshDirectByokStatus(),
         get().loadSupportCheckoutUrl()
       ]);
     },
@@ -1514,6 +1655,7 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
         void get().refreshOpenRouterAuthStatus();
         void get().refreshChatGptStatus();
         void get().refreshOpenAiCompatProfiles();
+        void get().refreshDirectByokStatus();
       } else if (clamped === 1) {
         void get().refreshSyncStatus();
       }

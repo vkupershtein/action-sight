@@ -1,5 +1,6 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { ActionTemplate, ActionTemplateInput } from '../../types/electron-api';
+import { normalizeReasoningEffort } from './workspace-utils';
 
 export interface CatalogTemplateItem {
   id: string;
@@ -287,7 +288,7 @@ function buildDraftFromTemplate(template: ActionTemplate): TemplateFormDraft {
     ?? rawRecord.enableWebFetch
     ?? template.enable_web_fetch
   );
-  const reasoningEffort = String(rawRecord.reasoningEffort ?? template.reasoning_effort ?? 'none') || 'none';
+  const reasoningEffort = normalizeReasoningEffort(rawRecord.reasoningEffort ?? template.reasoning_effort);
   const templateHotkey = normalizeTemplateHotkey(
     (rawRecord.templateHotkey as string | null | undefined) ?? template.template_hotkey
   );

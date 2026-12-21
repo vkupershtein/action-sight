@@ -1,6 +1,13 @@
+import {
+  formatDirectByokModelId,
+  getDirectByokProviderMeta,
+  isDirectByokModelId,
+  parseDirectByokModelId,
+  type DirectByokProviderId
+} from '../src/shared/direct-byok-providers';
 import { isOpenAiCompatibleModelId } from '../src/shared/openai-compatible-presets';
 
-export type ProviderId = 'openrouter' | 'chatgpt' | 'openai-compatible';
+export type ProviderId = 'openrouter' | 'chatgpt' | 'openai-compatible' | DirectByokProviderId;
 
 export interface ProviderMessage {
   role: string;
@@ -124,7 +131,8 @@ export function createOpenRouterProviderAdapter(deps: OpenRouterAdapterDeps): Pr
         typeof modelId === 'string' &&
         modelId.trim().length > 0 &&
         !isChatGptModelId(modelId) &&
-        !isOpenAiCompatibleModelId(modelId)
+        !isOpenAiCompatibleModelId(modelId) &&
+        !isDirectByokModelId(modelId)
       );
     },
 
@@ -220,6 +228,62 @@ export function createOpenAiCompatibleProviderAdapter(deps: OpenAiCompatibleAdap
     },
 
     resolveTitleModel(activeModel: string | null): string | null {
+      return typeof activeModel === 'string' && activeModel.trim().length > 0 ? activeModel.trim() : null;
+    },
+
+    streamCompletion(params: ProviderStreamParams): Promise<ProviderStreamResult> {
+      return deps.streamChatCompletion(params);
+    },
+
+    generateCompletion(params: ProviderGenerateParams): Promise<ProviderGenerateResult> {
+      return deps.generateChatCompletion(params);
+    }
+  };
+}
+
+export interface DirectByokAdapterDeps {
+  providerId: DirectByokProviderId;
+  getApiKey: () => string | null | Promise<string | null>;
+  getTitleModel: () => string | null;
+  streamChatCompletion: (params: ProviderStreamParams) => Promise<ProviderStreamResult>;
+  generateChatCompletion: (params: ProviderGenerateParams) => Promise<ProviderGenerateResult>;
+}
+
+/**
+ * Create a direct BYOK provider adapter (OpenAI, Anthropic, or Google Gemini) behind ProviderAdapter.
+ * @param deps Injected provider ID, credential, title model, and transport functions.
+ * @returns ProviderAdapter configured for the specified direct BYOK provider.
+ */
+export function createDirectByokProviderAdapter(deps: DirectByokAdapterDeps): ProviderAdapter {
+  const meta = getDirectByokProviderMeta(deps.providerId);
+  const label = meta?.label || deps.providerId;
+
+  return {
+    id: deps.providerId,
+    missingCredentialMessage: `${label} API key is missing.`,
+    supportsFallbackCandidates: false,
+    usesSearchPlanningPass: false,
+    fallbackTitleToPromptOnError: true,
+    supportsToolFallbackWithoutTools: true,
+
+    matchesModel(modelId: string): boolean {
+      const parsed = parseDirectByokModelId(modelId);
+      return parsed?.providerId === deps.providerId;
+    },
+
+    async resolveCredential(): Promise<string | null> {
+      const key = await deps.getApiKey();
+      return typeof key === 'string' && key.trim().length > 0 ? key.trim() : null;
+    },
+
+    resolveTitleModel(activeModel: string | null): string | null {
+      const configuredTitleModel = deps.getTitleModel();
+      if (typeof configuredTitleModel === 'string' && configuredTitleModel.trim().length > 0) {
+        const trimmed = configuredTitleModel.trim();
+        return isDirectByokModelId(trimmed)
+          ? trimmed
+          : formatDirectByokModelId(deps.providerId, trimmed);
+      }
       return typeof activeModel === 'string' && activeModel.trim().length > 0 ? activeModel.trim() : null;
     },
 
