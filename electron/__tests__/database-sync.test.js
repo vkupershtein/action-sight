@@ -923,3 +923,36 @@ test('local title update on synced interaction updates last_modified_by and expo
     cleanup2();
   }
 });
+
+test('interactions persist and retrieve lightweight attachments_json metadata', () => {
+  const { db, cleanup } = createTestDb();
+
+  try {
+    const attachmentsJson = JSON.stringify([{
+      id: 'att-1',
+      kind: 'image',
+      name: 'chart.png',
+      mimeType: 'image/png',
+      sizeBytes: 256,
+      relativePath: 'conv-att-db/att-1.png'
+    }]);
+
+    const created = db.addInteraction({
+      conversation_id: 'conv-att-db',
+      turn_index: 1,
+      template_name: 'Chat',
+      model: 'openrouter/free',
+      prompt_text: 'Explain this chart',
+      attachments_json: attachmentsJson,
+      status: 'completed'
+    });
+
+    assert.equal(created.attachments_json, attachmentsJson);
+
+    const turns = db.getInteractionsByConversationId('conv-att-db');
+    assert.equal(turns.length, 1);
+    assert.equal(turns[0].attachments_json, attachmentsJson);
+  } finally {
+    cleanup();
+  }
+});

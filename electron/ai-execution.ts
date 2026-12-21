@@ -52,6 +52,13 @@ export type WebSearchToolResolver = (context: {
   hasNativeWebSearch: boolean;
 }) => WebSearchToolResolution | null;
 
+export interface AttachmentHydratorAdapter {
+  hydrateMessagesForProvider: (
+    messages: Array<{ role: string; content: unknown; attachments?: unknown[] }>,
+    options: { supportsNativePdf: boolean }
+  ) => ProviderMessage[];
+}
+
 export interface AiExecutionRoutingDeps {
   normalizeLegacyModelId: (modelId: string) => string;
   normalizeProvider: (providerRaw: string) => string | null;
@@ -65,6 +72,7 @@ export interface AiExecutionEngineDeps {
   webSearchOrchestrator?: SearchOrchestratorAdapter | null;
   createWebFetchTools?: WebFetchToolFactory | null;
   resolveWebSearchForRequest?: WebSearchToolResolver | null;
+  attachmentManager?: AttachmentHydratorAdapter | null;
   delay?: (ms: number) => Promise<void>;
   maxSameCandidateRetries?: number;
   maxToolSteps?: number;
@@ -336,6 +344,7 @@ export class AiExecutionEngine {
   private readonly webSearchOrchestrator: SearchOrchestratorAdapter | null;
   private readonly createWebFetchTools: WebFetchToolFactory | null;
   private readonly resolveWebSearchForRequest: WebSearchToolResolver | null;
+  private readonly attachmentManager: AttachmentHydratorAdapter | null;
   private readonly delay: (ms: number) => Promise<void>;
   private readonly maxSameCandidateRetries: number;
   private readonly maxToolSteps: number;
@@ -351,6 +360,7 @@ export class AiExecutionEngine {
     this.webSearchOrchestrator = deps.webSearchOrchestrator ?? null;
     this.createWebFetchTools = deps.createWebFetchTools ?? null;
     this.resolveWebSearchForRequest = deps.resolveWebSearchForRequest ?? null;
+    this.attachmentManager = deps.attachmentManager ?? null;
     this.delay = deps.delay ?? defaultDelay;
     this.maxSameCandidateRetries = deps.maxSameCandidateRetries ?? 1;
     this.maxToolSteps = deps.maxToolSteps ?? 5;
@@ -699,13 +709,23 @@ export class AiExecutionEngine {
                 emitStatus('Running web search...');
               }
 
+              const hasPerMessageAttachments = passConfig.messages.some(
+                (msg) => Array.isArray(msg.attachments) && msg.attachments.length > 0
+              );
+              const hydratedMessages = this.attachmentManager && hasPerMessageAttachments
+                ? this.attachmentManager.hydrateMessagesForProvider(
+                  passConfig.messages as Array<{ role: string; content: unknown; attachments?: unknown[] }>,
+                  { supportsNativePdf: provider.supportsNativePdf !== false }
+                )
+                : passConfig.messages;
+
               const result = await provider.streamCompletion({
                 apiKey: effectiveCredential,
                 model: passConfig.model,
                 fallbackModels: passConfig.fallbackModels,
                 promptText: effectivePromptText,
-                messages: passConfig.messages,
-                attachments: input.attachments,
+                messages: hydratedMessages,
+                attachments: this.attachmentManager && hasPerMessageAttachments ? undefined : input.attachments,
                 enableWebSearch: passConfig.enableWebSearch,
                 temperature: input.temperature,
                 maxTokens: input.maxTokens,

@@ -6,6 +6,7 @@ import type {
   LlmSettings,
   ReasoningEffort
 } from '../../types/electron-api';
+import type { StoredAttachmentMeta } from '../../shared/attachments';
 import {
   buildInitialPromptText,
   cloneAttachmentEntries,
@@ -15,14 +16,16 @@ import {
   normalizeIncomingAttachment,
   normalizeMessageContent,
   normalizeReasoningEffort,
+  parseStoredAttachmentsJson,
   setTemplateParams,
   supportsToolAttachments,
+  toOptimisticAttachmentMeta,
+  toPendingAttachmentInput,
   toRequestMessages,
   toTemplateId,
   type AttachmentEntry,
   type ChatMessage,
   type NormalizedTemplate,
-  type RequestAttachmentPart,
   type RequestMessage
 } from './workspace-utils';
 
@@ -72,6 +75,7 @@ export interface StreamCompletePayload {
   text?: string;
   conversationId?: string;
   turnIndex?: number;
+  turnAttachments?: StoredAttachmentMeta[];
 }
 
 export interface ReviewModePayload {
@@ -119,6 +123,7 @@ export interface ChatSessionState {
   detailInitialAttachmentsSeed: AttachmentEntry[] | null;
   composerText: string;
   composerDragDepth: number;
+  lastDispatchedDraft: { composerText: string; attachments: AttachmentEntry[] } | null;
 
   pendingRequestMessages: RequestMessage[];
   pendingAssistantText: string;
@@ -219,12 +224,14 @@ function buildMessagesFromInteractions(turns: InteractionRecord[]): ChatMessage[
   for (const turn of turns) {
     const timestamp = turn.created_at || turn.updated_at || new Date().toISOString();
     const userContent = String(turn.prompt_text || turn.input_text || '').trim();
-    if (userContent) {
+    const turnAttachments = parseStoredAttachmentsJson(turn.attachments_json);
+    if (userContent || turnAttachments.length > 0) {
       messages.push({
         id: `turn-${turn.id}-user`,
         role: 'user',
         content: userContent,
-        timestampIso: timestamp
+        timestampIso: timestamp,
+        ...(turnAttachments.length > 0 ? { attachments: turnAttachments } : {})
       });
     }
     const assistantContent = String(turn.response_text || '').trim();
@@ -291,75 +298,6 @@ function createSyntheticInlineTemplate(name: string, prompt: string): Normalized
 }
 
 /**
- * Resolve one attachment entry into an IPC request attachment part.
- * @param {AttachmentEntry} entry - Normalized attachment entry.
- * @param {ChatSessionApi} api - Injected IPC API.
- * @returns {Promise<RequestAttachmentPart | null>}
- */
-async function resolveAttachmentEntryToPart(
-  entry: AttachmentEntry,
-  api: ChatSessionApi
-): Promise<RequestAttachmentPart | null> {
-  const entryType: 'image' | 'pdf' = entry.type === 'pdf' ? 'pdf' : 'image';
-  const entryName = typeof entry.name === 'string' && entry.name.trim() ? entry.name.trim() : 'attachment';
-
-  if (entry.kind === 'inline') {
-    const dataUrl = typeof entry.dataUrl === 'string' ? entry.dataUrl.trim() : '';
-    if (!dataUrl.startsWith('data:')) {
-      return null;
-    }
-    if (entryType === 'image') {
-      return { type: 'image_url', image_url: { url: dataUrl } };
-    }
-    return { type: 'file', file: { filename: entryName, file_data: dataUrl } };
-  }
-
-  const targetPath = typeof entry.path === 'string' ? entry.path.trim() : '';
-  if (!targetPath) {
-    return null;
-  }
-
-  const result = await api.resolveAttachmentFile({ path: targetPath, type: entryType, name: entryName });
-  if (!result?.success) {
-    throw new Error(result?.error || `Failed to read attachment: ${entryName}`);
-  }
-  const normalizedDataUrl = typeof result?.attachment?.dataUrl === 'string'
-    ? result.attachment.dataUrl.trim()
-    : '';
-  if (!normalizedDataUrl.startsWith('data:')) {
-    throw new Error(`Attachment payload is invalid: ${entryName}`);
-  }
-  const normalizedName = typeof result?.attachment?.name === 'string' && result.attachment.name.trim()
-    ? result.attachment.name.trim()
-    : entryName;
-  const normalizedType = result?.attachment?.type === 'pdf' ? 'pdf' : 'image';
-  if (normalizedType === 'image') {
-    return { type: 'image_url', image_url: { url: normalizedDataUrl } };
-  }
-  return { type: 'file', file: { filename: normalizedName, file_data: normalizedDataUrl } };
-}
-
-/**
- * Build request attachment parts for a list of entries.
- * @param {AttachmentEntry[]} entries - Composer attachments.
- * @param {ChatSessionApi} api - Injected IPC API.
- * @returns {Promise<RequestAttachmentPart[]>}
- */
-async function buildRequestAttachmentParts(
-  entries: AttachmentEntry[],
-  api: ChatSessionApi
-): Promise<RequestAttachmentPart[]> {
-  const parts: RequestAttachmentPart[] = [];
-  for (const entry of Array.isArray(entries) ? entries : []) {
-    const part = await resolveAttachmentEntryToPart(entry, api);
-    if (part) {
-      parts.push(part);
-    }
-  }
-  return parts;
-}
-
-/**
  * Apply an incoming main or review stream update payload to session state.
  * @param {ChatSessionState} state - Current chat session state.
  * @param {StreamUpdatePayload} payload - Incoming stream update payload.
@@ -412,14 +350,18 @@ function finalizeStreamedTurn(
   const lastPendingUser = [...state.pendingRequestMessages]
     .reverse()
     .find((msg) => msg.role === 'user');
-  if (lastPendingUser && lastPendingUser.content) {
+  const finalUserAttachments = Array.isArray(payload?.turnAttachments) && payload.turnAttachments.length > 0
+    ? payload.turnAttachments
+    : (lastPendingUser?.attachments ?? []);
+  if (lastPendingUser && (lastPendingUser.content || finalUserAttachments.length > 0)) {
     const tail = nextMessages[nextMessages.length - 1];
     if (!tail || tail.role !== 'user' || tail.content !== lastPendingUser.content) {
       nextMessages.push({
         id: `msg-user-${Date.now()}-${nextMessages.length}`,
         role: 'user',
         content: lastPendingUser.content,
-        timestampIso: nowIso
+        timestampIso: nowIso,
+        ...(finalUserAttachments.length > 0 ? { attachments: finalUserAttachments } : {})
       });
     }
   }
@@ -443,6 +385,7 @@ function finalizeStreamedTurn(
     detailTurnIndex: nextTurnIndex,
     detailMessages: nextMessages,
     detailAttachments: [],
+    lastDispatchedDraft: null,
     pendingRequestMessages: [],
     pendingAssistantText: '',
     pendingStatusText: '',
@@ -476,6 +419,7 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
     detailInitialAttachmentsSeed: [],
     composerText: '',
     composerDragDepth: 0,
+    lastDispatchedDraft: null,
 
     pendingRequestMessages: [],
     pendingAssistantText: '',
@@ -691,31 +635,46 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
         return;
       }
 
-      let requestAttachments: RequestAttachmentPart[] = [];
-      try {
-        requestAttachments = await buildRequestAttachmentParts(state.detailAttachments, api);
-      } catch (error) {
-        const message = error instanceof Error ? error.message : 'Failed to prepare attachments.';
-        api.notify?.(message, 'error');
-        return;
-      }
+      const draftSnapshot = {
+        composerText: state.composerText,
+        attachments: cloneAttachmentEntries(state.detailAttachments)
+      };
+      const pendingAttachments = state.detailAttachments.map(toPendingAttachmentInput);
+      const optimisticAttachments = state.detailAttachments.map(toOptimisticAttachmentMeta);
 
       const isInitialTurn = isDeferredReviewInitial || state.isInitialActionTurnPending;
       const paramValues = tool.id ? getTemplateParams(tool.id) : {};
       let promptText = composedInput;
       let requestMessages: RequestMessage[];
+      let ipcMessages: RequestMessage[];
 
       if (isInitialTurn) {
         promptText = buildInitialPromptText(tool.prompt, paramValues, composedInput);
-        if (!normalizeMessageContent(promptText) && requestAttachments.length === 0) {
+        if (!normalizeMessageContent(promptText) && pendingAttachments.length === 0) {
           api.notify?.('Prompt is empty.', 'error');
           return;
         }
+        const userTurn: RequestMessage = {
+          role: 'user',
+          content: promptText,
+          ...(optimisticAttachments.length > 0 ? { attachments: optimisticAttachments } : {})
+        };
+        const ipcUserTurn: RequestMessage = { role: 'user', content: promptText };
         requestMessages = state.detailMessages.length > 0
-          ? [...toRequestMessages(state.detailMessages), { role: 'user', content: promptText }]
-          : [{ role: 'user', content: promptText }];
+          ? [...toRequestMessages(state.detailMessages), userTurn]
+          : [userTurn];
+        ipcMessages = state.detailMessages.length > 0
+          ? [...toRequestMessages(state.detailMessages), ipcUserTurn]
+          : [ipcUserTurn];
       } else {
-        requestMessages = [...toRequestMessages(state.detailMessages), { role: 'user', content: composedInput }];
+        const userTurn: RequestMessage = {
+          role: 'user',
+          content: composedInput,
+          ...(optimisticAttachments.length > 0 ? { attachments: optimisticAttachments } : {})
+        };
+        const ipcUserTurn: RequestMessage = { role: 'user', content: composedInput };
+        requestMessages = [...toRequestMessages(state.detailMessages), userTurn];
+        ipcMessages = [...toRequestMessages(state.detailMessages), ipcUserTurn];
       }
 
       const conversationId = state.detailConversationId || createConversationId();
@@ -725,9 +684,11 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
       set({
         detailConversationId: conversationId,
         composerText: '',
+        detailAttachments: [],
+        lastDispatchedDraft: draftSnapshot,
         detailInitialInputSeed: isInitialTurn ? composedInput : state.detailInitialInputSeed,
         detailInitialAttachmentsSeed: isInitialTurn
-          ? cloneAttachmentEntries(state.detailAttachments)
+          ? cloneAttachmentEntries(draftSnapshot.attachments)
           : state.detailInitialAttachmentsSeed,
         reviewHasStartedInitialRequest: isDeferredReviewInitial ? true : state.reviewHasStartedInitialRequest,
         reviewInitialPromptText: isDeferredReviewInitial ? promptText : state.reviewInitialPromptText,
@@ -748,12 +709,12 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
           templateId: tool.id || null,
           templateName: tool.name,
           promptText,
-          messages: requestMessages,
+          messages: ipcMessages,
           inputText: composedInput,
           model,
           conversationId,
           turnIndex: nextTurnIndex,
-          attachments: requestAttachments,
+          attachments: pendingAttachments,
           enableWebSearch: Boolean(get().chatWebSearchEnabled),
           enableWebFetch: Boolean(get().chatWebFetchEnabled),
           reasoningEffort: get().chatReasoningEffort,
@@ -763,12 +724,21 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
         });
         set({ isInitialActionTurnPending: false });
       } catch (error) {
+        const current = get();
+        const shouldRestoreDraft = !current.pendingAssistantText.trim() && current.lastDispatchedDraft !== null;
         set({
           isMainStreaming: false,
           isReviewStreaming: false,
           pendingRequestMessages: [],
           pendingAssistantText: '',
-          pendingStatusText: ''
+          pendingStatusText: '',
+          ...(shouldRestoreDraft && current.lastDispatchedDraft
+            ? {
+              composerText: current.lastDispatchedDraft.composerText,
+              detailAttachments: current.lastDispatchedDraft.attachments
+            }
+            : {}),
+          lastDispatchedDraft: null
         });
         const message = error instanceof Error ? error.message : 'Failed to send message.';
         api.notify?.(message, 'error');
@@ -809,20 +779,23 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
       const seedAttachments = Array.isArray(state.detailInitialAttachmentsSeed)
         ? state.detailInitialAttachmentsSeed
         : [];
-      let requestAttachments: RequestAttachmentPart[] = [];
-      try {
-        requestAttachments = await buildRequestAttachmentParts(seedAttachments, api);
-      } catch (error) {
-        const message = error instanceof Error ? error.message : 'Failed to prepare attachments.';
-        api.notify?.(message, 'error');
-        return;
-      }
+      const pendingAttachments = seedAttachments.map(toPendingAttachmentInput);
+      const optimisticAttachments = seedAttachments.map(toOptimisticAttachmentMeta);
 
       const paramValues = tool.id ? getTemplateParams(tool.id) : {};
       const promptText = buildInitialPromptText(tool.prompt, paramValues, state.detailInitialInputSeed);
+      const userTurn: RequestMessage = {
+        role: 'user',
+        content: promptText,
+        ...(optimisticAttachments.length > 0 ? { attachments: optimisticAttachments } : {})
+      };
+      const ipcUserTurn: RequestMessage = { role: 'user', content: promptText };
       const requestMessages: RequestMessage[] = state.detailMessages.length > 0
-        ? [...toRequestMessages(state.detailMessages), { role: 'user', content: promptText }]
-        : [{ role: 'user', content: promptText }];
+        ? [...toRequestMessages(state.detailMessages), userTurn]
+        : [userTurn];
+      const ipcMessages: RequestMessage[] = state.detailMessages.length > 0
+        ? [...toRequestMessages(state.detailMessages), ipcUserTurn]
+        : [ipcUserTurn];
       const conversationId = state.detailConversationId || createConversationId();
       const nextTurnIndex = state.detailTurnIndex > 0 ? state.detailTurnIndex + 1 : 1;
       const streamTarget: 'main' | 'review' = state.isReviewSession ? 'review' : 'main';
@@ -844,12 +817,12 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
           templateId: tool.id || null,
           templateName: tool.name,
           promptText,
-          messages: requestMessages,
+          messages: ipcMessages,
           inputText: state.detailInitialInputSeed,
           model,
           conversationId,
           turnIndex: nextTurnIndex,
-          attachments: requestAttachments,
+          attachments: pendingAttachments,
           enableWebSearch: Boolean(get().chatWebSearchEnabled),
           enableWebFetch: Boolean(get().chatWebFetchEnabled),
           reasoningEffort: get().chatReasoningEffort,
@@ -929,7 +902,8 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
       const incomingAttachments = rawAttachments
         .map(normalizeIncomingAttachment)
         .filter((item): item is NonNullable<typeof item> => item !== null);
-      const requestAttachments = await buildRequestAttachmentParts(incomingAttachments, api);
+      const pendingAttachments = incomingAttachments.map(toPendingAttachmentInput);
+      const optimisticAttachments = incomingAttachments.map(toOptimisticAttachmentMeta);
 
       const forceNewConversation = Boolean(payload.forceNewConversation);
       const reuseCurrentChat = Boolean(payload.reuseCurrentChat) && !forceNewConversation;
@@ -951,9 +925,18 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
         ? state.detailTurnIndex + 1
         : 1;
       const baseMessages = shouldReuse ? state.detailMessages : [];
+      const userTurn: RequestMessage = {
+        role: 'user',
+        content: promptText,
+        ...(optimisticAttachments.length > 0 ? { attachments: optimisticAttachments } : {})
+      };
+      const ipcUserTurn: RequestMessage = { role: 'user', content: promptText };
       const requestMessages: RequestMessage[] = baseMessages.length > 0
-        ? [...toRequestMessages(baseMessages), { role: 'user', content: promptText }]
-        : [{ role: 'user', content: promptText }];
+        ? [...toRequestMessages(baseMessages), userTurn]
+        : [userTurn];
+      const ipcMessages: RequestMessage[] = baseMessages.length > 0
+        ? [...toRequestMessages(baseMessages), ipcUserTurn]
+        : [ipcUserTurn];
       const webEnabled = Boolean(
         payload.enableWebSearch
         ?? payload.enableWebFetch
@@ -971,7 +954,8 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
           ? (state.detailTemplateName || resolvedTemplate.name || 'Action')
           : (resolvedTemplate.name || 'Action'),
         detailMessages: baseMessages,
-        detailAttachments: incomingAttachments,
+        detailAttachments: [],
+        lastDispatchedDraft: null,
         detailInitialInputSeed: shouldReuse ? state.detailInitialInputSeed : capturedText,
         detailInitialAttachmentsSeed: shouldReuse
           ? state.detailInitialAttachmentsSeed
@@ -1002,12 +986,12 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
           templateId: resolvedToolId,
           templateName: resolvedTemplate.name,
           promptText,
-          messages: requestMessages,
+          messages: ipcMessages,
           inputText: capturedText,
           model,
           conversationId,
           turnIndex: nextTurnIndex,
-          attachments: requestAttachments,
+          attachments: pendingAttachments,
           enableWebSearch: webEnabled,
           enableWebFetch: webEnabled,
           reasoningEffort: resolvedTemplate.reasoning_effort ?? null,
@@ -1136,7 +1120,8 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
           ? (state.detailTemplateName || String(payload.templateName || activeTemplate?.name || 'Action'))
           : String(payload.templateName || activeTemplate?.name || 'Action'),
         detailMessages: baseMessages,
-        detailAttachments: incomingAttachments,
+        detailAttachments: [],
+        lastDispatchedDraft: null,
         isInitialActionTurnPending: shouldReuse ? false : deferStart,
         chatWebSearchEnabled: webEnabled,
         chatWebFetchEnabled: webEnabled,
@@ -1250,12 +1235,20 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
     handleLlmError(payload?: { error?: string; message?: string }): void {
       const state = get();
       if (state.isMainStreaming || state.isReviewStreaming) {
+        const shouldRestoreDraft = !state.pendingAssistantText.trim() && state.lastDispatchedDraft !== null;
         set({
           isMainStreaming: false,
           isReviewStreaming: false,
           pendingRequestMessages: [],
           pendingAssistantText: '',
-          pendingStatusText: ''
+          pendingStatusText: '',
+          ...(shouldRestoreDraft && state.lastDispatchedDraft
+            ? {
+              composerText: state.lastDispatchedDraft.composerText,
+              detailAttachments: state.lastDispatchedDraft.attachments
+            }
+            : {}),
+          lastDispatchedDraft: null
         });
       }
       const message = payload?.error || payload?.message || 'LLM request failed.';
@@ -1273,7 +1266,8 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
           isReviewStreaming: false,
           pendingRequestMessages: [],
           pendingAssistantText: '',
-          pendingStatusText: ''
+          pendingStatusText: '',
+          lastDispatchedDraft: null
         });
       }
     },
@@ -1447,14 +1441,16 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
         const lastPendingUser = [...state.pendingRequestMessages]
           .reverse()
           .find((msg) => msg.role === 'user');
-        if (lastPendingUser && lastPendingUser.content) {
+        const pendingAttachments = lastPendingUser?.attachments ?? [];
+        if (lastPendingUser && (lastPendingUser.content || pendingAttachments.length > 0)) {
           const tail = output[output.length - 1];
           if (!tail || tail.role !== 'user' || tail.content !== lastPendingUser.content) {
             output.push({
               id: 'pending-user',
               role: 'user',
               content: lastPendingUser.content,
-              timestampIso: new Date().toISOString()
+              timestampIso: new Date().toISOString(),
+              ...(pendingAttachments.length > 0 ? { attachments: pendingAttachments } : {})
             });
           }
         }

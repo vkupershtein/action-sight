@@ -1,5 +1,6 @@
 import { Fragment, type JSX } from 'preact';
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import type { StoredAttachmentMeta } from '../../shared/attachments';
 import { renderMarkdownToSafeHtml } from '../modules/markdown.js';
 import { parseRichMarkdownSegments } from '../modules/rich-markdown';
 import { openProjectSupport } from '../modules/project-support.js';
@@ -31,6 +32,69 @@ function renderHotkeyHintParts(hotkey: string): JSX.Element[] {
     nodes.push(<kbd key={`kbd-${idx}`}>{part}</kbd>);
   });
   return nodes;
+}
+
+/**
+ * Render sent attachment chips and optional image thumbnails inside a user message bubble.
+ * @param {{ attachments?: StoredAttachmentMeta[] }} props - Sent attachments for the message.
+ * @returns {JSX.Element | null}
+ */
+function UserAttachmentChips({ attachments }: { attachments?: StoredAttachmentMeta[] }): JSX.Element | null {
+  const [previews, setPreviews] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    const list = Array.isArray(attachments) ? attachments : [];
+    const missing = list.filter(
+      (att) => att.kind === 'image' && !att.previewDataUrl && att.relativePath && !previews[att.relativePath]
+    );
+    if (missing.length === 0 || !window.electronAPI?.readAttachmentPreview) {
+      return undefined;
+    }
+
+    let cancelled = false;
+    void Promise.all(
+      missing.map(async (att) => {
+        try {
+          const res = await window.electronAPI.readAttachmentPreview({
+            relativePath: att.relativePath,
+            mimeType: att.mimeType
+          });
+          if (!cancelled && res?.success && res.dataUrl) {
+            setPreviews((prev) => ({ ...prev, [att.relativePath]: res.dataUrl as string }));
+          }
+        } catch {
+          return;
+        }
+      })
+    );
+
+    return () => {
+      cancelled = true;
+    };
+  }, [attachments, previews]);
+
+  if (!Array.isArray(attachments) || attachments.length === 0) {
+    return null;
+  }
+
+  return (
+    <div className="chat-msg-attachments">
+      {attachments.map((att, idx) => {
+        const thumbUrl = att.previewDataUrl || (att.relativePath ? previews[att.relativePath] : '');
+        const badge = att.kind === 'pdf' ? 'PDF' : 'IMG';
+        return (
+          <div key={`${att.id || att.name}-${idx}`} className="chat-msg-attachment-chip" title={att.name}>
+            {thumbUrl ? (
+              <img className="chat-msg-attachment-thumb" src={thumbUrl} alt={att.name} />
+            ) : (
+              <span className="chat-msg-attachment-badge">{badge}</span>
+            )}
+            <span className="chat-msg-attachment-name">{att.name}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 /**
@@ -181,10 +245,15 @@ export function ChatStream({ workspaceStore, chatSessionStore }: ChatStreamProps
                       })}
                     </div>
                   ) : (
-                    <div
-                      className="chat-msg-content"
-                      dangerouslySetInnerHTML={{ __html: renderMarkdownToSafeHtml(message.content) }}
-                    />
+                    <>
+                      <UserAttachmentChips attachments={message.attachments} />
+                      {message.content ? (
+                        <div
+                          className="chat-msg-content"
+                          dangerouslySetInnerHTML={{ __html: renderMarkdownToSafeHtml(message.content) }}
+                        />
+                      ) : null}
+                    </>
                   )}
                 </div>
 

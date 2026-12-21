@@ -162,6 +162,7 @@ class TemplateDatabase {
         prompt_text TEXT NOT NULL,
         input_text TEXT,
         response_text TEXT,
+        attachments_json TEXT DEFAULT NULL,
         status TEXT NOT NULL DEFAULT 'pending',
         error TEXT,
         deleted_at DATETIME DEFAULT NULL,
@@ -175,6 +176,7 @@ class TemplateDatabase {
     this.ensureInteractionConversationColumns();
     this.ensureInteractionSyncColumns();
     this.ensureInteractionTitleColumn();
+    this.ensureInteractionAttachmentsColumn();
     this.backfillLegacyInteractionConversations();
     this.backfillLegacyInteractionTitles();
     this.ensureInteractionConversationIndex();
@@ -432,6 +434,7 @@ class TemplateDatabase {
         prompt_text,
         input_text,
         response_text,
+        attachments_json,
         status,
         error,
         deleted_at,
@@ -439,7 +442,7 @@ class TemplateDatabase {
         created_at,
         updated_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     const info = stmt.run(
@@ -452,6 +455,7 @@ class TemplateDatabase {
       interaction.prompt_text,
       interaction.input_text ?? null,
       interaction.response_text ?? null,
+      interaction.attachments_json ?? null,
       interaction.status || 'pending',
       interaction.error ?? null,
       interaction.deleted_at ?? null,
@@ -493,6 +497,7 @@ class TemplateDatabase {
       prompt_text: 'prompt_text',
       input_text: 'input_text',
       response_text: 'response_text',
+      attachments_json: 'attachments_json',
       status: 'status',
       error: 'error',
       deleted_at: 'deleted_at',
@@ -1862,6 +1867,20 @@ class TemplateDatabase {
     }
   }
 
+  /**
+   * Ensure attachments_json column exists on interactions.
+   * @returns {void}
+   */
+  ensureInteractionAttachmentsColumn() {
+    const columns = this.db.prepare('PRAGMA table_info(interactions)').all();
+    const existing = new Set(columns.map((column) => column.name));
+
+    if (!existing.has('attachments_json')) {
+      this.db.exec('ALTER TABLE interactions ADD COLUMN attachments_json TEXT DEFAULT NULL');
+      console.log('[Database] Migration completed: added interactions.attachments_json');
+    }
+  }
+
   backfillLegacyInteractionTitles() {
     const templates = this.getAllTemplates();
     const chatTemplate = templates.find((t) => this.isChatTemplate(t));
@@ -2638,6 +2657,7 @@ class TemplateDatabase {
         prompt_text,
         input_text,
         response_text,
+        attachments_json,
         status,
         error,
         deleted_at,
@@ -2645,7 +2665,7 @@ class TemplateDatabase {
         created_at,
         updated_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     const info = stmt.run(
       row.conversation_id,
@@ -2657,6 +2677,7 @@ class TemplateDatabase {
       row.prompt_text,
       row.input_text,
       row.response_text,
+      row.attachments_json ?? null,
       row.status,
       row.error,
       row.deleted_at,
@@ -2677,7 +2698,7 @@ class TemplateDatabase {
     const templateId = this.resolveTemplateIdForSync(row.template_name);
     const stmt = this.db.prepare(`
       UPDATE interactions
-      SET conversation_id = ?, turn_index = ?, template_id = ?, template_name = ?, title = ?, model = ?, prompt_text = ?, input_text = ?, response_text = ?, status = ?, error = ?, deleted_at = ?, last_modified_by = ?, created_at = ?, updated_at = ?
+      SET conversation_id = ?, turn_index = ?, template_id = ?, template_name = ?, title = ?, model = ?, prompt_text = ?, input_text = ?, response_text = ?, attachments_json = ?, status = ?, error = ?, deleted_at = ?, last_modified_by = ?, created_at = ?, updated_at = ?
       WHERE id = ?
     `);
     stmt.run(
@@ -2690,6 +2711,7 @@ class TemplateDatabase {
       row.prompt_text,
       row.input_text,
       row.response_text,
+      row.attachments_json ?? null,
       row.status,
       row.error,
       row.deleted_at,

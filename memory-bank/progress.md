@@ -1,5 +1,9 @@
 # Progress: PromptCatcher
 
+## Provider-Agnostic Attachments & Multi-Turn Persistence — Phase 1 (December 22, 2026)
+
+Implemented `AttachmentManager` (`electron/attachment-manager.ts`) and `src/shared/attachments.ts`, persisting sent images, screenshots, and PDFs under `userData/attachments/<conversationId>/` with unique disambiguated filenames and lightweight `interactions.attachments_json` metadata in SQLite (`electron/database.js`). Added `ProviderAdapter.supportsNativePdf` (`electron/ai-provider-adapters.ts`) so native-PDF providers receive `file` parts while OpenAI-compatible/local endpoints receive locally extracted `unpdf` text, hydrated per-turn across follow-ups with explicit filename labels (`[Attached image: ...]`, `[Attached PDF: ...]`) and a 6-binary-attachment context cap. Fixed immediate composer chip clearing on send (with pre-output error draft restoration and clean cancel behavior) in `src/renderer/stores/chat-session-store.ts`, and rendered sent attachment chips/thumbnails on user bubbles in `ChatStream.tsx`. Verified `npm run typecheck`, `npm run build:ts`, `npm run build:renderer`, `npm run lint` (0 errors), and 253/253 automated tests.
+
 ## Richer Markdown Rendering — Ticket 04 (December 21, 2026)
 
 Implemented KaTeX math rendering, lazy-loaded Mermaid diagrams (with Source/Diagram toggle, Copy, and Download SVG), and strictly sandboxed `sandbox=""` HTML/SVG iframe previews in `ChatStream.tsx`, `src/renderer/modules/markdown.js`, `src/renderer/modules/rich-markdown.ts`, `src/renderer/components/RichMarkdownBlocks.tsx`, and `src/renderer/styles.css`. KaTeX CSS/fonts and Mermaid chunks bundle locally into `dist/renderer/assets/` with zero external network requests, and streaming/invalid math or Mermaid blocks fall back gracefully to raw code. Also added `.artifacts/11-tool-driven-rich-ui-and-media.md` for future tool-driven rich UI and inline web media.

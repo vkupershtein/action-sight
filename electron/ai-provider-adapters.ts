@@ -12,6 +12,7 @@ export type ProviderId = 'openrouter' | 'chatgpt' | 'openai-compatible' | Direct
 export interface ProviderMessage {
   role: string;
   content: unknown;
+  attachments?: unknown[];
 }
 
 export interface ProviderStreamEvent {
@@ -80,6 +81,7 @@ export interface ProviderAdapter {
   readonly usesSearchPlanningPass: boolean;
   readonly fallbackTitleToPromptOnError: boolean;
   readonly supportsToolFallbackWithoutTools?: boolean;
+  readonly supportsNativePdf?: boolean;
   hasNativeWebSearch?: (modelId: string) => boolean;
   matchesModel(modelId: string): boolean;
   resolveCredential(modelId?: string): Promise<string | null>;
@@ -127,6 +129,7 @@ export function createOpenRouterProviderAdapter(deps: OpenRouterAdapterDeps): Pr
     supportsFallbackCandidates: true,
     usesSearchPlanningPass: true,
     fallbackTitleToPromptOnError: false,
+    supportsNativePdf: true,
     hasNativeWebSearch: () => true,
 
     matchesModel(modelId: string): boolean {
@@ -177,6 +180,7 @@ export function createChatGptProviderAdapter(deps: ChatGptAdapterDeps): Provider
     supportsFallbackCandidates: false,
     usesSearchPlanningPass: false,
     fallbackTitleToPromptOnError: true,
+    supportsNativePdf: true,
     hasNativeWebSearch: () => true,
 
     matchesModel(modelId: string): boolean {
@@ -216,6 +220,7 @@ export function createOpenAiCompatibleProviderAdapter(deps: OpenAiCompatibleAdap
     usesSearchPlanningPass: false,
     fallbackTitleToPromptOnError: true,
     supportsToolFallbackWithoutTools: true,
+    supportsNativePdf: false,
     hasNativeWebSearch: (modelId: string) => Boolean(deps.hasNativeWebSearchForModel?.(modelId)),
 
     matchesModel(modelId: string): boolean {
@@ -270,6 +275,7 @@ export function createDirectByokProviderAdapter(deps: DirectByokAdapterDeps): Pr
     usesSearchPlanningPass: false,
     fallbackTitleToPromptOnError: true,
     supportsToolFallbackWithoutTools: true,
+    supportsNativePdf: true,
     hasNativeWebSearch: () => true,
 
     matchesModel(modelId: string): boolean {

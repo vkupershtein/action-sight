@@ -115,6 +115,7 @@ CREATE TABLE interactions (
   prompt_text TEXT NOT NULL,
   input_text TEXT,
   response_text TEXT,
+  attachments_json TEXT DEFAULT NULL,
   status TEXT NOT NULL DEFAULT 'pending',
   error TEXT,
   deleted_at DATETIME DEFAULT NULL,     -- Soft delete tombstone

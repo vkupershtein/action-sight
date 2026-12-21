@@ -8,14 +8,23 @@
  * 4. User chooses action → replace text OR continue in expanded main layout
  */
 const { randomUUID } = require('crypto');
+const { serializeStoredAttachments } = require('../dist/electron/src/shared/attachments');
 
 class WorkflowManager {
-  constructor(mainWindow, db, clipboardManager, screenshotCaptureService = null, aiExecutionEngine = null) {
+  constructor(
+    mainWindow,
+    db,
+    clipboardManager,
+    screenshotCaptureService = null,
+    aiExecutionEngine = null,
+    attachmentManager = null
+  ) {
     this.mainWindow = mainWindow;
     this.db = db;
     this.clipboardManager = clipboardManager;
     this.screenshotCaptureService = screenshotCaptureService;
     this.aiExecutionEngine = aiExecutionEngine;
+    this.attachmentManager = attachmentManager;
     this.currentSourceHwnd = null;
 
     this.templateSelectorWindow = null;
@@ -42,6 +51,7 @@ class WorkflowManager {
     this.keepMainWindowVisibleOnClose = false;
     this.currentInitialSelectedAttachments = [];
     this.currentInitialAttachmentParts = [];
+    this.currentTurnAttachments = [];
     this.responseReviewBootstrap = {};
     this.currentStreamTarget = 'review';
     this.pendingHotkeyInvocationOptions = this.buildInvocationOptions();
@@ -845,6 +855,7 @@ class WorkflowManager {
     this.currentSourceHwnd = null;
     this.currentInitialSelectedAttachments = [];
     this.currentInitialAttachmentParts = [];
+    this.currentTurnAttachments = [];
     this.responseReviewBootstrap = {};
     this.currentStreamTarget = 'review';
     this.pendingHotkeyInvocationOptions = this.buildInvocationOptions();
@@ -888,16 +899,41 @@ class WorkflowManager {
     };
   }
 
+  /**
+   * Normalize message list from renderer/workflow while preserving per-message attachments.
+   * @param {Array<object>} messages
+   * @returns {Array<{role: string, content: string|Array<object>, attachments?: Array<object>}>}
+   */
   normalizeMessages(messages) {
     if (!Array.isArray(messages)) return [];
 
     return messages
       .filter((message) => message && typeof message === 'object')
-      .map((message) => ({
-        role: typeof message.role === 'string' ? message.role : '',
-        content: typeof message.content === 'string' ? message.content.trim() : ''
-      }))
-      .filter((message) => ['system', 'user', 'assistant'].includes(message.role) && message.content.length > 0);
+      .map((message) => {
+        const role = typeof message.role === 'string' ? message.role : '';
+        const content = typeof message.content === 'string'
+          ? message.content.trim()
+          : (Array.isArray(message.content) ? message.content : '');
+        const persistedAttachments = Array.isArray(message.attachments)
+          ? message.attachments.filter((att) => att && typeof att.relativePath === 'string' && att.relativePath.trim().length > 0)
+          : [];
+        const attachments = persistedAttachments.length > 0 ? persistedAttachments : undefined;
+        return {
+          role,
+          content,
+          ...(attachments ? { attachments } : {})
+        };
+      })
+      .filter((message) => {
+        if (!['system', 'user', 'assistant'].includes(message.role)) {
+          return false;
+        }
+        const hasText = typeof message.content === 'string'
+          ? message.content.length > 0
+          : (Array.isArray(message.content) && message.content.length > 0);
+        const hasAttachments = Array.isArray(message.attachments) && message.attachments.length > 0;
+        return hasText || (message.role === 'user' && hasAttachments);
+      });
   }
 
   /**
@@ -984,6 +1020,43 @@ class WorkflowManager {
       turnIndex
     });
 
+    const existingConversationAttachments = executionMessages
+      .filter((msg) => msg?.role === 'user' && Array.isArray(msg.attachments))
+      .flatMap((msg) => msg.attachments);
+
+    let persistedTurnAttachments = [];
+    if (this.attachmentManager && Array.isArray(attachments) && attachments.length > 0) {
+      persistedTurnAttachments = await this.attachmentManager.persistTurnAttachments(
+        effectiveConversationId,
+        attachments,
+        existingConversationAttachments
+      );
+    }
+
+    if (persistedTurnAttachments.length > 0) {
+      let attached = false;
+      for (let i = executionMessages.length - 1; i >= 0; i -= 1) {
+        if (executionMessages[i]?.role === 'user') {
+          const existing = Array.isArray(executionMessages[i].attachments)
+            ? executionMessages[i].attachments
+            : [];
+          executionMessages[i] = {
+            ...executionMessages[i],
+            attachments: [...existing, ...persistedTurnAttachments]
+          };
+          attached = true;
+          break;
+        }
+      }
+      if (!attached) {
+        executionMessages.push({
+          role: 'user',
+          content: effectivePromptText,
+          attachments: persistedTurnAttachments
+        });
+      }
+    }
+
     this.currentResponse = '';
     this.currentStatusText = '';
     this.currentResponseCompleted = false;
@@ -992,12 +1065,13 @@ class WorkflowManager {
     this.lastInteractionLength = 0;
     this.currentConversationId = effectiveConversationId;
     this.currentTurnIndex = effectiveTurnIndex;
+    this.currentTurnAttachments = persistedTurnAttachments;
 
     await this.aiExecutionEngine.execute(
       {
         promptText: effectivePromptText,
         messages: executionMessages,
-        attachments,
+        attachments: this.attachmentManager ? undefined : attachments,
         enableWebSearch,
         enableWebFetch,
         model,
@@ -1022,6 +1096,7 @@ class WorkflowManager {
             prompt_text: effectivePromptText,
             input_text: inputText ?? null,
             response_text: '',
+            attachments_json: serializeStoredAttachments(persistedTurnAttachments),
             status: 'streaming'
           });
 
@@ -1294,7 +1369,8 @@ class WorkflowManager {
       statusText: '',
       conversationId: this.currentConversationId || '',
       turnIndex: Number.isInteger(this.currentTurnIndex) ? this.currentTurnIndex : 0,
-      templateId: this.currentTemplate?.id ?? null
+      templateId: this.currentTemplate?.id ?? null,
+      turnAttachments: Array.isArray(this.currentTurnAttachments) ? this.currentTurnAttachments : []
     });
   }
 
@@ -1330,7 +1406,8 @@ class WorkflowManager {
       statusText: '',
       conversationId: this.currentConversationId || '',
       turnIndex: Number.isInteger(this.currentTurnIndex) ? this.currentTurnIndex : 0,
-      templateId: this.currentTemplate?.id ?? null
+      templateId: this.currentTemplate?.id ?? null,
+      turnAttachments: Array.isArray(this.currentTurnAttachments) ? this.currentTurnAttachments : []
     });
   }
 

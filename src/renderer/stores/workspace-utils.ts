@@ -4,6 +4,11 @@ import type {
   InteractionRecord,
   ReasoningEffort
 } from '../../types/electron-api';
+import {
+  parseStoredAttachmentsJson,
+  type PendingAttachmentInput,
+  type StoredAttachmentMeta
+} from '../../shared/attachments';
 
 export type UiMode = 'main' | 'review-compact' | 'review-expanded';
 export type SidebarTab = 'tools' | 'history';
@@ -44,11 +49,13 @@ export interface ChatMessage {
   role: 'user' | 'assistant' | 'status';
   content: string;
   timestampIso: string;
+  attachments?: StoredAttachmentMeta[];
 }
 
 export interface RequestMessage {
   role: 'user' | 'assistant';
   content: string;
+  attachments?: StoredAttachmentMeta[];
 }
 
 export interface TemplateParameterDef {
@@ -366,7 +373,7 @@ export function normalizeMessageContent(value: unknown): string {
 }
 
 /**
- * Convert chat message records into LLM request message objects.
+ * Convert chat message records into LLM request message objects while preserving per-turn attachments.
  * @param {ChatMessage[]} messages - Stored chat messages.
  * @returns {RequestMessage[]}
  */
@@ -375,9 +382,60 @@ export function toRequestMessages(messages: ChatMessage[]): RequestMessage[] {
     .filter((item) => item?.role === 'user' || item?.role === 'assistant')
     .map((item) => ({
       role: item.role === 'assistant' ? 'assistant' : 'user',
-      content: String(item.content || '')
+      content: String(item.content || ''),
+      ...(Array.isArray(item.attachments) && item.attachments.length > 0
+        ? { attachments: item.attachments }
+        : {})
     }));
 }
+
+/**
+ * Convert a composer AttachmentEntry into a canonical PendingAttachmentInput for main-process persistence.
+ * @param {AttachmentEntry} entry - Composer attachment entry.
+ * @returns {PendingAttachmentInput}
+ */
+export function toPendingAttachmentInput(entry: AttachmentEntry): PendingAttachmentInput {
+  const kind = entry.type === 'pdf' ? 'pdf' : 'image';
+  if (entry.kind === 'inline') {
+    return {
+      kind,
+      type: kind,
+      name: entry.name,
+      dataUrl: entry.dataUrl,
+      source: 'screenshot'
+    };
+  }
+  return {
+    kind,
+    type: kind,
+    name: entry.name,
+    path: entry.path,
+    source: 'file'
+  };
+}
+
+/**
+ * Build an optimistic StoredAttachmentMeta entry for immediate UI display while a turn streams.
+ * @param {AttachmentEntry} entry - Composer attachment entry.
+ * @param {number} index - Attachment index in the turn.
+ * @returns {StoredAttachmentMeta}
+ */
+export function toOptimisticAttachmentMeta(entry: AttachmentEntry, index: number): StoredAttachmentMeta {
+  const kind = entry.type === 'pdf' ? 'pdf' : 'image';
+  const mimeType = kind === 'pdf' ? 'application/pdf' : 'image/png';
+  return {
+    id: `pending-${Date.now()}-${index}`,
+    kind,
+    name: entry.name,
+    mimeType,
+    sizeBytes: 0,
+    relativePath: '',
+    source: entry.kind === 'inline' ? 'screenshot' : 'file',
+    ...(entry.kind === 'inline' && entry.dataUrl ? { previewDataUrl: entry.dataUrl } : {})
+  };
+}
+
+export { parseStoredAttachmentsJson };
 
 /**
  * Generate a unique conversation identifier.

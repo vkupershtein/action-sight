@@ -46,9 +46,10 @@ ActionSight uses a standard Electron separation between main (Node.js/native) an
 - Operates FTS5 virtual indexing on key columns (`prompt_text`, `response_text`, `template_name`, `model`) via `BEFORE/AFTER UPDATE` split triggers to prevent recursive database corruption.
 - Emits database mutation hooks to drive the background sync engine.
 
-### 5. Clipboard & Screenshots
+### 5. Clipboard, Screenshots & Attachments (`electron/clipboard.js`, `electron/screenshot-capture.js`, `electron/attachment-manager.ts`)
 - **Clipboard Manager (`electron/clipboard.js`)**: Captures selected text via native C++ (`win-automation`) on Windows or AppleScript on macOS, restores clipboard, and pastes results back.
 - **Screenshot Service (`electron/screenshot-capture.js`)**: Triggers snipping overlay via `desktopCapturer` and returns normalized image payloads to the renderer.
+- **Attachment Manager (`electron/attachment-manager.ts`, `src/shared/attachments.ts`)**: Persists sent images, screenshots, and PDFs under `userData/attachments/<conversationId>/` with disambiguated filenames and lightweight `interactions.attachments_json` metadata in SQLite (no binary/base64 blobs in DB or Google Drive sync). Hydrates per-turn attachments across multi-turn conversations with explicit filename labels (`[Attached image: ...]`, `[Attached PDF: ...]`), routes PDFs via `ProviderAdapter.supportsNativePdf` (native `file` parts vs. `unpdf` local text extraction fallback for OpenAI-compatible/local endpoints), enforces an inline binary cap (6), and deletes attachment directories when conversations are deleted.
 
 ### 6. AI Provider Client & ChatGPT Provider (`electron/ai-provider-client.js`, `electron/chatgpt-ai-provider.js`, `electron/chatgpt-account-manager.ts`)
 - **ChatGPT Account Manager** (`electron/chatgpt-account-manager.ts`) consolidates host identity, atomic encrypted multi-account storage, OIDC/PKCE loopback sign-in, RS256 ID-token verification, serialized token rotation, revocation, and per-account model discovery behind injected storage, `safeStorage`, HTTP, and browser adapters. Reconnect uses the callback-issued client ID; inference requires verified identity and granted plan permission. Browser success follows validation/storage, and transient failures preserve renewable credentials. See [chatgptAuthentication.md](chatgptAuthentication.md).

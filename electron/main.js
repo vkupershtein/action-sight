@@ -44,6 +44,7 @@ const {
   normalizeProviderError
 } = require('./ai-provider-client');
 const { createAiExecutionEngine } = require('../dist/electron/electron/ai-execution');
+const { AttachmentManager } = require('../dist/electron/electron/attachment-manager');
 const {
   createOpenRouterProviderAdapter,
   createChatGptProviderAdapter,
@@ -75,6 +76,7 @@ let mainWindow;
 let supportConfig;
 let db;
 let aiExecutionEngine;
+let attachmentManager;
 let appDataTransfer;
 let historySearch;
 let clipboardManager;
@@ -264,17 +266,6 @@ function ensurePdfFilename(filename) {
 }
 
 /**
- * Validate one data URL string.
- * @param {unknown} value - Raw data URL value.
- * @returns {string}
- */
-function normalizeDataUrl(value) {
-  if (typeof value !== 'string') return '';
-  const trimmed = value.trim();
-  return trimmed.startsWith('data:') ? trimmed : '';
-}
-
-/**
  * Normalize one local attachment path string.
  * @param {unknown} value
  * @returns {string}
@@ -426,70 +417,6 @@ async function captureScreenshotAttachmentPayload() {
       mainWindow.focus();
     }
   }
-}
-
-/**
- * Normalize one renderer attachment entry into OpenRouter content-part format.
- * @param {unknown} attachment - Raw attachment item from renderer/workflow.
- * @returns {{type: 'image_url', image_url: {url: string}}|{type: 'file', file: {file_data: string, filename?: string}}|null}
- */
-function normalizeRendererAttachmentPart(attachment) {
-  if (!attachment || typeof attachment !== 'object') return null;
-
-  const partType = String(attachment?.type || '').trim().toLowerCase();
-  const fallbackName = normalizeAttachmentFilename(attachment?.name, 'attachment');
-
-  if (partType === 'image_url') {
-    const url = normalizeDataUrl(attachment?.image_url?.url);
-    if (!url) return null;
-    return { type: 'image_url', image_url: { url } };
-  }
-
-  if (partType === 'file') {
-    const fileData = normalizeDataUrl(attachment?.file?.file_data);
-    if (!fileData) return null;
-    const rawFilename = normalizeAttachmentFilename(attachment?.file?.filename, '');
-    const filename = rawFilename || undefined;
-    return {
-      type: 'file',
-      file: {
-        file_data: fileData,
-        ...(filename ? { filename } : {})
-      }
-    };
-  }
-
-  const dataUrl = normalizeDataUrl(attachment?.dataUrl);
-  if (!dataUrl) return null;
-
-  if (partType === 'image' || dataUrl.startsWith('data:image/')) {
-    return { type: 'image_url', image_url: { url: dataUrl } };
-  }
-
-  if (partType === 'pdf' || dataUrl.startsWith('data:application/pdf')) {
-    const pdfFilename = ensurePdfFilename(normalizeAttachmentFilename(fallbackName, 'document.pdf'));
-    return {
-      type: 'file',
-      file: {
-        file_data: dataUrl,
-        filename: pdfFilename
-      }
-    };
-  }
-
-  return null;
-}
-
-/**
- * Normalize renderer attachment payload into OpenRouter-compatible content parts.
- * @param {unknown} attachments - Raw renderer attachment payload.
- * @returns {Array<object>}
- */
-function normalizeRendererAttachmentParts(attachments) {
-  if (!Array.isArray(attachments)) return [];
-  return attachments
-    .map((attachment) => normalizeRendererAttachmentPart(attachment))
-    .filter((attachment) => !!attachment);
 }
 
 /**
@@ -1196,6 +1123,11 @@ app.whenReady().then(() => {
     logger: log,
     debugLogDir: IS_DEBUG_LOG ? path.dirname(log.transports.file.getFile().path) : null
   });
+  attachmentManager = new AttachmentManager({
+    baseDir: path.join(app.getPath('userData'), 'attachments'),
+    logger: log
+  });
+
   aiExecutionEngine = createAiExecutionEngine({
     providers: [
       createOpenRouterProviderAdapter({
@@ -1248,7 +1180,8 @@ app.whenReady().then(() => {
     routing: openRouterManager.getRoutingDeps(),
     webSearchOrchestrator: webAccessManager.getSearchOrchestrator(),
     createWebFetchTools: (context) => webAccessManager.createToolsForRequest(context),
-    resolveWebSearchForRequest: (context) => (webSearchManager ? webSearchManager.resolveToolsForRequest(context) : null)
+    resolveWebSearchForRequest: (context) => (webSearchManager ? webSearchManager.resolveToolsForRequest(context) : null),
+    attachmentManager
   });
 
   workflowManager = new WorkflowManager(
@@ -1256,7 +1189,8 @@ app.whenReady().then(() => {
     db,
     clipboardManager,
     screenshotCaptureService,
-    aiExecutionEngine
+    aiExecutionEngine,
+    attachmentManager
   );
   hotkeyManager = new HotkeyManager({
     db,
@@ -2299,11 +2233,20 @@ ipcMain.handle('copy-text-to-clipboard', async (_event, rawText) => {
 });
 
 ipcMain.handle('resolve-attachment-file', async (_event, payload) => {
-  return resolveAttachmentFilePayload(payload);
+  return attachmentManager
+    ? attachmentManager.resolveAttachmentFile(payload)
+    : resolveAttachmentFilePayload(payload);
 });
 
 ipcMain.handle('capture-screenshot-attachment', async () => {
   return captureScreenshotAttachmentPayload();
+});
+
+ipcMain.handle('read-attachment-preview', async (_event, payload) => {
+  if (!attachmentManager) {
+    return { success: false, error: 'Attachment manager is unavailable.' };
+  }
+  return attachmentManager.readAttachmentPreview(payload?.relativePath, payload?.mimeType);
 });
 
 /**
@@ -2339,10 +2282,10 @@ ipcMain.handle('transcribe-audio', async (_event, arrayBuffer) => {
 
 ipcMain.handle('llm-request', async (_event, payload) => {
   const correlationId = createCorrelationId();
-  const normalizedAttachments = normalizeRendererAttachmentParts(payload?.attachments);
+  const rawAttachments = Array.isArray(payload?.attachments) ? payload.attachments : [];
   const normalizedPayload = {
     ...(payload && typeof payload === 'object' ? payload : {}),
-    attachments: normalizedAttachments
+    attachments: rawAttachments
   };
   const routing = aiExecutionEngine.resolveRoute(normalizedPayload?.model, {
     correlationId,
@@ -2432,6 +2375,9 @@ ipcMain.handle('delete-interaction-conversation', async (_event, conversationId)
   }
 
   const ok = db.deleteInteractionsByConversationId(conversationId);
+  if (ok) {
+    attachmentManager?.deleteConversationAttachments(conversationId);
+  }
   return ok ? { success: true } : { success: false, error: 'Conversation not found' };
 });
 
@@ -2469,6 +2415,7 @@ ipcMain.handle('delete-interactions-by-period', async (_event, payload) => {
   }
 
   const result = db.executeConversationBulkDelete(conversationIds);
+  attachmentManager?.deleteConversationsAttachments(conversationIds);
   return {
     success: true,
     deletedConversationCount: Number(result?.deletedConversationCount || 0),

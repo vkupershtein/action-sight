@@ -579,3 +579,67 @@ test('AiExecutionEngine routes pluggable web_search tool, overrides native searc
   assert.equal(seenCalls[3].enableWebSearch, false);
   assert.deepEqual(seenCalls[3].toolNames.sort(), ['fetch_web_page', 'fetch_youtube_transcript']);
 });
+
+test('AiExecutionEngine hydrates per-message attachments using provider supportsNativePdf capability', async () => {
+  const seenHydrations: Array<{ model: string; supportsNativePdf: boolean; attachments: unknown; content: unknown }> = [];
+
+  const engine = createAiExecutionEngine({
+    providers: [
+      createOpenRouterProviderAdapter({
+        getApiKey: () => 'or-test-key',
+        getTitleModel: () => null,
+        streamChatCompletion: async (params) => {
+          seenHydrations.push({
+            model: params.model,
+            supportsNativePdf: true,
+            attachments: params.attachments,
+            content: params.messages[0]?.content
+          });
+          return { text: 'Native PDF response', model: params.model };
+        },
+        generateChatCompletion: async () => ({ text: 'Title' })
+      }),
+      createOpenAiCompatibleProviderAdapter({
+        resolveCredentialForModel: async () => ({ credential: null, requiresCredential: false }),
+        streamChatCompletion: async (params) => {
+          seenHydrations.push({
+            model: params.model,
+            supportsNativePdf: false,
+            attachments: params.attachments,
+            content: params.messages[0]?.content
+          });
+          return { text: 'Extracted text response', model: params.model };
+        },
+        generateChatCompletion: async () => ({ text: 'Title' })
+      })
+    ],
+    routing: {
+      normalizeLegacyModelId: (modelId) => modelId,
+      normalizeProvider: (raw) => (raw ? raw.trim().toLowerCase() : null),
+      getProviderOverrides: () => ({}),
+      getGlobalDefaultModel: () => null
+    },
+    attachmentManager: {
+      hydrateMessagesForProvider: (messages, options) =>
+        messages.map((msg) => ({
+          role: msg.role,
+          content: options.supportsNativePdf ? 'native-hydrated' : 'text-hydrated'
+        }))
+    }
+  });
+
+  await engine.execute({
+    model: 'openai/gpt-5',
+    messages: [{ role: 'user', content: 'Hi', attachments: [{ id: 'a1', kind: 'pdf', name: 'doc.pdf' }] }]
+  });
+  await engine.execute({
+    model: 'openai-compat:ollama:llama3.2',
+    messages: [{ role: 'user', content: 'Hi', attachments: [{ id: 'a1', kind: 'pdf', name: 'doc.pdf' }] }]
+  });
+
+  assert.equal(seenHydrations.length, 2);
+  assert.equal(seenHydrations[0].attachments, undefined);
+  assert.equal(seenHydrations[0].content, 'native-hydrated');
+  assert.equal(seenHydrations[1].attachments, undefined);
+  assert.equal(seenHydrations[1].content, 'text-hydrated');
+});

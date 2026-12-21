@@ -1633,6 +1633,53 @@ body:not(.platform-win32) .custom-titlebar {
   color: var(--msg-user-text);
 }
 
+.chat-msg-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.chat-msg-attachments:last-child {
+  margin-bottom: 0;
+}
+
+.chat-msg-attachment-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-surface);
+  color: var(--text-subtle);
+  font-size: 11px;
+  line-height: 1.2;
+  padding: 4px 8px;
+}
+
+.chat-msg-attachment-thumb {
+  width: 22px;
+  height: 22px;
+  object-fit: cover;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.chat-msg-attachment-badge {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.chat-msg-attachment-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .chat-msg.status .chat-msg-body {
   width: 100%;
   color: var(--text-subtle);

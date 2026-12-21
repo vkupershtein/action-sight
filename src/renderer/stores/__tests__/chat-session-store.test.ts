@@ -529,4 +529,125 @@ describe('ChatSessionStore', () => {
       }
     }
   });
+
+  it('clears composer chips immediately on send, preserves per-turn attachments across Turn 2+, and handles cancel/error recovery', async () => {
+    const fake = createFakeChatApi();
+    const store = createChatSessionStore(fake.api);
+    const chatTool = normalizeTemplate({
+      id: 2,
+      name: 'Chat',
+      sync_id: 'chat-basic',
+      prompt: '{{input}}'
+    });
+
+    store.getState().openToolAsNewChat(chatTool);
+    store.getState().setComposerText('Analyze this image');
+    store.getState().addAttachment({
+      kind: 'fileRef',
+      type: 'image',
+      name: 'diagram.png',
+      path: 'C:/tmp/diagram.png'
+    });
+
+    const sendPromise = store.getState().sendMessage(chatTool, 'openrouter/free');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    assert.equal(store.getState().composerText, '');
+    assert.equal(store.getState().detailAttachments.length, 0);
+    await sendPromise;
+
+    const persistedTurn1Meta = [{
+      id: 'att-1',
+      kind: 'image' as const,
+      name: 'diagram.png',
+      mimeType: 'image/png',
+      sizeBytes: 123,
+      relativePath: 'conv-1/att-1.png',
+      source: 'file' as const
+    }];
+    store.getState().handleMainStreamComplete({
+      responseText: 'First reply',
+      conversationId: 'conv-1',
+      turnIndex: 1,
+      turnAttachments: persistedTurn1Meta
+    });
+
+    assert.equal(store.getState().detailMessages[0]?.attachments?.length, 1);
+    assert.equal(store.getState().detailMessages[0]?.attachments?.[0]?.relativePath, 'conv-1/att-1.png');
+
+    store.getState().setComposerText('What is in diagram.png?');
+    await store.getState().sendMessage(chatTool, 'openrouter/free');
+    const turn2Messages = fake.requests[1].messages as Array<{ role: string; attachments?: unknown[] }>;
+    assert.equal(turn2Messages[0].attachments?.length, 1);
+    store.getState().handleMainStreamComplete({ responseText: 'Second reply', turnIndex: 2 });
+
+    store.getState().setComposerText('Will cancel');
+    store.getState().addAttachment({
+      kind: 'inline',
+      type: 'image',
+      name: 'screenshot.png',
+      dataUrl: 'data:image/png;base64,AA=='
+    });
+    await store.getState().sendMessage(chatTool, 'openrouter/free');
+    assert.equal(store.getState().detailAttachments.length, 0);
+    await store.getState().cancelStreaming();
+    assert.equal(store.getState().detailAttachments.length, 0);
+
+    store.getState().setComposerText('Retryable prompt');
+    store.getState().addAttachment({
+      kind: 'inline',
+      type: 'image',
+      name: 'retry.png',
+      dataUrl: 'data:image/png;base64,AA=='
+    });
+    await store.getState().sendMessage(chatTool, 'openrouter/free');
+    assert.equal(store.getState().detailAttachments.length, 0);
+    store.getState().handleLlmError({ message: 'Network failed before output' });
+    assert.equal(store.getState().composerText, 'Retryable prompt');
+    assert.equal(store.getState().detailAttachments.length, 1);
+    assert.equal(store.getState().detailAttachments[0].name, 'retry.png');
+  });
+
+  it('hydrates attachments_json onto user messages when opening history', async () => {
+    const fake = createFakeChatApi();
+    fake.api.getInteractionConversation = async () => ({
+      success: true,
+      interactions: [
+        {
+          id: 55,
+          conversation_id: 'hist-att',
+          turn_index: 1,
+          template_id: 2,
+          template_name: 'Chat',
+          title: 'Attachment History',
+          model: 'openrouter/free',
+          prompt_text: '',
+          response_text: 'Saw your PDF',
+          attachments_json: JSON.stringify([{
+            id: 'att-pdf',
+            kind: 'pdf',
+            name: 'contract.pdf',
+            mimeType: 'application/pdf',
+            sizeBytes: 4096,
+            relativePath: 'hist-att/att-pdf.pdf'
+          }]),
+          status: 'completed'
+        }
+      ]
+    });
+
+    const store = createChatSessionStore(fake.api);
+    const chatTool = normalizeTemplate({
+      id: 2,
+      name: 'Chat',
+      sync_id: 'chat-basic',
+      prompt: '{{input}}'
+    });
+
+    const opened = await store.getState().openHistoryConversation('hist-att', [chatTool]);
+    assert.equal(opened.success, true);
+    assert.equal(store.getState().detailMessages.length, 2);
+    assert.equal(store.getState().detailMessages[0].role, 'user');
+    assert.equal(store.getState().detailMessages[0].attachments?.[0]?.name, 'contract.pdf');
+  });
 });

@@ -149,6 +149,7 @@ export interface InteractionRecord {
   prompt_text: string;
   input_text?: string | null;
   response_text?: string | null;
+  attachments_json?: string | null;
   status: string;
   error?: string | null;
   deleted_at?: string | null;
@@ -377,6 +378,7 @@ export interface ElectronAPI {
   copyTextToClipboard(text: string): Promise<Record<string, unknown>>;
   resolveAttachmentFile(payload: Record<string, unknown>): Promise<Record<string, unknown>>;
   captureScreenshotAttachment(): Promise<Record<string, unknown>>;
+  readAttachmentPreview(payload: { relativePath: string; mimeType?: string }): Promise<{ success: boolean; dataUrl?: string; error?: string }>;
   transcribeAudio(arrayBuffer: ArrayBuffer): Promise<Record<string, unknown>>;
 
   requestLlmResponse(payload: Record<string, unknown>): Promise<Record<string, unknown>>;
