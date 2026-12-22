@@ -2,7 +2,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const http = require('http');
 const path = require('path');
-const { safeStorage, shell } = require('electron');
+const { app, safeStorage, shell } = require('electron');
 
 const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
@@ -107,89 +107,126 @@ function parseDotEnv(content) {
 }
 
 /**
- * Return the configured Google OAuth client id from env or optional config file.
- * @returns {string}
+ * Return candidate file paths for the embedded Google Drive OAuth config.
+ * @param {object} [options]
+ * @param {boolean} [options.isPackaged]
+ * @param {string} [options.resourcesPath]
+ * @param {string} [options.devConfigPath]
+ * @returns {string[]}
  */
-function resolveGoogleClientId() {
-  const envValue = typeof process.env.PROMPTCATCHER_GOOGLE_CLIENT_ID === 'string'
-    ? process.env.PROMPTCATCHER_GOOGLE_CLIENT_ID.trim()
-    : '';
-  if (envValue) {
-    return envValue;
+function getGoogleDriveConfigPaths(options = {}) {
+  const packaged = typeof options.isPackaged === 'boolean'
+    ? options.isPackaged
+    : Boolean(app?.isPackaged);
+  const resPath = typeof options.resourcesPath === 'string'
+    ? options.resourcesPath
+    : (process.resourcesPath || '');
+  const devPath = options.devConfigPath || DRIVE_CONFIG_PATH;
+  if (packaged && resPath) {
+    return [path.join(resPath, 'google-drive-oauth-config.json'), devPath];
   }
-
-  try {
-    if (fs.existsSync(ENV_FILE_PATH)) {
-      const parsedEnv = parseDotEnv(fs.readFileSync(ENV_FILE_PATH, 'utf-8'));
-      const envFileValue = typeof parsedEnv.PROMPTCATCHER_GOOGLE_CLIENT_ID === 'string'
-        ? parsedEnv.PROMPTCATCHER_GOOGLE_CLIENT_ID.trim()
-        : '';
-      if (envFileValue) {
-        return envFileValue;
-      }
-    }
-
-    if (!fs.existsSync(DRIVE_CONFIG_PATH)) {
-      return '';
-    }
-    const raw = fs.readFileSync(DRIVE_CONFIG_PATH, 'utf-8');
-    const parsed = JSON.parse(raw);
-    const clientId = typeof parsed?.clientId === 'string' && parsed.clientId.trim()
-      ? parsed.clientId.trim()
-      : (typeof parsed?.googleClientId === 'string' && parsed.googleClientId.trim()
-        ? parsed.googleClientId.trim()
-        : '');
-    if (clientId) {
-      return clientId;
-    }
-  } catch (error) {
-    console.warn('[SyncProvider] Failed to read Google Drive OAuth config:', error?.message || error);
-  }
-
-  return '';
+  return [devPath];
 }
 
 /**
- * Return the configured Google OAuth client secret from env or optional config file.
+ * Read the embedded Google Drive OAuth config from packaged or local build resources.
+ * @param {object} [options]
+ * @returns {{clientId: string, clientSecret: string}}
+ */
+function readEmbeddedGoogleDriveOAuthConfig(options = {}) {
+  const candidatePaths = getGoogleDriveConfigPaths(options);
+  for (const configPath of candidatePaths) {
+    if (!configPath || !fs.existsSync(configPath)) {
+      continue;
+    }
+    try {
+      const raw = fs.readFileSync(configPath, 'utf-8');
+      const parsed = JSON.parse(raw);
+      const clientId = typeof parsed?.clientId === 'string' && parsed.clientId.trim()
+        ? parsed.clientId.trim()
+        : (typeof parsed?.googleClientId === 'string' && parsed.googleClientId.trim()
+          ? parsed.googleClientId.trim()
+          : '');
+      const clientSecret = typeof parsed?.clientSecret === 'string' && parsed.clientSecret.trim()
+        ? parsed.clientSecret.trim()
+        : (typeof parsed?.googleClientSecret === 'string' && parsed.googleClientSecret.trim()
+          ? parsed.googleClientSecret.trim()
+          : '');
+      return { clientId, clientSecret };
+    } catch (error) {
+      console.warn('[SyncProvider] Failed to read Google Drive OAuth config:', error?.message || error);
+    }
+  }
+  return { clientId: '', clientSecret: '' };
+}
+
+/**
+ * Read one Google OAuth value from the local .env file if present.
+ * @param {string} envKey
+ * @param {string} [envFilePath]
  * @returns {string}
  */
-function resolveGoogleClientSecret() {
-  const envValue = typeof process.env.PROMPTCATCHER_GOOGLE_CLIENT_SECRET === 'string'
-    ? process.env.PROMPTCATCHER_GOOGLE_CLIENT_SECRET.trim()
+function readGoogleOAuthEnvFileValue(envKey, envFilePath = ENV_FILE_PATH) {
+  if (!envFilePath || !fs.existsSync(envFilePath)) {
+    return '';
+  }
+  try {
+    const parsedEnv = parseDotEnv(fs.readFileSync(envFilePath, 'utf-8'));
+    return typeof parsedEnv[envKey] === 'string' ? parsedEnv[envKey].trim() : '';
+  } catch (error) {
+    console.warn('[SyncProvider] Failed to read .env Google Drive OAuth config:', error?.message || error);
+    return '';
+  }
+}
+
+/**
+ * Return the configured Google OAuth client id from env, .env, or embedded config.
+ * @param {object} [options]
+ * @returns {string}
+ */
+function resolveGoogleClientId(options = {}) {
+  const envMap = options.env || process.env;
+  const envValue = typeof envMap.PROMPTCATCHER_GOOGLE_CLIENT_ID === 'string'
+    ? envMap.PROMPTCATCHER_GOOGLE_CLIENT_ID.trim()
     : '';
   if (envValue) {
     return envValue;
   }
 
-  try {
-    if (fs.existsSync(ENV_FILE_PATH)) {
-      const parsedEnv = parseDotEnv(fs.readFileSync(ENV_FILE_PATH, 'utf-8'));
-      const envFileValue = typeof parsedEnv.PROMPTCATCHER_GOOGLE_CLIENT_SECRET === 'string'
-        ? parsedEnv.PROMPTCATCHER_GOOGLE_CLIENT_SECRET.trim()
-        : '';
-      if (envFileValue) {
-        return envFileValue;
-      }
-    }
-
-    if (!fs.existsSync(DRIVE_CONFIG_PATH)) {
-      return '';
-    }
-    const raw = fs.readFileSync(DRIVE_CONFIG_PATH, 'utf-8');
-    const parsed = JSON.parse(raw);
-    const clientSecret = typeof parsed?.clientSecret === 'string' && parsed.clientSecret.trim()
-      ? parsed.clientSecret.trim()
-      : (typeof parsed?.googleClientSecret === 'string' && parsed.googleClientSecret.trim()
-        ? parsed.googleClientSecret.trim()
-        : '');
-    if (clientSecret) {
-      return clientSecret;
-    }
-  } catch (error) {
-    console.warn('[SyncProvider] Failed to read Google Drive OAuth secret config:', error?.message || error);
+  const envFileValue = readGoogleOAuthEnvFileValue(
+    'PROMPTCATCHER_GOOGLE_CLIENT_ID',
+    options.envFilePath
+  );
+  if (envFileValue) {
+    return envFileValue;
   }
 
-  return '';
+  return readEmbeddedGoogleDriveOAuthConfig(options).clientId;
+}
+
+/**
+ * Return the configured Google OAuth client secret from env, .env, or embedded config.
+ * @param {object} [options]
+ * @returns {string}
+ */
+function resolveGoogleClientSecret(options = {}) {
+  const envMap = options.env || process.env;
+  const envValue = typeof envMap.PROMPTCATCHER_GOOGLE_CLIENT_SECRET === 'string'
+    ? envMap.PROMPTCATCHER_GOOGLE_CLIENT_SECRET.trim()
+    : '';
+  if (envValue) {
+    return envValue;
+  }
+
+  const envFileValue = readGoogleOAuthEnvFileValue(
+    'PROMPTCATCHER_GOOGLE_CLIENT_SECRET',
+    options.envFilePath
+  );
+  if (envFileValue) {
+    return envFileValue;
+  }
+
+  return readEmbeddedGoogleDriveOAuthConfig(options).clientSecret;
 }
 
 /**
@@ -717,5 +754,8 @@ class GoogleDriveSyncProvider {
 module.exports = {
   GoogleDriveSyncProvider,
   MANIFEST_FILE_NAME,
-  SNAPSHOT_FILE_NAME
+  SNAPSHOT_FILE_NAME,
+  resolveGoogleClientId,
+  resolveGoogleClientSecret,
+  readEmbeddedGoogleDriveOAuthConfig
 };

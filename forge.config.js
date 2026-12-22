@@ -24,6 +24,11 @@ if (fs.existsSync(supportConfigPath)) {
   extraResources.push(supportConfigPath);
 }
 
+const googleDriveOauthConfigPath = path.join(process.cwd(), 'build', 'google-drive-oauth-config.json');
+if (fs.existsSync(googleDriveOauthConfigPath)) {
+  extraResources.push(googleDriveOauthConfigPath);
+}
+
 module.exports = {
   packagerConfig: {
     asar: true,

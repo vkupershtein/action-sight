@@ -9,12 +9,16 @@ on:
     tags:
       - 'v*'
 
+env:
+  OPENROUTER_SHARED_API_KEY: ${{ secrets.OPENROUTER_SHARED_API_KEY }}
+  BUYMEACOFFEE_URL: ${{ secrets.BUYMEACOFFEE_URL }}
+  PROMPTCATCHER_GOOGLE_CLIENT_ID: ${{ secrets.PROMPTCATCHER_GOOGLE_CLIENT_ID }}
+  PROMPTCATCHER_GOOGLE_CLIENT_SECRET: ${{ secrets.PROMPTCATCHER_GOOGLE_CLIENT_SECRET }}
+  GLOBAL_SETTINGS_URL: ${{ secrets.GLOBAL_SETTINGS_URL }}
+
 jobs:
   build-windows:
     runs-on: windows-latest
-    env:
-      OPENROUTER_SHARED_API_KEY: ${{ secrets.OPENROUTER_SHARED_API_KEY }}
-      BUYMEACOFFEE_URL: ${{ secrets.BUYMEACOFFEE_URL }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -34,18 +38,57 @@ jobs:
       - name: Build Windows installer
         run: npm run make
 
-      - name: Upload installer artifact
+      - name: Upload Windows installer artifact
         uses: actions/upload-artifact@v4
         with:
-          name: actionsight-installer-${{ github.ref_name || github.run_number }}
+          name: actionsight-windows-${{ github.ref_name || github.run_number }}
           path: out/make/**
           if-no-files-found: error
           retention-days: 14
 
-      - name: Publish GitHub Release (tag builds)
-        if: startsWith(github.ref, 'refs/tags/')
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify SQLite FTS build prerequisites
+        run: npm run verify:sqlite-fts-build
+
+      - name: Build macOS installer
+        run: npm run make
+
+      - name: Upload macOS installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: actionsight-macos-${{ github.ref_name || github.run_number }}
+          path: out/make/**
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    needs: [build-windows, build-macos]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download installer artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: actionsight-*
+          path: release-artifacts
+
+      - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            out/make/**/*
+            release-artifacts/**/*
           generate_release_notes: true
