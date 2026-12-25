@@ -101,9 +101,28 @@ async function initialize(window, externalRequests, consoleErrors) {
       '  X -->'
     ].join('\\n');
 
+    const tableAssistantMarkdown = [
+      'Before *Elsinore*, Andrew Scott appeared in films across several genres. Some notable examples are:',
+      '',
+      '| Film | Year | His role |',
+      '|---|---:|---|',
+      '| *Pride* | 2014 | Gethin, a bookshop owner involved in a campaign supporting striking miners |',
+      '| *Spectre* | 2015 | C, a British intelligence official in the James Bond film |',
+      '| *Denial* | 2016 | Anthony Julius, a lawyer in a historical courtroom drama |',
+      '| *1917* | 2019 | Lieutenant Leslie, a British officer in the World War I drama |',
+      '| *Catherine Called Birdy* | 2022 | Sir Rollo, the title character’s father |',
+      '| *All of Us Strangers* | 2023 | Adam, a screenwriter confronting memories of his parents |',
+      '| *Blue Moon* | 2025 | Composer Richard Rodgers |',
+      '| *Wake Up Dead Man: A Knives Out Mystery* | 2025 | Lee Ross, a character in the ensemble murder mystery |',
+      '| *Pressure* | 2026 | James Stagg, a meteorologist involved in planning D-Day |',
+      '',
+      'These are selected highlights, not a complete filmography. ([fandango.com](https://www.fandango.com/people/andrew-scott-955016/film-credits?utm_source=openai))'
+    ].join('\\n');
+
     chatStore.getState().setDetailMessages([
       { id: 'user-1', role: 'user', content: 'Show math, diagram, and previews.', timestampIso: '2026-12-21T12:00:00Z' },
-      { id: 'assistant-1', role: 'assistant', content: richAssistantMarkdown, timestampIso: '2026-12-21T12:00:05Z' }
+      { id: 'assistant-1', role: 'assistant', content: richAssistantMarkdown, timestampIso: '2026-12-21T12:00:05Z' },
+      { id: 'assistant-2', role: 'assistant', content: tableAssistantMarkdown, timestampIso: '2026-12-21T12:00:10Z' }
     ]);
   })()`);
 }
@@ -195,6 +214,59 @@ async function verifyTheme(window, theme) {
     previewBtns.forEach((btn) => btn.click());
     await new Promise((resolve) => setTimeout(resolve, 30));
   })()`);
+
+  const tableCheck = await window.webContents.executeJavaScript(`(() => {
+    const wrapper = document.querySelector('.chat-msg-content .chat-table-wrapper');
+    if (!wrapper) return { found: false };
+    wrapper.scrollIntoView({ block: 'center' });
+    const wrapperStyle = getComputedStyle(wrapper);
+    const ths = Array.from(wrapper.querySelectorAll('thead th'));
+    const rows = Array.from(wrapper.querySelectorAll('tbody tr'));
+    const th0Style = ths[0] ? getComputedStyle(ths[0]) : null;
+    const th1Style = ths[1] ? getComputedStyle(ths[1]) : null;
+    const firstRowCells = rows[0] ? Array.from(rows[0].querySelectorAll('td')) : [];
+    const td1Style = firstRowCells[1] ? getComputedStyle(firstRowCells[1]) : null;
+    const td1Rect = firstRowCells[1] ? firstRowCells[1].getBoundingClientRect() : null;
+    const td2Rect = firstRowCells[2] ? firstRowCells[2].getBoundingClientRect() : null;
+    return {
+      found: true,
+      overflowX: wrapperStyle.overflowX,
+      borderRadius: wrapperStyle.borderRadius,
+      thCount: ths.length,
+      rowCount: rows.length,
+      th0Align: th0Style?.textAlign,
+      th0PadLeft: parseFloat(th0Style?.paddingLeft || '0'),
+      th0PadRight: parseFloat(th0Style?.paddingRight || '0'),
+      th1Align: th1Style?.textAlign,
+      td1AlignAttr: firstRowCells[1]?.getAttribute('align'),
+      td1Align: td1Style?.textAlign,
+      td1VerticalAlign: td1Style?.verticalAlign,
+      td1PadLeft: parseFloat(td1Style?.paddingLeft || '0'),
+      td1PadRight: parseFloat(td1Style?.paddingRight || '0'),
+      td1Right: td1Rect?.right || 0,
+      td2Left: td2Rect?.left || 0
+    };
+  })()`);
+
+  assert.equal(tableCheck.found, true, `${theme}: expected .chat-table-wrapper`);
+  assert.equal(tableCheck.overflowX, 'auto', `${theme}: expected overflowX auto`);
+  assert.equal(tableCheck.borderRadius, '8px', `${theme}: expected borderRadius 8px`);
+  assert.equal(tableCheck.thCount, 3, `${theme}: expected 3 header columns`);
+  assert.equal(tableCheck.rowCount, 9, `${theme}: expected 9 body rows`);
+  assert.equal(tableCheck.th0Align, 'left', `${theme}: expected Film header left-aligned`);
+  assert.ok(tableCheck.th0PadLeft >= 12 && tableCheck.th0PadRight >= 12, `${theme}: expected >=12px header horizontal padding`);
+  assert.equal(tableCheck.th1Align, 'right', `${theme}: expected Year header right-aligned`);
+  assert.equal(tableCheck.td1AlignAttr, 'right', `${theme}: expected DOMPurify to preserve align="right"`);
+  assert.equal(tableCheck.td1Align, 'right', `${theme}: expected Year cell right-aligned`);
+  assert.equal(tableCheck.td1VerticalAlign, 'top', `${theme}: expected Year cell top-aligned`);
+  assert.ok(tableCheck.td1PadLeft >= 12 && tableCheck.td1PadRight >= 12, `${theme}: expected >=12px cell horizontal padding`);
+  assert.ok(tableCheck.td2Left >= tableCheck.td1Right - 0.5, `${theme}: expected no cell overlap`);
+
+  await window.webContents.executeJavaScript('new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+  const previewDir = path.join(__dirname, '../.artifacts/table-preview');
+  fs.mkdirSync(previewDir, { recursive: true });
+  const image = await window.webContents.capturePage();
+  fs.writeFileSync(path.join(previewDir, `table-${theme}.png`), image.toPNG());
 }
 
 app.whenReady().then(async () => {

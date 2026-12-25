@@ -47,11 +47,15 @@ function escapeCustomXmlTagsOutsideCode(markdownText) {
  */
 function createSafeMarkedRenderer() {
   const renderer = new marked.Renderer();
+  const defaultTableRenderer = marked.Renderer.prototype.table;
   renderer.html = (token) => {
     if (typeof token === 'string') {
       return token;
     }
     return token?.raw ?? token?.text ?? '';
+  };
+  renderer.table = function renderTable(...args) {
+    return `<div class="chat-table-wrapper">${defaultTableRenderer.apply(this, args)}</div>`;
   };
   return renderer;
 }
