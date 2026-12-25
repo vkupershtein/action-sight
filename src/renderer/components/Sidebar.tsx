@@ -90,7 +90,7 @@ export function Sidebar({
   const canCollapseTools = actionDisplayLimit > 7;
 
   const visibleChats = historyConversations.slice(0, chatDisplayLimit);
-  const effectiveChatTotal = activeHistoryQuery
+  const effectiveChatTotal = activeHistoryQuery.trim()
     ? historyConversations.length
     : Math.max(historyConversationsTotalCount, historyConversations.length);
   const canExpandChats = chatDisplayLimit < effectiveChatTotal;

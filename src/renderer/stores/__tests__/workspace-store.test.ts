@@ -299,4 +299,67 @@ describe('WorkspaceStore', () => {
     assert.equal(store.getState().theme, 'light');
     assert.equal(store.getState().themePreview, null);
   });
+
+  it('preserves trailing and whitespace-only spaces in activeHistoryQuery while trimming API search queries', async () => {
+    const searchCalls: string[] = [];
+    let metadataCalls = 0;
+
+    const fake = createFakeWorkspaceApi({
+      async getConversationsMetadata() {
+        metadataCalls += 1;
+        return [
+          {
+            conversation_id: 'conv-1',
+            template_id: 2,
+            template_name: 'Chat',
+            title: 'First chat',
+            model: 'openrouter/free',
+            turn_count: 1,
+            created_at: '2026-12-01T10:00:00.000Z'
+          }
+        ] as ConversationMetadata[];
+      },
+      async searchInteractions({ query }) {
+        searchCalls.push(query);
+        return {
+          interactions: [
+            {
+              id: 10,
+              conversation_id: `match-${query}`,
+              turn_index: 1,
+              template_id: 2,
+              template_name: 'Chat',
+              title: `Matched ${query}`,
+              model: 'openrouter/free',
+              prompt_text: query,
+              status: 'completed',
+              created_at: '2026-12-02T11:00:00.000Z'
+            } as InteractionRecord
+          ]
+        };
+      }
+    });
+
+    const store = createWorkspaceStore(fake.api);
+    await store.getState().initialize();
+    metadataCalls = 0;
+
+    await store.getState().refreshHistoryList('hello ');
+    assert.equal(store.getState().activeHistoryQuery, 'hello ');
+    assert.deepEqual(searchCalls, ['hello']);
+
+    store.getState().setHistoryHasMore(true);
+    await store.getState().loadMoreHistory();
+    assert.equal(store.getState().activeHistoryQuery, 'hello ');
+    assert.deepEqual(searchCalls, ['hello', 'hello']);
+
+    await store.getState().refreshHistoryList('hello world');
+    assert.equal(store.getState().activeHistoryQuery, 'hello world');
+    assert.deepEqual(searchCalls, ['hello', 'hello', 'hello world']);
+
+    await store.getState().refreshHistoryList('   ');
+    assert.equal(store.getState().activeHistoryQuery, '   ');
+    assert.equal(metadataCalls, 1);
+    assert.deepEqual(searchCalls, ['hello', 'hello', 'hello world']);
+  });
 });

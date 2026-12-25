@@ -517,11 +517,12 @@ export function createWorkspaceStore(api: WorkspaceApi): WorkspaceStore {
 
     async refreshHistoryList(query?: string): Promise<void> {
       const requestId = ++historyRequestId;
-      const normalizedQuery = typeof query === 'string' ? query.trim() : get().activeHistoryQuery;
+      const rawQuery = typeof query === 'string' ? query : get().activeHistoryQuery;
+      const trimmedQuery = rawQuery.trim();
       const limit = get().historyPageLimit;
 
       set({
-        activeHistoryQuery: normalizedQuery,
+        activeHistoryQuery: rawQuery,
         historyLoading: true,
         historyPageOffset: 0
       });
@@ -532,8 +533,8 @@ export function createWorkspaceStore(api: WorkspaceApi): WorkspaceStore {
           return;
         }
 
-        const response = normalizedQuery
-          ? await api.searchInteractions({ query: normalizedQuery, limit, offset: 0 })
+        const response = trimmedQuery
+          ? await api.searchInteractions({ query: trimmedQuery, limit, offset: 0 })
           : await api.getConversationsMetadata(limit, 0);
 
         if (disposed || requestId !== historyRequestId) {
@@ -542,7 +543,7 @@ export function createWorkspaceStore(api: WorkspaceApi): WorkspaceStore {
 
         const rows = extractHistoryRows(response);
         const summaries = groupConversationsFromRows(rows);
-        const hasMore = normalizedQuery ? rows.length >= limit : summaries.length >= limit;
+        const hasMore = trimmedQuery ? rows.length >= limit : summaries.length >= limit;
 
         set({
           historyConversations: summaries,
@@ -568,7 +569,7 @@ export function createWorkspaceStore(api: WorkspaceApi): WorkspaceStore {
       }
 
       const requestId = historyRequestId;
-      const query = state.activeHistoryQuery;
+      const query = state.activeHistoryQuery.trim();
       const limit = state.historyPageLimit;
       const nextOffset = state.historyPageOffset + limit;
 
@@ -616,7 +617,7 @@ export function createWorkspaceStore(api: WorkspaceApi): WorkspaceStore {
       if (!interaction || typeof interaction !== 'object') {
         return;
       }
-      if (get().activeHistoryQuery) {
+      if (get().activeHistoryQuery.trim()) {
         void get().refreshHistoryList(get().activeHistoryQuery);
         return;
       }
