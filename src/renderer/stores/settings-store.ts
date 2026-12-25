@@ -206,6 +206,7 @@ export interface SettingsApi {
     success?: boolean;
     deletedConversationCount?: number;
     deletedInteractionCount?: number;
+    deletedConversationIds?: string[];
     error?: string;
   }>;
   setOnboardingSeen?: (seen: boolean) => Promise<unknown>;
@@ -214,7 +215,7 @@ export interface SettingsApi {
   formatHotkeyForDisplay?: (hotkey: string) => string;
   notify?: (message: string, type?: 'info' | 'success' | 'error') => void;
   onHotkeyUpdated?: (hotkey: string) => void;
-  onHistoryBulkDeleted?: () => void;
+  onHistoryBulkDeleted?: (deletedConversationIds?: string[]) => void;
   onTemplatesChanged?: () => void;
   onSyncOverlayChange?: (visible: boolean) => void;
   onStartGuidedTour?: (onComplete: () => void) => void;
@@ -582,6 +583,18 @@ export function buildHistoryCleanupRange(
 ): { success: boolean; range?: HistoryCleanupRange; error?: string } {
   const normalizedPreset = String(preset || '').trim();
 
+  if (normalizedPreset === 'older-30d' || normalizedPreset === 'older-90d' || normalizedPreset === 'older-180d') {
+    const days = Number(normalizedPreset.replace('older-', '').replace('d', ''));
+    return {
+      success: true,
+      range: {
+        dateFrom: null,
+        dateTo: new Date(nowMs - days * 24 * 60 * 60 * 1000).toISOString(),
+        label: `Older than ${days} days`
+      }
+    };
+  }
+
   if (normalizedPreset === '7d' || normalizedPreset === '30d' || normalizedPreset === '90d') {
     const days = Number(normalizedPreset.replace('d', ''));
     return {
@@ -712,7 +725,7 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
     syncActionInProgress: false,
     manualSyncOverlayVisible: false,
     supportUrl: '',
-    cleanupPreset: '30d',
+    cleanupPreset: 'older-30d',
     cleanupFromDate: '',
     cleanupToDate: '',
     cleanupStatus: null,
@@ -1665,7 +1678,9 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
     setCleanupDates(patch) {
       set((state) => ({
         cleanupFromDate: patch.fromDate !== undefined ? patch.fromDate : state.cleanupFromDate,
-        cleanupToDate: patch.toDate !== undefined ? patch.toDate : state.cleanupToDate
+        cleanupToDate: patch.toDate !== undefined ? patch.toDate : state.cleanupToDate,
+        pendingCleanupRange: null,
+        cleanupStatus: null
       }));
     },
 
@@ -1722,7 +1737,7 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
             conversationCount
           },
           cleanupStatus: {
-            message: `Found ${conversationCount} chat${conversationCount === 1 ? '' : 's'} in "${rangeResult.range.label}". Click "Delete Chats" to confirm.`,
+            message: `Found ${conversationCount} chat${conversationCount === 1 ? '' : 's'} matching "${rangeResult.range.label}". Click "Delete Chats" to confirm.`,
             type: 'info'
           }
         });
@@ -1776,7 +1791,9 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
             type: 'success'
           }
         });
-        api.onHistoryBulkDeleted?.();
+        api.onHistoryBulkDeleted?.(
+          Array.isArray(result.deletedConversationIds) ? result.deletedConversationIds : undefined
+        );
         api.notify?.('History cleanup completed.', 'success');
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);

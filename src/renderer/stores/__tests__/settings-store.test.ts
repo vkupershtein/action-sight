@@ -33,6 +33,7 @@ function createFakeSettingsApi(initial?: {
   const notifications: Array<{ message: string; type?: string }> = [];
   const overlayEvents: boolean[] = [];
   let bulkDeletedCount = 0;
+  const bulkDeletedIdsCalls: Array<string[] | undefined> = [];
   let chatGptStatusCb: ((status?: Record<string, unknown>) => void) | null = null;
 
   const api: SettingsApi = {
@@ -124,7 +125,12 @@ function createFakeSettingsApi(initial?: {
       return { success: true, conversationCount: initial?.previewCount ?? 4 };
     },
     async deleteInteractionsByPeriod() {
-      return { success: true, deletedConversationCount: 4, deletedInteractionCount: 12 };
+      return {
+        success: true,
+        deletedConversationCount: 4,
+        deletedInteractionCount: 12,
+        deletedConversationIds: ['conv-1', 'conv-2', 'conv-3', 'conv-4']
+      };
     },
     async setOnboardingSeen(seen) {
       onboardingSeen = seen;
@@ -138,8 +144,9 @@ function createFakeSettingsApi(initial?: {
     onSyncOverlayChange(visible) {
       overlayEvents.push(visible);
     },
-    onHistoryBulkDeleted() {
+    onHistoryBulkDeleted(deletedConversationIds) {
       bulkDeletedCount += 1;
+      bulkDeletedIdsCalls.push(deletedConversationIds);
     },
     notify(message, type) {
       notifications.push({ message, type });
@@ -153,6 +160,7 @@ function createFakeSettingsApi(initial?: {
     notifications,
     overlayEvents,
     getBulkDeletedCount: () => bulkDeletedCount,
+    getBulkDeletedIdsCalls: () => bulkDeletedIdsCalls,
     getOnboardingSeen: () => onboardingSeen,
     getAccessibilityChecks: () => accessibilityChecks,
     completeTour: () => tourCompleteCb?.(),
@@ -193,9 +201,44 @@ describe('SettingsStore', () => {
   it('validates history cleanup ranges, previews, confirms deletion, and toggles sync overlay', async () => {
     const fake = createFakeSettingsApi({ previewCount: 4 });
     const store = createSettingsStore(fake.api);
+    const nowMs = Date.UTC(2026, 11, 2, 12, 0, 0);
+
+    assert.equal(store.getState().cleanupPreset, 'older-30d');
+
+    for (const days of [30, 90, 180]) {
+      const olderRange = buildHistoryCleanupRange(`older-${days}d`, '', '', nowMs);
+      assert.equal(olderRange.success, true);
+      assert.equal(olderRange.range?.dateFrom, null);
+      assert.equal(
+        olderRange.range?.dateTo,
+        new Date(nowMs - days * 24 * 60 * 60 * 1000).toISOString()
+      );
+      assert.equal(olderRange.range?.label, `Older than ${days} days`);
+    }
+
+    for (const days of [7, 30, 90]) {
+      const lastRange = buildHistoryCleanupRange(`${days}d`, '', '', nowMs);
+      assert.equal(lastRange.success, true);
+      assert.equal(
+        lastRange.range?.dateFrom,
+        new Date(nowMs - days * 24 * 60 * 60 * 1000).toISOString()
+      );
+      assert.equal(lastRange.range?.dateTo, new Date(nowMs).toISOString());
+      assert.equal(lastRange.range?.label, `Last ${days} days`);
+    }
+
+    assert.equal(buildHistoryCleanupRange('invalid-preset', '', '', nowMs).success, false);
 
     const invalidCustom = buildHistoryCleanupRange('custom', '2026-12-10', '2026-12-01');
     assert.equal(invalidCustom.success, false);
+
+    store.getState().setCleanupPreset('older-90d');
+    await store.getState().previewHistoryCleanup();
+    assert.equal(store.getState().pendingCleanupRange?.conversationCount, 4);
+
+    store.getState().setCleanupDates({ fromDate: '2026-01-01' });
+    assert.equal(store.getState().pendingCleanupRange, null);
+    assert.equal(store.getState().cleanupStatus, null);
 
     store.getState().setCleanupPreset('30d');
     await store.getState().previewHistoryCleanup();
@@ -205,6 +248,7 @@ describe('SettingsStore', () => {
     assert.equal(store.getState().pendingCleanupRange, null);
     assert.equal(store.getState().cleanupStatus?.type, 'success');
     assert.equal(fake.getBulkDeletedCount(), 1);
+    assert.deepEqual(fake.getBulkDeletedIdsCalls(), [['conv-1', 'conv-2', 'conv-3', 'conv-4']]);
 
     await store.getState().connectGoogleSync();
     await store.getState().runGoogleSyncNow();

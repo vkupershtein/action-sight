@@ -195,7 +195,7 @@ async function verifyCleanupLayout(window) {
     const from = document.getElementById('settingsHistoryBulkFromDate');
     const to = document.getElementById('settingsHistoryBulkToDate');
     const results = [];
-    for (const value of ['30d', 'custom', '7d']) {
+    for (const value of ['older-30d', 'older-180d', '30d', 'custom', '7d']) {
       preset.value = value;
       preset.dispatchEvent(new Event('change', { bubbles: true }));
       await new Promise((resolve) => setTimeout(resolve, 10));

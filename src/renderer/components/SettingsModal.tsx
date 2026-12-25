@@ -948,6 +948,9 @@ export function SettingsModal({ store }: SettingsModalProps): JSX.Element {
                     value={cleanupPreset}
                     onChange={(event) => store.getState().setCleanupPreset(event.currentTarget.value)}
                   >
+                    <option value="older-30d">Older than 30 days</option>
+                    <option value="older-90d">Older than 90 days</option>
+                    <option value="older-180d">Older than 180 days</option>
                     <option value="7d">Last 7 days</option>
                     <option value="30d">Last 30 days</option>
                     <option value="90d">Last 90 days</option>

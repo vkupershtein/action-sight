@@ -2401,7 +2401,8 @@ ipcMain.handle('delete-interactions-by-period', async (_event, payload) => {
       success: false,
       error: parsed.error || 'Invalid bulk delete range.',
       deletedConversationCount: 0,
-      deletedInteractionCount: 0
+      deletedInteractionCount: 0,
+      deletedConversationIds: []
     };
   }
 
@@ -2410,7 +2411,8 @@ ipcMain.handle('delete-interactions-by-period', async (_event, payload) => {
     return {
       success: true,
       deletedConversationCount: 0,
-      deletedInteractionCount: 0
+      deletedInteractionCount: 0,
+      deletedConversationIds: []
     };
   }
 
@@ -2419,6 +2421,7 @@ ipcMain.handle('delete-interactions-by-period', async (_event, payload) => {
   return {
     success: true,
     deletedConversationCount: Number(result?.deletedConversationCount || 0),
-    deletedInteractionCount: Number(result?.deletedInteractionCount || 0)
+    deletedInteractionCount: Number(result?.deletedInteractionCount || 0),
+    deletedConversationIds: conversationIds
   };
 });

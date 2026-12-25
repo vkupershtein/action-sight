@@ -1059,6 +1059,9 @@ class TemplateDatabase {
     const placeholders = normalizedIds.map(() => '?').join(', ');
     const stmt = this.db.prepare(`DELETE FROM interactions WHERE conversation_id IN (${placeholders})`);
     const info = stmt.run(...normalizedIds);
+    if (info.changes > 0) {
+      this.emitMutationEvent('history', 'delete', { conversationIds: normalizedIds });
+    }
     return Number(info?.changes || 0);
   }
 

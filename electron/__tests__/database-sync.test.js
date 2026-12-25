@@ -956,3 +956,199 @@ test('interactions persist and retrieve lightweight attachments_json metadata', 
     cleanup();
   }
 });
+
+test('getConversationIdsByLastActivityRange matches older-than cutoffs, recent ranges, and multi-turn latest activity', () => {
+  const { db, cleanup } = createTestDb();
+
+  try {
+    const nowMs = Date.UTC(2026, 11, 25, 12, 0, 0);
+    const isoDaysAgo = (days) => new Date(nowMs - days * 24 * 60 * 60 * 1000).toISOString();
+
+    db.addInteraction({
+      conversation_id: 'conv-ancient',
+      turn_index: 1,
+      template_name: 'Chat',
+      model: 'openrouter/free',
+      prompt_text: 'Ancient prompt',
+      response_text: 'Ancient reply',
+      status: 'completed',
+      created_at: isoDaysAgo(200),
+      updated_at: isoDaysAgo(200)
+    });
+
+    db.addInteraction({
+      conversation_id: 'conv-100d',
+      turn_index: 1,
+      template_name: 'Chat',
+      model: 'openrouter/free',
+      prompt_text: '100 day prompt',
+      response_text: '100 day reply',
+      status: 'completed',
+      created_at: isoDaysAgo(100),
+      updated_at: isoDaysAgo(100)
+    });
+
+    db.addInteraction({
+      conversation_id: 'conv-45d',
+      turn_index: 1,
+      template_name: 'Chat',
+      model: 'openrouter/free',
+      prompt_text: '45 day prompt',
+      response_text: '45 day reply',
+      status: 'completed',
+      created_at: isoDaysAgo(45),
+      updated_at: isoDaysAgo(45)
+    });
+
+    db.addInteraction({
+      conversation_id: 'conv-revived',
+      turn_index: 1,
+      template_name: 'Chat',
+      model: 'openrouter/free',
+      prompt_text: 'Old turn 1',
+      response_text: 'Old reply 1',
+      status: 'completed',
+      created_at: isoDaysAgo(120),
+      updated_at: isoDaysAgo(120)
+    });
+    db.addInteraction({
+      conversation_id: 'conv-revived',
+      turn_index: 2,
+      template_name: 'Chat',
+      model: 'openrouter/free',
+      prompt_text: 'Recent turn 2',
+      response_text: 'Recent reply 2',
+      status: 'completed',
+      created_at: isoDaysAgo(5),
+      updated_at: isoDaysAgo(5)
+    });
+
+    assert.deepEqual(
+      db.getConversationIdsByLastActivityRange({ dateFrom: null, dateTo: isoDaysAgo(30) }),
+      ['conv-45d', 'conv-100d', 'conv-ancient']
+    );
+    assert.deepEqual(
+      db.getConversationIdsByLastActivityRange({ dateFrom: null, dateTo: isoDaysAgo(90) }),
+      ['conv-100d', 'conv-ancient']
+    );
+    assert.deepEqual(
+      db.getConversationIdsByLastActivityRange({ dateFrom: null, dateTo: isoDaysAgo(180) }),
+      ['conv-ancient']
+    );
+    assert.deepEqual(
+      db.getConversationIdsByLastActivityRange({ dateFrom: isoDaysAgo(30), dateTo: isoDaysAgo(0) }),
+      ['conv-revived']
+    );
+  } finally {
+    cleanup();
+  }
+});
+
+test('executeConversationBulkDelete removes targeted conversations in both local and sync-enabled modes', () => {
+  const local = createTestDb();
+
+  try {
+    const nowMs = Date.UTC(2026, 11, 25, 12, 0, 0);
+    const isoDaysAgo = (days) => new Date(nowMs - days * 24 * 60 * 60 * 1000).toISOString();
+
+    local.db.addInteraction({
+      conversation_id: 'conv-old-1',
+      turn_index: 1,
+      template_name: 'Chat',
+      model: 'openrouter/free',
+      prompt_text: 'uniqueoldqueryone',
+      response_text: 'Old response 1',
+      status: 'completed',
+      created_at: isoDaysAgo(60),
+      updated_at: isoDaysAgo(60)
+    });
+    local.db.addInteraction({
+      conversation_id: 'conv-old-1',
+      turn_index: 2,
+      template_name: 'Chat',
+      model: 'openrouter/free',
+      prompt_text: 'Follow up old',
+      response_text: 'Old response 2',
+      status: 'completed',
+      created_at: isoDaysAgo(59),
+      updated_at: isoDaysAgo(59)
+    });
+    local.db.addInteraction({
+      conversation_id: 'conv-keep-1',
+      turn_index: 1,
+      template_name: 'Chat',
+      model: 'openrouter/free',
+      prompt_text: 'uniquerecentqueryone',
+      response_text: 'Recent response',
+      status: 'completed',
+      created_at: isoDaysAgo(3),
+      updated_at: isoDaysAgo(3)
+    });
+
+    const mutationEvents = [];
+    local.db.setMutationListener((evt) => mutationEvents.push(evt));
+
+    const toDelete = local.db.getConversationIdsByLastActivityRange({ dateFrom: null, dateTo: isoDaysAgo(30) });
+    assert.deepEqual(toDelete, ['conv-old-1']);
+
+    const deleted = local.db.executeConversationBulkDelete(toDelete);
+    assert.equal(deleted.deletedConversationCount, 1);
+    assert.equal(deleted.deletedInteractionCount, 2);
+    assert.equal(local.db.getConversationsCount(), 1);
+    assert.deepEqual(local.db.getConversationsMetadata(10, 0).map((item) => item.id), ['conv-keep-1']);
+    assert.equal(local.db.searchInteractionsFts({ query: 'uniqueoldqueryone', limit: 10, filters: {} }).length, 0);
+    assert.equal(local.db.searchInteractionsFts({ query: 'uniquerecentqueryone', limit: 10, filters: {} }).length, 1);
+    assert.equal(mutationEvents.some((evt) => evt.entity === 'history' && evt.operation === 'delete'), true);
+  } finally {
+    local.cleanup();
+  }
+
+  const synced = createTestDb();
+
+  try {
+    const nowMs = Date.UTC(2026, 11, 25, 12, 0, 0);
+    const isoDaysAgo = (days) => new Date(nowMs - days * 24 * 60 * 60 * 1000).toISOString();
+
+    synced.db.setSetting('sync_enabled', 'true');
+    synced.db.setSyncClientId('client-bulk');
+
+    synced.db.addInteraction({
+      conversation_id: 'conv-old-sync',
+      turn_index: 1,
+      template_name: 'Chat',
+      model: 'openrouter/free',
+      prompt_text: 'Old sync prompt',
+      response_text: 'Old sync reply',
+      status: 'completed',
+      created_at: isoDaysAgo(95),
+      updated_at: isoDaysAgo(95)
+    });
+    synced.db.addInteraction({
+      conversation_id: 'conv-keep-sync',
+      turn_index: 1,
+      template_name: 'Chat',
+      model: 'openrouter/free',
+      prompt_text: 'Recent sync prompt',
+      response_text: 'Recent sync reply',
+      status: 'completed',
+      created_at: isoDaysAgo(2),
+      updated_at: isoDaysAgo(2)
+    });
+
+    const toDelete = synced.db.getConversationIdsByLastActivityRange({ dateFrom: null, dateTo: isoDaysAgo(90) });
+    assert.deepEqual(toDelete, ['conv-old-sync']);
+
+    const deleted = synced.db.executeConversationBulkDelete(toDelete);
+    assert.equal(deleted.deletedConversationCount, 1);
+    assert.equal(deleted.deletedInteractionCount, 1);
+    assert.equal(synced.db.getConversationsCount(), 1);
+    assert.deepEqual(synced.db.getConversationsMetadata(10, 0).map((item) => item.id), ['conv-keep-sync']);
+    assert.deepEqual(synced.db.getConversationIdsByLastActivityRange({ dateFrom: null, dateTo: isoDaysAgo(90) }), []);
+
+    const tombstoneRow = synced.db.db.prepare('SELECT deleted_at, last_modified_by FROM interactions WHERE conversation_id = ?').get('conv-old-sync');
+    assert.notEqual(tombstoneRow.deleted_at, null);
+    assert.equal(tombstoneRow.last_modified_by, 'client-bulk');
+  } finally {
+    synced.cleanup();
+  }
+});

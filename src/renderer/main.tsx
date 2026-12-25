@@ -281,7 +281,21 @@ async function bootstrapMainWindow(): Promise<void> {
     onHotkeyUpdated: (hotkey) => {
       void workspaceStore.getState().refreshHotkey(hotkey);
     },
-    onHistoryBulkDeleted: () => {
+    onHistoryBulkDeleted: (deletedConversationIds) => {
+      if (Array.isArray(deletedConversationIds) && deletedConversationIds.length > 0) {
+        const deletedSet = new Set(deletedConversationIds);
+        const selectedHistoryId = workspaceStore.getState().selectedHistoryConversationId;
+        if (selectedHistoryId && deletedSet.has(selectedHistoryId)) {
+          workspaceStore.setState({ selectedHistoryConversationId: null });
+        }
+        const activeConversationId = chatSessionStore.getState().detailConversationId;
+        if (activeConversationId && deletedSet.has(activeConversationId)) {
+          const selectedTool = workspaceStore.getState().getSelectedTool();
+          if (selectedTool) {
+            chatSessionStore.getState().openToolAsNewChat(selectedTool);
+          }
+        }
+      }
       void workspaceStore.getState().refreshHistoryList(workspaceStore.getState().activeHistoryQuery);
     },
     onTemplatesChanged: () => {
