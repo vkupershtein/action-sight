@@ -86,3 +86,21 @@ test('renderMarkdownToSafeHtml falls back gracefully on invalid or incomplete La
   const incompleteInline = renderMarkdownToSafeHtml('Streaming $\\frac{1');
   assert.ok(incompleteInline.includes('$\\frac{1'));
 });
+
+test('renderMarkdownToSafeHtml wraps GFM tables and preserves column alignments', async () => {
+  const markdownModulePath = path.join(__dirname, '../../src/renderer/modules/markdown.js');
+  const { renderMarkdownToSafeHtml } = await import(`file:///${markdownModulePath.replace(/\\/g, '/')}`);
+
+  const input = [
+    '| Film | Year | His role |',
+    '|---|---:|---|',
+    '| *Pride* | 2014 | Gethin, a bookshop owner |'
+  ].join('\n');
+  const rendered = renderMarkdownToSafeHtml(input);
+
+  assert.ok(rendered.includes('<div class="chat-table-wrapper"><table>'), 'Table should be wrapped in .chat-table-wrapper');
+  assert.ok(rendered.includes('</table>\n</div>') || rendered.includes('</table></div>'), 'Wrapper should close after table');
+  assert.ok(rendered.includes('<th align="right">Year</th>'), 'Header alignment should be preserved');
+  assert.ok(rendered.includes('<td align="right">2014</td>'), 'Cell alignment should be preserved');
+  assert.ok(rendered.includes('<td><em>Pride</em></td>'), 'Inline markdown inside cells should render');
+});
