@@ -29,14 +29,82 @@ if (fs.existsSync(googleDriveOauthConfigPath)) {
   extraResources.push(googleDriveOauthConfigPath);
 }
 
+const macEntitlementsPath = path.join(process.cwd(), 'entitlements.mac.plist');
+
+/**
+ * Determine whether macOS production Developer ID signing is enabled for this build.
+ * @returns {boolean}
+ */
+function isMacProductionSigningEnabled() {
+  return process.platform === 'darwin' && Boolean(
+    process.env.APPLE_SIGNING_IDENTITY
+    || process.env.APPLE_KEYCHAIN_PATH
+    || process.env.APPLE_API_KEY_PATH
+  );
+}
+
+/**
+ * Build the Electron Packager osxSign configuration for macOS builds.
+ * @returns {object}
+ */
+function buildMacOsxSignConfig() {
+  if (!isMacProductionSigningEnabled()) {
+    return {
+      identity: '-'
+    };
+  }
+
+  const config = {
+    optionsForFile: () => ({
+      entitlements: macEntitlementsPath,
+      hardenedRuntime: true
+    })
+  };
+
+  if (process.env.APPLE_SIGNING_IDENTITY) {
+    config.identity = process.env.APPLE_SIGNING_IDENTITY;
+  }
+
+  if (process.env.APPLE_KEYCHAIN_PATH) {
+    config.keychain = process.env.APPLE_KEYCHAIN_PATH;
+  }
+
+  return config;
+}
+
+/**
+ * Build the Electron Packager osxNotarize configuration when App Store Connect API credentials are set.
+ * @returns {object | undefined}
+ */
+function buildMacOsxNotarizeConfig() {
+  if (
+    process.platform !== 'darwin'
+    || !process.env.APPLE_API_KEY_PATH
+    || !process.env.APPLE_API_KEY_ID
+    || !process.env.APPLE_API_ISSUER
+  ) {
+    return undefined;
+  }
+
+  return {
+    appleApiKey: path.resolve(process.env.APPLE_API_KEY_PATH),
+    appleApiKeyId: process.env.APPLE_API_KEY_ID,
+    appleApiIssuer: process.env.APPLE_API_ISSUER
+  };
+}
+
+const macProductionSigningEnabled = isMacProductionSigningEnabled();
+const macOsxNotarizeConfig = buildMacOsxNotarizeConfig();
+
 module.exports = {
   packagerConfig: {
     asar: true,
-    osxSign: {
-      identity: '-'
-    },
+    appBundleId: 'com.vladimirkupershtein.actionsight',
+    osxSign: buildMacOsxSignConfig(),
+    ...(macOsxNotarizeConfig ? { osxNotarize: macOsxNotarizeConfig } : {}),
     extendInfo: {
-      NSAppleEventsUsageDescription: 'ActionSight needs access to System Events to simulate Copy and Paste keystroke shortcuts in your active application.'
+      NSAppleEventsUsageDescription: 'ActionSight needs access to System Events to simulate Copy and Paste keystroke shortcuts in your active application.',
+      NSMicrophoneUsageDescription: 'ActionSight needs access to your microphone to record voice input for transcription.'
     },
     icon: process.platform === 'win32'
       ? path.join(process.cwd(), 'assets', 'icon.ico')
@@ -54,6 +122,7 @@ module.exports = {
     // electron-packager's ignore patterns are matched against paths starting with '/'.
     ignore: [
       /^\/win-automation-test-app($|\/)/,
+      /^\/entitlements\.mac\.plist$/,
     ],
   },
   rebuildConfig: {},
@@ -96,7 +165,7 @@ module.exports = {
     // at package time, before code signing the application
     new FusesPlugin({
       version: FuseVersion.V1,
-      resetAdHocDarwinSignature: true,
+      resetAdHocDarwinSignature: !macProductionSigningEnabled,
       [FuseV1Options.RunAsNode]: false,
       [FuseV1Options.EnableCookieEncryption]: true,
       [FuseV1Options.EnableNodeOptionsEnvironmentVariable]: false,
