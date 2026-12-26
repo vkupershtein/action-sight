@@ -68,13 +68,6 @@ In Settings, choose **ChatGPT Plan → Continue with ChatGPT**, complete sign-in
 
 Settings lets you continue with a saved account, add another account, cancel sign-in, or disconnect. Account registrations remain on this device after disconnect so later sign-ins can reuse them. Credentials use OS encryption and are excluded from cloud sync and data exports. If plan usage was not granted, reconnect to enable it.
 
-### Everyday flow
-
-1. Select text in any application.
-2. Press the global hotkey (`Control+Space`).
-3. Pick an action (or skip this if a default action is pinned).
-4. Review the streamed response in the workspace.
-5. Replace the original text or continue chatting.
 
 ### Actions
 
