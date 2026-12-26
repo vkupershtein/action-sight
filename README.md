@@ -83,13 +83,6 @@ Settings lets you continue with a saved account, add another account, cancel sig
 - Enable image, screenshot, or PDF input when an action needs files.
 - Enable **Web Access** when an action should use live search and page/YouTube extraction.
 
-### Action library
-
-A built-in catalog is available in the main window. You can also provide a remote catalog file via:
-
-```
---prompt-template-url=https://...
-```
 
 ## Troubleshooting
 
