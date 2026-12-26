@@ -24,6 +24,7 @@
     "test": "node scripts/run-electron-tests.js",
     "package": "node scripts/run-forge.js package",
     "make": "node scripts/run-forge.js make",
+    "make:mac:release": "node scripts/build-mac-release.js",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix"
   },

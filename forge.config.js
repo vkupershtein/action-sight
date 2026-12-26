@@ -123,6 +123,8 @@ module.exports = {
     ignore: [
       /^\/win-automation-test-app($|\/)/,
       /^\/entitlements\.mac\.plist$/,
+      /^\/\.env($|\.)/,
+      /\.p(8|12)$/i,
     ],
   },
   rebuildConfig: {},
