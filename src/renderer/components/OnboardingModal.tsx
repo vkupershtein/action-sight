@@ -72,10 +72,16 @@ export function OnboardingModal({ store }: OnboardingModalProps): JSX.Element {
       <div className="onboarding-card wizard-card" role="dialog" aria-modal="true" aria-labelledby="onboardingTitle">
         <div className="onboarding-header">
           <div className="onboarding-brand" id="onboardingTitle">
-            <span className="onboarding-wordmark" aria-label="ActionSight">
-              <span className="brand-dark">Action</span>
-              <span className="brand-accent">Sight</span>
-            </span>
+            <img
+              className="onboarding-logo theme-icon-light"
+              src="../../assets/actionsight-logo.png"
+              alt="ActionSight"
+            />
+            <img
+              className="onboarding-logo theme-icon-dark"
+              src="../../assets/actionsight-logo-dark.png"
+              alt="ActionSight"
+            />
             <span className="brand-sep">&bull;</span>
             <span className="brand-guide-title">Getting Started</span>
           </div>

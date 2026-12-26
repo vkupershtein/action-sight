@@ -1893,21 +1893,11 @@
   gap: 2px;
 }
 
-.modal-root .onboarding-wordmark {
-  display: inline-flex;
+.modal-root .onboarding-logo {
+  height: 18px;
+  width: auto;
   flex-shrink: 0;
-}
-
-.modal-root .brand-dark {
-  color: #2D3247;
-}
-
-:root[data-theme="dark"] .modal-root .brand-dark {
-  color: #E2E6F2;
-}
-
-.modal-root .brand-accent {
-  color: var(--pc-accent);
+  object-fit: contain;
 }
 
 .modal-root .brand-sep {
