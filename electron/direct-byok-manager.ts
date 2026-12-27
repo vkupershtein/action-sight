@@ -14,6 +14,8 @@ import type {
 } from './openrouter-manager';
 
 export const DIRECT_BYOK_KEYS_SETTING_KEY = 'direct_byok_keys_v1';
+export const DIRECT_BYOK_MODEL_CACHE_SETTING_KEY = 'direct_byok_model_cache_v1';
+export const DEFAULT_DIRECT_BYOK_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
 const DEFAULT_DISCOVERY_TIMEOUT_MS = 8000;
 
@@ -23,6 +25,13 @@ interface StoredDirectByokRecord {
 }
 
 type StoredDirectByokMap = Partial<Record<DirectByokProviderId, StoredDirectByokRecord>>;
+
+interface StoredDirectByokModelCacheEntry {
+  models: DirectByokModelEntry[];
+  updatedAt: number;
+}
+
+type StoredDirectByokModelCacheMap = Partial<Record<DirectByokProviderId, StoredDirectByokModelCacheEntry>>;
 
 export interface DirectByokProviderStatus {
   hasKey: boolean;
@@ -210,6 +219,64 @@ export class DirectByokManager {
   }
 
   /**
+   * Read the persisted per-provider model cache from local SQLite settings.
+   * @returns Stored model cache map keyed by DirectByokProviderId.
+   */
+  private readModelCache(): StoredDirectByokModelCacheMap {
+    const raw = this.settingsStore.getSetting(DIRECT_BYOK_MODEL_CACHE_SETTING_KEY);
+    if (!raw || typeof raw !== 'string') {
+      return {};
+    }
+    try {
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      if (!parsed || typeof parsed !== 'object') {
+        return {};
+      }
+      const result: StoredDirectByokModelCacheMap = {};
+      for (const provider of DIRECT_BYOK_PROVIDERS) {
+        const entry = parsed[provider.id] as { models?: unknown; updatedAt?: unknown } | undefined;
+        if (
+          entry
+          && Array.isArray(entry.models)
+          && entry.models.length > 0
+          && typeof entry.updatedAt === 'number'
+          && Number.isFinite(entry.updatedAt)
+          && entry.updatedAt > 0
+        ) {
+          result[provider.id] = {
+            models: entry.models as DirectByokModelEntry[],
+            updatedAt: entry.updatedAt
+          };
+        }
+      }
+      return result;
+    } catch (error) {
+      this.logger.warn('[DirectByok] Failed to parse model cache:', error);
+      return {};
+    }
+  }
+
+  /**
+   * Persist the per-provider model cache into local SQLite settings.
+   * @param cache Model cache map to save.
+   */
+  private writeModelCache(cache: StoredDirectByokModelCacheMap): void {
+    this.settingsStore.setSetting(DIRECT_BYOK_MODEL_CACHE_SETTING_KEY, JSON.stringify(cache));
+  }
+
+  /**
+   * Remove cached discovered models for a specific provider.
+   * @param providerId Direct BYOK provider identifier.
+   */
+  private clearProviderModelCache(providerId: DirectByokProviderId): void {
+    const cache = this.readModelCache();
+    if (cache[providerId]) {
+      delete cache[providerId];
+      this.writeModelCache(cache);
+    }
+  }
+
+  /**
    * Encrypt a plaintext API key using Electron safeStorage.
    * @param apiKey Plaintext API key.
    * @returns Base64-encoded ciphertext.
@@ -313,6 +380,7 @@ export class DirectByokManager {
       updatedAt: this.now().toISOString()
     };
     this.writeStoredMap(map);
+    this.clearProviderModelCache(validated);
     return this.getStatus();
   }
 
@@ -328,6 +396,7 @@ export class DirectByokManager {
       delete map[validated];
       this.writeStoredMap(map);
     }
+    this.clearProviderModelCache(validated);
     return this.getStatus();
   }
 
@@ -422,14 +491,32 @@ export class DirectByokManager {
   }
 
   /**
-   * Discover models for a single connected provider, falling back to curated models on error.
+   * Determine whether a provider's cached model list is missing or older than the TTL.
    * @param providerId Direct BYOK provider identifier.
-   * @param options Optional timeout override.
+   * @param ttlMs Staleness threshold in milliseconds.
+   * @returns True when the provider cache should be refreshed.
+   */
+  isProviderCacheStale(
+    providerId: DirectByokProviderId,
+    ttlMs: number = DEFAULT_DIRECT_BYOK_CACHE_TTL_MS
+  ): boolean {
+    const validated = this.assertProviderId(providerId);
+    const entry = this.readModelCache()[validated];
+    if (!entry || entry.models.length === 0) {
+      return true;
+    }
+    return this.now().getTime() - entry.updatedAt >= ttlMs;
+  }
+
+  /**
+   * Discover models for a single connected provider, using fresh cache when valid and preserving cache on error.
+   * @param providerId Direct BYOK provider identifier.
+   * @param options Optional timeout, force-refresh, and TTL overrides.
    * @returns Provider model list and optional discovery error.
    */
   async discoverModels(
     providerId: DirectByokProviderId,
-    options: { timeoutMs?: number } = {}
+    options: { timeoutMs?: number; force?: boolean; ttlMs?: number } = {}
   ): Promise<DirectByokProviderModelsResult> {
     const validated = this.assertProviderId(providerId);
     const meta = getDirectByokProviderMeta(validated)!;
@@ -442,20 +529,43 @@ export class DirectByokManager {
       };
     }
 
-    try {
-      const discovered = await this.fetchProviderModels(validated, apiKey, options.timeoutMs);
-      const models = discovered.length > 0 ? discovered : [...meta.curatedModels];
+    const cache = this.readModelCache();
+    const cached = cache[validated];
+    if (!options.force && cached && cached.models.length > 0 && !this.isProviderCacheStale(validated, options.ttlMs)) {
       return {
         providerId: validated,
         providerLabel: meta.label,
-        models
+        models: cached.models
+      };
+    }
+
+    try {
+      const discovered = await this.fetchProviderModels(validated, apiKey, options.timeoutMs);
+      if (discovered.length > 0) {
+        const nextCache = this.readModelCache();
+        nextCache[validated] = {
+          models: discovered,
+          updatedAt: this.now().getTime()
+        };
+        this.writeModelCache(nextCache);
+        return {
+          providerId: validated,
+          providerLabel: meta.label,
+          models: discovered
+        };
+      }
+      return {
+        providerId: validated,
+        providerLabel: meta.label,
+        models: cached && cached.models.length > 0 ? cached.models : [...meta.curatedModels]
       };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn(`[DirectByok] Failed to refresh ${validated} models:`, message);
       return {
         providerId: validated,
         providerLabel: meta.label,
-        models: [...meta.curatedModels],
+        models: cached && cached.models.length > 0 ? cached.models : [...meta.curatedModels],
         discoveryError: message
       };
     }
@@ -463,14 +573,51 @@ export class DirectByokManager {
 
   /**
    * Discover models in parallel for all direct BYOK providers that currently have a saved key.
+   * @param options Optional force-refresh and TTL overrides.
    * @returns Array of provider model results for connected providers.
    */
-  async discoverAllModels(): Promise<DirectByokProviderModelsResult[]> {
+  async discoverAllModels(
+    options: { force?: boolean; ttlMs?: number } = {}
+  ): Promise<DirectByokProviderModelsResult[]> {
     const connectedProviders = DIRECT_BYOK_PROVIDERS.filter((meta) => this.hasKey(meta.id));
     if (connectedProviders.length === 0) {
       return [];
     }
-    return Promise.all(connectedProviders.map((meta) => this.discoverModels(meta.id)));
+    return Promise.all(connectedProviders.map((meta) => this.discoverModels(meta.id, options)));
+  }
+
+  /**
+   * Refresh any connected Direct BYOK providers whose cached model list is stale.
+   * @param options Optional force-refresh and TTL overrides.
+   * @returns Whether any provider refreshed with non-empty models, all connected results, and refreshed IDs.
+   */
+  async refreshStaleModels(options: { force?: boolean; ttlMs?: number } = {}): Promise<{
+    updated: boolean;
+    results: DirectByokProviderModelsResult[];
+    refreshedProviderIds: DirectByokProviderId[];
+  }> {
+    const connectedProviders = DIRECT_BYOK_PROVIDERS.filter((meta) => this.hasKey(meta.id));
+    if (connectedProviders.length === 0) {
+      return { updated: false, results: [], refreshedProviderIds: [] };
+    }
+
+    const refreshedProviderIds: DirectByokProviderId[] = [];
+    const results = await Promise.all(
+      connectedProviders.map(async (meta) => {
+        const wasStale = Boolean(options.force) || this.isProviderCacheStale(meta.id, options.ttlMs);
+        const result = await this.discoverModels(meta.id, options);
+        if (wasStale && !result.discoveryError && result.models.length > 0) {
+          refreshedProviderIds.push(meta.id);
+        }
+        return result;
+      })
+    );
+
+    return {
+      updated: refreshedProviderIds.length > 0,
+      results,
+      refreshedProviderIds
+    };
   }
 }
 

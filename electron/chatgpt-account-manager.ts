@@ -32,6 +32,8 @@ export const TERMINAL_REFRESH_ERRORS: ReadonlySet<string> = new Set([
   'refresh_token_reused'
 ]);
 
+export const MODELS_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+
 const REQUEST_TIMEOUT_MS = 20000;
 const MODELS_TIMEOUT_MS = 15000;
 const CACHE_TTL_MS = 60 * 60 * 1000;
@@ -52,6 +54,8 @@ export interface ChatGptAccountManagerDeps {
   onStatusChanged?: () => void;
   onSessionChanged?: () => void;
   logger?: ChatGptLogger;
+  modelCacheTtlMs?: number;
+  now?: () => number;
 }
 
 export interface StartAuthorizationOptions {
@@ -109,6 +113,7 @@ interface StoredAccount {
   credentials: StoredCredentials | null;
   session: StoredSession | null;
   modelCache?: ChatGptModelEntry[] | null;
+  modelCacheUpdatedAt?: number | null;
   selectedModel?: string | null;
 }
 
@@ -593,6 +598,8 @@ export class ChatGptAccountManager {
   private readonly onStatusChanged?: () => void;
   private readonly onSessionChanged?: () => void;
   private readonly logger: ChatGptLogger;
+  private readonly modelCacheTtlMs: number;
+  private readonly now: () => number;
 
   private attempt: AuthorizationAttempt | null = null;
   private readonly refreshes = new Map<string, Promise<string>>();
@@ -613,6 +620,8 @@ export class ChatGptAccountManager {
     this.onStatusChanged = deps.onStatusChanged;
     this.onSessionChanged = deps.onSessionChanged;
     this.logger = deps.logger ?? console;
+    this.modelCacheTtlMs = deps.modelCacheTtlMs ?? MODELS_CACHE_TTL_MS;
+    this.now = deps.now ?? (() => Date.now());
   }
 
   /**
@@ -793,6 +802,7 @@ export class ChatGptAccountManager {
         },
         session: sessionFromTokens(payload),
         modelCache: null,
+        modelCacheUpdatedAt: null,
         selectedModel: existing?.selectedModel || null
       };
 
@@ -910,7 +920,8 @@ export class ChatGptAccountManager {
           credentials: null,
           session: null,
           sessionId: crypto.randomUUID(),
-          modelCache: null
+          modelCache: null,
+          modelCacheUpdatedAt: null
         });
       }
       this.lastError = revoked
@@ -925,6 +936,68 @@ export class ChatGptAccountManager {
   }
 
   /**
+   * Return the timestamp (epoch ms) when the active account's model cache was last refreshed.
+   * @returns Epoch milliseconds or null if uncached.
+   */
+  getModelCacheUpdatedAt(): number | null {
+    const value = this.getActiveAccount()?.modelCacheUpdatedAt;
+    return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
+  }
+
+  /**
+   * Determine whether the active account's cached model list is missing or older than the TTL.
+   * @param ttlMs - Staleness threshold in milliseconds.
+   * @returns True when a refresh is needed.
+   */
+  isModelCacheStale(ttlMs: number = this.modelCacheTtlMs): boolean {
+    const cached = this.getModelCache();
+    if (!Array.isArray(cached) || cached.length === 0) {
+      return true;
+    }
+    const updatedAt = this.getModelCacheUpdatedAt();
+    if (updatedAt === null) {
+      return true;
+    }
+    return this.now() - updatedAt >= ttlMs;
+  }
+
+  /**
+   * Refresh ChatGPT models if the active account's cache is stale or forced, preserving cache on failure.
+   * @param options - Optional force flag and TTL override.
+   * @returns Whether fresh models were stored and the resulting model list.
+   */
+  async refreshModelsIfStale(options: { force?: boolean; ttlMs?: number } = {}): Promise<{
+    updated: boolean;
+    models: ChatGptModelEntry[];
+  }> {
+    const status = this.getStatus();
+    if (!status.connected || !status.hasPlanUse || !status.activeAccountId) {
+      return { updated: false, models: [] };
+    }
+
+    if (!options.force && !this.isModelCacheStale(options.ttlMs)) {
+      return { updated: false, models: this.getModelCache() || [] };
+    }
+
+    try {
+      const accessToken = await this.getValidAccessToken();
+      const models = await fetchDiscoveredModels({ accessToken, fetchFn: this.fetchFn });
+      if (this.getStatus().activeAccountId !== status.activeAccountId) {
+        return { updated: false, models: [] };
+      }
+      if (models.length > 0) {
+        this.setModelCache(models);
+        return { updated: true, models };
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn('[ChatGPT] Failed to refresh model catalog:', message);
+    }
+
+    return { updated: false, models: this.getModelCache() || [] };
+  }
+
+  /**
    * Return cached ChatGPT models for the active account or fetch fresh models from OpenAI.
    * @param options - Optional force-refresh flag.
    * @returns Normalized model catalog entries.
@@ -932,7 +1005,7 @@ export class ChatGptAccountManager {
   async getModels(options: { force?: boolean } = {}): Promise<ChatGptModelEntry[]> {
     const { force = false } = options;
     const accountId = this.getStatus().activeAccountId;
-    if (!force) {
+    if (!force && !this.isModelCacheStale()) {
       const cached = this.getModelCache();
       if (Array.isArray(cached) && cached.length > 0) {
         return cached;
@@ -1116,10 +1189,15 @@ export class ChatGptAccountManager {
     return value && value.trim().length > 0 ? value.trim() : null;
   }
 
-  private setModelCache(models: ChatGptModelEntry[] | null): void {
+  private setModelCache(models: ChatGptModelEntry[] | null, updatedAt?: number | null): void {
     const account = this.getActiveAccount();
     if (account) {
-      this.putAccount({ ...account, modelCache: Array.isArray(models) ? models : null });
+      const hasModels = Array.isArray(models) && models.length > 0;
+      this.putAccount({
+        ...account,
+        modelCache: hasModels ? models : null,
+        modelCacheUpdatedAt: hasModels ? (updatedAt ?? this.now()) : null
+      });
     }
   }
 
@@ -1214,7 +1292,8 @@ export class ChatGptAccountManager {
             credentials: null,
             session: null,
             sessionId: crypto.randomUUID(),
-            modelCache: null
+            modelCache: null,
+            modelCacheUpdatedAt: null
           });
           this.lastError = 'Your ChatGPT session expired. Please reconnect.';
           this.onSessionChanged?.();

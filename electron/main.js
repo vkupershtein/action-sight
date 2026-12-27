@@ -23,6 +23,7 @@ const { createChatGptAccountManager } = require('../dist/electron/electron/chatg
 const { createOpenAiCompatibleManager } = require('../dist/electron/electron/openai-compatible-manager');
 const { createOpenAiCompatibleTransport } = require('../dist/electron/electron/openai-compatible-client');
 const { createDirectByokManager } = require('../dist/electron/electron/direct-byok-manager');
+const { createModelDiscoveryScheduler } = require('../dist/electron/electron/model-discovery-scheduler');
 const { createWebSearchProviderManager } = require('../dist/electron/electron/web-search-providers');
 const { createEmptyWebSearchStatus } = require('../dist/electron/src/shared/web-search-providers');
 const {
@@ -91,6 +92,7 @@ let openRouterManager = null;
 let chatGptSessionManager = null;
 let openAiCompatibleManager = null;
 let directByokManager = null;
+let modelDiscoveryScheduler = null;
 let webSearchManager = null;
 const APP_SYNC_FILE_SUFFIX = '.pcsync.json';
 const MAX_ATTACHMENT_FILE_BYTES = 20 * 1024 * 1024;
@@ -772,6 +774,14 @@ function createWindow(options = {}) {
     }
   });
 
+  mainWindow.on('show', () => {
+    modelDiscoveryScheduler?.flushPendingWarnings();
+  });
+
+  mainWindow.webContents.on('did-finish-load', () => {
+    modelDiscoveryScheduler?.flushPendingWarnings();
+  });
+
   // Don't show automatically - will be shown via tray or "Continue in Chatbot" action
   // mainWindow.once('ready-to-show', () => {
   //   mainWindow.show();
@@ -1035,12 +1045,10 @@ app.whenReady().then(() => {
     events: {
       onAuthChanged: (status) => broadcastToWindows('openrouter-auth-changed', status),
       onOverridesChanged: (overrides) => broadcastToWindows('provider-model-overrides-changed', overrides),
+      onStaleOverridesPruned: (pruned) => modelDiscoveryScheduler?.notifyPrunedOpenRouterOverrides(pruned),
       onCatalogChanged: (catalog) => broadcastToWindows('provider-model-catalog-changed', catalog),
       onSelectedModelChanged: (modelId) => broadcastToWindows('selected-model-changed', modelId)
     }
-  });
-  void openRouterManager.downloadGlobalSettings().catch((err) => {
-    log.error('[Main] Failed to download global settings on startup:', err);
   });
   openAiCompatibleManager = createOpenAiCompatibleManager({
     settingsStore: db,
@@ -1227,10 +1235,22 @@ app.whenReady().then(() => {
     console.warn('[Main] Failed to register hotkeys on startup:', syncHotkeysResult.error);
   }
 
-  void openRouterManager.refreshDynamicRouting()
-    .catch((error) => {
-      console.warn('[Main] Startup routing refresh failed:', error?.message || error);
-    });
+  modelDiscoveryScheduler = createModelDiscoveryScheduler({
+    openRouterManager,
+    chatGptManager: chatGptSessionManager,
+    directByokManager,
+    openAiCompatibleManager,
+    powerMonitor,
+    isMainWindowVisible: () => Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible()),
+    onWarning: (payload) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('model-discovery-warning', payload);
+      }
+    },
+    onProviderModelsUpdated: (payload) => broadcastToWindows('models-updated', payload),
+    logger: log
+  });
+  modelDiscoveryScheduler.start();
 
   // Create tray icon on Windows only
   if (process.platform === 'win32') {
@@ -1291,6 +1311,7 @@ app.on('before-quit', (event) => {
 });
 
 app.on('will-quit', () => {
+  modelDiscoveryScheduler?.stop();
   chatGptSessionManager?.cancelAuthorization();
   openRouterManager?.cancelOAuth();
 
@@ -2120,6 +2141,10 @@ ipcMain.handle('test-direct-byok-connection', async (_event, providerId, apiKey)
 ipcMain.handle('get-direct-byok-models', async () => {
   if (!directByokManager) return [];
   return directByokManager.discoverAllModels();
+});
+
+ipcMain.handle('consume-model-discovery-warnings', async () => {
+  return modelDiscoveryScheduler ? modelDiscoveryScheduler.consumePendingWarnings() : [];
 });
 
 ipcMain.handle('get-web-search-status', async () => {

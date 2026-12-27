@@ -14,9 +14,18 @@ import type {
 } from './openrouter-manager';
 
 export const OPENAI_COMPATIBLE_PROFILES_SETTING_KEY = 'openai_compatible_profiles_v1';
+export const OPENAI_COMPATIBLE_MODEL_CACHE_SETTING_KEY = 'openai_compatible_model_cache_v1';
+export const DEFAULT_OPENAI_COMPAT_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
 const DEFAULT_LOCAL_DISCOVERY_TIMEOUT_MS = 3000;
 const DEFAULT_REMOTE_DISCOVERY_TIMEOUT_MS = 8000;
+
+interface StoredOpenAiCompatibleModelCacheEntry {
+  models: OpenAiCompatibleModelEntry[];
+  updatedAt: number;
+}
+
+type StoredOpenAiCompatibleModelCacheMap = Record<string, StoredOpenAiCompatibleModelCacheEntry>;
 
 export interface StoredOpenAiCompatibleProfile {
   id: string;
@@ -285,6 +294,64 @@ export class OpenAiCompatibleManager {
   }
 
   /**
+   * Read the persisted per-profile discovered model cache from local SQLite settings.
+   * @returns Stored model cache map keyed by profile ID.
+   */
+  private readModelCache(): StoredOpenAiCompatibleModelCacheMap {
+    const raw = this.settingsStore.getSetting(OPENAI_COMPATIBLE_MODEL_CACHE_SETTING_KEY);
+    if (!raw || typeof raw !== 'string') {
+      return {};
+    }
+    try {
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      if (!parsed || typeof parsed !== 'object') {
+        return {};
+      }
+      const result: StoredOpenAiCompatibleModelCacheMap = {};
+      for (const [profileId, rawEntry] of Object.entries(parsed)) {
+        const entry = rawEntry as { models?: unknown; updatedAt?: unknown } | null;
+        if (
+          entry
+          && Array.isArray(entry.models)
+          && entry.models.length > 0
+          && typeof entry.updatedAt === 'number'
+          && Number.isFinite(entry.updatedAt)
+          && entry.updatedAt > 0
+        ) {
+          result[profileId] = {
+            models: entry.models as OpenAiCompatibleModelEntry[],
+            updatedAt: entry.updatedAt
+          };
+        }
+      }
+      return result;
+    } catch (error) {
+      this.logger.warn('[OpenAiCompatible] Failed to parse model cache:', error);
+      return {};
+    }
+  }
+
+  /**
+   * Persist the per-profile discovered model cache into local SQLite settings.
+   * @param cache Model cache map to save.
+   */
+  private writeModelCache(cache: StoredOpenAiCompatibleModelCacheMap): void {
+    this.settingsStore.setSetting(OPENAI_COMPATIBLE_MODEL_CACHE_SETTING_KEY, JSON.stringify(cache));
+  }
+
+  /**
+   * Remove cached discovered models for a specific profile ID.
+   * @param profileId Profile identifier.
+   */
+  private clearProfileModelCache(profileId: string): void {
+    const cache = this.readModelCache();
+    if (cache[profileId]) {
+      delete cache[profileId];
+      this.writeModelCache(cache);
+    }
+  }
+
+  /**
    * Encrypt an API key using safeStorage or throw if encryption is unavailable.
    * @param apiKey Plaintext API key.
    * @returns Base64-encoded ciphertext.
@@ -420,6 +487,13 @@ export class OpenAiCompatibleManager {
     }
 
     this.writeStoredProfiles(profiles);
+    const endpointChanged = !existing
+      || existing.baseUrl !== nextProfile.baseUrl
+      || existing.presetId !== nextProfile.presetId
+      || existing.apiKeyEncrypted !== nextProfile.apiKeyEncrypted;
+    if (endpointChanged) {
+      this.clearProfileModelCache(nextProfile.id);
+    }
     return sanitizeProfile(nextProfile);
   }
 
@@ -435,6 +509,7 @@ export class OpenAiCompatibleManager {
       return false;
     }
     this.writeStoredProfiles(next);
+    this.clearProfileModelCache(profileId);
     return true;
   }
 
@@ -535,14 +610,31 @@ export class OpenAiCompatibleManager {
   }
 
   /**
-   * Discover models for one saved profile, gracefully falling back to manual models on error.
+   * Determine whether a profile's cached discovered model list is missing or older than the TTL.
    * @param profileId Saved profile identifier.
-   * @param options Optional discovery timeout.
+   * @param ttlMs Staleness threshold in milliseconds.
+   * @returns True when the profile cache should be refreshed.
+   */
+  isProfileCacheStale(
+    profileId: string,
+    ttlMs: number = DEFAULT_OPENAI_COMPAT_CACHE_TTL_MS
+  ): boolean {
+    const entry = this.readModelCache()[profileId];
+    if (!entry || entry.models.length === 0) {
+      return true;
+    }
+    return this.now().getTime() - entry.updatedAt >= ttlMs;
+  }
+
+  /**
+   * Discover models for one saved profile, using fresh cache when valid and preserving cache on error.
+   * @param profileId Saved profile identifier.
+   * @param options Optional discovery timeout, force-refresh, and TTL overrides.
    * @returns Merged model list and optional discovery error.
    */
   async discoverModels(
     profileId: string,
-    options: { timeoutMs?: number } = {}
+    options: { timeoutMs?: number; force?: boolean; ttlMs?: number } = {}
   ): Promise<OpenAiCompatibleProfileModelsResult> {
     const secretEntry = this.getProfileSecret(profileId);
     if (!secretEntry) {
@@ -550,8 +642,27 @@ export class OpenAiCompatibleManager {
     }
 
     const { profile, apiKey } = secretEntry;
+    const cache = this.readModelCache();
+    const cached = cache[profile.id];
+    if (!options.force && cached && cached.models.length > 0 && !this.isProfileCacheStale(profile.id, options.ttlMs)) {
+      return {
+        profileId: profile.id,
+        profileName: profile.name,
+        presetId: profile.presetId,
+        models: mergeDiscoveredAndManualModels(cached.models, profile.manualModels)
+      };
+    }
+
     try {
       const discovered = await this.fetchModelsFromEndpoint(profile.baseUrl, apiKey, options.timeoutMs);
+      if (discovered.length > 0) {
+        const nextCache = this.readModelCache();
+        nextCache[profile.id] = {
+          models: discovered,
+          updatedAt: this.now().getTime()
+        };
+        this.writeModelCache(nextCache);
+      }
       return {
         profileId: profile.id,
         profileName: profile.name,
@@ -560,11 +671,12 @@ export class OpenAiCompatibleManager {
       };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn(`[OpenAiCompatible] Failed to refresh models for "${profile.name}":`, message);
       return {
         profileId: profile.id,
         profileName: profile.name,
         presetId: profile.presetId,
-        models: mergeDiscoveredAndManualModels([], profile.manualModels),
+        models: mergeDiscoveredAndManualModels(cached?.models ?? [], profile.manualModels),
         discoveryError: message
       };
     }
@@ -572,14 +684,51 @@ export class OpenAiCompatibleManager {
 
   /**
    * Discover models across all saved OpenAI-compatible profiles in parallel.
+   * @param options Optional force-refresh and TTL overrides.
    * @returns Per-profile model discovery results.
    */
-  async discoverAllModels(): Promise<OpenAiCompatibleProfileModelsResult[]> {
+  async discoverAllModels(
+    options: { force?: boolean; ttlMs?: number } = {}
+  ): Promise<OpenAiCompatibleProfileModelsResult[]> {
     const profiles = this.readStoredProfiles();
     if (profiles.length === 0) {
       return [];
     }
-    return Promise.all(profiles.map((profile) => this.discoverModels(profile.id)));
+    return Promise.all(profiles.map((profile) => this.discoverModels(profile.id, options)));
+  }
+
+  /**
+   * Refresh any saved OpenAI-compatible profiles whose cached discovered models are stale.
+   * @param options Optional force-refresh and TTL overrides.
+   * @returns Whether any profile refreshed with non-empty models, all profile results, and refreshed IDs.
+   */
+  async refreshStaleModels(options: { force?: boolean; ttlMs?: number } = {}): Promise<{
+    updated: boolean;
+    results: OpenAiCompatibleProfileModelsResult[];
+    refreshedProfileIds: string[];
+  }> {
+    const profiles = this.readStoredProfiles();
+    if (profiles.length === 0) {
+      return { updated: false, results: [], refreshedProfileIds: [] };
+    }
+
+    const refreshedProfileIds: string[] = [];
+    const results = await Promise.all(
+      profiles.map(async (profile) => {
+        const wasStale = Boolean(options.force) || this.isProfileCacheStale(profile.id, options.ttlMs);
+        const result = await this.discoverModels(profile.id, options);
+        if (wasStale && !result.discoveryError && result.models.length > 0) {
+          refreshedProfileIds.push(profile.id);
+        }
+        return result;
+      })
+    );
+
+    return {
+      updated: refreshedProfileIds.length > 0,
+      results,
+      refreshedProfileIds
+    };
   }
 }
 

@@ -373,6 +373,9 @@ export interface ElectronAPI {
   onProviderModelCatalogChanged(callback: (payload: Record<string, unknown>) => void): void;
   setSelectedModel(modelId: string): Promise<Record<string, unknown>>;
   onSelectedModelChanged(callback: (modelId: string) => void): void;
+  onModelsUpdated(callback: (payload: { provider?: 'chatgpt' | 'direct-byok' | 'openai-compat' }) => void): void;
+  onModelDiscoveryWarning(callback: (payload: { message: string }) => void): void;
+  consumeModelDiscoveryWarnings(): Promise<Array<{ message: string }>>;
   setLlmParams(params: Record<string, unknown>): Promise<Record<string, unknown>>;
   openExternalUrl(url: string): Promise<Record<string, unknown>>;
   copyTextToClipboard(text: string): Promise<Record<string, unknown>>;

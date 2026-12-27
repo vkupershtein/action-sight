@@ -14,7 +14,9 @@ export const OPENROUTER_SETTINGS_KEYS = {
   TEMPERATURE: 'openrouter_temperature',
   MAX_TOKENS: 'openrouter_max_tokens',
   PROVIDER_MODEL_OVERRIDES: 'provider_model_overrides',
-  GLOBAL_SETTINGS_URL: 'global_settings_url'
+  GLOBAL_SETTINGS_URL: 'global_settings_url',
+  MODEL_CATALOG_CACHE: 'openrouter_model_catalog_cache_v1',
+  GLOBAL_SETTINGS_UPDATED_AT: 'global_settings_updated_at'
 } as const;
 
 export const OPENROUTER_DEFAULTS = {
@@ -118,9 +120,15 @@ export interface OpenRouterLlmSettings {
   encryptionAvailable: boolean;
 }
 
+export interface PrunedProviderOverride {
+  providerKey: string;
+  previousModelId: string;
+}
+
 export interface OpenRouterManagerEvents {
   onAuthChanged?: (status: OpenRouterAuthStatus) => void;
   onOverridesChanged?: (overrides: Record<string, string>) => void;
+  onStaleOverridesPruned?: (pruned: PrunedProviderOverride[]) => void;
   onCatalogChanged?: (payload: ProviderModelCatalogPayload) => void;
   onSelectedModelChanged?: (modelId: string) => void;
 }
@@ -139,6 +147,7 @@ export interface OpenRouterManagerDeps {
   oauthTimeoutMs?: number;
   logger?: OpenRouterLogger;
   events?: OpenRouterManagerEvents;
+  now?: () => number;
 }
 
 interface RawOpenRouterModel {
@@ -483,6 +492,7 @@ export class OpenRouterManager {
   private readonly oauthTimeoutMs: number;
   private readonly logger: OpenRouterLogger;
   private readonly events: OpenRouterManagerEvents;
+  private readonly now: () => number;
 
   private oauthSession: OAuthFlowSession | null = null;
   private dynamicRoutingState: OpenRouterDynamicRoutingState = {
@@ -517,6 +527,8 @@ export class OpenRouterManager {
     this.oauthTimeoutMs = deps.oauthTimeoutMs ?? DEFAULT_OAUTH_TIMEOUT_MS;
     this.logger = deps.logger ?? console;
     this.events = deps.events ?? {};
+    this.now = deps.now ?? (() => Date.now());
+    this.hydrateDynamicRoutingCache();
   }
 
   /**
@@ -866,14 +878,71 @@ export class OpenRouterManager {
   }
 
   /**
+   * Determine whether the cached OpenRouter model catalog is missing or older than the TTL.
+   * @param ttlMs - Staleness threshold in milliseconds.
+   * @returns True when a catalog refresh is needed.
+   */
+  isCatalogStale(ttlMs: number): boolean {
+    if (this.dynamicRoutingState.source !== 'api') {
+      return true;
+    }
+    if (this.dynamicRoutingState.availableModelIds.length === 0) {
+      return true;
+    }
+    if (!Number.isFinite(this.dynamicRoutingState.updatedAt) || this.dynamicRoutingState.updatedAt <= 0) {
+      return true;
+    }
+    return this.now() - this.dynamicRoutingState.updatedAt >= ttlMs;
+  }
+
+  /**
+   * Determine whether cached global-settings.json is missing or older than the TTL.
+   * @param ttlMs - Staleness threshold in milliseconds.
+   * @returns True when global settings should be re-downloaded.
+   */
+  isGlobalSettingsStale(ttlMs: number): boolean {
+    const filePath = path.join(this.userDataPath, GLOBAL_SETTINGS_FILE_NAME);
+    if (!fs.existsSync(filePath)) {
+      return true;
+    }
+    const rawUpdatedAt = this.settingsStore.getSetting(OPENROUTER_SETTINGS_KEYS.GLOBAL_SETTINGS_UPDATED_AT);
+    const updatedAt = rawUpdatedAt ? Number(rawUpdatedAt) : NaN;
+    if (!Number.isFinite(updatedAt) || updatedAt <= 0) {
+      return true;
+    }
+    return this.now() - updatedAt >= ttlMs;
+  }
+
+  /**
    * Refresh the OpenRouter model catalog, prune stale overrides, and notify listeners.
+   * Preserves the last known catalog when a refresh fails (stale-while-revalidate).
    * @returns Updated dynamic routing state.
    */
   async refreshDynamicRouting(): Promise<OpenRouterDynamicRoutingState> {
     const { apiKey } = this.resolveApiKeyWithSource();
     const nextState = await this.prewarmProviderSelections(apiKey);
+    const hasCachedApiCatalog = this.dynamicRoutingState.source === 'api'
+      && this.dynamicRoutingState.availableModelIds.length > 0;
+
+    if (nextState.source === 'api' && nextState.availableModelIds.length > 0) {
+      this.dynamicRoutingState = nextState;
+      this.persistDynamicRoutingCache(nextState);
+      this.pruneStaleOverrides();
+      this.events.onCatalogChanged?.(this.getProviderModelCatalog());
+      this.logger.info('[OpenRouterManager] Dynamic routing prewarm source:', nextState.source);
+      return nextState;
+    }
+
+    if (nextState.source === 'error' && hasCachedApiCatalog) {
+      this.dynamicRoutingState = {
+        ...this.dynamicRoutingState,
+        lastError: nextState.lastError
+      };
+      this.logger.warn('[OpenRouterManager] Dynamic routing prewarm failed; keeping cached catalog:', nextState.lastError);
+      return this.dynamicRoutingState;
+    }
+
     this.dynamicRoutingState = nextState;
-    this.pruneStaleOverrides();
     this.events.onCatalogChanged?.(this.getProviderModelCatalog());
 
     if (nextState.source === 'error') {
@@ -949,6 +1018,7 @@ export class OpenRouterManager {
 
       const filePath = path.join(this.userDataPath, GLOBAL_SETTINGS_FILE_NAME);
       fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf-8');
+      this.settingsStore.setSetting(OPENROUTER_SETTINGS_KEYS.GLOBAL_SETTINGS_UPDATED_AT, String(this.now()));
       this.logger.info('[GlobalSettings] Global settings downloaded and updated successfully.');
       return true;
     } catch (error) {
@@ -1083,24 +1153,69 @@ export class OpenRouterManager {
     }
   }
 
+  private hydrateDynamicRoutingCache(): void {
+    const raw = this.settingsStore.getSetting(OPENROUTER_SETTINGS_KEYS.MODEL_CATALOG_CACHE);
+    if (!raw || typeof raw !== 'string') return;
+    try {
+      const parsed = JSON.parse(raw) as Partial<OpenRouterDynamicRoutingState> | null;
+      if (!parsed || typeof parsed !== 'object') return;
+      if (parsed.source !== 'api' || !Array.isArray(parsed.availableModelIds) || parsed.availableModelIds.length === 0) {
+        return;
+      }
+      if (!parsed.modelCatalog || typeof parsed.modelCatalog !== 'object') return;
+      if (typeof parsed.updatedAt !== 'number' || !Number.isFinite(parsed.updatedAt) || parsed.updatedAt <= 0) {
+        return;
+      }
+      this.dynamicRoutingState = {
+        source: 'api',
+        freePrimary: typeof parsed.freePrimary === 'string' ? parsed.freePrimary : null,
+        freeFallback: typeof parsed.freeFallback === 'string' ? parsed.freeFallback : null,
+        modelCatalog: {
+          providers: parsed.modelCatalog.providers && typeof parsed.modelCatalog.providers === 'object'
+            ? parsed.modelCatalog.providers
+            : {},
+          free: Array.isArray(parsed.modelCatalog.free) ? parsed.modelCatalog.free : []
+        },
+        availableModelIds: parsed.availableModelIds.filter((id): id is string => typeof id === 'string' && id.length > 0),
+        providerSelections: parsed.providerSelections && typeof parsed.providerSelections === 'object'
+          ? parsed.providerSelections
+          : {},
+        updatedAt: parsed.updatedAt,
+        lastError: ''
+      };
+    } catch {
+      this.logger.warn('[OpenRouterManager] Failed to parse persisted model catalog cache.');
+    }
+  }
+
+  private persistDynamicRoutingCache(state: OpenRouterDynamicRoutingState): void {
+    try {
+      this.settingsStore.setSetting(OPENROUTER_SETTINGS_KEYS.MODEL_CATALOG_CACHE, JSON.stringify(state));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn('[OpenRouterManager] Failed to persist model catalog cache:', message);
+    }
+  }
+
   private pruneStaleOverrides(): void {
     if (this.dynamicRoutingState.source !== 'api') return;
     const availableModelIds = new Set(this.dynamicRoutingState.availableModelIds);
     if (availableModelIds.size === 0) return;
 
     const overrides = this.getProviderModelOverrides();
-    let changed = false;
+    const pruned: PrunedProviderOverride[] = [];
     const next: Record<string, string> = { ...overrides };
 
     for (const [key, modelId] of Object.entries(overrides)) {
       if (!modelId.trim() || availableModelIds.has(modelId)) continue;
       delete next[key];
-      changed = true;
+      pruned.push({ providerKey: key, previousModelId: modelId });
     }
 
-    if (!changed) return;
+    if (pruned.length === 0) return;
     const persisted = this.setProviderModelOverrides(next);
     this.events.onOverridesChanged?.(persisted);
+    this.events.onStaleOverridesPruned?.(pruned);
   }
 
   private async prewarmProviderSelections(apiKey: string | null): Promise<OpenRouterDynamicRoutingState> {
@@ -1112,7 +1227,7 @@ export class OpenRouterManager {
         modelCatalog: { providers: {}, free: [] },
         availableModelIds: [],
         providerSelections: {},
-        updatedAt: Date.now(),
+        updatedAt: this.now(),
         lastError: ''
       };
     }
@@ -1147,7 +1262,7 @@ export class OpenRouterManager {
         },
         availableModelIds: collectAvailableModelIds(models),
         providerSelections: buildProviderSelections(models),
-        updatedAt: Date.now(),
+        updatedAt: this.now(),
         lastError: ''
       };
     } catch (error) {
@@ -1158,7 +1273,7 @@ export class OpenRouterManager {
         modelCatalog: { providers: {}, free: [] },
         availableModelIds: [],
         providerSelections: {},
-        updatedAt: Date.now(),
+        updatedAt: this.now(),
         lastError: error instanceof Error ? error.message : 'Failed to prewarm provider models.'
       };
     }

@@ -151,12 +151,24 @@ test('OpenAiCompatibleManager discovers /v1/models, merges manual models, and fa
   );
 
   shouldFail = true;
-  const fallback = await manager.discoverModels(profile.id);
+  const staleWhileRevalidate = await manager.discoverModels(profile.id, { force: true });
+  assert.match(staleWhileRevalidate.discoveryError || '', /ECONNREFUSED/);
+  assert.deepEqual(
+    staleWhileRevalidate.models.map((m) => m.id),
+    ['llama3.2:latest', 'qwen2.5:14b', 'custom-local:7b']
+  );
+
+  const uncachedProfile = manager.saveProfile({
+    presetId: 'ollama',
+    manualModels: ['qwen2.5:14b', 'custom-local:7b']
+  });
+  const fallback = await manager.discoverModels(uncachedProfile.id);
   assert.match(fallback.discoveryError || '', /ECONNREFUSED/);
   assert.deepEqual(
     fallback.models.map((m) => m.id),
     ['qwen2.5:14b', 'custom-local:7b']
   );
+  assert.equal(manager.deleteProfile(uncachedProfile.id), true);
 
   assert.equal(manager.deleteProfile(profile.id), true);
   assert.equal(manager.listProfiles().length, 0);

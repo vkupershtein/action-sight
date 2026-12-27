@@ -43,6 +43,7 @@ export interface ModelCatalogApi {
   onChatGptStatusChanged?: (callback: (status?: ChatGptStatus) => void) => void;
   onOpenAiCompatProfilesChanged?: (callback: (profiles?: OpenAiCompatProfile[]) => void) => void;
   onDirectByokChanged?: (callback: (status?: DirectByokStatusMap) => void) => void;
+  onModelsUpdated?: (callback: (payload?: { provider?: 'chatgpt' | 'direct-byok' | 'openai-compat' }) => void) => void;
 }
 
 export interface SelectModelOptions {
@@ -551,6 +552,21 @@ export function createModelCatalogStore(
         });
         api.onSelectedModelChanged?.((modelId: string) => {
           get().applyExternalModelChange(modelId);
+        });
+        api.onModelsUpdated?.((payload) => {
+          if (disposed) {
+            return;
+          }
+          const provider = payload?.provider;
+          if (!provider || provider === 'chatgpt') {
+            void get().refreshChatGptModels();
+          }
+          if (!provider || provider === 'direct-byok') {
+            void get().refreshDirectByokModels();
+          }
+          if (!provider || provider === 'openai-compat') {
+            void get().refreshOpenAiCompatModels();
+          }
         });
       }
     },

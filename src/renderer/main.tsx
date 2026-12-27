@@ -70,7 +70,22 @@ async function bootstrapMainWindow(): Promise<void> {
     onSelectedModelChanged: (cb) => electronApi.onSelectedModelChanged?.(cb),
     onChatGptStatusChanged: (cb) => electronApi.onChatGptStatusChanged?.(cb),
     onDirectByokChanged: (cb) => electronApi.onDirectByokChanged?.(cb),
-    onOpenAiCompatProfilesChanged: (cb) => electronApi.onOpenAiCompatProfilesChanged?.(cb)
+    onOpenAiCompatProfilesChanged: (cb) => electronApi.onOpenAiCompatProfilesChanged?.(cb),
+    onModelsUpdated: (cb) => electronApi.onModelsUpdated?.(cb)
+  });
+
+  electronApi.onModelDiscoveryWarning?.((payload) => {
+    if (payload?.message) {
+      showNotification(payload.message, 'warning');
+    }
+  });
+
+  void electronApi.consumeModelDiscoveryWarnings?.().then((warnings) => {
+    for (const item of warnings || []) {
+      if (item?.message) {
+        showNotification(item.message, 'warning');
+      }
+    }
   });
 
   const workspaceStore = createWorkspaceStore({

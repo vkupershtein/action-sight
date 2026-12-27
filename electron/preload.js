@@ -209,6 +209,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
   onSelectedModelChanged: (callback) => {
     ipcRenderer.on('selected-model-changed', (_event, modelId) => callback(modelId));
   },
+  onModelsUpdated: (callback) => {
+    ipcRenderer.on('models-updated', (_event, payload) => callback(payload));
+  },
+  onModelDiscoveryWarning: (callback) => {
+    ipcRenderer.on('model-discovery-warning', (_event, payload) => callback(payload));
+  },
+  consumeModelDiscoveryWarnings: () => ipcRenderer.invoke('consume-model-discovery-warnings'),
   setLlmParams: (params) => ipcRenderer.invoke('set-llm-params', params),
   openExternalUrl: (url) => ipcRenderer.invoke('open-external-url', url),
   copyTextToClipboard: (text) => ipcRenderer.invoke('copy-text-to-clipboard', text),
