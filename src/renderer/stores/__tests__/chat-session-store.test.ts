@@ -650,4 +650,138 @@ describe('ChatSessionStore', () => {
     assert.equal(store.getState().detailMessages[0].role, 'user');
     assert.equal(store.getState().detailMessages[0].attachments?.[0]?.name, 'contract.pdf');
   });
+
+  it('quotes selected text or full message into composer without overwriting existing draft', async () => {
+    const fake = createFakeChatApi();
+    const store = createChatSessionStore(fake.api);
+    const chatTool = normalizeTemplate({
+      id: 2,
+      name: 'Chat',
+      sync_id: 'chat-basic',
+      prompt: '{{input}}'
+    });
+
+    store.getState().openToolAsNewChat(chatTool);
+    store.getState().setComposerText('Draft start');
+    await store.getState().sendMessage(chatTool, 'openrouter/free');
+    store.getState().handleMainStreamComplete({ responseText: 'Line one\nLine two', turnIndex: 1 });
+
+    const assistantMsg = store.getState().detailMessages.find((m) => m.role === 'assistant');
+    assert.ok(assistantMsg);
+
+    store.getState().setComposerText('My existing draft');
+    store.getState().quoteMessage(assistantMsg.id, 'Selected\nsnippet');
+    assert.equal(store.getState().composerText, 'My existing draft\n\n> Selected\n> snippet\n\n');
+    assert.equal(store.getState().composerFocusSignal, 1);
+
+    store.getState().setComposerText('');
+    store.getState().quoteMessage(assistantMsg.id);
+    assert.equal(store.getState().composerText, '> Line one\n> Line two\n\n');
+    assert.equal(store.getState().composerFocusSignal, 2);
+  });
+
+  it('regenerates the latest turn with the selected model and handles error/cancel recovery', async () => {
+    const fake = createFakeChatApi();
+    const store = createChatSessionStore(fake.api);
+    const chatTool = normalizeTemplate({
+      id: 2,
+      name: 'Chat',
+      sync_id: 'chat-basic',
+      prompt: '{{input}}'
+    });
+
+    store.getState().openToolAsNewChat(chatTool);
+    store.getState().setComposerText('Hello');
+    await store.getState().sendMessage(chatTool, 'model-a');
+    store.getState().handleMainStreamComplete({ responseText: 'First reply', turnIndex: 1 });
+
+    await store.getState().regenerateLatestTurn(chatTool, 'model-b');
+    assert.equal(fake.requests.length, 2);
+    assert.equal(fake.requests[1].model, 'model-b');
+    assert.equal(fake.requests[1].regenerate, true);
+    assert.equal(fake.requests[1].turnIndex, 1);
+
+    store.getState().handleLlmError({ message: 'Model failed' });
+    assert.equal(store.getState().detailMessages[1].content, 'First reply');
+    assert.equal(store.getState().isMainStreaming, false);
+
+    await store.getState().regenerateLatestTurn(chatTool, 'model-b');
+    await store.getState().cancelStreaming();
+    assert.equal(store.getState().detailMessages[1].content, 'First reply');
+
+    await store.getState().regenerateLatestTurn(chatTool, 'model-b');
+    store.getState().handleMainStreamUpdate({ responseText: 'Partial new' });
+    await store.getState().cancelStreaming();
+    assert.equal(store.getState().detailMessages[1].content, 'Partial new');
+  });
+
+  it('auto-regenerates only when editing the last user message with changed non-empty text', async () => {
+    const fake = createFakeChatApi();
+    const store = createChatSessionStore(fake.api);
+    const chatTool = normalizeTemplate({
+      id: 2,
+      name: 'Chat',
+      sync_id: 'chat-basic',
+      prompt: '{{input}}'
+    });
+
+    store.getState().openToolAsNewChat(chatTool);
+    store.getState().setComposerText('Turn 1 question');
+    await store.getState().sendMessage(chatTool, 'model-a');
+    store.getState().handleMainStreamComplete({ responseText: 'Turn 1 answer', turnIndex: 1 });
+
+    store.getState().setComposerText('Turn 2 question');
+    await store.getState().sendMessage(chatTool, 'model-a');
+    store.getState().handleMainStreamComplete({ responseText: 'Turn 2 answer', turnIndex: 2 });
+
+    const messages = store.getState().detailMessages;
+    const firstUser = messages[0];
+    const lastUser = messages[2];
+    const lastAssistant = messages[3];
+
+    store.getState().toggleMessageEdit(firstUser.id);
+    store.getState().setActiveMessageEditDraft('Edited turn 1');
+    store.getState().toggleMessageEdit(firstUser.id, undefined, { activeTool: chatTool, selectedModelId: 'model-a' });
+    assert.equal(fake.requests.length, 2);
+
+    store.getState().toggleMessageEdit(lastAssistant.id);
+    store.getState().setActiveMessageEditDraft('Edited assistant');
+    store.getState().toggleMessageEdit(lastAssistant.id, undefined, { activeTool: chatTool, selectedModelId: 'model-a' });
+    assert.equal(fake.requests.length, 2);
+
+    store.getState().toggleMessageEdit(lastUser.id);
+    store.getState().toggleMessageEdit(lastUser.id, undefined, { activeTool: chatTool, selectedModelId: 'model-a' });
+    assert.equal(fake.requests.length, 2);
+
+    store.getState().toggleMessageEdit(lastUser.id);
+    store.getState().setActiveMessageEditDraft('Updated turn 2 question');
+    store.getState().toggleMessageEdit(lastUser.id, undefined, { activeTool: chatTool, selectedModelId: 'model-b' });
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(fake.requests.length, 3);
+    assert.equal(fake.requests[2].regenerate, true);
+    assert.equal(fake.requests[2].turnIndex, 2);
+    assert.equal(fake.requests[2].promptText, 'Updated turn 2 question');
+    assert.equal(fake.requests[2].model, 'model-b');
+  });
+
+  it('forks a conversation at a given turn and triggers onConversationForked', async () => {
+    const fake = createFakeChatApi();
+    const forkedIds: string[] = [];
+    fake.api.forkInteractionConversation = async (payload) => ({
+      success: true,
+      conversationId: `forked-from-${payload.conversationId}-at-${payload.upToTurnIndex}`,
+      title: 'Test (Branch)'
+    });
+    fake.api.onConversationForked = (id) => {
+      forkedIds.push(id);
+    };
+
+    const store = createChatSessionStore(fake.api);
+    store.setState({ detailConversationId: 'conv-123', detailTurnIndex: 2 });
+
+    const newId = await store.getState().forkConversationAtTurn(1);
+    assert.equal(newId, 'forked-from-conv-123-at-1');
+    assert.deepEqual(forkedIds, ['forked-from-conv-123-at-1']);
+  });
 });

@@ -8,6 +8,7 @@ import type {
 } from '../../types/electron-api';
 import type { StoredAttachmentMeta } from '../../shared/attachments';
 import {
+  appendQuoteToDraft,
   buildInitialPromptText,
   cloneAttachmentEntries,
   createConversationId,
@@ -39,6 +40,13 @@ export interface ChatSessionApi {
     interactions?: InteractionRecord[];
     error?: string;
   } | InteractionRecord[]>;
+  forkInteractionConversation?: (payload: { conversationId: string; upToTurnIndex: number }) => Promise<{
+    success: boolean;
+    conversationId?: string;
+    title?: string;
+    interactions?: InteractionRecord[];
+    error?: string;
+  }>;
   resolveAttachmentFile: (payload: { path: string; type: 'image' | 'pdf'; name: string }) => Promise<{
     success?: boolean;
     error?: string;
@@ -57,6 +65,7 @@ export interface ChatSessionApi {
   transcribeAudio?: (arrayBuffer: ArrayBuffer) => Promise<{ success?: boolean; text?: string; error?: string }>;
   notify?: (message: string, type?: 'info' | 'success' | 'warning' | 'error') => void;
   onMainStreamCompleted?: () => void;
+  onConversationForked?: (conversationId: string) => void;
   onAutoCollapseContext?: () => void;
   onOpenSettingsSection?: (section: string) => void;
 }
@@ -123,7 +132,9 @@ export interface ChatSessionState {
   detailInitialAttachmentsSeed: AttachmentEntry[] | null;
   composerText: string;
   composerDragDepth: number;
+  composerFocusSignal: number;
   lastDispatchedDraft: { composerText: string; attachments: AttachmentEntry[] } | null;
+  pendingRegenerateSnapshot: { replacedAssistantMessage: ChatMessage; turnIndex: number } | null;
 
   pendingRequestMessages: RequestMessage[];
   pendingAssistantText: string;
@@ -195,11 +206,22 @@ export interface ChatSessionState {
   removeAttachment: (index: number) => void;
   captureScreenshot: () => Promise<void>;
 
-  toggleMessageEdit: (messageId: string, nextContent?: string) => void;
+  toggleMessageEdit: (
+    messageId: string,
+    nextContent?: string,
+    options?: { activeTool?: NormalizedTemplate | null; selectedModelId?: string }
+  ) => void;
   setActiveMessageEditDraft: (draft: string) => void;
   commitActiveMessageEdit: () => void;
-  commitMessageEdit: (messageId: string, nextContent: string) => void;
+  commitMessageEdit: (
+    messageId: string,
+    nextContent: string,
+    options?: { activeTool?: NormalizedTemplate | null; selectedModelId?: string }
+  ) => void;
   copyMessage: (messageId: string) => Promise<void>;
+  quoteMessage: (messageId: string, selectedText?: string) => void;
+  regenerateLatestTurn: (activeTool: NormalizedTemplate | null, selectedModelId: string) => Promise<void>;
+  forkConversationAtTurn: (upToTurnIndex: number) => Promise<string | null>;
   replaceReviewText: () => Promise<void>;
 
   checkVoiceCapability: () => Promise<boolean>;
@@ -225,12 +247,14 @@ function buildMessagesFromInteractions(turns: InteractionRecord[]): ChatMessage[
     const timestamp = turn.created_at || turn.updated_at || new Date().toISOString();
     const userContent = String(turn.prompt_text || turn.input_text || '').trim();
     const turnAttachments = parseStoredAttachmentsJson(turn.attachments_json);
+    const turnIndex = Number(turn.turn_index || 1);
     if (userContent || turnAttachments.length > 0) {
       messages.push({
         id: `turn-${turn.id}-user`,
         role: 'user',
         content: userContent,
         timestampIso: timestamp,
+        turnIndex,
         ...(turnAttachments.length > 0 ? { attachments: turnAttachments } : {})
       });
     }
@@ -240,7 +264,8 @@ function buildMessagesFromInteractions(turns: InteractionRecord[]): ChatMessage[
         id: `turn-${turn.id}-assistant`,
         role: 'assistant',
         content: assistantContent,
-        timestampIso: turn.updated_at || timestamp
+        timestampIso: turn.updated_at || timestamp,
+        turnIndex
       });
     }
   }
@@ -353,6 +378,14 @@ function finalizeStreamedTurn(
   const finalUserAttachments = Array.isArray(payload?.turnAttachments) && payload.turnAttachments.length > 0
     ? payload.turnAttachments
     : (lastPendingUser?.attachments ?? []);
+  const nextConversationId = payload?.conversationId || state.detailConversationId;
+  const regenerateSnapshot = state.pendingRegenerateSnapshot;
+  const nextTurnIndex = regenerateSnapshot
+    ? regenerateSnapshot.turnIndex
+    : (typeof payload?.turnIndex === 'number' && payload.turnIndex > 0
+      ? payload.turnIndex
+      : Math.max(state.detailTurnIndex + 1, 1));
+
   if (lastPendingUser && (lastPendingUser.content || finalUserAttachments.length > 0)) {
     const tail = nextMessages[nextMessages.length - 1];
     if (!tail || tail.role !== 'user' || tail.content !== lastPendingUser.content) {
@@ -361,6 +394,7 @@ function finalizeStreamedTurn(
         role: 'user',
         content: lastPendingUser.content,
         timestampIso: nowIso,
+        turnIndex: nextTurnIndex,
         ...(finalUserAttachments.length > 0 ? { attachments: finalUserAttachments } : {})
       });
     }
@@ -371,21 +405,18 @@ function finalizeStreamedTurn(
       id: `msg-assistant-${Date.now()}-${nextMessages.length}`,
       role: 'assistant',
       content: finalAssistantText,
-      timestampIso: nowIso
+      timestampIso: nowIso,
+      turnIndex: nextTurnIndex
     });
   }
 
-  const nextConversationId = payload?.conversationId || state.detailConversationId;
-  const nextTurnIndex = typeof payload?.turnIndex === 'number' && payload.turnIndex > 0
-    ? payload.turnIndex
-    : Math.max(state.detailTurnIndex + 1, 1);
-
   return {
     detailConversationId: nextConversationId,
-    detailTurnIndex: nextTurnIndex,
+    detailTurnIndex: regenerateSnapshot ? state.detailTurnIndex : nextTurnIndex,
     detailMessages: nextMessages,
     detailAttachments: [],
     lastDispatchedDraft: null,
+    pendingRegenerateSnapshot: null,
     pendingRequestMessages: [],
     pendingAssistantText: '',
     pendingStatusText: '',
@@ -419,7 +450,9 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
     detailInitialAttachmentsSeed: [],
     composerText: '',
     composerDragDepth: 0,
+    composerFocusSignal: 0,
     lastDispatchedDraft: null,
+    pendingRegenerateSnapshot: null,
 
     pendingRequestMessages: [],
     pendingAssistantText: '',
@@ -1236,19 +1269,26 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
       const state = get();
       if (state.isMainStreaming || state.isReviewStreaming) {
         const shouldRestoreDraft = !state.pendingAssistantText.trim() && state.lastDispatchedDraft !== null;
+        const shouldRestoreRegenerate = !state.pendingAssistantText.trim() && state.pendingRegenerateSnapshot !== null;
         set({
           isMainStreaming: false,
           isReviewStreaming: false,
           pendingRequestMessages: [],
           pendingAssistantText: '',
           pendingStatusText: '',
+          ...(shouldRestoreRegenerate && state.pendingRegenerateSnapshot
+            ? {
+              detailMessages: [...state.detailMessages, state.pendingRegenerateSnapshot.replacedAssistantMessage]
+            }
+            : {}),
           ...(shouldRestoreDraft && state.lastDispatchedDraft
             ? {
               composerText: state.lastDispatchedDraft.composerText,
               detailAttachments: state.lastDispatchedDraft.attachments
             }
             : {}),
-          lastDispatchedDraft: null
+          lastDispatchedDraft: null,
+          pendingRegenerateSnapshot: null
         });
       }
       const message = payload?.error || payload?.message || 'LLM request failed.';
@@ -1261,13 +1301,36 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
       } catch {
         return;
       } finally {
-        set({
-          isMainStreaming: false,
-          isReviewStreaming: false,
-          pendingRequestMessages: [],
-          pendingAssistantText: '',
-          pendingStatusText: '',
-          lastDispatchedDraft: null
+        set((state) => {
+          const snapshot = state.pendingRegenerateSnapshot;
+          const partialText = state.pendingAssistantText;
+          let nextMessages = state.detailMessages;
+          if (snapshot) {
+            if (partialText.trim()) {
+              nextMessages = [
+                ...state.detailMessages,
+                {
+                  id: `msg-assistant-${Date.now()}-${state.detailMessages.length}`,
+                  role: 'assistant',
+                  content: partialText,
+                  timestampIso: new Date().toISOString(),
+                  turnIndex: snapshot.turnIndex
+                }
+              ];
+            } else {
+              nextMessages = [...state.detailMessages, snapshot.replacedAssistantMessage];
+            }
+          }
+          return {
+            detailMessages: nextMessages,
+            isMainStreaming: false,
+            isReviewStreaming: false,
+            pendingRequestMessages: [],
+            pendingAssistantText: '',
+            pendingStatusText: '',
+            lastDispatchedDraft: null,
+            pendingRegenerateSnapshot: null
+          };
         });
       }
     },
@@ -1324,13 +1387,17 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
       }
     },
 
-    toggleMessageEdit(messageId: string, nextContent?: string): void {
+    toggleMessageEdit(
+      messageId: string,
+      nextContent?: string,
+      options?: { activeTool?: NormalizedTemplate | null; selectedModelId?: string }
+    ): void {
       const state = get();
       if (state.activeMessageEditId === messageId) {
         const contentToCommit = typeof nextContent === 'string'
           ? nextContent
           : state.activeMessageEditDraft;
-        get().commitMessageEdit(messageId, contentToCommit);
+        get().commitMessageEdit(messageId, contentToCommit, options);
         return;
       }
       if (state.activeMessageEditId) {
@@ -1355,17 +1422,48 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
       get().commitMessageEdit(state.activeMessageEditId, state.activeMessageEditDraft);
     },
 
-    commitMessageEdit(messageId: string, nextContent: string): void {
-      set((state) => {
-        const isClosingActive = state.activeMessageEditId === messageId;
+    commitMessageEdit(
+      messageId: string,
+      nextContent: string,
+      options?: { activeTool?: NormalizedTemplate | null; selectedModelId?: string }
+    ): void {
+      const state = get();
+      const targetIndex = state.detailMessages.findIndex((msg) => msg.id === messageId);
+      const targetMessage = targetIndex >= 0 ? state.detailMessages[targetIndex] : null;
+      let lastUserIndex = -1;
+      for (let i = state.detailMessages.length - 1; i >= 0; i -= 1) {
+        if (state.detailMessages[i].role === 'user') {
+          lastUserIndex = i;
+          break;
+        }
+      }
+      const hasFollowingAssistant = targetIndex >= 0
+        && state.detailMessages.slice(targetIndex + 1).some((msg) => msg.role === 'assistant');
+      const shouldAutoRegenerate = Boolean(
+        targetMessage
+        && targetMessage.role === 'user'
+        && targetIndex === lastUserIndex
+        && hasFollowingAssistant
+        && !state.isMainStreaming
+        && !state.isReviewStreaming
+        && nextContent.trim().length > 0
+        && nextContent !== targetMessage.content
+      );
+
+      set((current) => {
+        const isClosingActive = current.activeMessageEditId === messageId;
         return {
-          detailMessages: state.detailMessages.map((msg) =>
+          detailMessages: current.detailMessages.map((msg) =>
             msg.id === messageId ? { ...msg, content: nextContent } : msg
           ),
-          activeMessageEditId: isClosingActive ? '' : state.activeMessageEditId,
-          activeMessageEditDraft: isClosingActive ? '' : state.activeMessageEditDraft
+          activeMessageEditId: isClosingActive ? '' : current.activeMessageEditId,
+          activeMessageEditDraft: isClosingActive ? '' : current.activeMessageEditDraft
         };
       });
+
+      if (shouldAutoRegenerate) {
+        void get().regenerateLatestTurn(options?.activeTool ?? null, options?.selectedModelId ?? '');
+      }
     },
 
     async copyMessage(messageId: string): Promise<void> {
@@ -1383,6 +1481,164 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Failed to copy message.';
         api.notify?.(message, 'error');
+      }
+    },
+
+    quoteMessage(messageId: string, selectedText?: string): void {
+      const state = get();
+      const trimmedSelection = typeof selectedText === 'string' ? selectedText.trim() : '';
+      let sourceText = trimmedSelection;
+      if (!sourceText) {
+        const target = state.getDisplayMessages().find((msg) => msg.id === messageId);
+        if (!target) {
+          return;
+        }
+        sourceText = state.activeMessageEditId === messageId
+          ? state.activeMessageEditDraft
+          : target.content;
+      }
+      if (!sourceText.trim()) {
+        return;
+      }
+      const nextComposerText = appendQuoteToDraft(state.composerText, sourceText);
+      set({
+        composerText: nextComposerText,
+        composerFocusSignal: state.composerFocusSignal + 1
+      });
+    },
+
+    async regenerateLatestTurn(activeTool: NormalizedTemplate | null, selectedModelId: string): Promise<void> {
+      const state = get();
+      if (state.isMainStreaming || state.isReviewStreaming) {
+        return;
+      }
+
+      let lastAssistantIndex = -1;
+      for (let i = state.detailMessages.length - 1; i >= 0; i -= 1) {
+        if (state.detailMessages[i].role === 'assistant') {
+          lastAssistantIndex = i;
+          break;
+        }
+      }
+      if (lastAssistantIndex < 0) {
+        return;
+      }
+
+      const lastAssistant = state.detailMessages[lastAssistantIndex];
+      const priorMessages = state.detailMessages.slice(0, lastAssistantIndex);
+      let lastUser: ChatMessage | null = null;
+      for (let i = priorMessages.length - 1; i >= 0; i -= 1) {
+        if (priorMessages[i].role === 'user') {
+          lastUser = priorMessages[i];
+          break;
+        }
+      }
+      if (!lastUser) {
+        return;
+      }
+
+      const settings = await api.getLlmSettings().catch(() => ({} as LlmSettings));
+      const model = selectedModelId || String(settings?.selectedModel || '').trim();
+      if (!model) {
+        api.notify?.('Please select a model before regenerating.', 'error');
+        return;
+      }
+
+      const tool = state.reviewInlineTemplate || activeTool;
+      const conversationId = state.detailConversationId || createConversationId();
+      const targetTurnIndex = lastAssistant.turnIndex ?? lastUser.turnIndex ?? (state.detailTurnIndex || 1);
+      const streamTarget: 'main' | 'review' = state.isReviewSession ? 'review' : 'main';
+      const requestMessages = toRequestMessages(priorMessages);
+      const ipcMessages = requestMessages.map((msg) => ({
+        role: msg.role,
+        content: msg.content
+      }));
+
+      set({
+        detailConversationId: conversationId,
+        detailMessages: priorMessages,
+        pendingRegenerateSnapshot: {
+          replacedAssistantMessage: lastAssistant,
+          turnIndex: targetTurnIndex
+        },
+        pendingRequestMessages: requestMessages,
+        pendingAssistantText: '',
+        pendingStatusText: '',
+        isMainStreaming: streamTarget === 'main',
+        isReviewStreaming: streamTarget === 'review',
+        activeMessageEditId: '',
+        activeMessageEditDraft: ''
+      });
+
+      try {
+        await api.requestLlmResponse({
+          templateId: tool?.id || null,
+          templateName: tool?.name || state.detailTemplateName || 'Chat',
+          promptText: lastUser.content,
+          messages: ipcMessages,
+          inputText: lastUser.content,
+          model,
+          conversationId,
+          turnIndex: targetTurnIndex,
+          attachments: [],
+          regenerate: true,
+          enableWebSearch: Boolean(get().chatWebSearchEnabled),
+          enableWebFetch: Boolean(get().chatWebFetchEnabled),
+          reasoningEffort: get().chatReasoningEffort,
+          temperature: settings?.temperature,
+          maxTokens: settings?.maxTokens,
+          streamTarget
+        });
+      } catch (error) {
+        const current = get();
+        const shouldRestore = !current.pendingAssistantText.trim() && current.pendingRegenerateSnapshot !== null;
+        set({
+          isMainStreaming: false,
+          isReviewStreaming: false,
+          pendingRequestMessages: [],
+          pendingAssistantText: '',
+          pendingStatusText: '',
+          ...(shouldRestore && current.pendingRegenerateSnapshot
+            ? {
+              detailMessages: [...current.detailMessages, current.pendingRegenerateSnapshot.replacedAssistantMessage]
+            }
+            : {}),
+          pendingRegenerateSnapshot: null
+        });
+        const message = error instanceof Error ? error.message : 'Failed to regenerate response.';
+        api.notify?.(message, 'error');
+      }
+    },
+
+    async forkConversationAtTurn(upToTurnIndex: number): Promise<string | null> {
+      const state = get();
+      if (state.isMainStreaming || state.isReviewStreaming) {
+        return null;
+      }
+      if (!state.detailConversationId || !Number.isInteger(upToTurnIndex) || upToTurnIndex < 1) {
+        return null;
+      }
+      if (!api.forkInteractionConversation) {
+        api.notify?.('Conversation branching is unavailable.', 'error');
+        return null;
+      }
+
+      try {
+        const result = await api.forkInteractionConversation({
+          conversationId: state.detailConversationId,
+          upToTurnIndex
+        });
+        if (!result?.success || !result.conversationId) {
+          api.notify?.(result?.error || 'Failed to branch conversation.', 'error');
+          return null;
+        }
+        api.onConversationForked?.(result.conversationId);
+        api.notify?.('Conversation branched.', 'success');
+        return result.conversationId;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Failed to branch conversation.';
+        api.notify?.(message, 'error');
+        return null;
       }
     },
 

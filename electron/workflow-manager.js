@@ -42,6 +42,7 @@ class WorkflowManager {
 
     this.currentResponseCompleted = false;
     this.currentInteractionId = null;
+    this.currentRegenerateRollback = null;
     this.currentConversationId = null;
     this.currentTurnIndex = 0;
     this.lastInteractionFlush = 0;
@@ -845,6 +846,7 @@ class WorkflowManager {
     this.currentResponse = '';
     this.currentResponseCompleted = false;
     this.currentInteractionId = null;
+    this.currentRegenerateRollback = null;
     this.currentConversationId = null;
     this.currentTurnIndex = 0;
     this.lastInteractionFlush = 0;
@@ -1000,7 +1002,8 @@ class WorkflowManager {
     onError,
     costQualityTradeoff,
     reasoningEffort,
-    correlationId
+    correlationId,
+    regenerate = false
   }) {
     if (!this.aiExecutionEngine) {
       const errorMessage = 'AI Execution engine is not configured.';
@@ -1066,6 +1069,18 @@ class WorkflowManager {
     this.currentConversationId = effectiveConversationId;
     this.currentTurnIndex = effectiveTurnIndex;
     this.currentTurnAttachments = persistedTurnAttachments;
+    const existingRegenerateTurn = regenerate
+      ? this.db?.getInteractionByConversationTurn?.(effectiveConversationId, effectiveTurnIndex) || null
+      : null;
+    this.currentRegenerateRollback = existingRegenerateTurn
+      ? {
+          id: existingRegenerateTurn.id,
+          model: existingRegenerateTurn.model,
+          response_text: existingRegenerateTurn.response_text ?? '',
+          status: existingRegenerateTurn.status || 'completed',
+          error: existingRegenerateTurn.error ?? null
+        }
+      : null;
 
     await this.aiExecutionEngine.execute(
       {
@@ -1087,25 +1102,38 @@ class WorkflowManager {
       },
       {
         onStart: ({ primaryModel, credential }) => {
-          const interaction = this.db.addInteraction({
-            conversation_id: effectiveConversationId,
-            turn_index: effectiveTurnIndex,
-            template_id: templateId ?? null,
-            template_name: templateName ?? null,
-            model: primaryModel,
-            prompt_text: effectivePromptText,
-            input_text: inputText ?? null,
-            response_text: '',
-            attachments_json: serializeStoredAttachments(persistedTurnAttachments),
-            status: 'streaming'
-          });
+          let interaction;
+          if (existingRegenerateTurn) {
+            this.currentInteractionId = existingRegenerateTurn.id;
+            interaction = this.updateInteraction({
+              model: primaryModel,
+              prompt_text: effectivePromptText,
+              input_text: inputText ?? existingRegenerateTurn.input_text ?? null,
+              response_text: '',
+              status: 'streaming',
+              error: null
+            });
+          } else {
+            interaction = this.db.addInteraction({
+              conversation_id: effectiveConversationId,
+              turn_index: effectiveTurnIndex,
+              template_id: templateId ?? null,
+              template_name: templateName ?? null,
+              model: primaryModel,
+              prompt_text: effectivePromptText,
+              input_text: inputText ?? null,
+              response_text: '',
+              attachments_json: serializeStoredAttachments(persistedTurnAttachments),
+              status: 'streaming'
+            });
 
-          this.currentInteractionId = interaction?.id || null;
-          this.broadcastInteraction('interaction-created', interaction);
+            this.currentInteractionId = interaction?.id || null;
+            this.broadcastInteraction('interaction-created', interaction);
+          }
 
           const isChatAction = (templateId && this.db?.isChatTemplate?.(templateId)) ||
             (templateName && String(templateName).trim().toLowerCase() === 'chat');
-          if (isChatAction && effectiveTurnIndex === 1) {
+          if (isChatAction && effectiveTurnIndex === 1 && !existingRegenerateTurn) {
             void this.maybeGenerateChatTitle({
               conversationId: effectiveConversationId,
               promptText: effectivePromptText,
@@ -1136,6 +1164,7 @@ class WorkflowManager {
         },
         onComplete: ({ text, model: completedModel }) => {
           this.currentResponse = text;
+          this.currentRegenerateRollback = null;
           this.onResponseReady(text);
           this.onResponseComplete();
           this.updateInteraction({
@@ -1145,14 +1174,41 @@ class WorkflowManager {
           });
         },
         onCancelled: (reason) => {
-          this.updateInteraction({ status: reason || 'cancelled' });
+          if (!this.restoreRegenerateRollbackIfEmpty()) {
+            this.updateInteraction({
+              ...(this.currentResponse.trim() ? { response_text: this.currentResponse } : {}),
+              status: reason || 'cancelled'
+            });
+          }
         },
         onError: (message, code) => {
-          this.updateInteraction({ status: 'error', error: message });
+          if (!this.restoreRegenerateRollbackIfEmpty()) {
+            this.updateInteraction({ status: 'error', error: message });
+          }
           if (onError) onError(message, code);
         }
       }
     );
+  }
+
+  /**
+   * Restore the previous interaction turn snapshot when a regenerate attempt fails or cancels before producing output.
+   * @returns {boolean}
+   */
+  restoreRegenerateRollbackIfEmpty() {
+    const rollback = this.currentRegenerateRollback;
+    this.currentRegenerateRollback = null;
+    if (!rollback || this.currentResponse.trim()) {
+      return false;
+    }
+    this.currentInteractionId = rollback.id;
+    this.updateInteraction({
+      model: rollback.model,
+      response_text: rollback.response_text,
+      status: rollback.status,
+      error: rollback.error
+    });
+    return true;
   }
 
   /**
@@ -1185,7 +1241,12 @@ class WorkflowManager {
     this.aiExecutionEngine?.abortActive({ reason });
 
     if (this.currentInteractionId && reason && reason !== 'completed') {
-      this.updateInteraction({ status: reason });
+      if (!this.restoreRegenerateRollbackIfEmpty()) {
+        this.updateInteraction({
+          ...(this.currentResponse.trim() ? { response_text: this.currentResponse } : {}),
+          status: reason
+        });
+      }
     }
   }
 

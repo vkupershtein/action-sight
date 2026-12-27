@@ -6,14 +6,17 @@ import { parseRichMarkdownSegments } from '../modules/rich-markdown';
 import { openProjectSupport } from '../modules/project-support.js';
 import { formatHotkeyForDisplay } from '../modules/utils.js';
 import type { ChatSessionStore } from '../stores/chat-session-store';
+import type { ModelCatalogStore } from '../stores/model-catalog-store';
 import { useVanillaStore } from '../stores/use-store';
 import type { WorkspaceStore } from '../stores/workspace-store';
-import { formatTimeLabel } from '../stores/workspace-utils';
+import { formatTimeLabel, type NormalizedTemplate } from '../stores/workspace-utils';
 import { CodePreviewBlock, MermaidBlock } from './RichMarkdownBlocks';
 
 export interface ChatStreamProps {
   workspaceStore: WorkspaceStore;
   chatSessionStore: ChatSessionStore;
+  modelCatalogStore: ModelCatalogStore;
+  activeTool: NormalizedTemplate | null;
 }
 
 /**
@@ -102,9 +105,15 @@ function UserAttachmentChips({ attachments }: { attachments?: StoredAttachmentMe
  * @param {ChatStreamProps} props - Store props.
  * @returns {JSX.Element}
  */
-export function ChatStream({ workspaceStore, chatSessionStore }: ChatStreamProps): JSX.Element {
+export function ChatStream({
+  workspaceStore,
+  chatSessionStore,
+  modelCatalogStore,
+  activeTool
+}: ChatStreamProps): JSX.Element {
   const globalHotkey = useVanillaStore(workspaceStore, (s) => s.globalHotkey);
   const theme = useVanillaStore(workspaceStore, (s) => s.theme);
+  const detailConversationId = useVanillaStore(chatSessionStore, (s) => s.detailConversationId);
   const detailMessages = useVanillaStore(chatSessionStore, (s) => s.detailMessages);
   const pendingRequestMessages = useVanillaStore(chatSessionStore, (s) => s.pendingRequestMessages);
   const pendingAssistantText = useVanillaStore(chatSessionStore, (s) => s.pendingAssistantText);
@@ -113,6 +122,7 @@ export function ChatStream({ workspaceStore, chatSessionStore }: ChatStreamProps
   const isReviewStreaming = useVanillaStore(chatSessionStore, (s) => s.isReviewStreaming);
   const activeMessageEditId = useVanillaStore(chatSessionStore, (s) => s.activeMessageEditId);
   const activeMessageEditDraft = useVanillaStore(chatSessionStore, (s) => s.activeMessageEditDraft);
+  const selectedModelId = useVanillaStore(modelCatalogStore, (s) => s.selectedModelId);
 
   const containerRef = useRef<HTMLElement>(null);
   const editorRef = useRef<HTMLTextAreaElement>(null);
@@ -124,8 +134,16 @@ export function ChatStream({ workspaceStore, chatSessionStore }: ChatStreamProps
   void isMainStreaming;
   void isReviewStreaming;
 
+  const isStreaming = isMainStreaming || isReviewStreaming;
   const messages = chatSessionStore.getState().getDisplayMessages();
   const hasMessages = messages.length > 0;
+  let lastAssistantMessageId = '';
+  for (let i = detailMessages.length - 1; i >= 0; i -= 1) {
+    if (detailMessages[i].role === 'assistant') {
+      lastAssistantMessageId = detailMessages[i].id;
+      break;
+    }
+  }
 
   useEffect(() => {
     if (containerRef.current && hasMessages) {
@@ -266,7 +284,10 @@ export function ChatStream({ workspaceStore, chatSessionStore }: ChatStreamProps
                       title={toggleLabel}
                       aria-label={toggleLabel}
                       onClick={() => {
-                        chatSessionStore.getState().toggleMessageEdit(message.id);
+                        chatSessionStore.getState().toggleMessageEdit(message.id, undefined, {
+                          activeTool,
+                          selectedModelId
+                        });
                       }}
                     >
                       {isEditing ? (
@@ -291,6 +312,62 @@ export function ChatStream({ workspaceStore, chatSessionStore }: ChatStreamProps
                         <path d="M14 6.09961C13.9998 5.60273 13.5965 5.2002 13.0996 5.2002H6.09961C5.60286 5.20041 5.20041 5.60286 5.2002 6.09961V13.0996C5.2002 13.5965 5.60273 13.9998 6.09961 14H13.0996C13.5967 14 14 13.5967 14 13.0996V6.09961ZM9.7998 1.90039C9.7998 1.40666 9.39407 1.00021 8.90039 1H1.90039C1.40653 1 1 1.40653 1 1.90039V8.90039C1.00021 9.39407 1.40666 9.7998 1.90039 9.7998C2.17629 9.80002 2.40029 10.0239 2.40039 10.2998C2.40039 10.5758 2.17635 10.7996 1.90039 10.7998C0.854379 10.7998 0.000212727 9.94635 0 8.90039V1.90039C0 0.854248 0.854248 0 1.90039 0H8.90039C9.94635 0.000212727 10.7998 0.854379 10.7998 1.90039C10.7996 2.17635 10.5758 2.40039 10.2998 2.40039C10.0239 2.40029 9.80002 2.17629 9.7998 1.90039ZM15 13.0996C15 14.149 14.149 15 13.0996 15H6.09961C5.05045 14.9998 4.2002 14.1488 4.2002 13.0996V6.09961C4.20041 5.05058 5.05058 4.20041 6.09961 4.2002H13.0996C14.1488 4.2002 14.9998 5.05045 15 6.09961V13.0996Z" fill="currentColor" />
                       </svg>
                     </button>
+                    {message.id !== 'pending-user' && message.id !== 'stream-assistant' ? (
+                      <button
+                        className="msg-toolbar-btn msg-quote-btn"
+                        type="button"
+                        data-message-id={message.id}
+                        title="Quote into composer"
+                        aria-label="Quote into composer"
+                        onMouseDown={(event) => {
+                          event.preventDefault();
+                        }}
+                        onClick={(event) => {
+                          const msgEl = (event.currentTarget as HTMLElement).closest('.chat-msg');
+                          const selection = window.getSelection();
+                          let selectedText = '';
+                          if (selection && !selection.isCollapsed && msgEl && selection.rangeCount > 0) {
+                            const range = selection.getRangeAt(0);
+                            if (msgEl.contains(range.commonAncestorContainer)) {
+                              selectedText = selection.toString().trim();
+                            }
+                          }
+                          chatSessionStore.getState().quoteMessage(message.id, selectedText);
+                        }}
+                      >
+                        <svg width="13" height="13" viewBox="0 0 15 15" fill="none" xmlns="http://www.w3.org/2000/svg">
+                          <path d="M6.2 3.2C6.2 2.65 5.75 2.2 5.2 2.2H2.5C1.67 2.2 1 2.87 1 3.7V6.4C1 7.23 1.67 7.9 2.5 7.9H4.7V8.6C4.7 9.82 3.72 10.8 2.5 10.8H2.1C1.71 10.8 1.4 11.11 1.4 11.5C1.4 11.89 1.71 12.2 2.1 12.2H2.5C4.49 12.2 6.1 10.59 6.1 8.6V3.2H6.2ZM14 3.2C14 2.65 13.55 2.2 13 2.2H10.3C9.47 2.2 8.8 2.87 8.8 3.7V6.4C8.8 7.23 9.47 7.9 10.3 7.9H12.5V8.6C12.5 9.82 11.52 10.8 10.3 10.8H9.9C9.51 10.8 9.2 11.11 9.2 11.5C9.2 11.89 9.51 12.2 9.9 12.2H10.3C12.29 12.2 13.9 10.59 13.9 8.6V3.2H14Z" fill="currentColor" />
+                        </svg>
+                      </button>
+                    ) : null}
+                    {isAssistant && !isStreaming && message.id === lastAssistantMessageId ? (
+                      <button
+                        className="msg-toolbar-btn msg-regenerate-btn"
+                        type="button"
+                        data-message-id={message.id}
+                        title="Regenerate response"
+                        aria-label="Regenerate response"
+                        onClick={() => void chatSessionStore.getState().regenerateLatestTurn(activeTool, selectedModelId)}
+                      >
+                        <svg width="13" height="13" viewBox="0 0 15 15" fill="none" xmlns="http://www.w3.org/2000/svg">
+                          <path d="M12.3 4.2A5.5 5.5 0 0 0 2.5 5.9a.7.7 0 0 1-1.36-.34 6.9 6.9 0 0 1 12.14-2.46V1.8a.7.7 0 0 1 1.4 0v3.3a.7.7 0 0 1-.7.7h-3.3a.7.7 0 1 1 0-1.4h1.62ZM2.7 10.8a5.5 5.5 0 0 0 9.8-1.7.7.7 0 0 1 1.36.34 6.9 6.9 0 0 1-12.14 2.46v1.3a.7.7 0 0 1-1.4 0V9.9a.7.7 0 0 1 .7-.7h3.3a.7.7 0 0 1 0 1.4H2.7Z" fill="currentColor" />
+                        </svg>
+                      </button>
+                    ) : null}
+                    {isAssistant && !isStreaming && Boolean(detailConversationId) && typeof message.turnIndex === 'number' ? (
+                      <button
+                        className="msg-toolbar-btn msg-fork-btn"
+                        type="button"
+                        data-message-id={message.id}
+                        title="Branch conversation from here"
+                        aria-label="Branch conversation from here"
+                        onClick={() => void chatSessionStore.getState().forkConversationAtTurn(message.turnIndex as number)}
+                      >
+                        <svg width="13" height="13" viewBox="0 0 15 15" fill="none" xmlns="http://www.w3.org/2000/svg">
+                          <path d="M4.5 1.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3ZM10.5 3.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3ZM4.5 10.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3ZM5.2 5.4V9.6a.7.7 0 0 1-1.4 0V5.4a.7.7 0 0 1 1.4 0ZM9.8 7.35V6.9a.7.7 0 0 1 1.4 0v.45a2.15 2.15 0 0 1-2.15 2.15H5.2v-1.4h3.85a.75.75 0 0 0 .75-.75Z" fill="currentColor" />
+                        </svg>
+                      </button>
+                    ) : null}
                     <span className="msg-toolbar-time">{formatTimeLabel(message.timestampIso)}</span>
                     {isAssistant ? (
                       <button

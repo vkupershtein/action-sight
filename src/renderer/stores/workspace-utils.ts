@@ -49,6 +49,7 @@ export interface ChatMessage {
   role: 'user' | 'assistant' | 'status';
   content: string;
   timestampIso: string;
+  turnIndex?: number;
   attachments?: StoredAttachmentMeta[];
 }
 
@@ -634,4 +635,37 @@ export function getConversationDisplayTitle(summary: ConversationSummary): strin
     return templateName;
   }
   return 'Untitled Chat';
+}
+
+/**
+ * Format text as a Markdown blockquote with each line prefixed by `> `.
+ * @param {string} text - Raw text to quote.
+ * @returns {string}
+ */
+export function formatQuotedMarkdown(text: string): string {
+  const normalized = String(text || '').replace(/\r\n/g, '\n').trim();
+  if (!normalized) {
+    return '';
+  }
+  return normalized
+    .split('\n')
+    .map((line) => (line.length > 0 ? `> ${line}` : '>'))
+    .join('\n');
+}
+
+/**
+ * Append a formatted Markdown blockquote to an existing composer draft without overwriting it.
+ * @param {string} existingDraft - Current composer text.
+ * @param {string} rawQuoteText - Selected text or message content to quote.
+ * @returns {string}
+ */
+export function appendQuoteToDraft(existingDraft: string, rawQuoteText: string): string {
+  const quoted = formatQuotedMarkdown(rawQuoteText);
+  if (!quoted) {
+    return existingDraft;
+  }
+  if (!existingDraft.trim()) {
+    return `${quoted}\n\n`;
+  }
+  return `${existingDraft.trimEnd()}\n\n${quoted}\n\n`;
 }

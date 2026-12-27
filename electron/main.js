@@ -2301,6 +2301,7 @@ ipcMain.handle('llm-request', async (_event, payload) => {
   if (workflowManager) {
     await workflowManager.startLlmRequest({
       ...normalizedPayload,
+      regenerate: Boolean(normalizedPayload?.regenerate),
       model: resolvedModel,
       modelCandidates,
       fallbackModels: routing.fallbackModels,
@@ -2361,6 +2362,34 @@ ipcMain.handle('resume-interaction-conversation', async (_event, conversationId)
   }
 
   return workflowManager.resumeInteractionConversation(conversationId);
+});
+
+ipcMain.handle('fork-interaction-conversation', async (_event, payload) => {
+  const conversationId = typeof payload?.conversationId === 'string' ? payload.conversationId.trim() : '';
+  const upToTurnIndex = Number(payload?.upToTurnIndex);
+  if (!conversationId) {
+    return { success: false, error: 'Missing conversation id' };
+  }
+  if (!Number.isInteger(upToTurnIndex) || upToTurnIndex < 1) {
+    return { success: false, error: 'Invalid turn index' };
+  }
+
+  const forked = db.forkConversation(conversationId, upToTurnIndex, {
+    mapAttachmentsJson: (rawJson, newConversationId) => (
+      attachmentManager ? attachmentManager.copyTurnAttachments(rawJson, newConversationId) : rawJson
+    )
+  });
+
+  if (!forked) {
+    return { success: false, error: 'Conversation turn could not be forked.' };
+  }
+
+  return {
+    success: true,
+    conversationId: forked.conversationId,
+    title: forked.title,
+    interactions: forked.interactions
+  };
 });
 
 ipcMain.handle('delete-interaction', async (_event, id) => {

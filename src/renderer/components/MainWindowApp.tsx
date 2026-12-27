@@ -141,6 +141,8 @@ export function MainWindowApp({
               <ChatStream
                 workspaceStore={workspaceStore}
                 chatSessionStore={chatSessionStore}
+                modelCatalogStore={modelCatalogStore}
+                activeTool={activeTool}
               />
 
               <ComposerArea

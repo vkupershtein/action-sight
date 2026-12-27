@@ -14,6 +14,7 @@
 - Always ask before removing functionality or code that appears intentional.
 - Do not preserve backward compatibility unless the user asks for it.
 - Always use native tools to read, edit and write files. Never use python or node for that.
+- After implementing any changes, add a short, one-sentence semantic commit message at the end of the response that describes all uncommitted changes on the branch.
 
 **Guardrails**
 

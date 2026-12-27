@@ -399,6 +399,13 @@ export interface ElectronAPI {
     error?: string;
   } | InteractionRecord[]>;
   resumeInteractionConversation(conversationId: string): Promise<Record<string, unknown>>;
+  forkInteractionConversation(payload: { conversationId: string; upToTurnIndex: number }): Promise<{
+    success: boolean;
+    conversationId?: string;
+    title?: string;
+    interactions?: InteractionRecord[];
+    error?: string;
+  }>;
   deleteInteraction(id: number): Promise<unknown>;
   deleteInteractionConversation(conversationId: string): Promise<unknown>;
   previewDeleteInteractionsByPeriod(payload: Record<string, unknown>): Promise<Record<string, unknown>>;

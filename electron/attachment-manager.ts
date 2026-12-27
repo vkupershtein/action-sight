@@ -4,7 +4,9 @@ import path from 'node:path';
 import {
   disambiguateAttachmentName,
   normalizeStoredAttachmentMeta,
+  parseStoredAttachmentsJson,
   sanitizeAttachmentFilename,
+  serializeStoredAttachments,
   type AttachmentKind,
   type AttachmentSource,
   type StoredAttachmentMeta
@@ -695,6 +697,60 @@ export class AttachmentManager {
         error: error instanceof Error ? error.message : 'Failed to read attachment preview.'
       };
     }
+  }
+
+  /**
+   * Copy stored attachments referenced by one turn into a forked target conversation folder.
+   * @param {string | null | undefined} attachmentsJson - Serialized source turn attachments JSON.
+   * @param {string} targetConversationId - Target forked conversation ID.
+   * @returns {string | null}
+   */
+  copyTurnAttachments(attachmentsJson: string | null | undefined, targetConversationId: string): string | null {
+    const parsed = parseStoredAttachmentsJson(attachmentsJson);
+    if (parsed.length === 0) {
+      return null;
+    }
+
+    const folder = sanitizeConversationFolder(targetConversationId);
+    const targetDir = this.resolveSafePath(folder);
+    if (!targetDir) {
+      return serializeStoredAttachments(parsed);
+    }
+
+    this.fsImpl.mkdirSync(targetDir, { recursive: true });
+    const copied: StoredAttachmentMeta[] = [];
+
+    for (const meta of parsed) {
+      const nextId = crypto.randomUUID();
+      const sourcePath = this.resolveSafePath(meta.relativePath);
+      if (!sourcePath || !this.fsImpl.existsSync(sourcePath)) {
+        copied.push({ ...meta });
+        continue;
+      }
+
+      const ext = path.extname(meta.relativePath) || EXT_BY_MIME[meta.mimeType] || '';
+      const nextRelativePath = `${folder}/${nextId}${ext}`;
+      const targetPath = path.join(this.baseDir, nextRelativePath);
+      this.fsImpl.copyFileSync(sourcePath, targetPath);
+
+      let nextExtractedTextPath: string | null | undefined = meta.extractedTextPath ?? null;
+      if (meta.extractedTextPath) {
+        const sourceTextPath = this.resolveSafePath(meta.extractedTextPath);
+        if (sourceTextPath && this.fsImpl.existsSync(sourceTextPath)) {
+          nextExtractedTextPath = `${folder}/${nextId}.txt`;
+          this.fsImpl.copyFileSync(sourceTextPath, path.join(this.baseDir, nextExtractedTextPath));
+        }
+      }
+
+      copied.push({
+        ...meta,
+        id: nextId,
+        relativePath: nextRelativePath,
+        ...(nextExtractedTextPath ? { extractedTextPath: nextExtractedTextPath } : {})
+      });
+    }
+
+    return serializeStoredAttachments(copied);
   }
 
   /**

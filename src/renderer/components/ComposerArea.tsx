@@ -64,6 +64,7 @@ export function ComposerArea({
 }: ComposerAreaProps): JSX.Element {
   const composerText = useVanillaStore(chatSessionStore, (s) => s.composerText);
   const composerDragDepth = useVanillaStore(chatSessionStore, (s) => s.composerDragDepth);
+  const composerFocusSignal = useVanillaStore(chatSessionStore, (s) => s.composerFocusSignal);
   const detailAttachments = useVanillaStore(chatSessionStore, (s) => s.detailAttachments);
   const chatWebSearchEnabled = useVanillaStore(chatSessionStore, (s) => s.chatWebSearchEnabled);
   const chatWebFetchEnabled = useVanillaStore(chatSessionStore, (s) => s.chatWebFetchEnabled);
@@ -128,6 +129,20 @@ export function ComposerArea({
   useEffect(() => {
     resizeTextarea();
   }, [composerText]);
+
+  useEffect(() => {
+    if (composerFocusSignal <= 0) {
+      return;
+    }
+    requestAnimationFrame(() => {
+      const textarea = textareaRef.current;
+      if (textarea) {
+        textarea.focus();
+        const len = textarea.value.length;
+        textarea.setSelectionRange(len, len);
+      }
+    });
+  }, [composerFocusSignal]);
 
   const positionReasoningPopover = (): void => {
     const panel = reasoningPopoverRef.current;

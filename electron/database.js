@@ -534,6 +534,157 @@ class TemplateDatabase {
     return interactions.map((item) => this.updateInteraction(item.id, { title: cleanTitle }));
   }
 
+  /**
+   * Fetch all distinct non-empty conversation titles from active interactions.
+   * @returns {string[]}
+   */
+  getAllActiveConversationTitles() {
+    const stmt = this.db.prepare(`
+      SELECT DISTINCT TRIM(title) AS title
+      FROM interactions
+      WHERE deleted_at IS NULL
+        AND title IS NOT NULL
+        AND TRIM(title) != ''
+    `);
+    return stmt
+      .all()
+      .map((row) => String(row.title || '').trim())
+      .filter((title) => title.length > 0);
+  }
+
+  /**
+   * Derive a unique branch title without stacking "(Branch)" suffixes.
+   * @param {string} baseTitle
+   * @param {string[]} existingTitles
+   * @returns {string}
+   */
+  deriveForkConversationTitle(baseTitle, existingTitles = []) {
+    const normalizedBase = typeof baseTitle === 'string' && baseTitle.trim()
+      ? baseTitle.trim()
+      : 'Untitled Chat';
+    const rootTitle = normalizedBase.replace(/\s*\(Branch(?:\s+\d+)?\)$/i, '').trim() || 'Untitled Chat';
+    const taken = new Set(
+      (Array.isArray(existingTitles) ? existingTitles : [])
+        .map((title) => String(title || '').trim().toLowerCase())
+        .filter((title) => title.length > 0)
+    );
+
+    const firstCandidate = `${rootTitle} (Branch)`;
+    if (!taken.has(firstCandidate.toLowerCase())) {
+      return firstCandidate;
+    }
+
+    let suffix = 2;
+    while (suffix < 10000) {
+      const candidate = `${rootTitle} (Branch ${suffix})`;
+      if (!taken.has(candidate.toLowerCase())) {
+        return candidate;
+      }
+      suffix += 1;
+    }
+
+    return `${rootTitle} (Branch ${Date.now()})`;
+  }
+
+  /**
+   * Look up one active interaction row by conversation ID and turn index.
+   * @param {string} conversationId
+   * @param {number} turnIndex
+   * @returns {object|null}
+   */
+  getInteractionByConversationTurn(conversationId, turnIndex) {
+    if (!conversationId || typeof conversationId !== 'string') return null;
+    const numericTurn = Number(turnIndex);
+    if (!Number.isInteger(numericTurn) || numericTurn < 1) return null;
+    const stmt = this.db.prepare(`
+      SELECT *
+      FROM interactions
+      WHERE conversation_id = ?
+        AND turn_index = ?
+        AND deleted_at IS NULL
+      ORDER BY id DESC
+      LIMIT 1
+    `);
+    const row = stmt.get(conversationId, numericTurn);
+    return row ? this.normalizeInteractionRow(row) : null;
+  }
+
+  /**
+   * Update an existing interaction turn in place for regeneration while keeping FTS5 and sync consistent.
+   * @param {string} conversationId
+   * @param {number} turnIndex
+   * @param {object} updates
+   * @returns {object|null}
+   */
+  regenerateInteractionTurn(conversationId, turnIndex, updates = {}) {
+    const existing = this.getInteractionByConversationTurn(conversationId, turnIndex);
+    if (!existing) return null;
+
+    const allowedKeys = ['model', 'prompt_text', 'input_text', 'response_text', 'status', 'error'];
+    const payload = {};
+    for (const key of allowedKeys) {
+      if (key in updates) {
+        payload[key] = updates[key];
+      }
+    }
+    return this.updateInteraction(existing.id, payload);
+  }
+
+  /**
+   * Duplicate turns 1..upToTurnIndex from an existing conversation into a new branched conversation.
+   * @param {string} sourceConversationId
+   * @param {number} upToTurnIndex
+   * @param {object} [options]
+   * @returns {{ conversationId: string, title: string, interactions: Array<object> } | null}
+   */
+  forkConversation(sourceConversationId, upToTurnIndex, options = {}) {
+    if (!sourceConversationId || typeof sourceConversationId !== 'string') return null;
+    const maxTurn = Number(upToTurnIndex);
+    if (!Number.isInteger(maxTurn) || maxTurn < 1) return null;
+
+    const sourceTurns = this.getInteractionsByConversationId(sourceConversationId);
+    const turnsToCopy = sourceTurns.filter((turn) => Number(turn.turn_index || 1) <= maxTurn);
+    if (turnsToCopy.length === 0) return null;
+
+    const newConversationId = typeof options.newConversationId === 'string' && options.newConversationId.trim()
+      ? options.newConversationId.trim()
+      : randomUUID();
+    const baseTitle = this.getConversationTitle(sourceConversationId)
+      || turnsToCopy[turnsToCopy.length - 1]?.template_name
+      || 'Untitled Chat';
+    const branchTitle = this.deriveForkConversationTitle(baseTitle, this.getAllActiveConversationTitles());
+    const mapAttachmentsJson = typeof options.mapAttachmentsJson === 'function'
+      ? options.mapAttachmentsJson
+      : null;
+
+    const createdTurns = turnsToCopy.map((turn, index) => {
+      const nextAttachmentsJson = mapAttachmentsJson
+        ? mapAttachmentsJson(turn.attachments_json ?? null, newConversationId)
+        : (turn.attachments_json ?? null);
+
+      return this.addInteraction({
+        conversation_id: newConversationId,
+        turn_index: index + 1,
+        template_id: turn.template_id ?? null,
+        template_name: turn.template_name ?? null,
+        title: branchTitle,
+        model: turn.model,
+        prompt_text: turn.prompt_text,
+        input_text: turn.input_text ?? null,
+        response_text: turn.response_text ?? null,
+        attachments_json: nextAttachmentsJson,
+        status: turn.status || 'completed',
+        error: turn.error ?? null
+      });
+    });
+
+    return {
+      conversationId: newConversationId,
+      title: branchTitle,
+      interactions: createdTurns
+    };
+  }
+
   getInteraction(id, options = {}) {
     const includeDeleted = options?.includeDeleted === true;
     const stmt = this.db.prepare(`

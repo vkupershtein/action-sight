@@ -119,6 +119,7 @@ async function bootstrapMainWindow(): Promise<void> {
     cancelResponseStreaming: () => electronApi.cancelResponseStreaming(),
     replaceTextAndClose: (text) => electronApi.replaceTextAndClose(text),
     getInteractionConversation: (id) => electronApi.getInteractionConversation(id),
+    forkInteractionConversation: (payload) => electronApi.forkInteractionConversation(payload),
     resolveAttachmentFile: (payload) => electronApi.resolveAttachmentFile(payload) as Promise<{
       success?: boolean;
       error?: string;
@@ -133,6 +134,19 @@ async function bootstrapMainWindow(): Promise<void> {
     notify: (message, type) => showNotification(message, type || 'info'),
     onMainStreamCompleted: () => {
       void workspaceStore.getState().refreshHistoryList(workspaceStore.getState().activeHistoryQuery);
+    },
+    onConversationForked: (conversationId) => {
+      void workspaceStore.getState().refreshHistoryList(workspaceStore.getState().activeHistoryQuery);
+      workspaceStore.getState().setSelectedHistoryConversationId(conversationId);
+      workspaceStore.getState().exitReviewUiLayout();
+      void chatSessionStore
+        .getState()
+        .openHistoryConversation(conversationId, workspaceStore.getState().templates)
+        .then((result) => {
+          if (result.success && result.resolvedToolId !== null) {
+            workspaceStore.getState().setSelectedToolId(result.resolvedToolId);
+          }
+        });
     },
     onAutoCollapseContext: () => {
       workspaceStore.getState().maybeAutoCollapseContextPanel();
