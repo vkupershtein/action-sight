@@ -6,6 +6,7 @@ import {
   type DirectByokProviderId
 } from '../src/shared/direct-byok-providers';
 import { isOpenAiCompatibleModelId } from '../src/shared/openai-compatible-presets';
+import type { TurnUsage } from '../src/shared/token-usage';
 
 export type ProviderId = 'openrouter' | 'chatgpt' | 'openai-compatible' | DirectByokProviderId;
 
@@ -60,6 +61,7 @@ export interface ProviderStreamResult {
   toolResults?: unknown[];
   responseMessages?: ProviderMessage[];
   steps?: unknown[];
+  usage?: TurnUsage | null;
 }
 
 export interface ProviderGenerateParams {
@@ -72,6 +74,7 @@ export interface ProviderGenerateParams {
 
 export interface ProviderGenerateResult {
   text?: string;
+  usage?: TurnUsage | null;
 }
 
 export interface ProviderAdapter {

@@ -8,6 +8,11 @@ import type {
 } from '../../types/electron-api';
 import type { StoredAttachmentMeta } from '../../shared/attachments';
 import {
+  normalizeTurnUsage,
+  parseTurnUsageJson,
+  type TurnUsage
+} from '../../shared/token-usage';
+import {
   appendQuoteToDraft,
   buildInitialPromptText,
   cloneAttachmentEntries,
@@ -85,6 +90,7 @@ export interface StreamCompletePayload {
   conversationId?: string;
   turnIndex?: number;
   turnAttachments?: StoredAttachmentMeta[];
+  usage?: TurnUsage | null;
 }
 
 export interface ReviewModePayload {
@@ -260,12 +266,14 @@ function buildMessagesFromInteractions(turns: InteractionRecord[]): ChatMessage[
     }
     const assistantContent = String(turn.response_text || '').trim();
     if (assistantContent) {
+      const turnUsage = parseTurnUsageJson(turn.usage_json);
       messages.push({
         id: `turn-${turn.id}-assistant`,
         role: 'assistant',
         content: assistantContent,
         timestampIso: turn.updated_at || timestamp,
-        turnIndex
+        turnIndex,
+        ...(turnUsage ? { usage: turnUsage } : {})
       });
     }
   }
@@ -401,12 +409,14 @@ function finalizeStreamedTurn(
   }
 
   if (finalAssistantText) {
+    const turnUsage = normalizeTurnUsage(payload?.usage);
     nextMessages.push({
       id: `msg-assistant-${Date.now()}-${nextMessages.length}`,
       role: 'assistant',
       content: finalAssistantText,
       timestampIso: nowIso,
-      turnIndex: nextTurnIndex
+      turnIndex: nextTurnIndex,
+      ...(turnUsage ? { usage: turnUsage } : {})
     });
   }
 

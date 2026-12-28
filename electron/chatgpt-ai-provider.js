@@ -410,8 +410,17 @@ class ChatGptLanguageModel {
                   type: 'finish',
                   finishReason: { unified: finishReason, raw: 'completed' },
                   usage: {
-                    inputTokens: { total: usage.input_tokens || 0 },
-                    outputTokens: { total: usage.output_tokens || 0 },
+                    inputTokens: {
+                      total: usage.input_tokens || 0,
+                      noCache: undefined,
+                      cacheRead: usage.input_tokens_details?.cached_tokens ?? undefined,
+                      cacheWrite: undefined
+                    },
+                    outputTokens: {
+                      total: usage.output_tokens || 0,
+                      text: undefined,
+                      reasoning: usage.output_tokens_details?.reasoning_tokens ?? undefined
+                    },
                     totalTokens: usage.total_tokens || 0
                   }
                 });

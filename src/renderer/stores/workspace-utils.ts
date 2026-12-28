@@ -9,6 +9,7 @@ import {
   type PendingAttachmentInput,
   type StoredAttachmentMeta
 } from '../../shared/attachments';
+import type { TurnUsage } from '../../shared/token-usage';
 
 export type UiMode = 'main' | 'review-compact' | 'review-expanded';
 export type SidebarTab = 'tools' | 'history';
@@ -51,6 +52,7 @@ export interface ChatMessage {
   timestampIso: string;
   turnIndex?: number;
   attachments?: StoredAttachmentMeta[];
+  usage?: TurnUsage | null;
 }
 
 export interface RequestMessage {

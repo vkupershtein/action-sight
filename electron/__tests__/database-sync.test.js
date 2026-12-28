@@ -1152,3 +1152,85 @@ test('executeConversationBulkDelete removes targeted conversations in both local
     synced.cleanup();
   }
 });
+
+test('usage_json migrates additively on legacy databases and syncs backward-compatibly', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'actionsight-usage-migration-'));
+  const dbPath = path.join(tmpDir, 'legacy.db');
+  const legacyRawDb = new Database(dbPath);
+  try {
+    legacyRawDb.exec(`
+      CREATE TABLE interactions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        conversation_id TEXT,
+        turn_index INTEGER NOT NULL DEFAULT 1,
+        template_id INTEGER,
+        template_name TEXT,
+        model TEXT NOT NULL,
+        prompt_text TEXT NOT NULL,
+        input_text TEXT,
+        response_text TEXT,
+        status TEXT NOT NULL DEFAULT 'pending',
+        error TEXT,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      );
+      INSERT INTO interactions (conversation_id, turn_index, template_name, model, prompt_text, response_text, status)
+      VALUES ('conv-legacy', 1, 'Chat', 'openai/gpt-4o', 'Old prompt', 'Old reply', 'completed');
+    `);
+    legacyRawDb.close();
+
+    const migrated = new TemplateDatabase(dbPath);
+    try {
+      const cols = migrated.db.prepare('PRAGMA table_info(interactions)').all().map((c) => c.name);
+      assert.ok(cols.includes('usage_json'));
+
+      const legacyTurn = migrated.getInteractionByConversationTurn('conv-legacy', 1);
+      assert.ok(legacyTurn);
+      assert.equal(legacyTurn.prompt_text, 'Old prompt');
+      assert.equal(legacyTurn.usage_json, null);
+
+      const usageJson = JSON.stringify({ inputTokens: 150, outputTokens: 50, totalTokens: 200, costUsd: 0.001, costSource: 'reported' });
+      const applyResult = migrated.applyInteractionEvents([
+        {
+          type: 'upsert',
+          conversation_id: 'conv-sync-usage',
+          turn_index: 1,
+          timestamp: '2026-12-28T10:00:00.000Z',
+          data: {
+            template_name: 'Chat',
+            model: 'openai/gpt-4o',
+            prompt_text: 'With usage',
+            response_text: 'Answer',
+            usage_json: usageJson,
+            status: 'completed',
+            created_at: '2026-12-28T10:00:00.000Z',
+            updated_at: '2026-12-28T10:00:00.000Z'
+          }
+        },
+        {
+          type: 'upsert',
+          conversation_id: 'conv-sync-usage',
+          turn_index: 2,
+          timestamp: '2026-12-28T10:01:00.000Z',
+          data: {
+            template_name: 'Chat',
+            model: 'openai/gpt-4o',
+            prompt_text: 'Without usage',
+            response_text: 'Older client answer',
+            status: 'completed',
+            created_at: '2026-12-28T10:01:00.000Z',
+            updated_at: '2026-12-28T10:01:00.000Z'
+          }
+        }
+      ]);
+
+      assert.equal(applyResult.appliedCount, 2);
+      assert.equal(migrated.getInteractionByConversationTurn('conv-sync-usage', 1).usage_json, usageJson);
+      assert.equal(migrated.getInteractionByConversationTurn('conv-sync-usage', 2).usage_json, null);
+    } finally {
+      migrated.db.close();
+    }
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

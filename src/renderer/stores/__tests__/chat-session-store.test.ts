@@ -784,4 +784,69 @@ describe('ChatSessionStore', () => {
     assert.equal(newId, 'forked-from-conv-123-at-1');
     assert.deepEqual(forkedIds, ['forked-from-conv-123-at-1']);
   });
+
+  it('attaches parsed usage on history hydration and stream completion', async () => {
+    const fake = createFakeChatApi();
+    const usage = {
+      inputTokens: 800,
+      outputTokens: 200,
+      totalTokens: 1000,
+      costUsd: 0.002,
+      costSource: 'reported' as const
+    };
+    fake.api.getInteractionConversation = async () => [
+      {
+        id: 1,
+        conversation_id: 'conv-usage',
+        turn_index: 1,
+        template_id: 1,
+        template_name: 'Chat',
+        model: 'openai/gpt-4o',
+        prompt_text: 'Hello',
+        response_text: 'World',
+        usage_json: JSON.stringify(usage),
+        status: 'completed'
+      }
+    ];
+
+    const store = createChatSessionStore(fake.api);
+    const result = await store.getState().openHistoryConversation('conv-usage', [
+      {
+        id: 1,
+        name: 'Chat',
+        prompt: '{{input}}',
+        allowPreSendInput: true,
+        allowScreenshotInput: false,
+        enableWebSearch: false,
+        enableWebFetch: false
+      }
+    ]);
+
+    assert.equal(result.success, true);
+    const assistantMsg = store.getState().detailMessages.find((m) => m.role === 'assistant');
+    assert.deepEqual(assistantMsg?.usage, usage);
+
+    const liveUsage = {
+      inputTokens: 300,
+      outputTokens: 150,
+      totalTokens: 450,
+      costUsd: 0.001,
+      costSource: 'estimated' as const
+    };
+    store.setState({
+      isMainStreaming: true,
+      pendingRequestMessages: [{ role: 'user', content: 'Follow up' }],
+      pendingAssistantText: 'Answer'
+    });
+    store.getState().handleMainStreamComplete({
+      responseText: 'Answer',
+      conversationId: 'conv-usage',
+      turnIndex: 2,
+      usage: liveUsage
+    });
+
+    const latestAssistant = store.getState().detailMessages[store.getState().detailMessages.length - 1];
+    assert.equal(latestAssistant.role, 'assistant');
+    assert.deepEqual(latestAssistant.usage, liveUsage);
+  });
 });

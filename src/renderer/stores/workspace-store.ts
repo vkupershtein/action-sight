@@ -5,8 +5,10 @@ import type {
   ConversationMetadata,
   DirectByokStatusMap,
   InteractionRecord,
-  SyncStatus
+  SyncStatus,
+  UsageDisplaySettings
 } from '../../types/electron-api';
+import { DEFAULT_USAGE_DISPLAY_SETTINGS } from '../../shared/token-usage';
 import {
   getDefaultOrChatToolId,
   getOrderedToolsForSidebar,
@@ -52,6 +54,8 @@ export interface WorkspaceApi {
   getAppTheme: () => Promise<AppTheme>;
   setAppTheme: (theme: AppTheme) => Promise<{ success?: boolean; error?: string } | unknown>;
   applyTheme?: (theme: AppTheme) => void;
+  getUsageDisplaySettings?: () => Promise<UsageDisplaySettings>;
+  onUsageDisplaySettingsChanged?: (callback: (settings: UsageDisplaySettings) => void) => void;
   getOpenRouterAuthStatus: () => Promise<Record<string, unknown>>;
   getChatGptStatus?: () => Promise<Record<string, unknown>>;
   getOpenAiCompatProfiles?: () => Promise<unknown[]>;
@@ -96,6 +100,7 @@ export interface WorkspaceState {
 
   theme: AppTheme;
   themePreview: AppTheme | null;
+  usageDisplaySettings: UsageDisplaySettings;
   globalHotkey: string;
   appVersion: string;
   connectStatus: ConnectStatusView;
@@ -135,6 +140,7 @@ export interface WorkspaceState {
 
   setThemePreview: (preview: AppTheme | null) => void;
   applyTheme: (theme: AppTheme) => void;
+  setUsageDisplaySettings: (settings: UsageDisplaySettings) => void;
   toggleTheme: () => Promise<void>;
   refreshHotkey: (overrideHotkey?: string) => Promise<void>;
   refreshConnectStatus: () => Promise<void>;
@@ -311,6 +317,7 @@ export function createWorkspaceStore(api: WorkspaceApi): WorkspaceStore {
 
     theme: 'light',
     themePreview: null,
+    usageDisplaySettings: { ...DEFAULT_USAGE_DISPLAY_SETTINGS },
     globalHotkey: 'CommandOrControl+Space',
     appVersion: '-',
     connectStatus: { connected: false, label: 'Not Connected' },
@@ -361,6 +368,11 @@ export function createWorkspaceStore(api: WorkspaceApi): WorkspaceStore {
             get().applyTheme(nextTheme);
           }
         });
+        api.onUsageDisplaySettingsChanged?.((nextSettings) => {
+          if (!disposed && nextSettings) {
+            get().setUsageDisplaySettings(nextSettings);
+          }
+        });
         api.onWindowMaximizeStateChanged?.((maximized) => {
           if (!disposed) {
             set({ isWindowMaximized: Boolean(maximized) });
@@ -385,6 +397,18 @@ export function createWorkspaceStore(api: WorkspaceApi): WorkspaceStore {
         get().refreshHotkey(),
         get().refreshConnectStatus(),
         get().refreshSyncStatus(),
+        (async () => {
+          try {
+            if (api.getUsageDisplaySettings) {
+              const savedUsageSettings = await api.getUsageDisplaySettings();
+              if (!disposed && savedUsageSettings) {
+                get().setUsageDisplaySettings(savedUsageSettings);
+              }
+            }
+          } catch {
+            return;
+          }
+        })(),
         (async () => {
           try {
             const version = await api.getAppVersion();
@@ -811,6 +835,15 @@ export function createWorkspaceStore(api: WorkspaceApi): WorkspaceStore {
         themePreview: state.themePreview !== null ? normalized : null
       }));
       api.applyTheme?.(normalized);
+    },
+
+    setUsageDisplaySettings(settings: UsageDisplaySettings): void {
+      set({
+        usageDisplaySettings: {
+          showPerMessageUsage: Boolean(settings.showPerMessageUsage),
+          showConversationUsage: Boolean(settings.showConversationUsage)
+        }
+      });
     },
 
     async toggleTheme(): Promise<void> {

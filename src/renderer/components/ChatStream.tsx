@@ -5,6 +5,10 @@ import { renderMarkdownToSafeHtml } from '../modules/markdown.js';
 import { parseRichMarkdownSegments } from '../modules/rich-markdown';
 import { openProjectSupport } from '../modules/project-support.js';
 import { formatHotkeyForDisplay } from '../modules/utils.js';
+import {
+  formatPerMessageUsageInline,
+  formatPerMessageUsageTooltip
+} from '../../shared/token-usage';
 import type { ChatSessionStore } from '../stores/chat-session-store';
 import type { ModelCatalogStore } from '../stores/model-catalog-store';
 import { useVanillaStore } from '../stores/use-store';
@@ -113,6 +117,7 @@ export function ChatStream({
 }: ChatStreamProps): JSX.Element {
   const globalHotkey = useVanillaStore(workspaceStore, (s) => s.globalHotkey);
   const theme = useVanillaStore(workspaceStore, (s) => s.theme);
+  const showPerMessageUsage = useVanillaStore(workspaceStore, (s) => s.usageDisplaySettings.showPerMessageUsage);
   const detailConversationId = useVanillaStore(chatSessionStore, (s) => s.detailConversationId);
   const detailMessages = useVanillaStore(chatSessionStore, (s) => s.detailMessages);
   const pendingRequestMessages = useVanillaStore(chatSessionStore, (s) => s.pendingRequestMessages);
@@ -369,6 +374,14 @@ export function ChatStream({
                       </button>
                     ) : null}
                     <span className="msg-toolbar-time">{formatTimeLabel(message.timestampIso)}</span>
+                    {isAssistant && showPerMessageUsage && message.usage ? (
+                      <span
+                        className="msg-toolbar-usage"
+                        title={formatPerMessageUsageTooltip(message.usage)}
+                      >
+                        {formatPerMessageUsageInline(message.usage)}
+                      </span>
+                    ) : null}
                     {isAssistant ? (
                       <button
                         className="msg-support-btn"

@@ -12,6 +12,7 @@ import {
   createOpenAiCompatibleTransport
 } from '../openai-compatible-client';
 import type { SanitizedOpenAiCompatibleProfile } from '../openai-compatible-manager';
+import { getOpenAiCompatiblePreset } from '../../src/shared/openai-compatible-presets';
 
 test('AiExecutionEngine routes openai-compat: models with strict isolation, keyless local support, and title fallback', async () => {
   let openRouterCalled = false;
@@ -254,4 +255,14 @@ test('createOpenAiCompatibleClient executes real AI SDK generateText without mod
   assert.equal(result.text, 'Colab OK');
   assert.equal(capturedUrl, 'http://127.0.0.1:11434/v1/chat/completions');
   assert.equal(capturedModel, 'qwen3:30b-a3b');
+});
+
+test('OpenAI-compatible presets configure supportsStreamUsage appropriately', () => {
+  assert.equal(getOpenAiCompatiblePreset('alibaba').supportsStreamUsage, true);
+  assert.equal(getOpenAiCompatiblePreset('xai').supportsStreamUsage, true);
+  assert.equal(getOpenAiCompatiblePreset('deepseek').supportsStreamUsage, true);
+  assert.equal(getOpenAiCompatiblePreset('ollama').supportsStreamUsage, true);
+  assert.equal(getOpenAiCompatiblePreset('lmstudio').supportsStreamUsage, true);
+  assert.equal(getOpenAiCompatiblePreset('llamacpp').supportsStreamUsage, true);
+  assert.equal(getOpenAiCompatiblePreset('custom').supportsStreamUsage, false);
 });

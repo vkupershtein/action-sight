@@ -1,5 +1,10 @@
 export type AppTheme = 'light' | 'dark';
 
+export interface UsageDisplaySettings {
+  showPerMessageUsage: boolean;
+  showConversationUsage: boolean;
+}
+
 export type WebSearchProviderId = 'duckduckgo' | 'tavily' | 'brave' | 'exa' | 'searxng';
 
 export type WebSearchMode = 'default' | WebSearchProviderId | 'disabled';
@@ -150,6 +155,7 @@ export interface InteractionRecord {
   input_text?: string | null;
   response_text?: string | null;
   attachments_json?: string | null;
+  usage_json?: string | null;
   status: string;
   error?: string | null;
   deleted_at?: string | null;
@@ -244,6 +250,11 @@ export interface ElectronAPI {
   setLaunchAtLogin(enabled: boolean): Promise<Record<string, unknown>>;
   getAppTheme(): Promise<AppTheme>;
   setAppTheme(theme: AppTheme): Promise<Record<string, unknown>>;
+  getUsageDisplaySettings(): Promise<UsageDisplaySettings>;
+  setUsageDisplaySettings(patch: Partial<UsageDisplaySettings>): Promise<{
+    success: boolean;
+    settings?: UsageDisplaySettings;
+  }>;
   getSyncStatus(): Promise<SyncStatus>;
   connectGoogleSync(): Promise<Record<string, unknown>>;
   disconnectGoogleSync(): Promise<Record<string, unknown>>;
@@ -252,6 +263,7 @@ export interface ElectronAPI {
   getSupportUrl(): Promise<string>;
   showConfirmDialog(payload: Record<string, unknown>): Promise<Record<string, unknown>>;
   onAppThemeChanged(callback: (theme: AppTheme) => void): void;
+  onUsageDisplaySettingsChanged(callback: (settings: UsageDisplaySettings) => void): void;
   onSyncStatusChanged(callback: (payload: SyncStatus) => void): void;
   onSyncDataChanged(callback: (payload: Record<string, unknown>) => void): void;
 

@@ -155,6 +155,7 @@ export function MainWindowApp({
 
               <StatusBar
                 workspaceStore={workspaceStore}
+                chatSessionStore={chatSessionStore}
                 onOpenSettingsSection={handleOpenSettingsSection}
               />
             </main>

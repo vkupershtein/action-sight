@@ -163,6 +163,7 @@ class TemplateDatabase {
         input_text TEXT,
         response_text TEXT,
         attachments_json TEXT DEFAULT NULL,
+        usage_json TEXT DEFAULT NULL,
         status TEXT NOT NULL DEFAULT 'pending',
         error TEXT,
         deleted_at DATETIME DEFAULT NULL,
@@ -177,6 +178,7 @@ class TemplateDatabase {
     this.ensureInteractionSyncColumns();
     this.ensureInteractionTitleColumn();
     this.ensureInteractionAttachmentsColumn();
+    this.ensureInteractionUsageColumn();
     this.backfillLegacyInteractionConversations();
     this.backfillLegacyInteractionTitles();
     this.ensureInteractionConversationIndex();
@@ -194,6 +196,7 @@ class TemplateDatabase {
         prompt_text,
         input_text,
         response_text,
+        usage_json,
         status,
         error,
         deleted_at,
@@ -435,6 +438,7 @@ class TemplateDatabase {
         input_text,
         response_text,
         attachments_json,
+        usage_json,
         status,
         error,
         deleted_at,
@@ -442,7 +446,7 @@ class TemplateDatabase {
         created_at,
         updated_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     const info = stmt.run(
@@ -456,6 +460,7 @@ class TemplateDatabase {
       interaction.input_text ?? null,
       interaction.response_text ?? null,
       interaction.attachments_json ?? null,
+      interaction.usage_json ?? null,
       interaction.status || 'pending',
       interaction.error ?? null,
       interaction.deleted_at ?? null,
@@ -498,6 +503,7 @@ class TemplateDatabase {
       input_text: 'input_text',
       response_text: 'response_text',
       attachments_json: 'attachments_json',
+      usage_json: 'usage_json',
       status: 'status',
       error: 'error',
       deleted_at: 'deleted_at',
@@ -620,7 +626,7 @@ class TemplateDatabase {
     const existing = this.getInteractionByConversationTurn(conversationId, turnIndex);
     if (!existing) return null;
 
-    const allowedKeys = ['model', 'prompt_text', 'input_text', 'response_text', 'status', 'error'];
+    const allowedKeys = ['model', 'prompt_text', 'input_text', 'response_text', 'usage_json', 'status', 'error'];
     const payload = {};
     for (const key of allowedKeys) {
       if (key in updates) {
@@ -673,6 +679,7 @@ class TemplateDatabase {
         input_text: turn.input_text ?? null,
         response_text: turn.response_text ?? null,
         attachments_json: nextAttachmentsJson,
+        usage_json: null,
         status: turn.status || 'completed',
         error: turn.error ?? null
       });
@@ -748,6 +755,7 @@ class TemplateDatabase {
         prompt_text,
         input_text,
         response_text,
+        usage_json,
         status,
         error,
         deleted_at,
@@ -859,6 +867,7 @@ class TemplateDatabase {
         prompt_text,
         input_text,
         response_text,
+        usage_json,
         status,
         error,
         deleted_at,
@@ -866,7 +875,7 @@ class TemplateDatabase {
         created_at,
         updated_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     stmt.run(
       interaction.conversation_id,
@@ -877,6 +886,7 @@ class TemplateDatabase {
       interaction.prompt_text,
       interaction.input_text,
       interaction.response_text,
+      interaction.usage_json ?? null,
       interaction.status,
       interaction.error,
       interaction.deleted_at ?? null,
@@ -2035,6 +2045,20 @@ class TemplateDatabase {
     }
   }
 
+  /**
+   * Ensure usage_json column exists on interactions.
+   * @returns {void}
+   */
+  ensureInteractionUsageColumn() {
+    const columns = this.db.prepare('PRAGMA table_info(interactions)').all();
+    const existing = new Set(columns.map((column) => column.name));
+
+    if (!existing.has('usage_json')) {
+      this.db.exec('ALTER TABLE interactions ADD COLUMN usage_json TEXT DEFAULT NULL');
+      console.log('[Database] Migration completed: added interactions.usage_json');
+    }
+  }
+
   backfillLegacyInteractionTitles() {
     const templates = this.getAllTemplates();
     const chatTemplate = templates.find((t) => this.isChatTemplate(t));
@@ -2344,6 +2368,7 @@ class TemplateDatabase {
         prompt_text,
         input_text,
         response_text,
+        usage_json,
         status,
         error,
         deleted_at,
@@ -2360,6 +2385,7 @@ class TemplateDatabase {
       prompt_text: row.prompt_text,
       input_text: row.input_text ?? null,
       response_text: row.response_text ?? null,
+      usage_json: row.usage_json ?? null,
       status: row.status ?? 'completed',
       error: row.error ?? null,
       deleted_at: this.normalizeOptionalTimestamp(row.deleted_at),
@@ -2672,6 +2698,7 @@ class TemplateDatabase {
       prompt_text: typeof row?.prompt_text === 'string' ? row.prompt_text : '',
       input_text: this.normalizeOptionalString(row?.input_text),
       response_text: this.normalizeOptionalString(row?.response_text),
+      usage_json: this.normalizeOptionalString(row?.usage_json),
       status: this.normalizeOptionalString(row?.status) || 'completed',
       error: this.normalizeOptionalString(row?.error),
       deleted_at: this.normalizeOptionalTimestamp(row?.deleted_at),
@@ -2812,6 +2839,7 @@ class TemplateDatabase {
         input_text,
         response_text,
         attachments_json,
+        usage_json,
         status,
         error,
         deleted_at,
@@ -2819,7 +2847,7 @@ class TemplateDatabase {
         created_at,
         updated_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     const info = stmt.run(
       row.conversation_id,
@@ -2832,6 +2860,7 @@ class TemplateDatabase {
       row.input_text,
       row.response_text,
       row.attachments_json ?? null,
+      row.usage_json ?? null,
       row.status,
       row.error,
       row.deleted_at,
@@ -2852,7 +2881,7 @@ class TemplateDatabase {
     const templateId = this.resolveTemplateIdForSync(row.template_name);
     const stmt = this.db.prepare(`
       UPDATE interactions
-      SET conversation_id = ?, turn_index = ?, template_id = ?, template_name = ?, title = ?, model = ?, prompt_text = ?, input_text = ?, response_text = ?, attachments_json = ?, status = ?, error = ?, deleted_at = ?, last_modified_by = ?, created_at = ?, updated_at = ?
+      SET conversation_id = ?, turn_index = ?, template_id = ?, template_name = ?, title = ?, model = ?, prompt_text = ?, input_text = ?, response_text = ?, attachments_json = ?, usage_json = ?, status = ?, error = ?, deleted_at = ?, last_modified_by = ?, created_at = ?, updated_at = ?
       WHERE id = ?
     `);
     stmt.run(
@@ -2866,6 +2895,7 @@ class TemplateDatabase {
       row.input_text,
       row.response_text,
       row.attachments_json ?? null,
+      row.usage_json ?? null,
       row.status,
       row.error,
       row.deleted_at,
@@ -2932,6 +2962,7 @@ class TemplateDatabase {
         prompt_text: row.prompt_text,
         input_text: row.input_text ?? null,
         response_text: row.response_text ?? null,
+        usage_json: row.usage_json ?? null,
         status: row.status ?? 'completed',
         error: row.error ?? null,
         deleted_at: this.normalizeOptionalTimestamp(row.deleted_at),

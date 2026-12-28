@@ -2,6 +2,7 @@ const { streamText, generateText } = require('ai');
 const { createOpenRouter } = require('@openrouter/ai-sdk-provider');
 const { ChatGptLanguageModel } = require('./chatgpt-ai-provider');
 const log = require('electron-log');
+const { extractSdkTurnUsage } = require('../dist/electron/electron/ai-usage-extractor');
 
 /**
  * Determine whether verbose AI trace logging is enabled for this process.
@@ -1020,7 +1021,7 @@ function buildOpenRouterModel(apiKey, model) {
     apiKey,
     headers: buildProviderHeaders()
   });
-  return openrouter(model);
+  return openrouter(model, { usage: { include: true } });
 }
 
 function buildChatGptModel(accessToken, model, enableWebSearch = false) {
@@ -1153,10 +1154,14 @@ async function streamChatCompletion({
     const rawToolCalls = await resolveMaybePromise(result?.toolCalls);
     const rawToolResults = await resolveMaybePromise(result?.toolResults);
     const rawResponse = await resolveMaybePromise(result?.response);
+    const rawTotalUsage = await resolveMaybePromise(result?.totalUsage);
+    const rawUsage = await resolveMaybePromise(result?.usage);
+    const rawProviderMetadata = await resolveMaybePromise(result?.providerMetadata);
     const steps = Array.isArray(rawSteps) ? rawSteps : [];
     const toolCalls = Array.isArray(rawToolCalls) ? rawToolCalls : [];
     const toolResults = Array.isArray(rawToolResults) ? rawToolResults : [];
     const responseMessages = Array.isArray(rawResponse?.messages) ? rawResponse.messages : [];
+    const usage = extractSdkTurnUsage({ totalUsage: rawTotalUsage, usage: rawUsage, steps, providerMetadata: rawProviderMetadata });
     logStepChainSummary({ traceLabel, steps });
     logTraceLine(
       traceLabel,
@@ -1168,7 +1173,8 @@ async function streamChatCompletion({
       steps,
       toolCalls,
       toolResults,
-      responseMessages
+      responseMessages,
+      usage
     };
   } catch (error) {
     throw normalizeProviderError(error);
@@ -1270,7 +1276,8 @@ async function generateChatCompletion({
       toolCalls: Array.isArray(result?.toolCalls) ? result.toolCalls : [],
       toolResults: Array.isArray(result?.toolResults) ? result.toolResults : [],
       steps: Array.isArray(result?.steps) ? result.steps : [],
-      responseMessages: Array.isArray(result?.response?.messages) ? result.response.messages : []
+      responseMessages: Array.isArray(result?.response?.messages) ? result.response.messages : [],
+      usage: extractSdkTurnUsage({ totalUsage: result?.totalUsage, usage: result?.usage, steps: Array.isArray(result?.steps) ? result.steps : [], providerMetadata: result?.providerMetadata })
     };
   } catch (error) {
     throw normalizeProviderError(error);

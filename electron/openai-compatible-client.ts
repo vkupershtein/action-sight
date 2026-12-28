@@ -1,6 +1,7 @@
 import type { createOpenAICompatible as CreateOpenAICompatibleFn } from '@ai-sdk/openai-compatible';
 import { generateText, streamText, type LanguageModel } from 'ai';
-import { parseOpenAiCompatModelId } from '../src/shared/openai-compatible-presets';
+import { getOpenAiCompatiblePreset, parseOpenAiCompatModelId } from '../src/shared/openai-compatible-presets';
+import { extractSdkTurnUsage } from './ai-usage-extractor';
 import type {
   ProviderGenerateParams,
   ProviderGenerateResult,
@@ -241,10 +242,12 @@ async function buildOpenAiCompatibleLanguageModel(
   fetchFn: typeof fetch
 ): Promise<LanguageModel> {
   const { createOpenAICompatible } = await loadOpenAiCompatibleModule();
+  const preset = getOpenAiCompatiblePreset(target.profile.presetId);
   const provider = createOpenAICompatible({
     name: target.profile.presetId,
     baseURL: target.profile.baseUrl,
     ...(target.apiKey ? { apiKey: target.apiKey } : {}),
+    includeUsage: preset.supportsStreamUsage,
     fetch: fetchFn
   });
   return provider.chatModel(target.modelId);
@@ -370,6 +373,15 @@ export function createOpenAiCompatibleTransport(deps: OpenAiCompatibleClientDeps
         const toolCalls = await Promise.resolve(result.toolCalls).catch(() => []);
         const toolResults = await Promise.resolve(result.toolResults).catch(() => []);
         const responseMeta = await Promise.resolve(result.response).catch(() => null);
+        const totalUsage = await Promise.resolve(result.totalUsage).catch(() => undefined);
+        const usageMeta = await Promise.resolve(result.usage).catch(() => undefined);
+        const providerMetadata = await Promise.resolve(result.providerMetadata).catch(() => undefined);
+        const usage = extractSdkTurnUsage({
+          totalUsage,
+          usage: usageMeta,
+          steps: Array.isArray(steps) ? steps : [],
+          providerMetadata
+        });
 
         return {
           text,
@@ -379,7 +391,8 @@ export function createOpenAiCompatibleTransport(deps: OpenAiCompatibleClientDeps
           toolResults: Array.isArray(toolResults) ? toolResults : [],
           responseMessages: Array.isArray(responseMeta?.messages)
             ? (responseMeta.messages as ProviderStreamResult['responseMessages'])
-            : []
+            : [],
+          usage
         };
       } catch (error) {
         throw normalizeOpenAiCompatibleError(error, target, normalizeProviderError);
@@ -402,9 +415,16 @@ export function createOpenAiCompatibleTransport(deps: OpenAiCompatibleClientDeps
           system: requestPayload.system,
           messages: requestPayload.messages as never
         });
+        const usage = extractSdkTurnUsage({
+          totalUsage: result.totalUsage,
+          usage: result.usage,
+          steps: Array.isArray(result.steps) ? result.steps : [],
+          providerMetadata: result.providerMetadata
+        });
 
         return {
-          text: typeof result.text === 'string' ? result.text : ''
+          text: typeof result.text === 'string' ? result.text : '',
+          usage
         };
       } catch (error) {
         throw normalizeOpenAiCompatibleError(error, target, normalizeProviderError);

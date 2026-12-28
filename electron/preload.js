@@ -55,6 +55,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   setLaunchAtLogin: (enabled) => ipcRenderer.invoke('set-launch-at-login', enabled),
   getAppTheme: () => ipcRenderer.invoke('get-app-theme'),
   setAppTheme: (theme) => ipcRenderer.invoke('set-app-theme', theme),
+  getUsageDisplaySettings: () => ipcRenderer.invoke('get-usage-display-settings'),
+  setUsageDisplaySettings: (patch) => ipcRenderer.invoke('set-usage-display-settings', patch),
   getSyncStatus: () => ipcRenderer.invoke('sync-get-status'),
   connectGoogleSync: () => ipcRenderer.invoke('sync-connect-google'),
   disconnectGoogleSync: () => ipcRenderer.invoke('sync-disconnect'),
@@ -64,6 +66,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   showConfirmDialog: (payload) => ipcRenderer.invoke('show-confirm-dialog', payload),
   onAppThemeChanged: (callback) => {
     ipcRenderer.on('app-theme-changed', (_event, theme) => callback(theme));
+  },
+  onUsageDisplaySettingsChanged: (callback) => {
+    ipcRenderer.on('usage-display-settings-changed', (_event, settings) => callback(settings));
   },
   onSyncStatusChanged: (callback) => {
     ipcRenderer.on('sync-status-changed', (_event, payload) => callback(payload));

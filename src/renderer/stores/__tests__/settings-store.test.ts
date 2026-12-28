@@ -333,4 +333,36 @@ describe('SettingsStore', () => {
     assert.equal(testResult?.ok, true);
     assert.equal(store.getState().webSearchTestResult?.resultCount, 2);
   });
+
+  it('toggles per-message and conversation usage display settings independently', async () => {
+    const fake = createFakeSettingsApi();
+    let persisted = { showPerMessageUsage: true, showConversationUsage: true };
+    const applied: Array<{ showPerMessageUsage: boolean; showConversationUsage: boolean }> = [];
+    fake.api.getUsageDisplaySettings = async () => ({ ...persisted });
+    fake.api.setUsageDisplaySettings = async (patch) => {
+      persisted = { ...persisted, ...patch };
+      return { success: true, settings: { ...persisted } };
+    };
+    fake.api.applyUsageDisplaySettings = (settings) => applied.push(settings);
+
+    const store = createSettingsStore(fake.api);
+    await store.getState().refreshUsageDisplaySettings();
+    assert.deepEqual(store.getState().usageDisplaySettings, {
+      showPerMessageUsage: true,
+      showConversationUsage: true
+    });
+
+    await store.getState().updateUsageDisplaySettings({ showPerMessageUsage: false });
+    assert.deepEqual(store.getState().usageDisplaySettings, {
+      showPerMessageUsage: false,
+      showConversationUsage: true
+    });
+
+    await store.getState().updateUsageDisplaySettings({ showConversationUsage: false });
+    assert.deepEqual(store.getState().usageDisplaySettings, {
+      showPerMessageUsage: false,
+      showConversationUsage: false
+    });
+    assert.ok(applied.length >= 2);
+  });
 });

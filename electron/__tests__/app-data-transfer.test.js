@@ -82,3 +82,51 @@ test('importData preserves enable_web_fetch when inserting templates', () => {
     cleanup();
   }
 });
+
+test('exportData and importData preserve usage_json and dedupe cleanly when usage_json is absent', () => {
+  const source = createHarness();
+  const target = createHarness();
+  try {
+    const usageJson = JSON.stringify({
+      inputTokens: 400,
+      outputTokens: 100,
+      totalTokens: 500,
+      costUsd: 0.0025,
+      costSource: 'reported'
+    });
+
+    source.db.addInteraction({
+      conversation_id: 'conv-export-usage',
+      turn_index: 1,
+      template_name: 'Chat',
+      model: 'openai/gpt-4o',
+      prompt_text: 'Hello',
+      response_text: 'World',
+      usage_json: usageJson,
+      status: 'completed'
+    });
+
+    const exported = source.transfer.exportData({ includeTemplates: false, includeHistory: true });
+    assert.equal(exported.data.interactions.length, 1);
+    assert.equal(exported.data.interactions[0].usage_json, usageJson);
+
+    const firstImport = target.transfer.importData(exported, { includeTemplates: false, includeHistory: true });
+    assert.equal(firstImport.summary.historyInserted, 1);
+    assert.equal(firstImport.summary.historyDuplicatesSkipped, 0);
+    assert.equal(target.db.getInteractionByConversationTurn('conv-export-usage', 1).usage_json, usageJson);
+
+    const withoutUsage = {
+      ...exported,
+      data: {
+        templates: [],
+        interactions: exported.data.interactions.map(({ usage_json: _ignored, ...rest }) => rest)
+      }
+    };
+    const secondImport = target.transfer.importData(withoutUsage, { includeTemplates: false, includeHistory: true });
+    assert.equal(secondImport.summary.historyInserted, 0);
+    assert.equal(secondImport.summary.historyDuplicatesSkipped, 1);
+  } finally {
+    source.cleanup();
+    target.cleanup();
+  }
+});

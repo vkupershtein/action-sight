@@ -103,6 +103,11 @@ async function bootstrapMainWindow(): Promise<void> {
     getAppTheme: () => electronApi.getAppTheme(),
     setAppTheme: (theme) => electronApi.setAppTheme(theme),
     applyTheme: (theme) => applyThemeToDocument(theme),
+    getUsageDisplaySettings: () => electronApi.getUsageDisplaySettings?.() ?? Promise.resolve({
+      showPerMessageUsage: true,
+      showConversationUsage: true
+    }),
+    onUsageDisplaySettingsChanged: (cb) => electronApi.onUsageDisplaySettingsChanged?.(cb),
     getOpenRouterAuthStatus: () => electronApi.getOpenRouterAuthStatus(),
     getChatGptStatus: () => electronApi.getChatGptStatus() as unknown as Promise<Record<string, unknown>>,
     getOpenAiCompatProfiles: () => electronApi.getOpenAiCompatProfiles?.() ?? Promise.resolve([]),
@@ -236,6 +241,12 @@ async function bootstrapMainWindow(): Promise<void> {
     getAppTheme: () => electronApi.getAppTheme(),
     setAppTheme: (theme) => electronApi.setAppTheme(theme),
     applyTheme: (theme) => workspaceStore.getState().applyTheme(theme),
+    getUsageDisplaySettings: () => electronApi.getUsageDisplaySettings?.() ?? Promise.resolve({
+      showPerMessageUsage: true,
+      showConversationUsage: true
+    }),
+    setUsageDisplaySettings: (patch) => electronApi.setUsageDisplaySettings?.(patch) ?? Promise.resolve({ success: false }),
+    applyUsageDisplaySettings: (settings) => workspaceStore.getState().setUsageDisplaySettings(settings),
     getOpenRouterAuthStatus: () => electronApi.getOpenRouterAuthStatus(),
     getOpenRouterKeyStatus: () => electronApi.getOpenRouterKeyStatus(),
     startOpenRouterOAuth: () => electronApi.startOpenRouterOAuth(),

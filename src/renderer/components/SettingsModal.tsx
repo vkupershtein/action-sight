@@ -21,7 +21,7 @@ export interface SettingsModalProps {
 const SETTINGS_NAV_ITEMS: Array<{ key: string; label: string }> = [
   { key: 'hotkey', label: 'Shortcut' },
   { key: 'startup', label: 'Startup' },
-  { key: 'appearance', label: 'Theme' },
+  { key: 'appearance', label: 'Appearance' },
   { key: 'provider-models', label: 'Provider Models' },
   { key: 'openrouter', label: 'OpenRouter' },
   { key: 'chatgpt', label: 'ChatGPT Plan' },
@@ -97,6 +97,7 @@ export function SettingsModal({ store }: SettingsModalProps): JSX.Element {
   const hotkeyStatus = useVanillaStore(store, (state) => state.hotkeyStatus);
   const launchAtLogin = useVanillaStore(store, (state) => state.launchAtLogin);
   const theme = useVanillaStore(store, (state) => state.theme);
+  const usageDisplaySettings = useVanillaStore(store, (state) => state.usageDisplaySettings);
   const providerModelOverrides = useVanillaStore(store, (state) => state.providerModelOverrides);
   const providerModelCatalog = useVanillaStore(store, (state) => state.providerModelCatalog);
   const providerModelCatalogSource = useVanillaStore(store, (state) => state.providerModelCatalogSource);
@@ -534,8 +535,8 @@ export function SettingsModal({ store }: SettingsModalProps): JSX.Element {
             </div>
 
             <div className="settings-section" data-settings-section="appearance">
-              <h4>Theme</h4>
-              <p className="settings-description">Choose a theme for all app windows.</p>
+              <h4>Appearance</h4>
+              <p className="settings-description">Choose a theme and usage display preferences for all app windows.</p>
               <div
                 className="theme-segmented-group"
                 id="themeSegmentedGroup"
@@ -585,6 +586,56 @@ export function SettingsModal({ store }: SettingsModalProps): JSX.Element {
                   <option value="light">Light</option>
                   <option value="dark">Dark</option>
                 </select>
+              </div>
+              <div className="settings-usage-display-controls">
+                <label className="custom-checkbox-row">
+                  <input
+                    type="checkbox"
+                    id="showPerMessageUsageCheckbox"
+                    className="custom-checkbox-input"
+                    checked={usageDisplaySettings.showPerMessageUsage}
+                    onChange={(event) => {
+                      void store.getState().updateUsageDisplaySettings({
+                        showPerMessageUsage: event.currentTarget.checked
+                      });
+                    }}
+                  />
+                  <span className="custom-checkbox-mark" aria-hidden="true">
+                    <span className="settings-checkbox-unchecked">
+                      <img className="theme-icon-light" src="../../assets/icons/day/ic_no-check.svg" alt="" />
+                      <img className="theme-icon-dark" src="../../assets/icons/night/ic_no-check.svg" alt="" />
+                    </span>
+                    <span className="settings-checkbox-checked">
+                      <img className="theme-icon-light" src="../../assets/icons/day/ic_check.svg" alt="" />
+                      <img className="theme-icon-dark" src="../../assets/icons/night/ic_check.svg" alt="" />
+                    </span>
+                  </span>
+                  <span className="custom-checkbox-label">Show per-message usage &amp; cost</span>
+                </label>
+                <label className="custom-checkbox-row">
+                  <input
+                    type="checkbox"
+                    id="showConversationUsageCheckbox"
+                    className="custom-checkbox-input"
+                    checked={usageDisplaySettings.showConversationUsage}
+                    onChange={(event) => {
+                      void store.getState().updateUsageDisplaySettings({
+                        showConversationUsage: event.currentTarget.checked
+                      });
+                    }}
+                  />
+                  <span className="custom-checkbox-mark" aria-hidden="true">
+                    <span className="settings-checkbox-unchecked">
+                      <img className="theme-icon-light" src="../../assets/icons/day/ic_no-check.svg" alt="" />
+                      <img className="theme-icon-dark" src="../../assets/icons/night/ic_no-check.svg" alt="" />
+                    </span>
+                    <span className="settings-checkbox-checked">
+                      <img className="theme-icon-light" src="../../assets/icons/day/ic_check.svg" alt="" />
+                      <img className="theme-icon-dark" src="../../assets/icons/night/ic_check.svg" alt="" />
+                    </span>
+                  </span>
+                  <span className="custom-checkbox-label">Show conversation total usage &amp; cost</span>
+                </label>
               </div>
             </div>
 

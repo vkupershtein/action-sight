@@ -11,12 +11,14 @@ import type {
   OpenAiCompatSaveInput,
   OpenAiCompatTestResult,
   SyncStatus,
+  UsageDisplaySettings,
   WebSearchMode,
   WebSearchProviderId,
   WebSearchSaveConfigInput,
   WebSearchStatus,
   WebSearchTestResult
 } from '../../types/electron-api';
+import { DEFAULT_USAGE_DISPLAY_SETTINGS } from '../../shared/token-usage';
 
 const EMPTY_DIRECT_BYOK_STATUS: DirectByokStatusMap = {
   openai: { hasKey: false, updatedAt: null },
@@ -111,6 +113,13 @@ export interface SettingsApi {
   getAppTheme?: () => Promise<AppTheme | string>;
   setAppTheme?: (theme: AppTheme) => Promise<{ success?: boolean; theme?: AppTheme; error?: string }>;
   applyTheme?: (theme: AppTheme) => void;
+  getUsageDisplaySettings?: () => Promise<UsageDisplaySettings>;
+  setUsageDisplaySettings?: (patch: Partial<UsageDisplaySettings>) => Promise<{
+    success?: boolean;
+    settings?: UsageDisplaySettings;
+    error?: string;
+  }>;
+  applyUsageDisplaySettings?: (settings: UsageDisplaySettings) => void;
   getOpenRouterAuthStatus?: () => Promise<Record<string, unknown>>;
   getOpenRouterKeyStatus?: () => Promise<Record<string, unknown>>;
   startOpenRouterOAuth?: () => Promise<{ success?: boolean; error?: string }>;
@@ -238,6 +247,7 @@ export interface SettingsStoreState {
   hotkeyStatus: StatusNotice | null;
   launchAtLogin: LaunchAtLoginState;
   theme: AppTheme;
+  usageDisplaySettings: UsageDisplaySettings;
   providerModelOverrides: Record<string, string>;
   providerModelCatalog: ProviderModelCatalogData;
   providerModelCatalogSource: string;
@@ -291,6 +301,8 @@ export interface SettingsStoreState {
   toggleLaunchAtLogin: (desired: boolean) => Promise<void>;
   refreshTheme: () => Promise<void>;
   changeTheme: (nextTheme: string) => Promise<void>;
+  refreshUsageDisplaySettings: () => Promise<void>;
+  updateUsageDisplaySettings: (patch: Partial<UsageDisplaySettings>) => Promise<void>;
   refreshProviderModels: () => Promise<void>;
   setProviderOverride: (providerKey: string, modelId: string | null) => Promise<boolean>;
   openProviderPopover: (providerKey: string) => void;
@@ -671,6 +683,7 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
       error: null
     },
     theme: 'light',
+    usageDisplaySettings: { ...DEFAULT_USAGE_DISPLAY_SETTINGS },
     providerModelOverrides: {},
     providerModelCatalog: { providers: {}, free: [] },
     providerModelCatalogSource: 'not-started',
@@ -876,6 +889,7 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
     async loadSettingsData() {
       await get().refreshLaunchAtLogin();
       await get().refreshTheme();
+      await get().refreshUsageDisplaySettings();
       await get().refreshOpenRouterAuthStatus();
       await get().refreshChatGptStatus();
       await get().refreshOpenAiCompatProfiles();
@@ -1076,6 +1090,52 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
       const appliedTheme = normalizeAppTheme(result.theme || nextTheme);
       set({ theme: appliedTheme });
       api.applyTheme?.(appliedTheme);
+    },
+
+    async refreshUsageDisplaySettings() {
+      let settings: UsageDisplaySettings = { ...DEFAULT_USAGE_DISPLAY_SETTINGS };
+      try {
+        if (api.getUsageDisplaySettings) {
+          const loaded = await api.getUsageDisplaySettings();
+          if (loaded) {
+            settings = {
+              showPerMessageUsage: Boolean(loaded.showPerMessageUsage),
+              showConversationUsage: Boolean(loaded.showConversationUsage)
+            };
+          }
+        }
+      } catch {
+        settings = { ...DEFAULT_USAGE_DISPLAY_SETTINGS };
+      }
+      set({ usageDisplaySettings: settings });
+    },
+
+    async updateUsageDisplaySettings(patch: Partial<UsageDisplaySettings>) {
+      const previous = get().usageDisplaySettings;
+      const optimistic: UsageDisplaySettings = {
+        showPerMessageUsage: patch.showPerMessageUsage !== undefined
+          ? Boolean(patch.showPerMessageUsage)
+          : previous.showPerMessageUsage,
+        showConversationUsage: patch.showConversationUsage !== undefined
+          ? Boolean(patch.showConversationUsage)
+          : previous.showConversationUsage
+      };
+      set({ usageDisplaySettings: optimistic });
+      api.applyUsageDisplaySettings?.(optimistic);
+      try {
+        const result = await api.setUsageDisplaySettings?.(patch);
+        if (result && result.success === false) {
+          throw new Error(result.error || 'Failed to save usage display setting.');
+        }
+        const nextSettings = result?.settings ?? optimistic;
+        set({ usageDisplaySettings: nextSettings });
+        api.applyUsageDisplaySettings?.(nextSettings);
+      } catch (error) {
+        set({ usageDisplaySettings: previous });
+        api.applyUsageDisplaySettings?.(previous);
+        const message = error instanceof Error ? error.message : 'Failed to save usage display setting.';
+        api.notify?.(message, 'error');
+      }
     },
 
     async refreshProviderModels() {

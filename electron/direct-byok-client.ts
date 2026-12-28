@@ -11,6 +11,7 @@ import type {
   ProviderStreamResult
 } from './ai-provider-adapters';
 import type { OpenAiCompatibleClientAiHelpers } from './openai-compatible-client';
+import { extractSdkTurnUsage } from './ai-usage-extractor';
 
 export interface DirectByokClientDeps {
   getApiKey: (providerId: DirectByokProviderId) => string | null | Promise<string | null>;
@@ -521,6 +522,15 @@ async function runDirectStreamPass(params: {
     const toolCalls = await Promise.resolve(result.toolCalls).catch(() => []);
     const toolResults = await Promise.resolve(result.toolResults).catch(() => []);
     const responseMeta = await Promise.resolve(result.response).catch(() => null);
+    const totalUsage = await Promise.resolve(result.totalUsage).catch(() => undefined);
+    const usageMeta = await Promise.resolve(result.usage).catch(() => undefined);
+    const providerMetadata = await Promise.resolve(result.providerMetadata).catch(() => undefined);
+    const usage = extractSdkTurnUsage({
+      totalUsage,
+      usage: usageMeta,
+      steps: Array.isArray(steps) ? steps : [],
+      providerMetadata
+    });
 
     return {
       text,
@@ -530,7 +540,8 @@ async function runDirectStreamPass(params: {
       toolResults: Array.isArray(toolResults) ? toolResults : [],
       responseMessages: Array.isArray(responseMeta?.messages)
         ? (responseMeta.messages as ProviderStreamResult['responseMessages'])
-        : []
+        : [],
+      usage
     };
   } finally {
     if (streamParams.enableWebSearch) {
@@ -645,8 +656,15 @@ export function createDirectByokTransport(deps: DirectByokClientDeps): {
           system: requestPayload.system,
           messages: requestPayload.messages as never
         });
+        const usage = extractSdkTurnUsage({
+          totalUsage: result.totalUsage,
+          usage: result.usage,
+          steps: Array.isArray(result.steps) ? result.steps : [],
+          providerMetadata: result.providerMetadata
+        });
         return {
-          text: typeof result.text === 'string' ? result.text : ''
+          text: typeof result.text === 'string' ? result.text : '',
+          usage
         };
       } catch (error) {
         throw normalizeProviderError(error);

@@ -9,6 +9,7 @@
  */
 const { randomUUID } = require('crypto');
 const { serializeStoredAttachments } = require('../dist/electron/src/shared/attachments');
+const { serializeTurnUsage } = require('../dist/electron/src/shared/token-usage');
 
 class WorkflowManager {
   constructor(
@@ -1146,6 +1147,7 @@ class WorkflowManager {
     this.currentResponse = '';
     this.currentStatusText = '';
     this.currentResponseCompleted = false;
+    this.currentTurnUsage = null;
     this.currentStreamTarget = streamTarget === 'main' ? 'main' : 'review';
     this.lastInteractionFlush = 0;
     this.lastInteractionLength = 0;
@@ -1160,6 +1162,7 @@ class WorkflowManager {
           id: existingRegenerateTurn.id,
           model: existingRegenerateTurn.model,
           response_text: existingRegenerateTurn.response_text ?? '',
+          usage_json: existingRegenerateTurn.usage_json ?? null,
           status: existingRegenerateTurn.status || 'completed',
           error: existingRegenerateTurn.error ?? null
         }
@@ -1203,6 +1206,7 @@ class WorkflowManager {
               prompt_text: effectivePromptText,
               input_text: inputText ?? existingRegenerateTurn.input_text ?? null,
               response_text: '',
+              usage_json: null,
               status: 'streaming',
               error: null
             });
@@ -1259,15 +1263,17 @@ class WorkflowManager {
           }
           this.onResponseUpdate(fullText);
         },
-        onComplete: ({ text, model: completedModel }) => {
+        onComplete: ({ text, model: completedModel, usage }) => {
           this.currentResponse = text;
+          this.currentTurnUsage = usage ?? null;
           this.currentRegenerateRollback = null;
           this.onResponseReady(text);
           this.onResponseComplete();
           this.updateInteraction({
             model: completedModel,
             status: 'completed',
-            response_text: text
+            response_text: text,
+            usage_json: serializeTurnUsage(usage)
           });
         },
         onCancelled: (reason) => {
@@ -1302,6 +1308,7 @@ class WorkflowManager {
     this.updateInteraction({
       model: rollback.model,
       response_text: rollback.response_text,
+      usage_json: rollback.usage_json ?? null,
       status: rollback.status,
       error: rollback.error
     });
@@ -1315,6 +1322,7 @@ class WorkflowManager {
   resetActiveStreamOutput() {
     this.currentResponse = '';
     this.currentStatusText = '';
+    this.currentTurnUsage = null;
     this.lastInteractionFlush = 0;
     this.lastInteractionLength = 0;
     this.updateInteraction({ response_text: '', status: 'streaming', error: null });
@@ -1528,7 +1536,8 @@ class WorkflowManager {
       conversationId: this.currentConversationId || '',
       turnIndex: Number.isInteger(this.currentTurnIndex) ? this.currentTurnIndex : 0,
       templateId: this.currentTemplate?.id ?? null,
-      turnAttachments: Array.isArray(this.currentTurnAttachments) ? this.currentTurnAttachments : []
+      turnAttachments: Array.isArray(this.currentTurnAttachments) ? this.currentTurnAttachments : [],
+      usage: this.currentTurnUsage ?? null
     });
   }
 
@@ -1565,7 +1574,8 @@ class WorkflowManager {
       conversationId: this.currentConversationId || '',
       turnIndex: Number.isInteger(this.currentTurnIndex) ? this.currentTurnIndex : 0,
       templateId: this.currentTemplate?.id ?? null,
-      turnAttachments: Array.isArray(this.currentTurnAttachments) ? this.currentTurnAttachments : []
+      turnAttachments: Array.isArray(this.currentTurnAttachments) ? this.currentTurnAttachments : [],
+      usage: this.currentTurnUsage ?? null
     });
   }
 

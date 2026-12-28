@@ -2062,10 +2062,20 @@ body:not(.platform-win32) .custom-titlebar {
 }
 
 .msg-toolbar-time {
-  font-size: 9px;
+  font-size: 11px;
   color: var(--text-muted);
   margin-left: 6px;
-  font-family: "JetBrains Mono", Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.msg-toolbar-usage {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-left: 6px;
+  padding-left: 6px;
+  border-left: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 /* Chat Turn Separator */
@@ -2781,6 +2791,14 @@ body:not(.platform-win32) .custom-titlebar {
   display: inline-block;
   vertical-align: middle;
   flex-shrink: 0;
+}
+
+.statusbar-usage {
+  margin-left: 2px;
+  padding-left: 10px;
+  border-left: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .statusbar .status-pill {

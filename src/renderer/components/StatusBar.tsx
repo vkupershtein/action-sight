@@ -1,24 +1,37 @@
 import type { JSX } from 'preact';
+import {
+  aggregateConversationUsage,
+  formatConversationUsageInline,
+  formatConversationUsageTooltip
+} from '../../shared/token-usage';
 import { openProjectSupport } from '../modules/project-support.js';
+import type { ChatSessionStore } from '../stores/chat-session-store';
 import { useVanillaStore } from '../stores/use-store';
 import type { WorkspaceStore } from '../stores/workspace-store';
 
 export interface StatusBarProps {
   workspaceStore: WorkspaceStore;
+  chatSessionStore: ChatSessionStore;
   onOpenSettingsSection: (section: string) => void;
 }
 
 /**
- * Render the bottom workspace statusbar with action/chat counters and status pills.
+ * Render the bottom workspace statusbar with action/chat counters, cumulative usage, and status pills.
  * @param {StatusBarProps} props - Store and navigation callbacks.
  * @returns {JSX.Element}
  */
-export function StatusBar({ workspaceStore, onOpenSettingsSection }: StatusBarProps): JSX.Element {
+export function StatusBar({ workspaceStore, chatSessionStore, onOpenSettingsSection }: StatusBarProps): JSX.Element {
   const toolsCount = useVanillaStore(workspaceStore, (s) => s.templates.length);
   const chatsCount = useVanillaStore(workspaceStore, (s) => s.historyConversationsTotalCount);
   const connectStatus = useVanillaStore(workspaceStore, (s) => s.connectStatus);
   const syncStatus = useVanillaStore(workspaceStore, (s) => s.syncStatus);
   const appVersion = useVanillaStore(workspaceStore, (s) => s.appVersion);
+  const showConversationUsage = useVanillaStore(workspaceStore, (s) => s.usageDisplaySettings.showConversationUsage);
+  const detailMessages = useVanillaStore(chatSessionStore, (s) => s.detailMessages);
+
+  const usageSummary = showConversationUsage
+    ? aggregateConversationUsage(detailMessages.filter((msg) => msg.role === 'assistant').map((msg) => msg.usage))
+    : null;
 
   const syncState = syncStatus.error
     ? 'error'
@@ -46,6 +59,15 @@ export function StatusBar({ workspaceStore, onOpenSettingsSection }: StatusBarPr
           </svg>
           <span id="statusbarChatsCount">{chatsCount}</span> chats
         </span>
+        {usageSummary ? (
+          <span
+            className="statusbar-item statusbar-usage"
+            id="statusbarUsage"
+            title={formatConversationUsageTooltip(usageSummary)}
+          >
+            {formatConversationUsageInline(usageSummary)}
+          </span>
+        ) : null}
       </div>
       <div className="statusbar-right">
         <button

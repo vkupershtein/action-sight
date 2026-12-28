@@ -22,6 +22,7 @@ export interface OpenAiCompatiblePresetMeta {
   apiKeyRequired: boolean;
   apiKeyPlaceholder: string;
   supportsNativeWebSearch: boolean;
+  supportsStreamUsage: boolean;
 }
 
 export const OPENAI_COMPAT_MODEL_PREFIX = 'openai-compat:';
@@ -49,7 +50,8 @@ export const OPENAI_COMPATIBLE_PRESETS: readonly OpenAiCompatiblePresetMeta[] = 
     defaultBaseUrl: ALIBABA_REGION_URLS.intl,
     apiKeyRequired: true,
     apiKeyPlaceholder: 'sk-...',
-    supportsNativeWebSearch: true
+    supportsNativeWebSearch: true,
+    supportsStreamUsage: true
   },
   {
     id: 'xai',
@@ -59,7 +61,8 @@ export const OPENAI_COMPATIBLE_PRESETS: readonly OpenAiCompatiblePresetMeta[] = 
     defaultBaseUrl: 'https://api.x.ai/v1',
     apiKeyRequired: true,
     apiKeyPlaceholder: 'xai-...',
-    supportsNativeWebSearch: false
+    supportsNativeWebSearch: false,
+    supportsStreamUsage: true
   },
   {
     id: 'deepseek',
@@ -69,7 +72,8 @@ export const OPENAI_COMPATIBLE_PRESETS: readonly OpenAiCompatiblePresetMeta[] = 
     defaultBaseUrl: 'https://api.deepseek.com/v1',
     apiKeyRequired: true,
     apiKeyPlaceholder: 'sk-...',
-    supportsNativeWebSearch: false
+    supportsNativeWebSearch: false,
+    supportsStreamUsage: true
   },
   {
     id: 'ollama',
@@ -79,7 +83,8 @@ export const OPENAI_COMPATIBLE_PRESETS: readonly OpenAiCompatiblePresetMeta[] = 
     defaultBaseUrl: 'http://localhost:11434/v1',
     apiKeyRequired: false,
     apiKeyPlaceholder: 'Optional',
-    supportsNativeWebSearch: false
+    supportsNativeWebSearch: false,
+    supportsStreamUsage: true
   },
   {
     id: 'lmstudio',
@@ -89,7 +94,8 @@ export const OPENAI_COMPATIBLE_PRESETS: readonly OpenAiCompatiblePresetMeta[] = 
     defaultBaseUrl: 'http://localhost:1234/v1',
     apiKeyRequired: false,
     apiKeyPlaceholder: 'Optional',
-    supportsNativeWebSearch: false
+    supportsNativeWebSearch: false,
+    supportsStreamUsage: true
   },
   {
     id: 'llamacpp',
@@ -99,7 +105,8 @@ export const OPENAI_COMPATIBLE_PRESETS: readonly OpenAiCompatiblePresetMeta[] = 
     defaultBaseUrl: 'http://localhost:8080/v1',
     apiKeyRequired: false,
     apiKeyPlaceholder: 'Optional',
-    supportsNativeWebSearch: false
+    supportsNativeWebSearch: false,
+    supportsStreamUsage: true
   },
   {
     id: 'custom',
@@ -109,7 +116,8 @@ export const OPENAI_COMPATIBLE_PRESETS: readonly OpenAiCompatiblePresetMeta[] = 
     defaultBaseUrl: '',
     apiKeyRequired: false,
     apiKeyPlaceholder: 'Optional API key',
-    supportsNativeWebSearch: false
+    supportsNativeWebSearch: false,
+    supportsStreamUsage: false
   }
 ] as const;
 

@@ -1543,6 +1543,13 @@
   background: transparent;
 }
 
+.modal-root .settings-usage-display-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 16px;
+}
+
 .modal-root .theme-segment-btn {
   height: 26px;
   min-width: 51px;

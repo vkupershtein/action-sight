@@ -320,6 +320,7 @@ class AppDataTransferService {
       prompt_text: promptText,
       input_text: this.normalizeOptionalString(item.input_text),
       response_text: this.normalizeOptionalString(item.response_text),
+      usage_json: this.normalizeOptionalString(item.usage_json),
       status: this.normalizeOptionalString(item.status) || 'completed',
       error: this.normalizeOptionalString(item.error),
       created_at: createdAt || new Date().toISOString(),

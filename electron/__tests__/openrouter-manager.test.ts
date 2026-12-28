@@ -296,3 +296,59 @@ test('downloadGlobalSettings caches JSON and resolves default, reasoning, and ta
     fs.rmSync(tempDir, { recursive: true, force: true });
   }
 });
+
+test('refreshDynamicRouting populates public pricing cache without API key and preserves missing-key source', async () => {
+  const tempDir = makeTempDir('openrouter-public-pricing-');
+  let nowMs = 1_700_000_000_000;
+  let fetchCalls = 0;
+
+  try {
+    const { manager } = makeManager({
+      userDataPath: tempDir,
+      cwd: tempDir,
+      now: () => nowMs,
+      fetchFn: async (_input, init) => {
+        fetchCalls += 1;
+        const headers = (init?.headers ?? {}) as Record<string, string>;
+        assert.equal(headers.Authorization, undefined);
+        return new Response(
+          JSON.stringify({
+            data: [
+              {
+                id: 'openai/gpt-4o',
+                pricing: { prompt: '0.0000025', completion: '0.00001' }
+              },
+              {
+                id: 'deepseek/deepseek-chat',
+                pricing: { prompt: '0.00000027', completion: '0.0000011' }
+              }
+            ]
+          }),
+          { status: 200 }
+        );
+      }
+    });
+
+    assert.equal(manager.isCatalogStale(24 * 60 * 60 * 1000), true);
+    const state = await manager.refreshDynamicRouting();
+    assert.equal(state.source, 'missing-key');
+    assert.equal(fetchCalls, 1);
+    assert.equal(manager.isCatalogStale(24 * 60 * 60 * 1000), false);
+
+    assert.deepEqual(manager.lookupModelPricing('openai', 'openai:gpt-4o'), {
+      prompt: 0.0000025,
+      completion: 0.00001
+    });
+    assert.deepEqual(manager.lookupModelPricing('openai-compatible', 'openai-compat:p1:deepseek-chat', 'deepseek'), {
+      prompt: 0.00000027,
+      completion: 0.0000011
+    });
+    assert.equal(manager.lookupModelPricing('chatgpt', 'chatgpt:gpt-5'), null);
+    assert.equal(manager.lookupModelPricing('openai-compatible', 'openai-compat:p1:llama3', 'ollama'), null);
+
+    nowMs += 24 * 60 * 60 * 1000;
+    assert.equal(manager.isCatalogStale(24 * 60 * 60 * 1000), true);
+  } finally {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+});

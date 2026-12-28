@@ -64,6 +64,11 @@ const {
   setAppTheme,
   initializeAppThemeSetting
 } = require('./ui-theme-settings');
+const {
+  getUsageDisplaySettings,
+  setUsageDisplaySettings
+} = require('./usage-display-settings');
+const { estimateTurnCostUsd } = require('../dist/electron/src/shared/token-usage');
 const { loadSupportConfig } = require('./support-config');
 
 if (require('electron-squirrel-startup')) app.quit();
@@ -1189,7 +1194,22 @@ app.whenReady().then(() => {
     webSearchOrchestrator: webAccessManager.getSearchOrchestrator(),
     createWebFetchTools: (context) => webAccessManager.createToolsForRequest(context),
     resolveWebSearchForRequest: (context) => (webSearchManager ? webSearchManager.resolveToolsForRequest(context) : null),
-    attachmentManager
+    attachmentManager,
+    estimateCost: ({ providerId, model, usage }) => {
+      if (!openRouterManager) {
+        return null;
+      }
+      let presetId;
+      if (providerId === 'openai-compatible' && openAiCompatibleManager) {
+        const parsed = parseOpenAiCompatModelId(model);
+        presetId = parsed ? openAiCompatibleManager.getProfileSecret(parsed.profileId)?.profile?.presetId : undefined;
+      }
+      const pricing = openRouterManager.lookupModelPricing(providerId, model, presetId);
+      if (!pricing) {
+        return null;
+      }
+      return estimateTurnCostUsd(usage, pricing);
+    }
   });
 
   workflowManager = new WorkflowManager(
@@ -1640,6 +1660,18 @@ ipcMain.handle('set-app-theme', async (_event, theme) => {
   const result = setAppTheme(db, theme);
   if (result?.success && result.theme) {
     broadcastAppThemeChanged(result.theme);
+  }
+  return result;
+});
+
+ipcMain.handle('get-usage-display-settings', async () => {
+  return getUsageDisplaySettings(db);
+});
+
+ipcMain.handle('set-usage-display-settings', async (_event, patch) => {
+  const result = setUsageDisplaySettings(db, patch);
+  if (result?.success && result.settings) {
+    broadcastToWindows('usage-display-settings-changed', result.settings);
   }
   return result;
 });

@@ -1,4 +1,5 @@
 import { hasToolCall, stepCountIs } from 'ai';
+import { mergeTurnUsages, type TurnUsage } from '../src/shared/token-usage';
 import type {
   ProviderAdapter,
   ProviderId,
@@ -73,6 +74,7 @@ export interface AiExecutionEngineDeps {
   createWebFetchTools?: WebFetchToolFactory | null;
   resolveWebSearchForRequest?: WebSearchToolResolver | null;
   attachmentManager?: AttachmentHydratorAdapter | null;
+  estimateCost?: (params: { providerId: ProviderId; model: string; usage: TurnUsage }) => number | null;
   delay?: (ms: number) => Promise<void>;
   maxSameCandidateRetries?: number;
   maxToolSteps?: number;
@@ -108,7 +110,7 @@ export interface ExecuteRequestCallbacks {
   onResetOutput?: () => void;
   onDelta?: (info: { fullText: string; model?: string }) => void;
   onStatus?: (statusText: string) => void;
-  onComplete?: (info: { text: string; model: string; sources: CitationSource[] }) => void;
+  onComplete?: (info: { text: string; model: string; sources: CitationSource[]; usage?: TurnUsage | null }) => void;
   onCancelled?: (reason: string) => void;
   onError?: (message: string, code?: string) => void;
 }
@@ -118,6 +120,7 @@ export interface ExecuteRequestOutcome {
   text?: string;
   model?: string;
   sources?: CitationSource[];
+  usage?: TurnUsage | null;
   error?: string;
   code?: string;
 }
@@ -346,6 +349,7 @@ export class AiExecutionEngine {
   private readonly createWebFetchTools: WebFetchToolFactory | null;
   private readonly resolveWebSearchForRequest: WebSearchToolResolver | null;
   private readonly attachmentManager: AttachmentHydratorAdapter | null;
+  private readonly estimateCost: ((params: { providerId: ProviderId; model: string; usage: TurnUsage }) => number | null) | null;
   private readonly delay: (ms: number) => Promise<void>;
   private readonly maxSameCandidateRetries: number;
   private readonly maxToolSteps: number;
@@ -362,6 +366,7 @@ export class AiExecutionEngine {
     this.createWebFetchTools = deps.createWebFetchTools ?? null;
     this.resolveWebSearchForRequest = deps.resolveWebSearchForRequest ?? null;
     this.attachmentManager = deps.attachmentManager ?? null;
+    this.estimateCost = deps.estimateCost ?? null;
     this.delay = deps.delay ?? defaultDelay;
     this.maxSameCandidateRetries = deps.maxSameCandidateRetries ?? 1;
     this.maxToolSteps = deps.maxToolSteps ?? 5;
@@ -610,6 +615,7 @@ export class AiExecutionEngine {
     let currentStatusText = '';
     let resolvedModel = candidates[0];
     const currentSources: CitationSource[] = [];
+    let passUsages: TurnUsage[] = [];
     let lastError: unknown = null;
     let succeeded = false;
 
@@ -656,6 +662,7 @@ export class AiExecutionEngine {
           if (i > 0 || sameCandidateRetryCount > 0) {
             currentResponse = '';
             currentStatusText = '';
+            passUsages = [];
             callbacks.onResetOutput?.();
           }
 
@@ -762,6 +769,10 @@ export class AiExecutionEngine {
                 }
               });
 
+              if (result?.usage) {
+                passUsages.push(result.usage);
+              }
+
               if (
                 provider.usesSearchPlanningPass &&
                 effectiveEnableWebSearch &&
@@ -816,6 +827,7 @@ export class AiExecutionEngine {
             ) {
               disableToolsForRequest = true;
               currentResponse = '';
+              passUsages = [];
               emitStatus('Model does not support web tools; retrying without tools...');
               callbacks.onResetOutput?.();
               continue;
@@ -843,16 +855,33 @@ export class AiExecutionEngine {
         if (finalized.appended) {
           callbacks.onDelta?.({ fullText: currentResponse, model: resolvedModel });
         }
+        let turnUsage = mergeTurnUsages(passUsages);
+        if (turnUsage && turnUsage.costUsd === undefined && this.estimateCost) {
+          const estimatedCost = this.estimateCost({
+            providerId: provider.id,
+            model: resolvedModel,
+            usage: turnUsage
+          });
+          if (typeof estimatedCost === 'number' && Number.isFinite(estimatedCost) && estimatedCost >= 0) {
+            turnUsage = {
+              ...turnUsage,
+              costUsd: estimatedCost,
+              costSource: 'estimated'
+            };
+          }
+        }
         callbacks.onComplete?.({
           text: currentResponse,
           model: resolvedModel,
-          sources: currentSources
+          sources: currentSources,
+          usage: turnUsage
         });
         return {
           status: 'completed',
           text: currentResponse,
           model: resolvedModel,
-          sources: currentSources
+          sources: currentSources,
+          usage: turnUsage
         };
       }
 

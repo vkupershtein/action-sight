@@ -670,3 +670,94 @@ test('execute forwards enablePromptCaching to provider.streamCompletion', async 
 
   assert.deepEqual(seenFlags, [true, false, false]);
 });
+
+test('execute sums multi-pass usage, discards failed retries, and falls back to estimateCost when cost is absent', async () => {
+  let passIndex = 0;
+  let retryAttempt = 0;
+  const completedUsages: unknown[] = [];
+
+  const engine = createAiExecutionEngine({
+    providers: [
+      createOpenRouterProviderAdapter({
+        getApiKey: () => 'or-key',
+        getTitleModel: () => null,
+        streamChatCompletion: async (params) => {
+          passIndex += 1;
+          if (passIndex === 1) {
+            return {
+              text: '',
+              model: params.model,
+              toolCalls: [{ toolName: 'prepare_web_search_context', input: { query: 'test' } }],
+              usage: { inputTokens: 100, outputTokens: 20, totalTokens: 120, costUsd: 0.0005, costSource: 'reported' }
+            };
+          }
+          return {
+            text: 'Final answer',
+            model: params.model,
+            usage: { inputTokens: 400, outputTokens: 80, totalTokens: 480, costUsd: 0.0015, costSource: 'reported' }
+          };
+        },
+        generateChatCompletion: async () => ({ text: '' })
+      }),
+      createDirectByokProviderAdapter({
+        providerId: 'openai',
+        getApiKey: () => 'sk-test',
+        getTitleModel: () => null,
+        streamChatCompletion: async (params) => {
+          retryAttempt += 1;
+          if (retryAttempt === 1) {
+            throw Object.assign(new Error('temporary overload'), { retryable: true });
+          }
+          return {
+            text: 'Recovered',
+            model: params.model,
+            usage: { inputTokens: 1000, outputTokens: 200, totalTokens: 1200 }
+          };
+        },
+        generateChatCompletion: async () => ({ text: '' })
+      })
+    ],
+    routing: {
+      normalizeLegacyModelId: (m) => m,
+      normalizeProvider: (r) => r,
+      getProviderOverrides: () => ({}),
+      getGlobalDefaultModel: () => null
+    },
+    webSearchOrchestrator: {
+      resolveEvaluationModel: ({ selectedModel }) => selectedModel,
+      buildToolCallConfig: () => ({ tools: { prepare_web_search_context: {} } }),
+      shouldRunSearchRequest: (result) => Array.isArray(result.toolCalls) && result.toolCalls.length > 0,
+      extractGeneratedQueryFromResult: () => 'test query',
+      buildSearchAugmentedMessages: (messages) => messages
+    },
+    estimateCost: ({ providerId, usage }) => (providerId === 'openai' ? usage.totalTokens * 0.00001 : null),
+    delay: async () => undefined
+  });
+
+  const orOutcome = await engine.execute(
+    { model: 'openai/gpt-4o', promptText: 'Search this', enableWebSearch: true },
+    { onComplete: ({ usage }) => completedUsages.push(usage) }
+  );
+  assert.equal(orOutcome.status, 'completed');
+  assert.deepEqual(orOutcome.usage, {
+    inputTokens: 500,
+    outputTokens: 100,
+    totalTokens: 600,
+    costUsd: 0.002,
+    costSource: 'reported'
+  });
+
+  const retryOutcome = await engine.execute(
+    { model: 'openai:gpt-4o', promptText: 'Hello' },
+    { onComplete: ({ usage }) => completedUsages.push(usage) }
+  );
+  assert.equal(retryOutcome.status, 'completed');
+  assert.deepEqual(retryOutcome.usage, {
+    inputTokens: 1000,
+    outputTokens: 200,
+    totalTokens: 1200,
+    costUsd: 0.012,
+    costSource: 'estimated'
+  });
+  assert.equal(completedUsages.length, 2);
+});

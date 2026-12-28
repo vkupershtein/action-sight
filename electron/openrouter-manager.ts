@@ -4,6 +4,7 @@ import http from 'node:http';
 import path from 'node:path';
 import type { AiExecutionRoutingDeps, RouteOptions } from './ai-execution';
 import { PROVIDER_OVERRIDE_KEYS, PROVIDER_SELECTION_KEYS } from '../src/shared/openrouter-providers';
+import { resolveOpenRouterPricingKeys, type ModelPricingEntry } from '../src/shared/token-usage';
 
 export const OPENROUTER_SETTINGS_KEYS = {
   OPENROUTER_API_KEY: 'openrouter_api_key',
@@ -16,6 +17,7 @@ export const OPENROUTER_SETTINGS_KEYS = {
   PROVIDER_MODEL_OVERRIDES: 'provider_model_overrides',
   GLOBAL_SETTINGS_URL: 'global_settings_url',
   MODEL_CATALOG_CACHE: 'openrouter_model_catalog_cache_v1',
+  MODEL_PRICING_CACHE: 'openrouter_model_pricing_cache_v1',
   GLOBAL_SETTINGS_UPDATED_AT: 'global_settings_updated_at'
 } as const;
 
@@ -157,11 +159,19 @@ interface RawOpenRouterModel {
   created?: unknown;
   context_length?: unknown;
   pricing?: {
+    prompt?: unknown;
     completion?: unknown;
+    input_cache_read?: unknown;
+    input_cache_write?: unknown;
   };
   architecture?: {
     input_modalities?: unknown;
   };
+}
+
+interface ModelPricingCacheState {
+  updatedAt: number;
+  prices: Record<string, ModelPricingEntry>;
 }
 
 interface OAuthFlowSession {
@@ -380,6 +390,35 @@ function collectAvailableModelIds(models: RawOpenRouterModel[]): string[] {
     .filter((id) => id.length > 0);
 }
 
+/**
+ * Extract per-token USD pricing entries from raw OpenRouter model catalog rows.
+ * @param models Raw model entries returned by OpenRouter /api/v1/models.
+ * @returns Map of OpenRouter model ID to pricing rates.
+ */
+function buildModelPricingMap(models: RawOpenRouterModel[]): Record<string, ModelPricingEntry> {
+  const prices: Record<string, ModelPricingEntry> = {};
+  for (const model of models) {
+    const id = String(model?.id || '').trim();
+    if (!id) continue;
+    const prompt = parsePrice(model?.pricing?.prompt);
+    const completion = parsePrice(model?.pricing?.completion);
+    if (prompt === null || completion === null || prompt < 0 || completion < 0) {
+      continue;
+    }
+    const entry: ModelPricingEntry = { prompt, completion };
+    const cacheRead = parsePrice(model?.pricing?.input_cache_read);
+    if (cacheRead !== null && cacheRead >= 0) {
+      entry.cacheRead = cacheRead;
+    }
+    const cacheWrite = parsePrice(model?.pricing?.input_cache_write);
+    if (cacheWrite !== null && cacheWrite >= 0) {
+      entry.cacheWrite = cacheWrite;
+    }
+    prices[id] = entry;
+  }
+  return prices;
+}
+
 function buildProviderSelection(providerModels: RawOpenRouterModel[]): ProviderSelectionPick {
   const filtered = providerModels.filter((model) => !isExcludedByName(model));
   const newest = selectNewest(filtered, NEWEST_POOL_SIZE);
@@ -495,6 +534,10 @@ export class OpenRouterManager {
   private readonly now: () => number;
 
   private oauthSession: OAuthFlowSession | null = null;
+  private pricingCache: ModelPricingCacheState = {
+    updatedAt: 0,
+    prices: {}
+  };
   private dynamicRoutingState: OpenRouterDynamicRoutingState = {
     source: 'not-started',
     freePrimary: null,
@@ -529,6 +572,7 @@ export class OpenRouterManager {
     this.events = deps.events ?? {};
     this.now = deps.now ?? (() => Date.now());
     this.hydrateDynamicRoutingCache();
+    this.hydratePricingCache();
   }
 
   /**
@@ -878,11 +922,19 @@ export class OpenRouterManager {
   }
 
   /**
-   * Determine whether the cached OpenRouter model catalog is missing or older than the TTL.
+   * Determine whether the cached OpenRouter model catalog or pricing cache is missing or older than the TTL.
    * @param ttlMs - Staleness threshold in milliseconds.
-   * @returns True when a catalog refresh is needed.
+   * @returns True when a catalog or pricing refresh is needed.
    */
   isCatalogStale(ttlMs: number): boolean {
+    const hasApiKey = Boolean(this.resolveApiKeyWithSource().apiKey);
+    const pricingStale = !Number.isFinite(this.pricingCache.updatedAt)
+      || this.pricingCache.updatedAt <= 0
+      || this.now() - this.pricingCache.updatedAt >= ttlMs;
+
+    if (!hasApiKey) {
+      return pricingStale;
+    }
     if (this.dynamicRoutingState.source !== 'api') {
       return true;
     }
@@ -892,7 +944,25 @@ export class OpenRouterManager {
     if (!Number.isFinite(this.dynamicRoutingState.updatedAt) || this.dynamicRoutingState.updatedAt <= 0) {
       return true;
     }
-    return this.now() - this.dynamicRoutingState.updatedAt >= ttlMs;
+    return this.now() - this.dynamicRoutingState.updatedAt >= ttlMs || this.pricingCache.updatedAt <= 0;
+  }
+
+  /**
+   * Look up cached per-token USD pricing for a provider and model identifier.
+   * @param providerId Provider identifier.
+   * @param modelId Model identifier as executed.
+   * @param presetId Optional OpenAI-compatible preset identifier.
+   * @returns Matching ModelPricingEntry or null when unavailable.
+   */
+  lookupModelPricing(providerId: string, modelId: string, presetId?: string): ModelPricingEntry | null {
+    const candidates = resolveOpenRouterPricingKeys(providerId, modelId, presetId);
+    for (const candidate of candidates) {
+      const entry = this.pricingCache.prices[candidate];
+      if (entry) {
+        return entry;
+      }
+    }
+    return null;
   }
 
   /**
@@ -1197,6 +1267,69 @@ export class OpenRouterManager {
     }
   }
 
+  private hydratePricingCache(): void {
+    const raw = this.settingsStore.getSetting(OPENROUTER_SETTINGS_KEYS.MODEL_PRICING_CACHE);
+    if (!raw || typeof raw !== 'string') return;
+    try {
+      const parsed = JSON.parse(raw) as Partial<ModelPricingCacheState> | null;
+      if (!parsed || typeof parsed !== 'object') return;
+      if (typeof parsed.updatedAt !== 'number' || !Number.isFinite(parsed.updatedAt) || parsed.updatedAt <= 0) {
+        return;
+      }
+      if (!parsed.prices || typeof parsed.prices !== 'object' || Array.isArray(parsed.prices)) {
+        return;
+      }
+      this.pricingCache = {
+        updatedAt: parsed.updatedAt,
+        prices: parsed.prices
+      };
+    } catch {
+      this.logger.warn('[OpenRouterManager] Failed to parse persisted model pricing cache.');
+    }
+  }
+
+  private persistPricingCache(cache: ModelPricingCacheState): void {
+    try {
+      this.settingsStore.setSetting(OPENROUTER_SETTINGS_KEYS.MODEL_PRICING_CACHE, JSON.stringify(cache));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn('[OpenRouterManager] Failed to persist model pricing cache:', message);
+    }
+  }
+
+  private updatePricingCacheFromModels(models: RawOpenRouterModel[]): void {
+    const prices = buildModelPricingMap(models);
+    const nextCache: ModelPricingCacheState = {
+      updatedAt: this.now(),
+      prices: Object.keys(prices).length > 0 ? prices : this.pricingCache.prices
+    };
+    this.pricingCache = nextCache;
+    this.persistPricingCache(nextCache);
+  }
+
+  private async refreshPublicPricingCache(): Promise<void> {
+    try {
+      const response = await this.fetchFn(MODELS_URL, {
+        method: 'GET',
+        signal: AbortSignal.timeout(3000),
+        headers: {
+          'Content-Type': 'application/json'
+        }
+      });
+
+      if (!response.ok) {
+        return;
+      }
+
+      const payload = (await response.json()) as { data?: unknown };
+      const models = Array.isArray(payload?.data) ? (payload.data as RawOpenRouterModel[]) : [];
+      this.updatePricingCacheFromModels(models);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn('[OpenRouterManager] Public pricing cache refresh failed:', message);
+    }
+  }
+
   private pruneStaleOverrides(): void {
     if (this.dynamicRoutingState.source !== 'api') return;
     const availableModelIds = new Set(this.dynamicRoutingState.availableModelIds);
@@ -1220,6 +1353,7 @@ export class OpenRouterManager {
 
   private async prewarmProviderSelections(apiKey: string | null): Promise<OpenRouterDynamicRoutingState> {
     if (!apiKey) {
+      await this.refreshPublicPricingCache();
       return {
         source: 'missing-key',
         freePrimary: null,
@@ -1249,6 +1383,7 @@ export class OpenRouterManager {
 
       const payload = (await response.json()) as { data?: unknown };
       const models = Array.isArray(payload?.data) ? (payload.data as RawOpenRouterModel[]) : [];
+      this.updatePricingCacheFromModels(models);
       const freeCandidates = models.filter((model) => isFreeByCompletion(model));
       const freePick = pickFreePrimaryFallback(rankFreeByContext(freeCandidates));
 

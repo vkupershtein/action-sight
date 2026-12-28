@@ -159,6 +159,44 @@ test('regenerateInteractionTurn updates row in place, refreshes FTS5 index, and 
   }
 });
 
+test('forkConversation clears usage_json on copied turns while regenerateInteractionTurn updates usage_json', () => {
+  const { db, cleanup } = createTestDb();
+  try {
+    const usageJson = JSON.stringify({ inputTokens: 200, outputTokens: 100, totalTokens: 300, costUsd: 0.002, costSource: 'reported' });
+    db.addInteraction({
+      conversation_id: 'conv-usage',
+      turn_index: 1,
+      template_name: 'Chat',
+      title: 'Usage Test',
+      model: 'openai/gpt-4o',
+      prompt_text: 'Hi',
+      input_text: 'Hi',
+      response_text: 'Hello',
+      usage_json: usageJson,
+      status: 'completed'
+    });
+
+    const forked = db.forkConversation('conv-usage', 1);
+    assert.ok(forked);
+    assert.equal(forked.interactions[0].usage_json, null);
+
+    const newUsageJson = JSON.stringify({ inputTokens: 250, outputTokens: 150, totalTokens: 400, costUsd: 0.003, costSource: 'reported' });
+    const regen = db.regenerateInteractionTurn('conv-usage', 1, {
+      response_text: 'Hello again',
+      usage_json: newUsageJson,
+      status: 'completed'
+    });
+    assert.ok(regen);
+    assert.equal(regen.usage_json, newUsageJson);
+
+    const exported = db.exportInteractionEventsSince(null);
+    const sourceEvent = exported.find((evt) => evt.conversation_id === 'conv-usage' && evt.turn_index === 1);
+    assert.equal(sourceEvent.data.usage_json, newUsageJson);
+  } finally {
+    cleanup();
+  }
+});
+
 test('AttachmentManager.copyTurnAttachments duplicates files into forked conversation so deleting source leaves fork intact', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'actionsight-fork-att-'));
   try {
