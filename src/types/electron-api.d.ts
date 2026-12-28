@@ -1,3 +1,7 @@
+import type { AppUpdatePhase, AppUpdateState } from '../shared/app-updates';
+
+export type { AppUpdatePhase, AppUpdateState };
+
 export type AppTheme = 'light' | 'dark';
 
 export interface UsageDisplaySettings {
@@ -242,6 +246,13 @@ export interface ElectronAPI {
   onWindowMaximizeStateChanged(callback: (isMaximized: boolean) => void): void;
 
   getAppVersion(): Promise<string>;
+  getAppUpdateStatus(): Promise<AppUpdateState>;
+  checkForAppUpdates(options?: { prompt?: boolean }): Promise<AppUpdateState>;
+  downloadAppUpdate(): Promise<{ success: boolean; state: AppUpdateState; error?: string }>;
+  installAppUpdate(): Promise<{ success: boolean; error?: string }>;
+  openAppUpdateReleases(): Promise<{ success: boolean; error?: string }>;
+  skipAppUpdateVersion(version: string): Promise<AppUpdateState>;
+  onAppUpdateStatusChanged(callback: (payload: AppUpdateState) => void): void;
   getHotkey(): Promise<string>;
   updateHotkey(newHotkey: string): Promise<Record<string, unknown>>;
   disableHotkey(): Promise<unknown>;

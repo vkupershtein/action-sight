@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Tray, Menu, clipboard, dialog, powerMonitor, safeStorage, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, Tray, Menu, Notification, autoUpdater, clipboard, dialog, powerMonitor, safeStorage, shell } = require('electron');
 
 app.commandLine.appendSwitch('disable-features', 'WebAuthentication,WebAuthenticationCable');
 app.commandLine.appendSwitch('disable-bluetooth');
@@ -24,6 +24,7 @@ const { createOpenAiCompatibleManager } = require('../dist/electron/electron/ope
 const { createOpenAiCompatibleTransport } = require('../dist/electron/electron/openai-compatible-client');
 const { createDirectByokManager } = require('../dist/electron/electron/direct-byok-manager');
 const { createModelDiscoveryScheduler } = require('../dist/electron/electron/model-discovery-scheduler');
+const { createAppUpdateManager } = require('../dist/electron/electron/app-update-manager');
 const { createWebSearchProviderManager } = require('../dist/electron/electron/web-search-providers');
 const { createEmptyWebSearchStatus } = require('../dist/electron/src/shared/web-search-providers');
 const {
@@ -98,6 +99,11 @@ let chatGptSessionManager = null;
 let openAiCompatibleManager = null;
 let directByokManager = null;
 let modelDiscoveryScheduler = null;
+let appUpdateManager = null;
+let isAutoUpdateInstallInProgress = false;
+let isUpdateDialogOpen = false;
+let activeUpdateNotification = null;
+let suppressNextManualUpdatePrompt = false;
 let webSearchManager = null;
 const APP_SYNC_FILE_SUFFIX = '.pcsync.json';
 const MAX_ATTACHMENT_FILE_BYTES = 20 * 1024 * 1024;
@@ -694,12 +700,278 @@ function getAppIconPath() {
   return path.join(__dirname, '../assets/icon.png');
 }
 
+/**
+ * Build the dynamic menu item descriptor representing the current app update state.
+ * @returns {Electron.MenuItemConstructorOptions}
+ */
+function buildUpdateMenuItem() {
+  const state = appUpdateManager?.getState();
+  if (state?.phase === 'downloaded' && state.latestVersion) {
+    return {
+      label: `Restart to Install Update (v${state.latestVersion})`,
+      click: () => {
+        void appUpdateManager?.installDownloadedUpdate();
+      }
+    };
+  }
+  if (state?.phase === 'downloading' && state.latestVersion) {
+    return {
+      label: `Downloading Update (v${state.latestVersion})...`,
+      enabled: false
+    };
+  }
+  if (state?.phase === 'available' && state.latestVersion) {
+    return {
+      label: state.canAutoUpdate
+        ? `Download Update (v${state.latestVersion})...`
+        : `Update Available (v${state.latestVersion})...`,
+      click: () => {
+        void promptForAvailableUpdate(state);
+      }
+    };
+  }
+  if (state?.phase === 'checking') {
+    return {
+      label: 'Checking for Updates...',
+      enabled: false
+    };
+  }
+  return {
+    label: 'Check for Updates...',
+    click: () => {
+      void checkForUpdatesFromMenu();
+    }
+  };
+}
+
+/**
+ * Rebuild the macOS application menu and Windows tray context menu to reflect update state.
+ * @returns {void}
+ */
+function refreshApplicationMenus() {
+  if (process.platform === 'darwin') {
+    setupMacApplicationMenu();
+  }
+  if (tray) {
+    updateTrayMenu();
+  }
+}
+
+/**
+ * Flush cloud sync with a short timeout before restarting to apply an update.
+ * @returns {Promise<void>}
+ */
+async function flushSyncBeforeUpdateInstall() {
+  if (!syncEngine) {
+    return;
+  }
+  let timeoutId = null;
+  const timeoutPromise = new Promise((resolve) => {
+    timeoutId = setTimeout(resolve, 5000);
+    timeoutId.unref?.();
+  });
+  try {
+    await Promise.race([
+      syncEngine.flushBeforeQuit().catch((error) => {
+        console.warn('[Main] Sync flush before update failed:', error?.message || error);
+      }),
+      timeoutPromise
+    ]);
+  } finally {
+    if (timeoutId) {
+      clearTimeout(timeoutId);
+    }
+  }
+}
+
+/**
+ * Run a user-initiated update check from the tray or macOS application menu and show feedback.
+ * @returns {Promise<void>}
+ */
+async function checkForUpdatesFromMenu() {
+  if (!appUpdateManager) {
+    return;
+  }
+  const state = await appUpdateManager.checkForUpdates({ manual: true });
+  if (state.phase === 'up-to-date') {
+    await dialog.showMessageBox(mainWindow || undefined, {
+      type: 'info',
+      title: 'ActionSight is up to date',
+      message: `ActionSight v${state.currentVersion} is currently the newest version available.`,
+      buttons: ['OK']
+    });
+  } else if (state.phase === 'error') {
+    await dialog.showMessageBox(mainWindow || undefined, {
+      type: 'warning',
+      title: 'Update check failed',
+      message: 'Could not check for updates on GitHub Releases.',
+      detail: state.error || 'Please try again later.',
+      buttons: ['OK']
+    });
+  }
+}
+
+/**
+ * Show a non-intrusive native OS notification when an update is found or ready while running in tray.
+ * @param {import('../src/shared/app-updates').AppUpdateState} state - Current update state.
+ * @param {'available' | 'downloaded'} kind - Notification kind.
+ * @returns {void}
+ */
+function showBackgroundUpdateNotification(state, kind = 'available') {
+  if (!state.latestVersion) {
+    return;
+  }
+
+  const title = kind === 'downloaded'
+    ? `ActionSight v${state.latestVersion} is ready to install`
+    : `ActionSight v${state.latestVersion} is available`;
+  const body = kind === 'downloaded'
+    ? 'Click to restart ActionSight and apply the update.'
+    : 'Click to review release notes and choose whether to download and update.';
+
+  if (typeof Notification?.isSupported === 'function' && Notification.isSupported()) {
+    try {
+      const notification = new Notification({ title, body });
+      activeUpdateNotification = notification;
+      notification.on('click', () => {
+        showMainWindow();
+        if (kind === 'downloaded') {
+          void promptForDownloadedUpdate(appUpdateManager?.getState() || state);
+        } else {
+          void promptForAvailableUpdate(appUpdateManager?.getState() || state);
+        }
+      });
+      notification.on('close', () => {
+        if (activeUpdateNotification === notification) {
+          activeUpdateNotification = null;
+        }
+      });
+      notification.show();
+      return;
+    } catch (error) {
+      console.warn('[Updater] Failed to show OS notification:', error?.message || error);
+    }
+  }
+
+  if (tray && typeof tray.displayBalloon === 'function') {
+    try {
+      tray.displayBalloon({ title, content: body });
+    } catch (error) {
+      console.warn('[Updater] Failed to show tray balloon:', error?.message || error);
+    }
+  }
+}
+
+/**
+ * Prompt the user with consent options when a newer release is available.
+ * @param {import('../src/shared/app-updates').AppUpdateState} state - Update state with release metadata.
+ * @returns {Promise<void>}
+ */
+async function promptForAvailableUpdate(state) {
+  if (isUpdateDialogOpen || !state.latestVersion || !appUpdateManager) {
+    return;
+  }
+
+  isUpdateDialogOpen = true;
+  try {
+    const notesPreview = state.releaseNotes
+      ? state.releaseNotes.slice(0, 600) + (state.releaseNotes.length > 600 ? '...' : '')
+      : '';
+    const detailLines = [];
+    if (!state.canAutoUpdate && state.autoUpdateDisabledReason) {
+      detailLines.push(state.autoUpdateDisabledReason);
+    }
+    if (notesPreview) {
+      detailLines.push(notesPreview);
+    }
+
+    if (state.canAutoUpdate) {
+      const result = await dialog.showMessageBox(mainWindow || undefined, {
+        type: 'info',
+        title: 'Update Available',
+        message: `ActionSight v${state.latestVersion} is available (you have v${state.currentVersion}).`,
+        detail: detailLines.join('\n\n') || 'Would you like to download and install this update?',
+        buttons: ['Download & Update', 'View Release Notes', 'Later', 'Skip This Version'],
+        defaultId: 0,
+        cancelId: 2
+      });
+
+      if (result.response === 0) {
+        const downloadResult = await appUpdateManager.downloadUpdate();
+        if (!downloadResult.success) {
+          await dialog.showMessageBox(mainWindow || undefined, {
+            type: 'warning',
+            title: 'Update download failed',
+            message: 'Could not start downloading the update.',
+            detail: downloadResult.error || 'Please try again or download manually from GitHub Releases.',
+            buttons: ['OK']
+          });
+        }
+      } else if (result.response === 1) {
+        await openUrlInDefaultBrowser(state.releaseUrl);
+      } else if (result.response === 3) {
+        appUpdateManager.skipVersion(state.latestVersion);
+      }
+      return;
+    }
+
+    const result = await dialog.showMessageBox(mainWindow || undefined, {
+      type: 'info',
+      title: 'Update Available',
+      message: `ActionSight v${state.latestVersion} is available (you have v${state.currentVersion}).`,
+      detail: detailLines.join('\n\n') || 'Download the latest installer from GitHub Releases.',
+      buttons: ['Open GitHub Releases', 'Later', 'Skip This Version'],
+      defaultId: 0,
+      cancelId: 1
+    });
+
+    if (result.response === 0) {
+      await openUrlInDefaultBrowser(state.releaseUrl);
+    } else if (result.response === 2) {
+      appUpdateManager.skipVersion(state.latestVersion);
+    }
+  } finally {
+    isUpdateDialogOpen = false;
+  }
+}
+
+/**
+ * Prompt the user to restart and apply a downloaded update.
+ * @param {import('../src/shared/app-updates').AppUpdateState} state - Update state with downloaded version.
+ * @returns {Promise<void>}
+ */
+async function promptForDownloadedUpdate(state) {
+  if (isUpdateDialogOpen || !state.latestVersion || !appUpdateManager) {
+    return;
+  }
+
+  isUpdateDialogOpen = true;
+  try {
+    const result = await dialog.showMessageBox(mainWindow || undefined, {
+      type: 'info',
+      title: 'Update Ready to Install',
+      message: `ActionSight v${state.latestVersion} has been downloaded.`,
+      detail: 'Restart ActionSight now to finish installing the update.',
+      buttons: ['Restart & Update', 'Later'],
+      defaultId: 0,
+      cancelId: 1
+    });
+
+    if (result.response === 0) {
+      await appUpdateManager.installDownloadedUpdate();
+    }
+  } finally {
+    isUpdateDialogOpen = false;
+  }
+}
+
 function setupMacApplicationMenu() {
   const template = [
     {
       label: app.name,
       submenu: [
         { role: 'about' },
+        buildUpdateMenuItem(),
         { type: 'separator' },
         { role: 'services' },
         { type: 'separator' },
@@ -781,6 +1053,7 @@ function createWindow(options = {}) {
 
   mainWindow.on('show', () => {
     modelDiscoveryScheduler?.flushPendingWarnings();
+    appUpdateManager?.flushPendingPrompt();
   });
 
   mainWindow.webContents.on('did-finish-load', () => {
@@ -931,6 +1204,52 @@ async function handleHotkeyAsync(options = {}) {
   }
 }
 
+/**
+ * Rebuild the Windows tray context menu and tooltip to reflect the latest update state.
+ * @returns {void}
+ */
+function updateTrayMenu() {
+  if (!tray) {
+    return;
+  }
+
+  const updateState = appUpdateManager?.getState();
+  const menuItems = [
+    {
+      label: 'Show ActionSight',
+      click: () => {
+        showMainWindow();
+      }
+    }
+  ];
+
+  if (updateState?.phase === 'available' || updateState?.phase === 'downloading' || updateState?.phase === 'downloaded') {
+    menuItems.push({ type: 'separator' });
+    menuItems.push(buildUpdateMenuItem());
+  } else {
+    menuItems.push(buildUpdateMenuItem());
+  }
+
+  menuItems.push({ type: 'separator' });
+  menuItems.push({
+    label: 'Quit',
+    click: () => {
+      app.isQuitting = true;
+      app.quit();
+    }
+  });
+
+  tray.setContextMenu(Menu.buildFromTemplate(menuItems));
+
+  if (updateState?.phase === 'downloaded' && updateState.latestVersion) {
+    tray.setToolTip(`ActionSight - Update v${updateState.latestVersion} ready to install`);
+  } else if (updateState?.phase === 'available' && updateState.latestVersion) {
+    tray.setToolTip(`ActionSight - Update v${updateState.latestVersion} available`);
+  } else {
+    tray.setToolTip('ActionSight - AI Text Assistant');
+  }
+}
+
 /** Create the Windows tray with the blue/orange circular title-bar mark. */
 function createTray() {
   const { nativeImage } = require('electron');
@@ -943,25 +1262,7 @@ function createTray() {
     tray = new Tray(nativeImage.createEmpty());
   }
   
-  const contextMenu = Menu.buildFromTemplate([
-    { 
-      label: 'Show ActionSight', 
-      click: () => {
-        showMainWindow();
-      }
-    },
-    { type: 'separator' },
-    { 
-      label: 'Quit', 
-      click: () => {
-        app.isQuitting = true;
-        app.quit();
-      }
-    }
-  ]);
-  
-  tray.setToolTip('ActionSight - AI Text Assistant');
-  tray.setContextMenu(contextMenu);
+  updateTrayMenu();
   
   tray.on('double-click', () => {
     showMainWindow();
@@ -1272,6 +1573,55 @@ app.whenReady().then(() => {
   });
   modelDiscoveryScheduler.start();
 
+  appUpdateManager = createAppUpdateManager({
+    currentVersion: app.getVersion(),
+    platform: process.platform,
+    arch: process.arch,
+    isPackaged: app.isPackaged,
+    execPath: process.execPath,
+    autoUpdater,
+    powerMonitor,
+    settingsStore: db,
+    isMainWindowVisible: () => Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible()),
+    onStateChanged: (state) => {
+      broadcastToWindows('app-update-status-changed', state);
+      refreshApplicationMenus();
+    },
+    onUpdateAvailablePrompt: (state, context) => {
+      if (context.manual && suppressNextManualUpdatePrompt) {
+        suppressNextManualUpdatePrompt = false;
+        return;
+      }
+      if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible()) {
+        void promptForAvailableUpdate(state);
+        return;
+      }
+      if (context.manual) {
+        void promptForAvailableUpdate(state);
+        return;
+      }
+      showBackgroundUpdateNotification(state, 'available');
+    },
+    onUpdateDownloaded: (state) => {
+      if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible()) {
+        void promptForDownloadedUpdate(state);
+        return;
+      }
+      showBackgroundUpdateNotification(state, 'downloaded');
+    },
+    onBeforeQuitForUpdate: () => {
+      app.isQuitting = true;
+      isAutoUpdateInstallInProgress = true;
+    },
+    onBeforeQuitAndInstall: async () => {
+      app.isQuitting = true;
+      isAutoUpdateInstallInProgress = true;
+      await flushSyncBeforeUpdateInstall();
+    },
+    logger: log
+  });
+  appUpdateManager.start();
+
   // Create tray icon on Windows only
   if (process.platform === 'win32') {
     createTray();
@@ -1312,6 +1662,9 @@ app.on('window-all-closed', () => {
 let isSyncQuitInProgress = false;
 
 app.on('before-quit', (event) => {
+  if (isAutoUpdateInstallInProgress) {
+    return;
+  }
   if (isSyncQuitInProgress) {
     return;
   }
@@ -1331,6 +1684,7 @@ app.on('before-quit', (event) => {
 });
 
 app.on('will-quit', () => {
+  appUpdateManager?.stop();
   modelDiscoveryScheduler?.stop();
   chatGptSessionManager?.cancelAuthorization();
   openRouterManager?.cancelOAuth();
@@ -1646,6 +2000,53 @@ ipcMain.handle('is-window-maximized', handleIsWindowMaximized);
 // Settings handlers
 ipcMain.handle('get-app-version', async () => {
   return app.getVersion();
+});
+
+ipcMain.handle('app-update-get-status', async () => {
+  return appUpdateManager ? appUpdateManager.getState() : null;
+});
+
+ipcMain.handle('app-update-check', async (_event, options) => {
+  if (!appUpdateManager) {
+    return null;
+  }
+  const shouldPrompt = Boolean(options && typeof options === 'object' && options.prompt);
+  if (!shouldPrompt) {
+    suppressNextManualUpdatePrompt = true;
+  }
+  try {
+    return await appUpdateManager.checkForUpdates({ manual: true });
+  } finally {
+    suppressNextManualUpdatePrompt = false;
+  }
+});
+
+ipcMain.handle('app-update-download', async () => {
+  if (!appUpdateManager) {
+    return { success: false, state: null, error: 'Updater is not initialized.' };
+  }
+  return appUpdateManager.downloadUpdate();
+});
+
+ipcMain.handle('app-update-install', async () => {
+  if (!appUpdateManager) {
+    return { success: false, error: 'Updater is not initialized.' };
+  }
+  return appUpdateManager.installDownloadedUpdate();
+});
+
+ipcMain.handle('app-update-open-releases', async () => {
+  const url = appUpdateManager?.getState()?.releaseUrl || 'https://github.com/vkupershtein/action-sight/releases';
+  const opened = await openUrlInDefaultBrowser(url);
+  return opened ? { success: true } : { success: false, error: 'Could not open GitHub Releases.' };
+});
+
+ipcMain.handle('app-update-skip-version', async (_event, version) => {
+  if (!appUpdateManager) {
+    return null;
+  }
+  const normalized = typeof version === 'string' ? version.trim() : '';
+  return appUpdateManager.skipVersion(normalized);
 });
 
 ipcMain.handle('get-hotkey', async () => {

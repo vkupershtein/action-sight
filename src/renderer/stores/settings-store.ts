@@ -3,6 +3,7 @@ import { PROVIDER_CATALOG } from '../../shared/openrouter-providers';
 import { createEmptyWebSearchStatus } from '../../shared/web-search-providers';
 import type {
   AppTheme,
+  AppUpdateState,
   ChatGptStatus,
   DirectByokProviderId,
   DirectByokStatusMap,
@@ -18,6 +19,7 @@ import type {
   WebSearchStatus,
   WebSearchTestResult
 } from '../../types/electron-api';
+import { createInitialAppUpdateState } from '../../shared/app-updates';
 import { DEFAULT_USAGE_DISPLAY_SETTINGS } from '../../shared/token-usage';
 
 const EMPTY_DIRECT_BYOK_STATUS: DirectByokStatusMap = {
@@ -203,6 +205,12 @@ export interface SettingsApi {
   ) => void;
   openProjectSupport?: () => Promise<{ success?: boolean; error?: string }>;
   getSupportUrl?: () => Promise<string>;
+  getAppUpdateStatus?: () => Promise<AppUpdateState | null>;
+  checkForAppUpdates?: (options?: { prompt?: boolean }) => Promise<AppUpdateState | null>;
+  downloadAppUpdate?: () => Promise<{ success: boolean; state: AppUpdateState | null; error?: string }>;
+  installAppUpdate?: () => Promise<{ success: boolean; error?: string }>;
+  openAppUpdateReleases?: () => Promise<{ success?: boolean; error?: string }>;
+  onAppUpdateStatusChanged?: (callback: (status: AppUpdateState) => void) => void;
   openExternalUrl?: (url: string) => Promise<unknown>;
   previewDeleteInteractionsByPeriod?: (payload: {
     dateFrom: string | null;
@@ -276,6 +284,7 @@ export interface SettingsStoreState {
   syncStatus: SettingsSyncState;
   syncActionInProgress: boolean;
   manualSyncOverlayVisible: boolean;
+  appUpdateStatus: AppUpdateState;
   supportUrl: string;
   cleanupPreset: string;
   cleanupFromDate: string;
@@ -344,6 +353,11 @@ export interface SettingsStoreState {
   runGoogleSyncNow: () => Promise<void>;
   loadSupportUrl: () => Promise<void>;
   openProjectSupport: () => Promise<void>;
+  refreshAppUpdateStatus: () => Promise<void>;
+  checkForAppUpdates: () => Promise<void>;
+  downloadAppUpdate: () => Promise<void>;
+  installAppUpdate: () => Promise<void>;
+  openAppUpdateReleases: () => Promise<void>;
   setCleanupPreset: (preset: string) => void;
   setCleanupDates: (patch: { fromDate?: string; toDate?: string }) => void;
   previewHistoryCleanup: () => Promise<void>;
@@ -737,6 +751,7 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
     },
     syncActionInProgress: false,
     manualSyncOverlayVisible: false,
+    appUpdateStatus: createInitialAppUpdateState(''),
     supportUrl: '',
     cleanupPreset: 'older-30d',
     cleanupFromDate: '',
@@ -812,6 +827,12 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
       api.onShowOnboarding?.(async (payload) => {
         const fallbackHotkey = await api.getHotkey?.().catch(() => null);
         await get().openOnboarding(payload?.hotkey || fallbackHotkey || null);
+      });
+
+      api.onAppUpdateStatusChanged?.((status) => {
+        if (status) {
+          set({ appUpdateStatus: status });
+        }
       });
 
       void get().loadSupportUrl();
@@ -897,6 +918,72 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
       await get().refreshWebSearchStatus();
       await get().refreshSyncStatus();
       await get().refreshProviderModels();
+      await get().refreshAppUpdateStatus();
+    },
+
+    async refreshAppUpdateStatus() {
+      try {
+        const status = await api.getAppUpdateStatus?.();
+        if (status) {
+          set({ appUpdateStatus: status });
+        }
+      } catch {
+        return;
+      }
+    },
+
+    async checkForAppUpdates() {
+      try {
+        const status = await api.checkForAppUpdates?.({ prompt: false });
+        if (status) {
+          set({ appUpdateStatus: status });
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        set({
+          appUpdateStatus: {
+            ...get().appUpdateStatus,
+            phase: 'error',
+            error: message || 'Failed to check for updates.'
+          }
+        });
+      }
+    },
+
+    async downloadAppUpdate() {
+      try {
+        const result = await api.downloadAppUpdate?.();
+        if (result?.state) {
+          set({ appUpdateStatus: result.state });
+        }
+        if (result && !result.success && result.error) {
+          api.notify?.(result.error, 'error');
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        api.notify?.(message || 'Failed to start update download.', 'error');
+      }
+    },
+
+    async installAppUpdate() {
+      try {
+        const result = await api.installAppUpdate?.();
+        if (result && !result.success && result.error) {
+          api.notify?.(result.error, 'error');
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        api.notify?.(message || 'Failed to restart and install update.', 'error');
+      }
+    },
+
+    async openAppUpdateReleases() {
+      try {
+        await api.openAppUpdateReleases?.();
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        api.notify?.(message || 'Failed to open GitHub Releases.', 'error');
+      }
     },
 
     async toggleHotkeyRecording() {

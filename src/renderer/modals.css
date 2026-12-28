@@ -1795,6 +1795,19 @@
   overflow-wrap: anywhere;
 }
 
+.modal-root #settingsModal #appUpdateStatus {
+  margin-top: 10px;
+}
+
+.modal-root #settingsModal .settings-update-notes {
+  max-height: 160px;
+  overflow-y: auto;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-surface);
+}
+
 .modal-root #settingsModal .form-actions {
   justify-content: flex-start;
   flex-wrap: wrap;

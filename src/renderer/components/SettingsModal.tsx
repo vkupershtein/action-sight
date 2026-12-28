@@ -28,6 +28,7 @@ const SETTINGS_NAV_ITEMS: Array<{ key: string; label: string }> = [
   { key: 'api-keys', label: 'API Keys & Local' },
   { key: 'web-search', label: 'Web Search' },
   { key: 'cloud-sync', label: 'Cloud Sync' },
+  { key: 'updates', label: 'Updates' },
   { key: 'support', label: 'Support the Project' },
   { key: 'history-cleanup', label: 'History Cleanup' }
 ];
@@ -109,6 +110,7 @@ export function SettingsModal({ store }: SettingsModalProps): JSX.Element {
   const selectedChatGptAccountId = useVanillaStore(store, (state) => state.selectedChatGptAccountId);
   const syncStatus = useVanillaStore(store, (state) => state.syncStatus);
   const syncActionInProgress = useVanillaStore(store, (state) => state.syncActionInProgress);
+  const appUpdateStatus = useVanillaStore(store, (state) => state.appUpdateStatus);
   const cleanupPreset = useVanillaStore(store, (state) => state.cleanupPreset);
   const cleanupFromDate = useVanillaStore(store, (state) => state.cleanupFromDate);
   const cleanupToDate = useVanillaStore(store, (state) => state.cleanupToDate);
@@ -345,6 +347,35 @@ export function SettingsModal({ store }: SettingsModalProps): JSX.Element {
           ? `Sync error: ${syncStatus.lastError}`
           : 'Disconnected';
   const syncDisableAll = syncActionInProgress || syncStatus.syncing;
+
+  const lastCheckedLabel = appUpdateStatus.lastCheckedAt
+    ? new Date(appUpdateStatus.lastCheckedAt).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })
+    : null;
+  const appUpdateDotClass = appUpdateStatus.phase === 'error'
+    ? 'status-indicator-dot error'
+    : appUpdateStatus.phase === 'checking' || appUpdateStatus.phase === 'available' || appUpdateStatus.phase === 'downloading'
+      ? 'status-indicator-dot pending'
+      : appUpdateStatus.phase === 'up-to-date' || appUpdateStatus.phase === 'downloaded'
+        ? 'status-indicator-dot connected'
+        : 'status-indicator-dot disconnected';
+  const appUpdateStatusClass = appUpdateStatus.phase === 'error'
+    ? 'settings-status settings-status-error'
+    : appUpdateStatus.phase === 'up-to-date' || appUpdateStatus.phase === 'downloaded'
+      ? 'settings-status settings-status-success'
+      : 'settings-status settings-status-info';
+  const appUpdateStatusMessage = appUpdateStatus.phase === 'checking'
+    ? 'Checking for updates...'
+    : appUpdateStatus.phase === 'up-to-date'
+      ? (lastCheckedLabel ? `Up to date · Checked ${lastCheckedLabel}` : 'Up to date')
+      : appUpdateStatus.phase === 'available'
+        ? `Version ${appUpdateStatus.latestVersion} available`
+        : appUpdateStatus.phase === 'downloading'
+          ? `Downloading v${appUpdateStatus.latestVersion}...`
+          : appUpdateStatus.phase === 'downloaded'
+            ? `Version ${appUpdateStatus.latestVersion} ready to install`
+            : appUpdateStatus.phase === 'error'
+              ? (appUpdateStatus.error || 'Update check failed.')
+              : 'Not checked yet';
 
   const activePopoverRow = openProviderPopoverKey
     ? PROVIDER_OVERRIDE_ROWS.find((row) => row.key === openProviderPopoverKey) || null
@@ -967,6 +998,76 @@ export function SettingsModal({ store }: SettingsModalProps): JSX.Element {
               >
                 {formatSyncDetails(syncStatus)}
               </pre>
+            </div>
+
+            <div className="settings-section" data-settings-section="updates">
+              <h4>Updates</h4>
+              <p className="settings-description">
+                {appUpdateStatus.currentVersion ? `Current version v${appUpdateStatus.currentVersion}` : 'Current version unknown'}
+              </p>
+              <div className="oauth-connect-row">
+                {appUpdateStatus.phase === 'available' && appUpdateStatus.canAutoUpdate ? (
+                  <button
+                    id="downloadUpdateBtn"
+                    className="btn btn-primary"
+                    type="button"
+                    onClick={() => {
+                      void store.getState().downloadAppUpdate();
+                    }}
+                  >
+                    Download &amp; Update
+                  </button>
+                ) : null}
+                {appUpdateStatus.phase === 'downloaded' ? (
+                  <button
+                    id="installUpdateBtn"
+                    className="btn btn-primary"
+                    type="button"
+                    onClick={() => {
+                      void store.getState().installAppUpdate();
+                    }}
+                  >
+                    Restart &amp; Update
+                  </button>
+                ) : null}
+                {appUpdateStatus.phase !== 'downloaded' ? (
+                  <button
+                    id="checkForUpdatesBtn"
+                    className="btn btn-outline"
+                    type="button"
+                    disabled={appUpdateStatus.phase === 'checking' || appUpdateStatus.phase === 'downloading'}
+                    onClick={() => {
+                      void store.getState().checkForAppUpdates();
+                    }}
+                  >
+                    {appUpdateStatus.phase === 'checking' ? 'Checking...' : 'Check for Updates'}
+                  </button>
+                ) : null}
+                <button
+                  id="openReleasesBtn"
+                  className="btn btn-secondary"
+                  type="button"
+                  onClick={() => {
+                    void store.getState().openAppUpdateReleases();
+                  }}
+                >
+                  GitHub Releases
+                </button>
+              </div>
+              <div id="appUpdateStatus" className={appUpdateStatusClass}>
+                <span className={appUpdateDotClass} aria-hidden="true" />
+                <span className="status-indicator-text">{appUpdateStatusMessage}</span>
+              </div>
+              {appUpdateStatus.phase === 'available' && !appUpdateStatus.canAutoUpdate && appUpdateStatus.autoUpdateDisabledReason ? (
+                <p className="settings-subtext" style={{ marginTop: '6px' }}>
+                  {appUpdateStatus.autoUpdateDisabledReason}
+                </p>
+              ) : null}
+              {appUpdateStatus.latestVersion && appUpdateStatus.releaseNotes && appUpdateStatus.phase !== 'up-to-date' ? (
+                <pre className="settings-data-transfer-result settings-update-notes">
+                  {appUpdateStatus.releaseNotes}
+                </pre>
+              ) : null}
             </div>
 
             <div className="settings-section" data-settings-section="support">

@@ -47,6 +47,15 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Settings management
   getAppVersion: () => ipcRenderer.invoke('get-app-version'),
+  getAppUpdateStatus: () => ipcRenderer.invoke('app-update-get-status'),
+  checkForAppUpdates: (options) => ipcRenderer.invoke('app-update-check', options),
+  downloadAppUpdate: () => ipcRenderer.invoke('app-update-download'),
+  installAppUpdate: () => ipcRenderer.invoke('app-update-install'),
+  openAppUpdateReleases: () => ipcRenderer.invoke('app-update-open-releases'),
+  skipAppUpdateVersion: (version) => ipcRenderer.invoke('app-update-skip-version', version),
+  onAppUpdateStatusChanged: (callback) => {
+    ipcRenderer.on('app-update-status-changed', (_event, payload) => callback(payload));
+  },
   getHotkey: () => ipcRenderer.invoke('get-hotkey'),
   updateHotkey: (newHotkey) => ipcRenderer.invoke('update-hotkey', newHotkey),
   disableHotkey: () => ipcRenderer.invoke('disable-hotkey'),

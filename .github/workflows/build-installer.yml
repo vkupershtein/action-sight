@@ -195,11 +195,39 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
       - name: Download installer artifacts
         uses: actions/download-artifact@v4
         with:
           pattern: actionsight-*
           path: release-artifacts
+
+      - name: Generate macOS update manifests
+        run: |
+          node scripts/generate-mac-update-manifest.js \
+            --artifacts-dir release-artifacts \
+            --output-dir release-artifacts/manifests \
+            --tag "${{ github.ref_name }}" \
+            --repo "${{ github.repository }}"
+
+      - name: Verify update metadata files exist
+        run: |
+          set -euo pipefail
+          test -n "$(find release-artifacts -name 'RELEASES' -type f | head -n 1)" || {
+            echo "::error::Missing Windows RELEASES file in release artifacts"
+            exit 1
+          }
+          test -n "$(find release-artifacts/manifests -name 'releases-darwin-*.json' -type f | head -n 1)" || {
+            echo "::error::Missing macOS releases-darwin-*.json manifest in release artifacts"
+            exit 1
+          }
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2

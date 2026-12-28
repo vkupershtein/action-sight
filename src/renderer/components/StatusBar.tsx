@@ -26,6 +26,7 @@ export function StatusBar({ workspaceStore, chatSessionStore, onOpenSettingsSect
   const connectStatus = useVanillaStore(workspaceStore, (s) => s.connectStatus);
   const syncStatus = useVanillaStore(workspaceStore, (s) => s.syncStatus);
   const appVersion = useVanillaStore(workspaceStore, (s) => s.appVersion);
+  const appUpdateStatus = useVanillaStore(workspaceStore, (s) => s.appUpdateStatus);
   const showConversationUsage = useVanillaStore(workspaceStore, (s) => s.usageDisplaySettings.showConversationUsage);
   const detailMessages = useVanillaStore(chatSessionStore, (s) => s.detailMessages);
 
@@ -38,6 +39,15 @@ export function StatusBar({ workspaceStore, chatSessionStore, onOpenSettingsSect
     : (syncStatus.syncing ? 'syncing' : (syncStatus.enabled ? 'connected' : 'off'));
   const syncDotClass = `status-dot ${syncState}${syncStatus.syncing ? ' pulsing' : ''}`;
   const connectState = connectStatus.connected ? 'connected' : 'error';
+  const showUpdatePill = appUpdateStatus.phase === 'available'
+    || appUpdateStatus.phase === 'downloading'
+    || appUpdateStatus.phase === 'downloaded';
+  const updatePillState = appUpdateStatus.phase === 'downloaded' ? 'connected' : 'syncing';
+  const updatePillLabel = appUpdateStatus.phase === 'downloaded'
+    ? 'Restart to update'
+    : appUpdateStatus.phase === 'downloading'
+      ? `Downloading v${appUpdateStatus.latestVersion || ''}...`
+      : `Update v${appUpdateStatus.latestVersion || ''}`;
 
   return (
     <div className="statusbar">
@@ -103,6 +113,19 @@ export function StatusBar({ workspaceStore, chatSessionStore, onOpenSettingsSect
           <span className={`status-dot ${connectState}`} id="statusDot" />
           <span id="statusText">{connectStatus.label}</span>
         </button>
+        {showUpdatePill ? (
+          <button
+            className={`status-pill status-pill-${updatePillState}`}
+            id="appUpdatePill"
+            type="button"
+            title="Open Updates settings"
+            aria-label="Open Updates settings"
+            onClick={() => onOpenSettingsSection('updates')}
+          >
+            <span className={`status-dot ${updatePillState}${appUpdateStatus.phase === 'downloading' ? ' pulsing' : ''}`} />
+            <span>{updatePillLabel}</span>
+          </button>
+        ) : null}
         <span className="statusbar-item" id="statusbarVersion">{`v${appVersion}`}</span>
       </div>
     </div>

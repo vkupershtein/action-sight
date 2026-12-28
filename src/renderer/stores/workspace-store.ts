@@ -2,12 +2,14 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 import type {
   ActionTemplate,
   AppTheme,
+  AppUpdateState,
   ConversationMetadata,
   DirectByokStatusMap,
   InteractionRecord,
   SyncStatus,
   UsageDisplaySettings
 } from '../../types/electron-api';
+import { createInitialAppUpdateState } from '../../shared/app-updates';
 import { DEFAULT_USAGE_DISPLAY_SETTINGS } from '../../shared/token-usage';
 import {
   getDefaultOrChatToolId,
@@ -51,6 +53,8 @@ export interface WorkspaceApi {
   showConfirmDialog: (payload: Record<string, unknown>) => Promise<{ confirmed?: boolean } | unknown>;
   getHotkey: () => Promise<string>;
   getAppVersion: () => Promise<string>;
+  getAppUpdateStatus?: () => Promise<AppUpdateState | null>;
+  onAppUpdateStatusChanged?: (callback: (status: AppUpdateState) => void) => void;
   getAppTheme: () => Promise<AppTheme>;
   setAppTheme: (theme: AppTheme) => Promise<{ success?: boolean; error?: string } | unknown>;
   applyTheme?: (theme: AppTheme) => void;
@@ -103,6 +107,7 @@ export interface WorkspaceState {
   usageDisplaySettings: UsageDisplaySettings;
   globalHotkey: string;
   appVersion: string;
+  appUpdateStatus: AppUpdateState;
   connectStatus: ConnectStatusView;
   syncStatus: SyncStatusView;
   syncOverlayVisible: boolean;
@@ -320,6 +325,7 @@ export function createWorkspaceStore(api: WorkspaceApi): WorkspaceStore {
     usageDisplaySettings: { ...DEFAULT_USAGE_DISPLAY_SETTINGS },
     globalHotkey: 'CommandOrControl+Space',
     appVersion: '-',
+    appUpdateStatus: createInitialAppUpdateState(''),
     connectStatus: { connected: false, label: 'Not Connected' },
     syncStatus: mapSyncStatusView(null),
     syncOverlayVisible: false,
@@ -378,6 +384,11 @@ export function createWorkspaceStore(api: WorkspaceApi): WorkspaceStore {
             set({ isWindowMaximized: Boolean(maximized) });
           }
         });
+        api.onAppUpdateStatusChanged?.((status) => {
+          if (!disposed && status) {
+            set({ appUpdateStatus: status });
+          }
+        });
       }
 
       try {
@@ -397,6 +408,18 @@ export function createWorkspaceStore(api: WorkspaceApi): WorkspaceStore {
         get().refreshHotkey(),
         get().refreshConnectStatus(),
         get().refreshSyncStatus(),
+        (async () => {
+          try {
+            if (api.getAppUpdateStatus) {
+              const updateStatus = await api.getAppUpdateStatus();
+              if (!disposed && updateStatus) {
+                set({ appUpdateStatus: updateStatus });
+              }
+            }
+          } catch {
+            return;
+          }
+        })(),
         (async () => {
           try {
             if (api.getUsageDisplaySettings) {

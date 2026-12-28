@@ -365,4 +365,70 @@ describe('SettingsStore', () => {
     });
     assert.ok(applied.length >= 2);
   });
+
+  it('tracks app update status and runs check, download, and install actions', async () => {
+    const fake = createFakeSettingsApi();
+    const statusListener: {
+      fn: ((status: {
+        phase: 'idle' | 'checking' | 'up-to-date' | 'available' | 'downloading' | 'downloaded' | 'error';
+        currentVersion: string;
+        latestVersion: string | null;
+        releaseTag: string | null;
+        releaseName: string | null;
+        releaseNotes: string | null;
+        releaseUrl: string;
+        publishedAt: string | null;
+        canAutoUpdate: boolean;
+        autoUpdateDisabledReason: string | null;
+        lastCheckedAt: string | null;
+        error: string | null;
+      }) => void) | null;
+    } = { fn: null };
+    let installCalled = 0;
+
+    const availableState = {
+      phase: 'available' as const,
+      currentVersion: '1.3.17',
+      latestVersion: '1.3.18',
+      releaseTag: 'v1.3.18',
+      releaseName: 'ActionSight v1.3.18',
+      releaseNotes: 'Fixes and improvements',
+      releaseUrl: 'https://github.com/vkupershtein/action-sight/releases/tag/v1.3.18',
+      publishedAt: '2026-12-28T12:00:00Z',
+      canAutoUpdate: true,
+      autoUpdateDisabledReason: null,
+      lastCheckedAt: '2026-12-28T12:05:00Z',
+      error: null
+    };
+
+    fake.api.getAppUpdateStatus = async () => availableState;
+    fake.api.checkForAppUpdates = async () => availableState;
+    fake.api.downloadAppUpdate = async () => ({
+      success: true,
+      state: { ...availableState, phase: 'downloading' }
+    });
+    fake.api.installAppUpdate = async () => {
+      installCalled += 1;
+      return { success: true };
+    };
+    fake.api.onAppUpdateStatusChanged = (cb) => {
+      statusListener.fn = cb;
+    };
+
+    const store = createSettingsStore(fake.api);
+    store.getState().initializeSubscriptions();
+
+    await store.getState().checkForAppUpdates();
+    assert.equal(store.getState().appUpdateStatus.phase, 'available');
+    assert.equal(store.getState().appUpdateStatus.latestVersion, '1.3.18');
+
+    await store.getState().downloadAppUpdate();
+    assert.equal(store.getState().appUpdateStatus.phase, 'downloading');
+
+    statusListener.fn?.({ ...availableState, phase: 'downloaded' });
+    assert.equal(store.getState().appUpdateStatus.phase, 'downloaded');
+
+    await store.getState().installAppUpdate();
+    assert.equal(installCalled, 1);
+  });
 });
