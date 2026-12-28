@@ -1163,21 +1163,7 @@ export class WebAccessManager {
     const query = String(generatedQuery || '').trim();
     if (!query) return base;
 
-    const contextLine = `Web search query context: ${query}`;
-    const firstSystemIndex = base.findIndex(
-      (message) => message?.role === 'system' && typeof message?.content === 'string'
-    );
-
-    if (firstSystemIndex >= 0) {
-      const existingContent = String(base[firstSystemIndex].content).trim();
-      base[firstSystemIndex] = {
-        ...base[firstSystemIndex],
-        content: existingContent.length > 0 ? `${existingContent}\n\n${contextLine}` : contextLine
-      };
-      return base;
-    }
-
-    base.unshift({ role: 'system', content: contextLine });
+    base.push({ role: 'user', content: `Web search query context: ${query}` });
     return base;
   }
 }

@@ -459,6 +459,8 @@ test('WebAccessManager search orchestrator resolves evaluation model and augment
     [{ role: 'system', content: 'Base prompt.' }, { role: 'user', content: 'Hi' }],
     query
   );
-  assert.equal(augmented[0].role, 'system');
-  assert.match(String(augmented[0].content), /Base prompt\.\n\nWeb search query context: ActionSight release notes/);
+  assert.deepEqual(augmented[0], { role: 'system', content: 'Base prompt.' });
+  assert.deepEqual(augmented[1], { role: 'user', content: 'Hi' });
+  assert.equal(augmented[2].role, 'user');
+  assert.match(String(augmented[2].content), /^Web search query context: ActionSight release notes/);
 });

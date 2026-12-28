@@ -643,3 +643,30 @@ test('AiExecutionEngine hydrates per-message attachments using provider supports
   assert.equal(seenHydrations[1].attachments, undefined);
   assert.equal(seenHydrations[1].content, 'text-hydrated');
 });
+
+test('execute forwards enablePromptCaching to provider.streamCompletion', async () => {
+  const seenFlags: Array<boolean | undefined> = [];
+  const engine = createTestEngine({
+    onOpenRouterStream: async (params) => {
+      seenFlags.push(params.enablePromptCaching);
+      return { text: 'ok', model: params.model };
+    }
+  });
+
+  await engine.execute({
+    model: 'anthropic/claude-sonnet-4.5',
+    messages: [{ role: 'user', content: 'Hi' }],
+    enablePromptCaching: true
+  });
+  await engine.execute({
+    model: 'anthropic/claude-sonnet-4.5',
+    messages: [{ role: 'user', content: 'Hi' }],
+    enablePromptCaching: false
+  });
+  await engine.execute({
+    model: 'anthropic/claude-sonnet-4.5',
+    messages: [{ role: 'user', content: 'Hi' }]
+  });
+
+  assert.deepEqual(seenFlags, [true, false, false]);
+});

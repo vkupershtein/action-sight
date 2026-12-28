@@ -14,6 +14,7 @@ const {
   buildOpenRouterHttpErrorMessage,
   buildPlugins,
   isGoogleOrGeminiModel,
+  isAnthropicOpenRouterModel,
   buildProviderExtraBody,
   transcribeAudio
 } = require('../ai-provider-client');
@@ -149,10 +150,12 @@ test('buildPlugins returns undefined when no plugins are enabled', () => {
   assert.equal(plugins, undefined);
 });
 
-test('buildCurrentDateSystemMessage creates a system message with UTC timestamp', () => {
-  const msg = buildCurrentDateSystemMessage();
-  assert.equal(msg.role, 'system');
-  assert.match(msg.content, /^Current date: \d{4}-\d{2}-\d{2}\. Current datetime \(UTC\): \d{4}-\d{2}-\d{2}T/);
+test('buildCurrentDateSystemMessage creates a stable date-only system message', () => {
+  const first = buildCurrentDateSystemMessage();
+  const second = buildCurrentDateSystemMessage();
+  assert.equal(first.role, 'system');
+  assert.match(first.content, /^Current date: \d{4}-\d{2}-\d{2}\.$/);
+  assert.equal(first.content, second.content);
 });
 
 test('prependDateSystemMessage prepends date system prompt', () => {
@@ -500,4 +503,59 @@ test('transcribeAudio sends requested model to OpenRouter API', async () => {
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test('isAnthropicOpenRouterModel matches direct Anthropic models and Anthropic-only auto-router allowlists', () => {
+  assert.equal(isAnthropicOpenRouterModel('anthropic/claude-sonnet-4.5', null), true);
+  assert.equal(isAnthropicOpenRouterModel('ANTHROPIC/claude-opus-4', []), true);
+  assert.equal(isAnthropicOpenRouterModel('openrouter/auto', ['anthropic/*']), true);
+  assert.equal(isAnthropicOpenRouterModel('openrouter/auto', ['anthropic/claude-sonnet-4.5', 'anthropic/claude-haiku-4.5']), true);
+  assert.equal(isAnthropicOpenRouterModel('openrouter/auto', ['anthropic/*', 'openai/*']), false);
+  assert.equal(isAnthropicOpenRouterModel('openai/gpt-4o', null), false);
+  assert.equal(isAnthropicOpenRouterModel('google/gemini-2.5-pro', undefined), false);
+});
+
+test('buildProviderExtraBody sets cache_control only for Anthropic models when enablePromptCaching is true', () => {
+  assert.deepEqual(
+    buildProviderExtraBody({
+      model: 'anthropic/claude-sonnet-4.5',
+      enablePromptCaching: true
+    }),
+    { cache_control: { type: 'ephemeral' } }
+  );
+  assert.deepEqual(
+    buildProviderExtraBody({
+      model: 'openrouter/auto',
+      allowedModels: ['anthropic/*'],
+      enablePromptCaching: true
+    }),
+    {
+      plugins: [{ id: 'auto-router', allowed_models: ['anthropic/*'] }],
+      cache_control: { type: 'ephemeral' }
+    }
+  );
+  assert.deepEqual(
+    buildProviderExtraBody({
+      model: 'anthropic/claude-sonnet-4.5',
+      enablePromptCaching: false
+    }),
+    {}
+  );
+  assert.deepEqual(
+    buildProviderExtraBody({
+      model: 'openai/gpt-4o',
+      enablePromptCaching: true
+    }),
+    {}
+  );
+  assert.deepEqual(
+    buildProviderExtraBody({
+      model: 'openrouter/auto',
+      allowedModels: ['anthropic/*', 'openai/*'],
+      enablePromptCaching: true
+    }),
+    {
+      plugins: [{ id: 'auto-router', allowed_models: ['anthropic/*', 'openai/*'] }]
+    }
+  );
 });

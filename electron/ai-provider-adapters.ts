@@ -35,6 +35,7 @@ export interface ProviderStreamParams {
   messages: ProviderMessage[];
   attachments?: unknown[];
   enableWebSearch: boolean;
+  enablePromptCaching?: boolean;
   temperature?: number;
   maxTokens?: number;
   allowedModels?: string[] | null;

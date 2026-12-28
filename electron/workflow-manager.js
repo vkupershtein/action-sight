@@ -57,6 +57,7 @@ class WorkflowManager {
     this.currentStreamTarget = 'review';
     this.pendingHotkeyInvocationOptions = this.buildInvocationOptions();
     this.currentInvocationOptions = this.buildInvocationOptions();
+    this.titleGenerationInFlight = new Set();
   }
 
   /**
@@ -976,6 +977,88 @@ class WorkflowManager {
   }
 
   /**
+   * Determine whether a template has Chat mode enabled or represents the built-in Chat action.
+   * @param {{templateId?: number|null, templateName?: string|null}} params
+   * @returns {boolean}
+   */
+  isChatModeTemplate({ templateId, templateName }) {
+    let template = null;
+    if (templateId) {
+      template = this.db?.getTemplate?.(templateId) ?? this.db?.getTemplateById?.(templateId) ?? null;
+    }
+    if (!template && this.currentTemplate) {
+      const currentMatches = templateId == null || Number(this.currentTemplate?.id) === Number(templateId);
+      if (currentMatches) {
+        template = this.currentTemplate;
+      }
+    }
+    if (template?.allowPreSendInput || template?.allow_pre_send_input) {
+      return true;
+    }
+    if (templateId && this.db?.isChatTemplate?.(templateId)) {
+      return true;
+    }
+    return typeof templateName === 'string' && templateName.trim().toLowerCase() === 'chat';
+  }
+
+  /**
+   * Decide whether a request should enable explicit prompt caching and conversation title generation.
+   * @param {{templateId?: number|null, templateName?: string|null, enableWebSearch?: boolean, enableWebFetch?: boolean, turnIndex?: number, messages?: Array<object>}} params
+   * @returns {boolean}
+   */
+  shouldEnableConversationFeatures({ templateId, templateName, enableWebSearch, enableWebFetch, turnIndex, messages }) {
+    const hasChatMode = this.isChatModeTemplate({ templateId, templateName });
+    const hasWebAccess = Boolean(enableWebSearch || enableWebFetch);
+    const isFollowUp = turnIndex > 1 || (Array.isArray(messages) && messages.some((msg) => msg?.role === 'assistant'));
+    return hasChatMode || hasWebAccess || isFollowUp;
+  }
+
+  /**
+   * Extract plain text from the first user message in a normalized message list.
+   * @param {Array<{role?: string, content?: string|Array<object>}>} messages
+   * @returns {string}
+   */
+  getFirstUserMessageText(messages) {
+    if (!Array.isArray(messages)) return '';
+
+    for (const message of messages) {
+      if (message?.role !== 'user') continue;
+      if (typeof message.content === 'string') {
+        const trimmed = message.content.trim();
+        if (trimmed) return trimmed;
+      }
+      if (Array.isArray(message.content)) {
+        const text = message.content
+          .filter((part) => part?.type === 'text' && typeof part?.text === 'string')
+          .map((part) => part.text.trim())
+          .filter(Boolean)
+          .join('\n');
+        if (text) return text;
+      }
+    }
+
+    return '';
+  }
+
+  /**
+   * Build the prompt passed to chat title generation, combining the opening turn when titled on a follow-up.
+   * @param {Array<object>} executionMessages
+   * @param {string} effectivePromptText
+   * @returns {string}
+   */
+  buildTitleGenerationPrompt(executionMessages, effectivePromptText) {
+    const openingText = this.getFirstUserMessageText(executionMessages);
+    if (!openingText || openingText === effectivePromptText) {
+      return effectivePromptText;
+    }
+    const maxOpeningChars = 1500;
+    const openingSnippet = openingText.length > maxOpeningChars
+      ? `${openingText.slice(0, maxOpeningChars).trim()}...`
+      : openingText;
+    return `${openingSnippet}\n\nFollow-up: ${effectivePromptText}`;
+  }
+
+  /**
    * Delegate an LLM request to the AI Execution engine while managing interaction persistence and review UI.
    * @param {object} params - Request options and parameters.
    * @returns {Promise<void>}
@@ -1082,6 +1165,15 @@ class WorkflowManager {
         }
       : null;
 
+    const enableConversationFeatures = this.shouldEnableConversationFeatures({
+      templateId,
+      templateName,
+      enableWebSearch,
+      enableWebFetch,
+      turnIndex: effectiveTurnIndex,
+      messages: executionMessages
+    });
+
     await this.aiExecutionEngine.execute(
       {
         promptText: effectivePromptText,
@@ -1089,6 +1181,7 @@ class WorkflowManager {
         attachments: this.attachmentManager ? undefined : attachments,
         enableWebSearch,
         enableWebFetch,
+        enablePromptCaching: enableConversationFeatures,
         model,
         modelCandidates,
         fallbackModels,
@@ -1131,12 +1224,16 @@ class WorkflowManager {
             this.broadcastInteraction('interaction-created', interaction);
           }
 
-          const isChatAction = (templateId && this.db?.isChatTemplate?.(templateId)) ||
-            (templateName && String(templateName).trim().toLowerCase() === 'chat');
-          if (isChatAction && effectiveTurnIndex === 1 && !existingRegenerateTurn) {
+          const existingTitle = this.db?.getConversationTitle?.(effectiveConversationId) || '';
+          if (
+            enableConversationFeatures &&
+            !existingRegenerateTurn &&
+            !existingTitle &&
+            !this.titleGenerationInFlight.has(effectiveConversationId)
+          ) {
             void this.maybeGenerateChatTitle({
               conversationId: effectiveConversationId,
-              promptText: effectivePromptText,
+              promptText: this.buildTitleGenerationPrompt(executionMessages, effectivePromptText),
               apiKey: credential,
               activeModel: primaryModel
             });
@@ -1606,20 +1703,28 @@ class WorkflowManager {
     if (!this.aiExecutionEngine || !conversationId || !promptText || typeof promptText !== 'string' || !promptText.trim()) {
       return;
     }
+    if (this.titleGenerationInFlight.has(conversationId)) {
+      return;
+    }
 
-    const title = await this.aiExecutionEngine.generateChatTitle({
-      promptText,
-      activeModel: activeModel || null,
-      credential: apiKey || null
-    });
+    this.titleGenerationInFlight.add(conversationId);
+    try {
+      const title = await this.aiExecutionEngine.generateChatTitle({
+        promptText,
+        activeModel: activeModel || null,
+        credential: apiKey || null
+      });
 
-    if (title && title.length > 0) {
-      const updatedInteractions = this.db?.updateConversationTitle?.(conversationId, title);
-      if (Array.isArray(updatedInteractions) && updatedInteractions.length > 0) {
-        for (const updated of updatedInteractions) {
-          this.broadcastInteraction('interaction-updated', updated);
+      if (title && title.length > 0) {
+        const updatedInteractions = this.db?.updateConversationTitle?.(conversationId, title);
+        if (Array.isArray(updatedInteractions) && updatedInteractions.length > 0) {
+          for (const updated of updatedInteractions) {
+            this.broadcastInteraction('interaction-updated', updated);
+          }
         }
       }
+    } finally {
+      this.titleGenerationInFlight.delete(conversationId);
     }
   }
 }

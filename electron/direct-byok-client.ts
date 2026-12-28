@@ -185,7 +185,8 @@ export function buildDirectByokProviderOptions(
   modelId: string,
   reasoningEffort: unknown,
   temperature?: number,
-  maxTokens?: number
+  maxTokens?: number,
+  enablePromptCaching = false
 ): DirectByokProviderOptionsResult {
   const safeTemperature = typeof temperature === 'number' && Number.isFinite(temperature)
     ? temperature
@@ -193,9 +194,21 @@ export function buildDirectByokProviderOptions(
   const safeMaxTokens = typeof maxTokens === 'number' && Number.isFinite(maxTokens)
     ? maxTokens
     : undefined;
+  const anthropicCacheControl = providerId === 'anthropic' && enablePromptCaching
+    ? { cacheControl: { type: 'ephemeral' as const } }
+    : null;
 
   const effort = normalizeNonDefaultEffort(reasoningEffort);
   if (!effort) {
+    if (anthropicCacheControl) {
+      return {
+        providerOptions: {
+          anthropic: anthropicCacheControl
+        },
+        temperature: safeTemperature,
+        maxOutputTokens: safeMaxTokens
+      };
+    }
     return {
       temperature: safeTemperature,
       maxOutputTokens: safeMaxTokens
@@ -227,7 +240,8 @@ export function buildDirectByokProviderOptions(
         providerOptions: {
           anthropic: {
             thinking: { type: 'adaptive' },
-            effort
+            effort,
+            ...(anthropicCacheControl ?? {})
           }
         },
         temperature: undefined,
@@ -245,7 +259,8 @@ export function buildDirectByokProviderOptions(
           thinking: {
             type: 'enabled',
             budgetTokens
-          }
+          },
+          ...(anthropicCacheControl ?? {})
         }
       },
       temperature: undefined,
@@ -551,7 +566,8 @@ export function createDirectByokTransport(deps: DirectByokClientDeps): {
         target.modelId,
         params.reasoningEffort,
         params.temperature,
-        params.maxTokens
+        params.maxTokens,
+        Boolean(params.enablePromptCaching)
       );
       const requestPayload = buildRequestPayload({
         promptText: params.promptText,

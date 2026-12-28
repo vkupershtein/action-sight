@@ -273,12 +273,10 @@ function normalizeMessages(messages) {
  * @returns {{role: 'system', content: string}}
  */
 function buildCurrentDateSystemMessage() {
-  const now = new Date();
-  const iso = now.toISOString();
-  const utcDate = iso.slice(0, 10);
+  const utcDate = new Date().toISOString().slice(0, 10);
   return {
     role: 'system',
-    content: `Current date: ${utcDate}. Current datetime (UTC): ${iso}.`
+    content: `Current date: ${utcDate}.`
   };
 }
 
@@ -844,20 +842,44 @@ function isGoogleOrGeminiModel(model) {
 }
 
 /**
+ * Determine whether an OpenRouter request targets Anthropic models (directly or via provider-restricted auto-routing).
+ * @param {string|null|undefined} model
+ * @param {string[]|null|undefined} allowedModels
+ * @returns {boolean}
+ */
+function isAnthropicOpenRouterModel(model, allowedModels) {
+  if (typeof model === 'string' && model.trim().toLowerCase().startsWith('anthropic/')) {
+    return true;
+  }
+  if (!Array.isArray(allowedModels)) {
+    return false;
+  }
+  const normalized = allowedModels
+    .filter((entry) => typeof entry === 'string')
+    .map((entry) => entry.trim().toLowerCase())
+    .filter((entry) => entry.length > 0);
+  return normalized.length > 0 && normalized.every((entry) => entry.startsWith('anthropic/'));
+}
+
+/**
  * Build OpenRouter provider extraBody payload for request customization.
  * @param {Object} params
+ * @param {string|null} [params.model]
  * @param {string[]|null} [params.fallbackModels]
  * @param {string[]|null} [params.allowedModels]
  * @param {boolean} [params.enableWebSearch]
+ * @param {boolean} [params.enablePromptCaching]
  * @param {Object|null} [params.webPluginOptions]
  * @param {number|null} [params.costQualityTradeoff]
  * @param {string|null} [params.reasoningEffort]
  * @returns {Object}
  */
 function buildProviderExtraBody({
+  model,
   fallbackModels,
   allowedModels,
   enableWebSearch,
+  enablePromptCaching = false,
   webPluginOptions = null,
   costQualityTradeoff,
   reasoningEffort
@@ -870,6 +892,10 @@ function buildProviderExtraBody({
   const plugins = buildPlugins({ allowedModels, enableWebSearch, webPluginOptions });
   if (plugins) {
     extraBody.plugins = plugins;
+  }
+
+  if (enablePromptCaching && isAnthropicOpenRouterModel(model, allowedModels)) {
+    extraBody.cache_control = { type: 'ephemeral' };
   }
 
   const tradeoff = Number(costQualityTradeoff);
@@ -1038,6 +1064,7 @@ async function streamChatCompletion({
   messages,
   attachments,
   enableWebSearch,
+  enablePromptCaching = false,
   temperature,
   maxTokens,
   allowedModels,
@@ -1074,6 +1101,7 @@ async function streamChatCompletion({
     fallbackModels,
     allowedModels,
     enableWebSearch,
+    enablePromptCaching,
     webPluginOptions,
     costQualityTradeoff,
     reasoningEffort,
@@ -1322,6 +1350,7 @@ module.exports = {
   buildOpenRouterHttpErrorMessage,
   buildPlugins,
   isGoogleOrGeminiModel,
+  isAnthropicOpenRouterModel,
   buildProviderExtraBody,
   transcribeAudio
 };

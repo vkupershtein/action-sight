@@ -89,6 +89,7 @@ export interface ExecuteRequestInput {
   attachments?: unknown[];
   enableWebSearch?: boolean;
   enableWebFetch?: boolean;
+  enablePromptCaching?: boolean;
   model: string;
   modelCandidates?: string[];
   fallbackModels?: string[] | null;
@@ -727,6 +728,7 @@ export class AiExecutionEngine {
                 messages: hydratedMessages,
                 attachments: this.attachmentManager && hasPerMessageAttachments ? undefined : input.attachments,
                 enableWebSearch: passConfig.enableWebSearch,
+                enablePromptCaching: Boolean(input.enablePromptCaching),
                 temperature: input.temperature,
                 maxTokens: input.maxTokens,
                 allowedModels: input.allowedModels ?? null,

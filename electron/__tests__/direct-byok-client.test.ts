@@ -224,3 +224,96 @@ test('createDirectByokTransport streams Google Gemini with native googleSearch a
   const tools = Array.isArray(seenBody.tools) ? (seenBody.tools as Array<Record<string, unknown>>) : [];
   assert.equal(tools.some((t) => 'googleSearch' in t), true);
 });
+
+test('buildDirectByokProviderOptions enables cacheControl only for Anthropic across reasoning modes', () => {
+  const anthropicDefault = buildDirectByokProviderOptions('anthropic', 'claude-sonnet-4-5', 'none', 0.5, 2000, true);
+  assert.deepEqual(anthropicDefault.providerOptions, {
+    anthropic: { cacheControl: { type: 'ephemeral' } }
+  });
+  assert.equal(anthropicDefault.temperature, 0.5);
+
+  const anthropicAdaptive = buildDirectByokProviderOptions('anthropic', 'claude-opus-4-7', 'high', 0.5, 2000, true);
+  assert.deepEqual(anthropicAdaptive.providerOptions, {
+    anthropic: {
+      thinking: { type: 'adaptive' },
+      effort: 'high',
+      cacheControl: { type: 'ephemeral' }
+    }
+  });
+  assert.equal(anthropicAdaptive.temperature, undefined);
+
+  const anthropicLegacy = buildDirectByokProviderOptions('anthropic', 'claude-sonnet-4-5', 'medium', 0.5, 2000, true);
+  assert.deepEqual(anthropicLegacy.providerOptions, {
+    anthropic: {
+      thinking: { type: 'enabled', budgetTokens: 8192 },
+      cacheControl: { type: 'ephemeral' }
+    }
+  });
+
+  const anthropicDisabled = buildDirectByokProviderOptions('anthropic', 'claude-sonnet-4-5', 'none', 0.5, 2000, false);
+  assert.equal(anthropicDisabled.providerOptions, undefined);
+
+  const openaiOpts = buildDirectByokProviderOptions('openai', 'gpt-5.6-sol', 'none', 0.7, 1000, true);
+  assert.equal(openaiOpts.providerOptions, undefined);
+
+  const googleOpts = buildDirectByokProviderOptions('google', 'gemini-2.5-pro', 'none', 0.4, 2000, true);
+  assert.equal(googleOpts.providerOptions, undefined);
+});
+
+test('createDirectByokTransport serializes Anthropic cache_control only when enablePromptCaching is true', async () => {
+  const seenBodies: Array<Record<string, unknown>> = [];
+
+  const fakeFetch: typeof fetch = (async (_input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+    seenBodies.push(JSON.parse(String(init?.body || '{}')) as Record<string, unknown>);
+    const sseBody = [
+      'event: message_start\ndata: {"type":"message_start","message":{"id":"msg_1","type":"message","role":"assistant","model":"claude-sonnet-4-5","content":[],"usage":{"input_tokens":5,"output_tokens":0}}}\n\n',
+      'event: content_block_start\ndata: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}\n\n',
+      'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Cached reply"}}\n\n',
+      'event: content_block_stop\ndata: {"type":"content_block_stop","index":0}\n\n',
+      'event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":2}}\n\n',
+      'event: message_stop\ndata: {"type":"message_stop"}\n\n'
+    ].join('');
+    return new Response(sseBody, {
+      status: 200,
+      headers: { 'content-type': 'text/event-stream' }
+    });
+  }) as typeof fetch;
+
+  const transport = createDirectByokTransport({
+    getApiKey: () => 'sk-ant-test',
+    aiHelpers: createAiHelpers(),
+    fetchFn: fakeFetch
+  });
+
+  await transport.streamChatCompletion({
+    apiKey: 'sk-ant-test',
+    model: 'anthropic:claude-sonnet-4-5',
+    promptText: 'Hello',
+    messages: [{ role: 'user', content: 'Hello' }],
+    enableWebSearch: false,
+    enablePromptCaching: true,
+    signal: new AbortController().signal,
+    injectDateSystemMessage: false,
+    traceLabel: 'test-anthropic-cache-on',
+    onEvent: () => undefined,
+    onDelta: () => undefined
+  });
+
+  await transport.streamChatCompletion({
+    apiKey: 'sk-ant-test',
+    model: 'anthropic:claude-sonnet-4-5',
+    promptText: 'Hello',
+    messages: [{ role: 'user', content: 'Hello' }],
+    enableWebSearch: false,
+    enablePromptCaching: false,
+    signal: new AbortController().signal,
+    injectDateSystemMessage: false,
+    traceLabel: 'test-anthropic-cache-off',
+    onEvent: () => undefined,
+    onDelta: () => undefined
+  });
+
+  assert.equal(seenBodies.length, 2);
+  assert.deepEqual(seenBodies[0].cache_control, { type: 'ephemeral' });
+  assert.equal('cache_control' in seenBodies[1], false);
+});
