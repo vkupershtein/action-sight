@@ -95,6 +95,10 @@ async function bootstrapMainWindow(): Promise<void> {
     deleteTemplate: (id) => electronApi.deleteTemplate(id),
     getConversationsCount: () => electronApi.getConversationsCount(),
     getConversationsMetadata: (limit, offset) => electronApi.getConversationsMetadata(limit, offset),
+    getRegularConversationsCount: () => electronApi.getRegularConversationsCount(),
+    getRegularConversationsMetadata: (limit, offset) => electronApi.getRegularConversationsMetadata(limit, offset),
+    getOneOffActionFolders: () => electronApi.getOneOffActionFolders(),
+    getOneOffFolderConversations: (folderKey, limit, offset) => electronApi.getOneOffFolderConversations(folderKey, limit, offset),
     searchInteractions: (payload) => electronApi.searchInteractions(payload),
     deleteInteractionConversation: (id) => electronApi.deleteInteractionConversation(id),
     showConfirmDialog: (payload) => electronApi.showConfirmDialog(payload),
@@ -473,6 +477,9 @@ async function bootstrapMainWindow(): Promise<void> {
       .then((result) => {
         if (result.success && result.resolvedToolId !== null) {
           workspaceStore.getState().setSelectedToolId(result.resolvedToolId);
+        }
+        if (result.success && result.oneOffFolderKey) {
+          void workspaceStore.getState().revealOneOffConversation(conversationId, result.oneOffFolderKey);
         }
       });
   });

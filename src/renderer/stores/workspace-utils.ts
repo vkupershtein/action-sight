@@ -2,6 +2,7 @@ import type {
   ActionTemplate,
   ConversationMetadata,
   InteractionRecord,
+  OneOffActionFolderSummary,
   ReasoningEffort
 } from '../../types/electron-api';
 import {
@@ -70,6 +71,17 @@ export interface RequestAttachmentPart {
   type: 'image_url' | 'file';
   image_url?: { url: string };
   file?: { filename: string; file_data: string };
+}
+
+export const DELETED_ACTIONS_FOLDER_KEY = 'deleted-actions';
+export const INLINE_ACTION_FOLDER_KEY = 'inline-action';
+export const ACTION_FOLDER_KEY_PREFIX = 'action:';
+
+export interface OneOffFolderMeta {
+  folderKey: string;
+  templateId: number | null;
+  name: string;
+  isDeletedGroup: boolean;
 }
 
 const templateParamsCache = new Map<string, Record<string, string>>();
@@ -574,6 +586,22 @@ export function normalizeLocalFileAttachment(
 }
 
 /**
+ * Extract the best available ISO timestamp string from one conversation metadata or interaction record.
+ * @param {ConversationMetadata | InteractionRecord | null | undefined} record - Conversation row.
+ * @returns {string}
+ */
+export function getConversationTimestamp(
+  record: ConversationMetadata | InteractionRecord | null | undefined
+): string {
+  if (!record || typeof record !== 'object') {
+    return '';
+  }
+  const latestTime = 'latest_time' in record ? record.latest_time : undefined;
+  const candidate = record.updated_at || latestTime || record.created_at || '';
+  return typeof candidate === 'string' ? candidate : '';
+}
+
+/**
  * Group raw interaction or conversation metadata rows into sorted sidebar conversation summaries.
  * @param {Array<InteractionRecord | ConversationMetadata>} rows - Raw IPC rows.
  * @returns {ConversationSummary[]}
@@ -608,17 +636,175 @@ export function groupConversationsFromRows(
       if (leftIndex !== rightIndex) {
         return leftIndex - rightIndex;
       }
-      const leftTime = Date.parse(left.created_at || left.updated_at || '') || 0;
-      const rightTime = Date.parse(right.created_at || right.updated_at || '') || 0;
+      const leftTime = Date.parse(left.created_at || getConversationTimestamp(left)) || 0;
+      const rightTime = Date.parse(right.created_at || getConversationTimestamp(right)) || 0;
       return leftTime - rightTime;
     });
     const latest = sortedTurns[sortedTurns.length - 1] || null;
-    const latestTime = Date.parse(latest?.updated_at || latest?.created_at || '') || 0;
+    const latestTime = Date.parse(getConversationTimestamp(latest)) || 0;
     summaries.push({ id, turns: sortedTurns, latest, latestTime });
   }
 
   summaries.sort((a, b) => b.latestTime - a.latestTime);
   return summaries;
+}
+
+/**
+ * Resolve the matching active template for one conversation row using template_id or fallback name.
+ * @param {ConversationMetadata | InteractionRecord | null | undefined} record - Conversation row.
+ * @param {NormalizedTemplate[]} templates - Active templates.
+ * @returns {NormalizedTemplate | null}
+ */
+function findLiveTemplateForRecord(
+  record: ConversationMetadata | InteractionRecord | null | undefined,
+  templates: NormalizedTemplate[]
+): NormalizedTemplate | null {
+  if (!record || !Array.isArray(templates) || templates.length === 0) {
+    return null;
+  }
+  const templateId = toTemplateId(record.template_id);
+  if (templateId !== null) {
+    return templates.find((tool) => Number(tool.id) === templateId) || null;
+  }
+  const templateName = String(record.template_name || '').trim().toLowerCase();
+  if (!templateName) {
+    return null;
+  }
+  return templates.find((tool) => String(tool.name || '').trim().toLowerCase() === templateName) || null;
+}
+
+/**
+ * Determine whether one conversation record is an untitled one-off non-Chat action run.
+ * @param {ConversationMetadata | InteractionRecord | null | undefined} record - Conversation row.
+ * @param {NormalizedTemplate[]} templates - Active templates.
+ * @returns {boolean}
+ */
+export function isConversationUntitledOneOff(
+  record: ConversationMetadata | InteractionRecord | null | undefined,
+  templates: NormalizedTemplate[]
+): boolean {
+  if (!record || typeof record !== 'object') {
+    return false;
+  }
+  const title = typeof record.title === 'string' ? record.title.trim() : '';
+  if (title.length > 0) {
+    return false;
+  }
+  const liveTemplate = findLiveTemplateForRecord(record, templates);
+  if (liveTemplate && isChatTool(liveTemplate)) {
+    return false;
+  }
+  if (String(record.template_name || '').trim().toLowerCase() === 'chat') {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Resolve the action folder metadata for an untitled one-off conversation, or null for regular chats.
+ * @param {ConversationMetadata | InteractionRecord | null | undefined} record - Conversation row.
+ * @param {NormalizedTemplate[]} templates - Active templates.
+ * @returns {OneOffFolderMeta | null}
+ */
+export function resolveOneOffFolderMeta(
+  record: ConversationMetadata | InteractionRecord | null | undefined,
+  templates: NormalizedTemplate[]
+): OneOffFolderMeta | null {
+  if (!isConversationUntitledOneOff(record, templates) || !record) {
+    return null;
+  }
+  const liveTemplate = findLiveTemplateForRecord(record, templates);
+  if (liveTemplate) {
+    return {
+      folderKey: `${ACTION_FOLDER_KEY_PREFIX}${liveTemplate.id}`,
+      templateId: liveTemplate.id,
+      name: liveTemplate.name,
+      isDeletedGroup: false
+    };
+  }
+  const templateId = toTemplateId(record.template_id);
+  const templateName = String(record.template_name || '').trim().toLowerCase();
+  if (templateId === null && templateName === 'inline action') {
+    return {
+      folderKey: INLINE_ACTION_FOLDER_KEY,
+      templateId: null,
+      name: 'Inline Action',
+      isDeletedGroup: false
+    };
+  }
+  return {
+    folderKey: DELETED_ACTIONS_FOLDER_KEY,
+    templateId: null,
+    name: 'Deleted Actions',
+    isDeletedGroup: true
+  };
+}
+
+/**
+ * Resolve the display action name label for search results and deleted-action subtitles.
+ * @param {ConversationMetadata | InteractionRecord | null | undefined} record - Conversation row.
+ * @param {NormalizedTemplate[]} templates - Active templates.
+ * @returns {string}
+ */
+export function resolveConversationActionLabel(
+  record: ConversationMetadata | InteractionRecord | null | undefined,
+  templates: NormalizedTemplate[]
+): string {
+  if (!record || typeof record !== 'object') {
+    return '';
+  }
+  const liveTemplate = findLiveTemplateForRecord(record, templates);
+  if (liveTemplate) {
+    return liveTemplate.name;
+  }
+  return String(record.template_name || '').trim();
+}
+
+/**
+ * Format a compact single-line preview label for an untitled one-off task row.
+ * @param {ConversationMetadata | InteractionRecord | null | undefined} record - Conversation row.
+ * @returns {string}
+ */
+export function formatOneOffPreviewText(
+  record: ConversationMetadata | InteractionRecord | null | undefined
+): string {
+  if (!record || typeof record !== 'object') {
+    return 'One-off task';
+  }
+  const previewField = 'preview_text' in record ? record.preview_text : undefined;
+  const inputField = 'input_text' in record ? record.input_text : undefined;
+  const responseField = 'response_text' in record ? record.response_text : undefined;
+  const promptField = 'prompt_text' in record ? record.prompt_text : undefined;
+  const candidates = [previewField, inputField, responseField, promptField, record.template_name];
+  const raw = candidates.find((value) => typeof value === 'string' && value.trim().length > 0) || 'One-off task';
+  const collapsed = String(raw)
+    .replace(/\r\n/g, '\n')
+    .replace(/^\s*(?:#{1,6}\s+|>\s*|[-*+]\s+)/gm, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!collapsed) {
+    return 'One-off task';
+  }
+  return collapsed.length > 120 ? `${collapsed.slice(0, 117).trim()}...` : collapsed;
+}
+
+/**
+ * Sort action folders with active folders by recency and Deleted Actions pinned last.
+ * @param {OneOffActionFolderSummary[]} folders - Unsorted folder summaries.
+ * @returns {OneOffActionFolderSummary[]}
+ */
+export function sortOneOffActionFolders(folders: OneOffActionFolderSummary[]): OneOffActionFolderSummary[] {
+  return [...folders].sort((left, right) => {
+    if (left.isDeletedGroup !== right.isDeletedGroup) {
+      return left.isDeletedGroup ? 1 : -1;
+    }
+    const leftTime = Date.parse(left.latestTime || '') || 0;
+    const rightTime = Date.parse(right.latestTime || '') || 0;
+    if (rightTime !== leftTime) {
+      return rightTime - leftTime;
+    }
+    return left.name.toLowerCase().localeCompare(right.name.toLowerCase());
+  });
 }
 
 /**

@@ -1,8 +1,21 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorkspaceStore, type WorkspaceApi } from '../workspace-store';
-import { getTemplateParams, setTemplateParams } from '../workspace-utils';
-import type { ActionTemplate, AppTheme, ConversationMetadata, InteractionRecord } from '../../../types/electron-api';
+import {
+  formatOneOffPreviewText,
+  getConversationTimestamp,
+  getTemplateParams,
+  isConversationUntitledOneOff,
+  resolveConversationActionLabel,
+  setTemplateParams
+} from '../workspace-utils';
+import type {
+  ActionTemplate,
+  AppTheme,
+  ConversationMetadata,
+  InteractionRecord,
+  OneOffActionFolderSummary
+} from '../../../types/electron-api';
 
 /**
  * Create a controllable in-memory fake for the WorkspaceApi seam.
@@ -361,5 +374,114 @@ describe('WorkspaceStore', () => {
     assert.equal(store.getState().activeHistoryQuery, '   ');
     assert.equal(metadataCalls, 1);
     assert.deepEqual(searchCalls, ['hello', 'hello', 'hello world']);
+  });
+
+  it('extracts timestamps from latest_time, updated_at, and created_at and formats one-off previews', () => {
+    const templates = [
+      { id: 1, name: 'Fix Grammar', prompt: 'Fix', allowPreSendInput: false, allowScreenshotInput: false, enableWebSearch: false, enableWebFetch: false },
+      { id: 2, name: 'Chat', sync_id: 'chat-basic', prompt: '{{input}}', allowPreSendInput: false, allowScreenshotInput: false, enableWebSearch: false, enableWebFetch: false }
+    ];
+    const oneOff: ConversationMetadata = {
+      conversation_id: 'one-off-1',
+      template_id: 1,
+      template_name: 'Old Name',
+      title: null,
+      model: 'openai/gpt-4o',
+      latest_time: '2026-12-28T10:00:00.000Z',
+      preview_text: '## Hello\n   world from   action'
+    };
+
+    assert.equal(getConversationTimestamp(oneOff), '2026-12-28T10:00:00.000Z');
+    assert.equal(isConversationUntitledOneOff(oneOff, templates), true);
+    assert.equal(resolveConversationActionLabel(oneOff, templates), 'Fix Grammar');
+    assert.equal(formatOneOffPreviewText(oneOff), 'Hello world from action');
+
+    const chatItem: ConversationMetadata = {
+      conversation_id: 'chat-1',
+      template_id: 2,
+      template_name: 'Chat',
+      title: null,
+      model: 'openai/gpt-4o',
+      created_at: '2026-12-28T09:00:00.000Z'
+    };
+    assert.equal(getConversationTimestamp(chatItem), '2026-12-28T09:00:00.000Z');
+    assert.equal(isConversationUntitledOneOff(chatItem, templates), false);
+  });
+
+  it('starts folders collapsed, promotes titled one-offs into regular chats, and auto-expands on reveal', async () => {
+    let folders: OneOffActionFolderSummary[] = [
+      {
+        folderKey: 'action:1',
+        templateId: 1,
+        name: 'Summarize',
+        isDeletedGroup: false,
+        count: 6,
+        latestTime: '2026-12-28T12:00:00.000Z'
+      }
+    ];
+    const folderItems: ConversationMetadata[] = Array.from({ length: 6 }, (_, index) => ({
+      conversation_id: `oneoff-${index + 1}`,
+      template_id: 1,
+      template_name: 'Summarize',
+      title: null,
+      model: 'openai/gpt-4o',
+      updated_at: `2026-12-28T1${index}:00:00.000Z`,
+      preview_text: `Task ${index + 1}`
+    }));
+
+    const fake = createFakeWorkspaceApi({
+      async getRegularConversationsCount() {
+        return 1;
+      },
+      async getRegularConversationsMetadata() {
+        return [
+          {
+            conversation_id: 'regular-1',
+            template_id: 2,
+            template_name: 'Chat',
+            title: 'Normal Chat',
+            model: 'openai/gpt-4o',
+            updated_at: '2026-12-28T11:00:00.000Z'
+          }
+        ];
+      },
+      async getOneOffActionFolders() {
+        return folders;
+      },
+      async getOneOffFolderConversations(folderKey) {
+        return folderKey === 'action:1' ? folderItems : [];
+      }
+    });
+
+    const store = createWorkspaceStore(fake.api);
+    await store.getState().initialize();
+
+    assert.deepEqual(store.getState().expandedFolderKeys, []);
+    assert.equal(store.getState().folderDisplayLimit, 5);
+    assert.equal(store.getState().oneOffFolders.length, 1);
+    assert.deepEqual(store.getState().historyConversations.map((c) => c.id), ['regular-1']);
+
+    await store.getState().revealOneOffConversation('oneoff-1', 'action:1');
+    assert.deepEqual(store.getState().expandedFolderKeys, ['action:1']);
+    assert.equal(store.getState().folderItemDisplayLimits['action:1'], 6);
+
+    folders = [
+      { ...folders[0], count: 5 }
+    ];
+    store.getState().upsertInteraction({
+      id: 201,
+      conversation_id: 'oneoff-1',
+      turn_index: 2,
+      template_id: 1,
+      template_name: 'Summarize',
+      title: 'Promoted Follow-up',
+      model: 'openai/gpt-4o',
+      prompt_text: 'Tell me more',
+      status: 'completed',
+      updated_at: '2026-12-28T16:00:00.000Z'
+    });
+
+    assert.ok(store.getState().historyConversations.some((c) => c.id === 'oneoff-1'));
+    assert.ok(!(store.getState().folderItemsByKey['action:1'] || []).some((c) => c.id === 'oneoff-1'));
   });
 });

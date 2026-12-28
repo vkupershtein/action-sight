@@ -169,14 +169,26 @@ export interface InteractionRecord {
 }
 
 export interface ConversationMetadata {
+  id?: string;
   conversation_id: string;
   template_id: number | null;
   template_name: string | null;
   title?: string | null;
   model: string;
-  turn_count: number;
+  turn_count?: number;
+  latest_time?: string;
   created_at?: string;
   updated_at?: string;
+  preview_text?: string | null;
+}
+
+export interface OneOffActionFolderSummary {
+  folderKey: string;
+  templateId: number | null;
+  name: string;
+  isDeletedGroup: boolean;
+  count: number;
+  latestTime: string;
 }
 
 export interface ChatGptModelEntry {
@@ -418,6 +430,10 @@ export interface ElectronAPI {
   getInteractions(limit?: number): Promise<InteractionRecord[]>;
   getConversationsMetadata(limit?: number, offset?: number): Promise<ConversationMetadata[]>;
   getConversationsCount(): Promise<number>;
+  getRegularConversationsMetadata(limit?: number, offset?: number): Promise<ConversationMetadata[]>;
+  getRegularConversationsCount(): Promise<number>;
+  getOneOffActionFolders(): Promise<OneOffActionFolderSummary[]>;
+  getOneOffFolderConversations(folderKey: string, limit?: number, offset?: number): Promise<ConversationMetadata[]>;
   searchInteractions(payload: Record<string, unknown>): Promise<unknown>;
   getInteractionConversation(conversationId: string): Promise<{
     success: boolean;

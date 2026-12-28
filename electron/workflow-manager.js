@@ -8,6 +8,7 @@
  * 4. User chooses action → replace text OR continue in expanded main layout
  */
 const { randomUUID } = require('crypto');
+const { buildPromptFallbackTitle } = require('../dist/electron/electron/ai-execution');
 const { serializeStoredAttachments } = require('../dist/electron/src/shared/attachments');
 const { serializeTurnUsage } = require('../dist/electron/src/shared/token-usage');
 
@@ -1229,6 +1230,8 @@ class WorkflowManager {
           }
 
           const existingTitle = this.db?.getConversationTitle?.(effectiveConversationId) || '';
+          const isFollowUp = effectiveTurnIndex > 1
+            || (Array.isArray(executionMessages) && executionMessages.some((msg) => msg?.role === 'assistant'));
           if (
             enableConversationFeatures &&
             !existingRegenerateTurn &&
@@ -1238,6 +1241,8 @@ class WorkflowManager {
             void this.maybeGenerateChatTitle({
               conversationId: effectiveConversationId,
               promptText: this.buildTitleGenerationPrompt(executionMessages, effectivePromptText),
+              fallbackPromptText: effectivePromptText,
+              isFollowUp,
               apiKey: credential,
               activeModel: primaryModel
             });
@@ -1705,11 +1710,18 @@ class WorkflowManager {
   }
 
   /**
-   * Asynchronously generate and persist a chat title for turn 1 of a Chat conversation.
-   * @param {{conversationId: string, promptText: string, apiKey?: string, activeModel?: string}} params
+   * Asynchronously generate and persist a chat title, falling back to the follow-up prompt when needed.
+   * @param {{conversationId: string, promptText: string, fallbackPromptText?: string, isFollowUp?: boolean, apiKey?: string, activeModel?: string}} params
    * @returns {Promise<void>}
    */
-  async maybeGenerateChatTitle({ conversationId, promptText, apiKey, activeModel }) {
+  async maybeGenerateChatTitle({
+    conversationId,
+    promptText,
+    fallbackPromptText,
+    isFollowUp = false,
+    apiKey,
+    activeModel
+  }) {
     if (!this.aiExecutionEngine || !conversationId || !promptText || typeof promptText !== 'string' || !promptText.trim()) {
       return;
     }
@@ -1719,11 +1731,20 @@ class WorkflowManager {
 
     this.titleGenerationInFlight.add(conversationId);
     try {
-      const title = await this.aiExecutionEngine.generateChatTitle({
-        promptText,
-        activeModel: activeModel || null,
-        credential: apiKey || null
-      });
+      let title = null;
+      try {
+        title = await this.aiExecutionEngine.generateChatTitle({
+          promptText,
+          activeModel: activeModel || null,
+          credential: apiKey || null
+        });
+      } catch {
+        title = null;
+      }
+
+      if ((!title || !String(title).trim()) && isFollowUp) {
+        title = buildPromptFallbackTitle(fallbackPromptText || promptText) || 'Follow-up Chat';
+      }
 
       if (title && title.length > 0) {
         const updatedInteractions = this.db?.updateConversationTitle?.(conversationId, title);

@@ -952,6 +952,128 @@ class TemplateDatabase {
   }
 
   /**
+   * Build the shared CTE classifying each active conversation as regular or untitled one-off.
+   * @returns {string}
+   */
+  buildConversationClassificationCte() {
+    return `
+      WITH latest_turns AS (
+        SELECT
+          i.*,
+          COALESCE(
+            NULLIF(TRIM(i.title), ''),
+            (
+              SELECT TRIM(t_title.title)
+              FROM interactions t_title
+              WHERE t_title.conversation_id = i.conversation_id
+                AND t_title.deleted_at IS NULL
+                AND t_title.title IS NOT NULL
+                AND TRIM(t_title.title) != ''
+              ORDER BY t_title.turn_index ASC, t_title.id ASC
+              LIMIT 1
+            )
+          ) AS resolved_title,
+          COALESCE(i.updated_at, i.created_at) AS latest_time,
+          live_t.id AS live_template_id,
+          live_t.name AS live_template_name,
+          live_t.sync_id AS live_template_sync_id
+        FROM interactions i
+        INNER JOIN (
+          SELECT conversation_id, MAX(id) AS max_id
+          FROM interactions
+          WHERE deleted_at IS NULL
+          GROUP BY conversation_id
+        ) latest ON i.id = latest.max_id
+        LEFT JOIN templates live_t
+          ON live_t.deleted_at IS NULL
+          AND live_t.id = COALESCE(
+            i.template_id,
+            (
+              SELECT t2.id
+              FROM templates t2
+              WHERE t2.deleted_at IS NULL
+                AND i.template_name IS NOT NULL
+                AND LOWER(TRIM(t2.name)) = LOWER(TRIM(i.template_name))
+              ORDER BY t2.id ASC
+              LIMIT 1
+            )
+          )
+      ),
+      classified_conversations AS (
+        SELECT
+          conversation_id AS id,
+          conversation_id,
+          template_id,
+          template_name,
+          resolved_title AS title,
+          model,
+          latest_time,
+          created_at,
+          latest_time AS updated_at,
+          SUBSTR(
+            COALESCE(
+              NULLIF(TRIM(input_text), ''),
+              NULLIF(TRIM(response_text), ''),
+              NULLIF(TRIM(prompt_text), '')
+            ),
+            1,
+            240
+          ) AS preview_text,
+          CASE
+            WHEN resolved_title IS NULL
+              AND LOWER(TRIM(COALESCE(live_template_name, template_name, ''))) != 'chat'
+              AND LOWER(TRIM(COALESCE(live_template_sync_id, ''))) != 'chat-basic'
+            THEN 1
+            ELSE 0
+          END AS is_one_off,
+          CASE
+            WHEN live_template_id IS NOT NULL THEN 'action:' || live_template_id
+            WHEN template_id IS NULL AND LOWER(TRIM(COALESCE(template_name, ''))) = 'inline action' THEN 'inline-action'
+            ELSE 'deleted-actions'
+          END AS folder_key,
+          CASE
+            WHEN live_template_id IS NOT NULL THEN live_template_id
+            ELSE NULL
+          END AS folder_template_id,
+          CASE
+            WHEN live_template_id IS NOT NULL THEN live_template_name
+            WHEN template_id IS NULL AND LOWER(TRIM(COALESCE(template_name, ''))) = 'inline action' THEN 'Inline Action'
+            ELSE 'Deleted Actions'
+          END AS folder_name,
+          CASE
+            WHEN live_template_id IS NOT NULL THEN 0
+            WHEN template_id IS NULL AND LOWER(TRIM(COALESCE(template_name, ''))) = 'inline action' THEN 0
+            ELSE 1
+          END AS is_deleted_group
+        FROM latest_turns
+      )
+    `;
+  }
+
+  /**
+   * Normalize one conversation metadata row with consistent IDs and ISO timestamps.
+   * @param {object} row
+   * @returns {object|null}
+   */
+  normalizeConversationMetadataRow(row) {
+    if (!row) return row;
+    const conversationId = typeof row.conversation_id === 'string' && row.conversation_id.trim()
+      ? row.conversation_id.trim()
+      : (typeof row.id === 'string' ? row.id.trim() : '');
+    const normalizedCreatedAt = this.normalizeOptionalTimestamp(row.created_at);
+    const normalizedUpdatedAt = this.normalizeOptionalTimestamp(row.updated_at ?? row.latest_time);
+    const normalizedLatestTime = this.normalizeOptionalTimestamp(row.latest_time ?? row.updated_at ?? row.created_at);
+    return {
+      ...row,
+      id: conversationId,
+      conversation_id: conversationId,
+      created_at: normalizedCreatedAt,
+      updated_at: normalizedUpdatedAt,
+      latest_time: normalizedLatestTime
+    };
+  }
+
+  /**
    * Return lightweight metadata for unique conversations.
    * @param {number} limit
    * @param {number} offset
@@ -959,35 +1081,23 @@ class TemplateDatabase {
    */
   getConversationsMetadata(limit = 50, offset = 0) {
     const stmt = this.db.prepare(`
-      SELECT 
-        i.conversation_id AS id,
-        COALESCE(
-          i.title,
-          (
-            SELECT title 
-            FROM interactions 
-            WHERE conversation_id = i.conversation_id 
-              AND deleted_at IS NULL
-              AND title IS NOT NULL 
-              AND TRIM(title) != ''
-            ORDER BY turn_index ASC, id ASC
-            LIMIT 1
-          )
-        ) AS title,
-        i.template_name AS template_name,
-        i.model AS model,
-        COALESCE(i.updated_at, i.created_at) AS latest_time
-      FROM interactions i
-      INNER JOIN (
-        SELECT conversation_id, MAX(id) as max_id
-        FROM interactions
-        WHERE deleted_at IS NULL
-        GROUP BY conversation_id
-      ) latest ON i.id = latest.max_id
+      ${this.buildConversationClassificationCte()}
+      SELECT
+        id,
+        conversation_id,
+        template_id,
+        template_name,
+        title,
+        model,
+        latest_time,
+        created_at,
+        updated_at,
+        preview_text
+      FROM classified_conversations
       ORDER BY latest_time DESC
       LIMIT ? OFFSET ?
     `);
-    return stmt.all(limit, offset);
+    return stmt.all(limit, offset).map((row) => this.normalizeConversationMetadataRow(row));
   }
 
   /**
@@ -1002,6 +1112,113 @@ class TemplateDatabase {
     `);
     const row = stmt.get();
     return Number(row?.count || 0);
+  }
+
+  /**
+   * Return lightweight metadata for regular (titled or built-in Chat) conversations.
+   * @param {number} limit
+   * @param {number} offset
+   * @returns {Array<object>}
+   */
+  getRegularConversationsMetadata(limit = 50, offset = 0) {
+    const stmt = this.db.prepare(`
+      ${this.buildConversationClassificationCte()}
+      SELECT
+        id,
+        conversation_id,
+        template_id,
+        template_name,
+        title,
+        model,
+        latest_time,
+        created_at,
+        updated_at,
+        preview_text
+      FROM classified_conversations
+      WHERE is_one_off = 0
+      ORDER BY latest_time DESC
+      LIMIT ? OFFSET ?
+    `);
+    return stmt.all(limit, offset).map((row) => this.normalizeConversationMetadataRow(row));
+  }
+
+  /**
+   * Return the total count of regular (titled or built-in Chat) conversations.
+   * @returns {number}
+   */
+  getRegularConversationsCount() {
+    const stmt = this.db.prepare(`
+      ${this.buildConversationClassificationCte()}
+      SELECT COUNT(*) AS count
+      FROM classified_conversations
+      WHERE is_one_off = 0
+    `);
+    const row = stmt.get();
+    return Number(row?.count || 0);
+  }
+
+  /**
+   * Return grouped folder summaries for untitled one-off action conversations.
+   * @returns {Array<{folderKey: string, templateId: number|null, name: string, isDeletedGroup: boolean, count: number, latestTime: string}>}
+   */
+  getOneOffActionFolders() {
+    const stmt = this.db.prepare(`
+      ${this.buildConversationClassificationCte()}
+      SELECT
+        folder_key,
+        folder_template_id,
+        folder_name,
+        is_deleted_group,
+        COUNT(*) AS count,
+        MAX(latest_time) AS latest_time
+      FROM classified_conversations
+      WHERE is_one_off = 1
+      GROUP BY folder_key, folder_template_id, folder_name, is_deleted_group
+      ORDER BY is_deleted_group ASC, MAX(latest_time) DESC, LOWER(folder_name) ASC
+    `);
+    return stmt.all().map((row) => ({
+      folderKey: String(row.folder_key || ''),
+      templateId: row.folder_template_id === null || row.folder_template_id === undefined
+        ? null
+        : Number(row.folder_template_id),
+      name: String(row.folder_name || ''),
+      isDeletedGroup: Boolean(row.is_deleted_group),
+      count: Number(row.count || 0),
+      latestTime: this.normalizeOptionalTimestamp(row.latest_time) || ''
+    }));
+  }
+
+  /**
+   * Return untitled one-off conversations belonging to one action folder.
+   * @param {string} folderKey
+   * @param {number} limit
+   * @param {number} offset
+   * @returns {Array<object>}
+   */
+  getOneOffFolderConversations(folderKey, limit = 50, offset = 0) {
+    if (typeof folderKey !== 'string' || !folderKey.trim()) {
+      return [];
+    }
+    const stmt = this.db.prepare(`
+      ${this.buildConversationClassificationCte()}
+      SELECT
+        id,
+        conversation_id,
+        template_id,
+        template_name,
+        title,
+        model,
+        latest_time,
+        created_at,
+        updated_at,
+        preview_text
+      FROM classified_conversations
+      WHERE is_one_off = 1
+        AND folder_key = ?
+      ORDER BY latest_time DESC
+      LIMIT ? OFFSET ?
+    `);
+    return stmt.all(folderKey.trim(), limit, offset).map((row) => this.normalizeConversationMetadataRow(row));
   }
 
   /**
@@ -1085,6 +1302,9 @@ class TemplateDatabase {
    */
   convertOrphanedConversationToChat(conversationId, turns) {
     if (!Array.isArray(turns) || turns.length === 0) {
+      return turns;
+    }
+    if (turns.length === 1 && !String(turns[0]?.title || '').trim()) {
       return turns;
     }
     const latestTurn = turns[turns.length - 1];

@@ -23,6 +23,7 @@ import {
   normalizeMessageContent,
   normalizeReasoningEffort,
   parseStoredAttachmentsJson,
+  resolveOneOffFolderMeta,
   setTemplateParams,
   supportsToolAttachments,
   toOptimisticAttachmentMeta,
@@ -171,7 +172,7 @@ export interface ChatSessionState {
   openHistoryConversation: (
     conversationId: string,
     templates: NormalizedTemplate[]
-  ) => Promise<{ success: boolean; resolvedToolId: number | null }>;
+  ) => Promise<{ success: boolean; resolvedToolId: number | null; oneOffFolderKey?: string | null }>;
 
   sendMessage: (activeTool: NormalizedTemplate | null, selectedModelId: string) => Promise<void>;
   rerunInitialWithParams: (activeTool: NormalizedTemplate | null, selectedModelId: string) => Promise<void>;
@@ -536,15 +537,15 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
     async openHistoryConversation(
       conversationId: string,
       templates: NormalizedTemplate[]
-    ): Promise<{ success: boolean; resolvedToolId: number | null }> {
+    ): Promise<{ success: boolean; resolvedToolId: number | null; oneOffFolderKey?: string | null }> {
       if (!conversationId) {
-        return { success: false, resolvedToolId: null };
+        return { success: false, resolvedToolId: null, oneOffFolderKey: null };
       }
 
       try {
         const response = await api.getInteractionConversation(conversationId);
         if (disposed) {
-          return { success: false, resolvedToolId: null };
+          return { success: false, resolvedToolId: null, oneOffFolderKey: null };
         }
         const turns = Array.isArray(response)
           ? response
@@ -625,9 +626,11 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
         });
 
         api.onAutoCollapseContext?.();
+        const oneOffFolderKey = resolveOneOffFolderMeta(latestTurn, templates)?.folderKey ?? null;
         return {
           success: true,
-          resolvedToolId: inlineTemplate ? null : resolvedTool.id
+          resolvedToolId: inlineTemplate ? null : resolvedTool.id,
+          oneOffFolderKey
         };
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Failed to load conversation.';

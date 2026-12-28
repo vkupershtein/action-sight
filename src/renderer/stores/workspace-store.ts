@@ -6,17 +6,21 @@ import type {
   ConversationMetadata,
   DirectByokStatusMap,
   InteractionRecord,
+  OneOffActionFolderSummary,
   SyncStatus,
   UsageDisplaySettings
 } from '../../types/electron-api';
 import { createInitialAppUpdateState } from '../../shared/app-updates';
 import { DEFAULT_USAGE_DISPLAY_SETTINGS } from '../../shared/token-usage';
 import {
+  getConversationTimestamp,
   getDefaultOrChatToolId,
   getOrderedToolsForSidebar,
   groupConversationsFromRows,
   isChatTool,
   normalizeTemplate,
+  resolveOneOffFolderMeta,
+  sortOneOffActionFolders,
   toTemplateId,
   type ConversationSummary,
   type NormalizedTemplate,
@@ -45,6 +49,10 @@ export interface WorkspaceApi {
   deleteTemplate: (id: number) => Promise<{ success?: boolean; error?: string } | unknown>;
   getConversationsCount: () => Promise<number>;
   getConversationsMetadata: (limit: number, offset: number) => Promise<ConversationMetadata[]>;
+  getRegularConversationsCount?: () => Promise<number>;
+  getRegularConversationsMetadata?: (limit: number, offset: number) => Promise<ConversationMetadata[]>;
+  getOneOffActionFolders?: () => Promise<OneOffActionFolderSummary[]>;
+  getOneOffFolderConversations?: (folderKey: string, limit: number, offset: number) => Promise<ConversationMetadata[]>;
   searchInteractions: (payload: { query: string; limit: number; offset: number }) => Promise<{
     interactions?: InteractionRecord[];
     matches?: Array<{ conversationId?: string; score?: number; snippet?: string }>;
@@ -96,6 +104,15 @@ export interface WorkspaceState {
   chatDisplayLimit: number;
   inlineSearchOpen: boolean;
 
+  oneOffFolders: OneOffActionFolderSummary[];
+  folderDisplayLimit: number;
+  expandedFolderKeys: string[];
+  folderItemsByKey: Record<string, ConversationSummary[]>;
+  folderItemDisplayLimits: Record<string, number>;
+  folderLoadingByKey: Record<string, boolean>;
+  folderHasMoreByKey: Record<string, boolean>;
+  folderPageOffsetByKey: Record<string, number>;
+
   sidebarCollapsed: boolean;
   contextCollapsed: boolean;
   hasManualContextOverride: boolean;
@@ -132,6 +149,14 @@ export interface WorkspaceState {
   showLessChats: () => void;
   openInlineSearch: () => void;
   closeInlineSearch: () => Promise<void>;
+  refreshOneOffFolders: () => Promise<void>;
+  toggleFolderExpanded: (folderKey: string) => Promise<void>;
+  loadFolderConversations: (folderKey: string, options?: { reset?: boolean }) => Promise<void>;
+  showMoreFolders: () => void;
+  showLessFolders: () => void;
+  showMoreFolderItems: (folderKey: string) => Promise<void>;
+  showLessFolderItems: (folderKey: string) => void;
+  revealOneOffConversation: (conversationId: string, folderKeyHint?: string | null) => Promise<void>;
 
   setSidebarCollapsed: (collapsed: boolean, persist?: boolean) => void;
   toggleSidebarCollapsed: () => void;
@@ -162,6 +187,10 @@ const INITIAL_ACTION_LIMIT = 7;
 const ACTION_LIMIT_STEP = 10;
 const INITIAL_CHAT_LIMIT = 10;
 const CHAT_LIMIT_STEP = 25;
+const INITIAL_FOLDER_LIMIT = 5;
+const FOLDER_LIMIT_STEP = 10;
+const INITIAL_FOLDER_ITEM_LIMIT = 5;
+const FOLDER_ITEM_LIMIT_STEP = 10;
 const HISTORY_PAGE_SIZE = 50;
 
 /**
@@ -283,6 +312,63 @@ function mergeConversationSummaries(
 }
 
 /**
+ * Partition mixed conversation summaries into regular chats and one-off action folders.
+ * Used as a fallback when dedicated folder IPC methods are not provided by a test harness.
+ * @param {ConversationSummary[]} summaries - All grouped conversation summaries.
+ * @param {NormalizedTemplate[]} templates - Active templates.
+ * @returns {{ regular: ConversationSummary[], folders: OneOffActionFolderSummary[], itemsByKey: Record<string, ConversationSummary[]> }}
+ */
+function partitionSummariesClientSide(
+  summaries: ConversationSummary[],
+  templates: NormalizedTemplate[]
+): {
+  regular: ConversationSummary[];
+  folders: OneOffActionFolderSummary[];
+  itemsByKey: Record<string, ConversationSummary[]>;
+} {
+  const regular: ConversationSummary[] = [];
+  const itemsByKey: Record<string, ConversationSummary[]> = {};
+  const folderMap = new Map<string, OneOffActionFolderSummary>();
+
+  for (const summary of summaries) {
+    const meta = resolveOneOffFolderMeta(summary.latest, templates);
+    if (!meta) {
+      regular.push(summary);
+      continue;
+    }
+    const bucket = itemsByKey[meta.folderKey] || [];
+    bucket.push(summary);
+    itemsByKey[meta.folderKey] = bucket;
+
+    const latestIso = getConversationTimestamp(summary.latest);
+    const existing = folderMap.get(meta.folderKey);
+    if (!existing) {
+      folderMap.set(meta.folderKey, {
+        folderKey: meta.folderKey,
+        templateId: meta.templateId,
+        name: meta.name,
+        isDeletedGroup: meta.isDeletedGroup,
+        count: 1,
+        latestTime: latestIso
+      });
+    } else {
+      existing.count += 1;
+      const existingTs = Date.parse(existing.latestTime || '') || 0;
+      const nextTs = Date.parse(latestIso || '') || 0;
+      if (nextTs > existingTs) {
+        existing.latestTime = latestIso;
+      }
+    }
+  }
+
+  return {
+    regular,
+    folders: sortOneOffActionFolders(Array.from(folderMap.values())),
+    itemsByKey
+  };
+}
+
+/**
  * Create the deep framework-agnostic WorkspaceStore behind an injected WorkspaceApi seam.
  * @param {WorkspaceApi} api - Injected Electron IPC and UI adapter.
  * @returns {WorkspaceStore}
@@ -291,6 +377,7 @@ export function createWorkspaceStore(api: WorkspaceApi): WorkspaceStore {
   let historyRequestId = 0;
   let subscribed = false;
   let disposed = false;
+  let lastKnownSelectedFolderKey: string | null = null;
 
   const initialSidebarCollapsed = readSessionBool('main.sidebarCollapsed', false);
   const initialContextManual = readSessionBool('main.contextManual', false);
@@ -313,6 +400,15 @@ export function createWorkspaceStore(api: WorkspaceApi): WorkspaceStore {
     historyHasMore: true,
     chatDisplayLimit: INITIAL_CHAT_LIMIT,
     inlineSearchOpen: false,
+
+    oneOffFolders: [],
+    folderDisplayLimit: INITIAL_FOLDER_LIMIT,
+    expandedFolderKeys: [],
+    folderItemsByKey: {},
+    folderItemDisplayLimits: {},
+    folderLoadingByKey: {},
+    folderHasMoreByKey: {},
+    folderPageOffsetByKey: {},
 
     sidebarCollapsed: initialSidebarCollapsed,
     contextCollapsed: initialContextCollapsed,
@@ -482,6 +578,9 @@ export function createWorkspaceStore(api: WorkspaceApi): WorkspaceStore {
           defaultTemplateId,
           selectedToolId: nextSelectedId
         });
+        if (!get().activeHistoryQuery.trim()) {
+          void get().refreshOneOffFolders();
+        }
         return templates;
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
@@ -575,29 +674,102 @@ export function createWorkspaceStore(api: WorkspaceApi): WorkspaceStore {
       });
 
       try {
-        const totalCount = await api.getConversationsCount().catch(() => get().historyConversationsTotalCount);
-        if (disposed || requestId !== historyRequestId) {
+        if (trimmedQuery) {
+          const [totalCount, response] = await Promise.all([
+            (api.getRegularConversationsCount ? api.getRegularConversationsCount() : api.getConversationsCount())
+              .catch(() => get().historyConversationsTotalCount),
+            api.searchInteractions({ query: trimmedQuery, limit, offset: 0 })
+          ]);
+          if (disposed || requestId !== historyRequestId) {
+            return;
+          }
+          const rows = extractHistoryRows(response);
+          const summaries = groupConversationsFromRows(rows);
+          set({
+            historyConversations: summaries,
+            historyConversationsTotalCount: Number.isFinite(Number(totalCount)) ? Number(totalCount) : summaries.length,
+            historyPageOffset: 0,
+            historyHasMore: rows.length >= limit,
+            historyLoading: false
+          });
           return;
         }
 
-        const response = trimmedQuery
-          ? await api.searchInteractions({ query: trimmedQuery, limit, offset: 0 })
-          : await api.getConversationsMetadata(limit, 0);
+        const hasDedicatedApis = Boolean(
+          api.getRegularConversationsMetadata
+          && api.getRegularConversationsCount
+          && api.getOneOffActionFolders
+        );
 
-        if (disposed || requestId !== historyRequestId) {
+        if (hasDedicatedApis) {
+          const [totalCount, regularRows, rawFolders] = await Promise.all([
+            api.getRegularConversationsCount!().catch(() => get().historyConversationsTotalCount),
+            api.getRegularConversationsMetadata!(limit, 0),
+            api.getOneOffActionFolders!().catch(() => get().oneOffFolders)
+          ]);
+          if (disposed || requestId !== historyRequestId) {
+            return;
+          }
+          const summaries = groupConversationsFromRows(extractHistoryRows(regularRows));
+          const sortedFolders = sortOneOffActionFolders(Array.isArray(rawFolders) ? rawFolders : []);
+          const validFolderKeys = new Set(sortedFolders.map((folder) => folder.folderKey));
+          const nextExpanded = get().expandedFolderKeys.filter((key) => validFolderKeys.has(key));
+          const nextItemsByKey: Record<string, ConversationSummary[]> = {};
+          const nextHasMore: Record<string, boolean> = {};
+          const nextOffsets: Record<string, number> = {};
+          for (const key of Object.keys(get().folderItemsByKey)) {
+            if (validFolderKeys.has(key)) {
+              nextItemsByKey[key] = get().folderItemsByKey[key];
+              nextHasMore[key] = get().folderHasMoreByKey[key] ?? true;
+              nextOffsets[key] = get().folderPageOffsetByKey[key] ?? 0;
+            }
+          }
+
+          set({
+            historyConversations: summaries,
+            historyConversationsTotalCount: Number.isFinite(Number(totalCount)) ? Number(totalCount) : summaries.length,
+            historyPageOffset: 0,
+            historyHasMore: summaries.length >= limit,
+            historyLoading: false,
+            oneOffFolders: sortedFolders,
+            expandedFolderKeys: nextExpanded,
+            folderItemsByKey: nextItemsByKey,
+            folderHasMoreByKey: nextHasMore,
+            folderPageOffsetByKey: nextOffsets
+          });
+
+          if (nextExpanded.length > 0 && api.getOneOffFolderConversations) {
+            await Promise.all(
+              nextExpanded.map((folderKey) => get().loadFolderConversations(folderKey, { reset: true }))
+            );
+          }
           return;
         }
 
+        const [totalCount, response] = await Promise.all([
+          api.getConversationsCount().catch(() => get().historyConversationsTotalCount),
+          api.getConversationsMetadata(limit, 0)
+        ]);
+        if (disposed || requestId !== historyRequestId) {
+          return;
+        }
         const rows = extractHistoryRows(response);
-        const summaries = groupConversationsFromRows(rows);
-        const hasMore = trimmedQuery ? rows.length >= limit : summaries.length >= limit;
+        const allSummaries = groupConversationsFromRows(rows);
+        const partitioned = partitionSummariesClientSide(allSummaries, get().templates);
+        const validKeys = new Set(partitioned.folders.map((folder) => folder.folderKey));
+        const nextExpanded = get().expandedFolderKeys.filter((key) => validKeys.has(key));
 
         set({
-          historyConversations: summaries,
-          historyConversationsTotalCount: Number.isFinite(Number(totalCount)) ? Number(totalCount) : summaries.length,
+          historyConversations: partitioned.regular,
+          historyConversationsTotalCount: partitioned.folders.length > 0
+            ? partitioned.regular.length
+            : (Number.isFinite(Number(totalCount)) ? Number(totalCount) : partitioned.regular.length),
           historyPageOffset: 0,
-          historyHasMore: hasMore,
-          historyLoading: false
+          historyHasMore: allSummaries.length >= limit,
+          historyLoading: false,
+          oneOffFolders: partitioned.folders,
+          folderItemsByKey: partitioned.itemsByKey,
+          expandedFolderKeys: nextExpanded
         });
       } catch (error) {
         if (disposed || requestId !== historyRequestId) {
@@ -625,7 +797,9 @@ export function createWorkspaceStore(api: WorkspaceApi): WorkspaceStore {
       try {
         const response = query
           ? await api.searchInteractions({ query, limit, offset: nextOffset })
-          : await api.getConversationsMetadata(limit, nextOffset);
+          : await (api.getRegularConversationsMetadata
+            ? api.getRegularConversationsMetadata(limit, nextOffset)
+            : api.getConversationsMetadata(limit, nextOffset));
 
         if (disposed || requestId !== historyRequestId) {
           return;
@@ -657,6 +831,9 @@ export function createWorkspaceStore(api: WorkspaceApi): WorkspaceStore {
     },
 
     setSelectedHistoryConversationId(conversationId: string | null): void {
+      if (!conversationId) {
+        lastKnownSelectedFolderKey = null;
+      }
       set({ selectedHistoryConversationId: conversationId });
     },
 
@@ -676,53 +853,160 @@ export function createWorkspaceStore(api: WorkspaceApi): WorkspaceStore {
         return;
       }
 
-      const existingList = get().historyConversations;
-      const existingIndex = existingList.findIndex((item) => item.id === conversationId);
-      const nextTime = Date.parse(interaction.updated_at || interaction.created_at || '') || Date.now();
+      const folderMeta = resolveOneOffFolderMeta(interaction, get().templates);
+      const nextTime = Date.parse(getConversationTimestamp(interaction)) || Date.now();
+      const existingRegular = get().historyConversations;
+      const existingFolderItems = get().folderItemsByKey;
 
-      let nextList: ConversationSummary[];
-      if (existingIndex === -1) {
-        const created: ConversationSummary = {
-          id: conversationId,
-          turns: [interaction],
-          latest: interaction,
-          latestTime: nextTime
-        };
-        nextList = [created, ...existingList];
-        set((state) => ({
-          historyConversations: nextList,
-          historyConversationsTotalCount: state.historyConversationsTotalCount + 1
-        }));
-      } else {
-        const existing = existingList[existingIndex];
-        const nextTurns = [...existing.turns];
-        const turnIdx = nextTurns.findIndex(
-          (t) => 'id' in t && Number(t.id) === Number(interaction.id)
-        );
-        if (turnIdx === -1) {
-          nextTurns.push(interaction);
-        } else {
-          nextTurns[turnIdx] = { ...nextTurns[turnIdx], ...interaction };
+      if (folderMeta === null) {
+        const nextFolderItems: Record<string, ConversationSummary[]> = {};
+        let removedFromFolderKey: string | null = null;
+        for (const [key, items] of Object.entries(existingFolderItems)) {
+          const filtered = items.filter((item) => item.id !== conversationId);
+          if (filtered.length !== items.length) {
+            removedFromFolderKey = key;
+          }
+          nextFolderItems[key] = filtered;
         }
-        const updated: ConversationSummary = {
-          id: conversationId,
-          turns: nextTurns,
-          latest: interaction,
-          latestTime: Math.max(existing.latestTime, nextTime)
-        };
-        nextList = [...existingList];
-        nextList[existingIndex] = updated;
-        nextList.sort((a, b) => b.latestTime - a.latestTime);
-        set({ historyConversations: nextList });
+
+        const existingIndex = existingRegular.findIndex((item) => item.id === conversationId);
+        let nextRegular: ConversationSummary[];
+        let totalDelta = 0;
+        if (existingIndex === -1) {
+          const created: ConversationSummary = {
+            id: conversationId,
+            turns: [interaction],
+            latest: interaction,
+            latestTime: nextTime
+          };
+          nextRegular = [created, ...existingRegular].sort((a, b) => b.latestTime - a.latestTime);
+          totalDelta = 1;
+        } else {
+          const existing = existingRegular[existingIndex];
+          const nextTurns = [...existing.turns];
+          const turnIdx = nextTurns.findIndex(
+            (t) => 'id' in t && Number(t.id) === Number(interaction.id)
+          );
+          if (turnIdx === -1) {
+            nextTurns.push(interaction);
+          } else {
+            nextTurns[turnIdx] = { ...nextTurns[turnIdx], ...interaction };
+          }
+          const updated: ConversationSummary = {
+            id: conversationId,
+            turns: nextTurns,
+            latest: interaction,
+            latestTime: Math.max(existing.latestTime, nextTime)
+          };
+          nextRegular = [...existingRegular];
+          nextRegular[existingIndex] = updated;
+          nextRegular.sort((a, b) => b.latestTime - a.latestTime);
+        }
+
+        let nextFolders = get().oneOffFolders;
+        if (removedFromFolderKey) {
+          nextFolders = nextFolders
+            .map((folder) => (
+              folder.folderKey === removedFromFolderKey
+                ? { ...folder, count: Math.max(0, folder.count - 1) }
+                : folder
+            ))
+            .filter((folder) => folder.count > 0);
+          if (lastKnownSelectedFolderKey === removedFromFolderKey && get().selectedHistoryConversationId === conversationId) {
+            lastKnownSelectedFolderKey = null;
+          }
+        }
+
+        set((state) => ({
+          historyConversations: nextRegular,
+          historyConversationsTotalCount: state.historyConversationsTotalCount + totalDelta,
+          folderItemsByKey: nextFolderItems,
+          oneOffFolders: nextFolders
+        }));
+
+        if (api.getRegularConversationsCount) {
+          void api.getRegularConversationsCount()
+            .then((count) => {
+              if (!disposed && Number.isFinite(Number(count))) {
+                set({ historyConversationsTotalCount: Number(count) });
+              }
+            })
+            .catch(() => undefined);
+        } else {
+          void api.getConversationsCount()
+            .then((count) => {
+              if (!disposed && Number.isFinite(Number(count)) && get().oneOffFolders.length === 0) {
+                set({ historyConversationsTotalCount: Number(count) });
+              }
+            })
+            .catch(() => undefined);
+        }
+
+        if (removedFromFolderKey || api.getOneOffActionFolders) {
+          void get().refreshOneOffFolders();
+        }
+        return;
       }
 
-      void api.getConversationsCount()
-        .then((count) => {
-          if (!disposed && Number.isFinite(Number(count))) {
-            set({ historyConversationsTotalCount: Number(count) });
-          }
-        })
-        .catch(() => undefined);
+      const nextRegular = existingRegular.filter((item) => item.id !== conversationId);
+      const nextFolderItems = { ...existingFolderItems };
+      const targetItems = nextFolderItems[folderMeta.folderKey];
+      let addedToLoadedFolder = false;
+      if (targetItems || get().expandedFolderKeys.includes(folderMeta.folderKey) || !api.getOneOffActionFolders) {
+        const list = targetItems ? [...targetItems] : [];
+        const existingIdx = list.findIndex((item) => item.id === conversationId);
+        if (existingIdx === -1) {
+          list.unshift({
+            id: conversationId,
+            turns: [interaction],
+            latest: interaction,
+            latestTime: nextTime
+          });
+          addedToLoadedFolder = true;
+        } else {
+          const existing = list[existingIdx];
+          list[existingIdx] = {
+            ...existing,
+            latest: interaction,
+            latestTime: Math.max(existing.latestTime, nextTime)
+          };
+        }
+        list.sort((a, b) => b.latestTime - a.latestTime);
+        nextFolderItems[folderMeta.folderKey] = list;
+      }
+
+      const latestIso = getConversationTimestamp(interaction) || new Date(nextTime).toISOString();
+      const existingFolderIndex = get().oneOffFolders.findIndex((f) => f.folderKey === folderMeta.folderKey);
+      let nextFolders = [...get().oneOffFolders];
+      if (existingFolderIndex === -1) {
+        nextFolders.push({
+          folderKey: folderMeta.folderKey,
+          templateId: folderMeta.templateId,
+          name: folderMeta.name,
+          isDeletedGroup: folderMeta.isDeletedGroup,
+          count: 1,
+          latestTime: latestIso
+        });
+      } else {
+        const existingFolder = nextFolders[existingFolderIndex];
+        nextFolders[existingFolderIndex] = {
+          ...existingFolder,
+          name: folderMeta.name,
+          count: addedToLoadedFolder ? existingFolder.count + 1 : existingFolder.count,
+          latestTime: latestIso
+        };
+      }
+      nextFolders = sortOneOffActionFolders(nextFolders);
+
+      set({
+        historyConversations: nextRegular,
+        folderItemsByKey: nextFolderItems,
+        oneOffFolders: nextFolders
+      });
+
+      if (api.getOneOffActionFolders) {
+        void get().refreshOneOffFolders();
+      }
     },
 
     async deleteHistoryConversation(conversationId: string): Promise<boolean> {
@@ -779,6 +1063,218 @@ export function createWorkspaceStore(api: WorkspaceApi): WorkspaceStore {
     async closeInlineSearch(): Promise<void> {
       set({ inlineSearchOpen: false, activeHistoryQuery: '' });
       await get().refreshHistoryList('');
+      const selectedId = get().selectedHistoryConversationId;
+      if (selectedId && !get().historyConversations.some((item) => item.id === selectedId)) {
+        await get().revealOneOffConversation(selectedId, lastKnownSelectedFolderKey);
+      }
+    },
+
+    async refreshOneOffFolders(): Promise<void> {
+      if (!api.getOneOffActionFolders || disposed) {
+        return;
+      }
+      try {
+        const rawFolders = await api.getOneOffActionFolders();
+        if (disposed) {
+          return;
+        }
+        const sortedFolders = sortOneOffActionFolders(Array.isArray(rawFolders) ? rawFolders : []);
+        const validKeys = new Set(sortedFolders.map((folder) => folder.folderKey));
+        const nextExpanded = get().expandedFolderKeys.filter((key) => validKeys.has(key));
+        const nextItemsByKey: Record<string, ConversationSummary[]> = {};
+        const nextHasMore: Record<string, boolean> = {};
+        const nextOffsets: Record<string, number> = {};
+        for (const key of Object.keys(get().folderItemsByKey)) {
+          if (validKeys.has(key)) {
+            nextItemsByKey[key] = get().folderItemsByKey[key];
+            nextHasMore[key] = get().folderHasMoreByKey[key] ?? true;
+            nextOffsets[key] = get().folderPageOffsetByKey[key] ?? 0;
+          }
+        }
+        set({
+          oneOffFolders: sortedFolders,
+          expandedFolderKeys: nextExpanded,
+          folderItemsByKey: nextItemsByKey,
+          folderHasMoreByKey: nextHasMore,
+          folderPageOffsetByKey: nextOffsets
+        });
+        if (nextExpanded.length > 0 && api.getOneOffFolderConversations) {
+          await Promise.all(
+            nextExpanded.map((folderKey) => get().loadFolderConversations(folderKey, { reset: true }))
+          );
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        console.warn('[WorkspaceStore] Failed to load action folders:', message);
+      }
+    },
+
+    async toggleFolderExpanded(folderKey: string): Promise<void> {
+      if (!folderKey) {
+        return;
+      }
+      const isExpanded = get().expandedFolderKeys.includes(folderKey);
+      if (isExpanded) {
+        set((state) => ({
+          expandedFolderKeys: state.expandedFolderKeys.filter((key) => key !== folderKey)
+        }));
+        return;
+      }
+      set((state) => ({
+        expandedFolderKeys: [...state.expandedFolderKeys, folderKey],
+        folderItemDisplayLimits: state.folderItemDisplayLimits[folderKey]
+          ? state.folderItemDisplayLimits
+          : { ...state.folderItemDisplayLimits, [folderKey]: INITIAL_FOLDER_ITEM_LIMIT }
+      }));
+      if (!get().folderItemsByKey[folderKey] && api.getOneOffFolderConversations) {
+        await get().loadFolderConversations(folderKey, { reset: true });
+      }
+    },
+
+    async loadFolderConversations(folderKey: string, options = {}): Promise<void> {
+      if (!folderKey || !api.getOneOffFolderConversations || disposed) {
+        return;
+      }
+      const reset = options.reset === true;
+      if (!reset && get().folderLoadingByKey[folderKey]) {
+        return;
+      }
+      if (!reset && get().folderHasMoreByKey[folderKey] === false) {
+        return;
+      }
+      const limit = get().historyPageLimit;
+      const offset = reset ? 0 : (get().folderPageOffsetByKey[folderKey] ?? 0) + limit;
+
+      set((state) => ({
+        folderLoadingByKey: { ...state.folderLoadingByKey, [folderKey]: true }
+      }));
+
+      try {
+        const rows = await api.getOneOffFolderConversations(folderKey, limit, offset);
+        if (disposed) {
+          return;
+        }
+        const incoming = groupConversationsFromRows(extractHistoryRows(rows));
+        set((state) => {
+          const existing = reset ? [] : (state.folderItemsByKey[folderKey] || []);
+          const merged = reset ? incoming : mergeConversationSummaries(existing, incoming);
+          return {
+            folderItemsByKey: { ...state.folderItemsByKey, [folderKey]: merged },
+            folderPageOffsetByKey: { ...state.folderPageOffsetByKey, [folderKey]: offset },
+            folderHasMoreByKey: { ...state.folderHasMoreByKey, [folderKey]: incoming.length >= limit },
+            folderLoadingByKey: { ...state.folderLoadingByKey, [folderKey]: false }
+          };
+        });
+      } catch (error) {
+        if (disposed) {
+          return;
+        }
+        const message = error instanceof Error ? error.message : String(error);
+        console.warn('[WorkspaceStore] Failed to load folder conversations:', message);
+        set((state) => ({
+          folderLoadingByKey: { ...state.folderLoadingByKey, [folderKey]: false }
+        }));
+      }
+    },
+
+    showMoreFolders(): void {
+      set((state) => ({ folderDisplayLimit: state.folderDisplayLimit + FOLDER_LIMIT_STEP }));
+    },
+
+    showLessFolders(): void {
+      set({ folderDisplayLimit: INITIAL_FOLDER_LIMIT });
+    },
+
+    async showMoreFolderItems(folderKey: string): Promise<void> {
+      const currentLimit = get().folderItemDisplayLimits[folderKey] ?? INITIAL_FOLDER_ITEM_LIMIT;
+      const nextLimit = currentLimit + FOLDER_ITEM_LIMIT_STEP;
+      set((state) => ({
+        folderItemDisplayLimits: { ...state.folderItemDisplayLimits, [folderKey]: nextLimit }
+      }));
+      const loadedCount = (get().folderItemsByKey[folderKey] || []).length;
+      if (loadedCount < nextLimit && get().folderHasMoreByKey[folderKey] !== false && api.getOneOffFolderConversations) {
+        await get().loadFolderConversations(folderKey, { reset: false });
+      }
+    },
+
+    showLessFolderItems(folderKey: string): void {
+      set((state) => ({
+        folderItemDisplayLimits: { ...state.folderItemDisplayLimits, [folderKey]: INITIAL_FOLDER_ITEM_LIMIT }
+      }));
+    },
+
+    async revealOneOffConversation(conversationId: string, folderKeyHint?: string | null): Promise<void> {
+      if (!conversationId || disposed) {
+        return;
+      }
+      if (folderKeyHint) {
+        lastKnownSelectedFolderKey = folderKeyHint;
+      }
+      let targetKey = folderKeyHint || null;
+      if (!targetKey || !get().oneOffFolders.some((f) => f.folderKey === targetKey)) {
+        if (api.getOneOffActionFolders) {
+          await get().refreshOneOffFolders();
+        }
+      }
+      if (!targetKey) {
+        for (const [key, items] of Object.entries(get().folderItemsByKey)) {
+          if (items.some((item) => item.id === conversationId)) {
+            targetKey = key;
+            break;
+          }
+        }
+      }
+      if (!targetKey) {
+        return;
+      }
+      const folderIndex = get().oneOffFolders.findIndex((folder) => folder.folderKey === targetKey);
+      if (folderIndex === -1) {
+        return;
+      }
+      lastKnownSelectedFolderKey = targetKey;
+      set((state) => ({
+        expandedFolderKeys: state.expandedFolderKeys.includes(targetKey!)
+          ? state.expandedFolderKeys
+          : [...state.expandedFolderKeys, targetKey!],
+        folderDisplayLimit: Math.max(state.folderDisplayLimit, folderIndex + 1),
+        folderItemDisplayLimits: {
+          ...state.folderItemDisplayLimits,
+          [targetKey!]: state.folderItemDisplayLimits[targetKey!] ?? INITIAL_FOLDER_ITEM_LIMIT
+        }
+      }));
+
+      if (api.getOneOffFolderConversations) {
+        await get().loadFolderConversations(targetKey, { reset: true });
+        let foundIndex = (get().folderItemsByKey[targetKey] || []).findIndex((item) => item.id === conversationId);
+        while (foundIndex === -1 && get().folderHasMoreByKey[targetKey] && !disposed) {
+          await get().loadFolderConversations(targetKey, { reset: false });
+          foundIndex = (get().folderItemsByKey[targetKey] || []).findIndex((item) => item.id === conversationId);
+        }
+        if (foundIndex !== -1) {
+          set((state) => ({
+            folderItemDisplayLimits: {
+              ...state.folderItemDisplayLimits,
+              [targetKey!]: Math.max(
+                state.folderItemDisplayLimits[targetKey!] ?? INITIAL_FOLDER_ITEM_LIMIT,
+                foundIndex + 1
+              )
+            }
+          }));
+        }
+      } else {
+        const foundIndex = (get().folderItemsByKey[targetKey] || []).findIndex((item) => item.id === conversationId);
+        if (foundIndex !== -1) {
+          set((state) => ({
+            folderItemDisplayLimits: {
+              ...state.folderItemDisplayLimits,
+              [targetKey!]: Math.max(
+                state.folderItemDisplayLimits[targetKey!] ?? INITIAL_FOLDER_ITEM_LIMIT,
+                foundIndex + 1
+              )
+            }
+          }));
+        }
+      }
     },
 
     setSidebarCollapsed(collapsed: boolean, persist = true): void {

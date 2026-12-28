@@ -947,6 +947,127 @@ body:not(.platform-win32) .custom-titlebar {
   padding-right: 14px;
 }
 
+/* ONE-OFF ACTION FOLDERS */
+.history-folders-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.history-folder {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.history-folder-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 32px;
+  padding: 6px 10px 6px 8px;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  color: var(--sidebar-text);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.15s ease, color 0.15s ease;
+  min-width: 0;
+}
+
+.history-folder-header:hover,
+.history-folder-header:focus-visible {
+  background: var(--chat-hover-bg);
+  outline: none;
+}
+
+.history-folder-chevron {
+  flex: 0 0 auto;
+  color: var(--text-muted);
+  transition: transform 0.15s ease;
+}
+
+.history-folder.is-expanded .history-folder-chevron {
+  transform: rotate(90deg);
+}
+
+.history-folder-icon {
+  flex: 0 0 auto;
+  color: var(--accent);
+}
+
+.history-folder.is-deleted-group .history-folder-icon {
+  color: var(--text-muted);
+}
+
+.history-folder.is-deleted-group .history-folder-name {
+  color: var(--text-subtle);
+}
+
+.history-folder-name {
+  flex: 1 1 0%;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.history-folder-count {
+  flex: 0 0 auto;
+  min-width: 18px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+}
+
+.history-folder.is-deleted-group .history-folder-count {
+  background: var(--bg-hover);
+  color: var(--text-subtle);
+}
+
+.history-folder-items {
+  display: flex;
+  flex-direction: column;
+  margin-left: 14px;
+  padding-left: 6px;
+  border-left: 1px solid var(--border-subtle);
+  min-width: 0;
+}
+
+.history-folder-item {
+  min-height: 40px;
+  padding: 6px 10px;
+}
+
+.history-folder-empty {
+  padding: 6px 10px;
+}
+
+.history-folder-pagination {
+  padding: 2px 8px 4px;
+}
+
+.history-folders-pagination {
+  padding: 2px 6px 4px;
+}
+
+.history-folders-divider {
+  height: 1px;
+  background: var(--border-subtle);
+  margin: 6px 8px;
+}
+
 /* DUAL PAGINATION ROW (more... • less...) */
 .sidebar-pagination-row {
   display: flex;

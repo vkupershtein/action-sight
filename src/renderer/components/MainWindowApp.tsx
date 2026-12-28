@@ -99,6 +99,9 @@ export function MainWindowApp({
         if (result.success && result.resolvedToolId !== null) {
           workspaceStore.getState().setSelectedToolId(result.resolvedToolId);
         }
+        if (result.success && result.oneOffFolderKey) {
+          void workspaceStore.getState().revealOneOffConversation(conversationId, result.oneOffFolderKey);
+        }
       });
   }, [workspaceStore, chatSessionStore]);
 

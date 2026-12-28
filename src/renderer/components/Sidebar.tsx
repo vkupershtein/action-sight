@@ -6,9 +6,14 @@ import type { ModelCatalogState, ModelCatalogStore } from '../stores/model-catal
 import type { WorkspaceStore } from '../stores/workspace-store';
 import {
   formatHistoryRailTimestamp,
+  formatOneOffPreviewText,
   getConversationDisplayTitle,
+  getConversationTimestamp,
   getOrderedToolsForSidebar,
   isChatTool,
+  isConversationUntitledOneOff,
+  resolveConversationActionLabel,
+  type ConversationSummary,
   type NormalizedTemplate
 } from '../stores/workspace-utils';
 
@@ -65,6 +70,12 @@ export function Sidebar({
   const historyConversationsTotalCount = useVanillaStore(workspaceStore, (s) => s.historyConversationsTotalCount);
   const inlineSearchOpen = useVanillaStore(workspaceStore, (s) => s.inlineSearchOpen);
   const sidebarCollapsed = useVanillaStore(workspaceStore, (s) => s.sidebarCollapsed);
+  const oneOffFolders = useVanillaStore(workspaceStore, (s) => s.oneOffFolders);
+  const folderDisplayLimit = useVanillaStore(workspaceStore, (s) => s.folderDisplayLimit);
+  const expandedFolderKeys = useVanillaStore(workspaceStore, (s) => s.expandedFolderKeys);
+  const folderItemsByKey = useVanillaStore(workspaceStore, (s) => s.folderItemsByKey);
+  const folderItemDisplayLimits = useVanillaStore(workspaceStore, (s) => s.folderItemDisplayLimits);
+  const folderLoadingByKey = useVanillaStore(workspaceStore, (s) => s.folderLoadingByKey);
   useVanillaStore(modelCatalogStore, selectChatGptModels);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -89,12 +100,68 @@ export function Sidebar({
   const canExpandTools = actionDisplayLimit < orderedTools.length;
   const canCollapseTools = actionDisplayLimit > 7;
 
+  const isSearching = activeHistoryQuery.trim().length > 0;
   const visibleChats = historyConversations.slice(0, chatDisplayLimit);
-  const effectiveChatTotal = activeHistoryQuery.trim()
+  const effectiveChatTotal = isSearching
     ? historyConversations.length
     : Math.max(historyConversationsTotalCount, historyConversations.length);
   const canExpandChats = chatDisplayLimit < effectiveChatTotal;
   const canCollapseChats = chatDisplayLimit > 10;
+
+  const visibleFolders = oneOffFolders.slice(0, folderDisplayLimit);
+  const canExpandFolders = folderDisplayLimit < oneOffFolders.length;
+  const canCollapseFolders = folderDisplayLimit > 5;
+
+  /**
+   * Render one conversation row shared by normal chats, search matches, and folder child items.
+   * @param {ConversationSummary} conversation - Conversation summary to display.
+   * @param {{ title: string, metaPrefix?: string, extraClassName?: string }} options - Display overrides.
+   * @returns {JSX.Element}
+   */
+  const renderConversationRow = (
+    conversation: ConversationSummary,
+    options: { title: string; metaPrefix?: string; extraClassName?: string }
+  ): JSX.Element => {
+    const isActive = conversation.id === selectedHistoryConversationId;
+    const modelId = String(conversation.latest?.model || '').trim();
+    const modelLabel = modelId
+      ? modelCatalogStore.getState().resolveLabel(modelId, modelId)
+      : 'Unknown model';
+    const timeLabel = formatHistoryRailTimestamp(getConversationTimestamp(conversation.latest));
+    const meta = [options.metaPrefix, modelLabel, timeLabel].filter(Boolean).join(' • ');
+    const className = `history-item${options.extraClassName ? ` ${options.extraClassName}` : ''}${isActive ? ' is-active' : ''}`;
+
+    return (
+      <div
+        key={conversation.id}
+        className={className}
+        data-conversation-id={conversation.id}
+        onClick={() => onOpenHistoryConversation(conversation.id)}
+      >
+        <div className="history-item-top">
+          <div className="history-item-title">{options.title}</div>
+        </div>
+        <div className="history-item-meta">{meta}</div>
+        <button
+          className="history-item-dismiss history-delete-btn"
+          type="button"
+          title="Delete chat"
+          aria-label="Delete chat"
+          data-conversation-delete-id={conversation.id}
+          data-conversation-title={options.title}
+          onClick={(event) => {
+            event.stopPropagation();
+            void workspaceStore.getState().deleteHistoryConversation(conversation.id);
+          }}
+        >
+          <svg width="6" height="6" viewBox="0 0 6 6" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M5.0176 0.16856C5.24234 -0.0561765 5.60671 -0.0561758 5.83145 0.16856C6.05618 0.393297 6.05618 0.757668 5.83145 0.982404L0.982408 5.83145C0.757671 6.05618 0.393301 6.05618 0.168565 5.83145C-0.0561719 5.60671 -0.0561719 5.24234 0.168565 5.0176L5.0176 0.16856Z" fill="currentColor" />
+            <path d="M5.83144 5.0176C6.05617 5.24233 6.05617 5.6067 5.83144 5.83144C5.6067 6.05618 5.24233 6.05618 5.01759 5.83144L0.168552 0.982397C-0.0561841 0.75766 -0.0561842 0.39329 0.168552 0.168553C0.393289 -0.0561842 0.757662 -0.0561842 0.982399 0.168553L5.83144 5.0176Z" fill="currentColor" />
+          </svg>
+        </button>
+      </div>
+    );
+  };
 
   const handleToggleCollapse = (): void => {
     const toolsScroll = toolsListRef.current?.scrollTop ?? 0;
@@ -403,52 +470,180 @@ export function Sidebar({
             ref={historyListRef}
             onScroll={handleHistoryScroll}
           >
-            {visibleChats.length === 0 ? (
-              <div className="history-item-meta" style={{ padding: '10px 12px' }}>No chats found.</div>
+            {isSearching ? (
+              visibleChats.length === 0 ? (
+                <div className="history-item-meta" style={{ padding: '10px 12px' }}>No chats found.</div>
+              ) : (
+                visibleChats.map((conversation) => {
+                  const isOneOff = isConversationUntitledOneOff(conversation.latest, templates);
+                  const title = isOneOff
+                    ? formatOneOffPreviewText(conversation.latest)
+                    : getConversationDisplayTitle(conversation);
+                  const actionLabel = isOneOff
+                    ? resolveConversationActionLabel(conversation.latest, templates)
+                    : undefined;
+                  return renderConversationRow(conversation, {
+                    title,
+                    metaPrefix: actionLabel
+                  });
+                })
+              )
             ) : (
-              visibleChats.map((conversation) => {
-                const isActive = conversation.id === selectedHistoryConversationId;
-                const title = getConversationDisplayTitle(conversation);
-                const modelId = String(conversation.latest?.model || '').trim();
-                const modelLabel = modelId
-                  ? modelCatalogStore.getState().resolveLabel(modelId, modelId)
-                  : 'Unknown model';
-                const timeLabel = formatHistoryRailTimestamp(
-                  conversation.latest?.updated_at || conversation.latest?.created_at
-                );
-                const meta = timeLabel ? `${modelLabel} • ${timeLabel}` : modelLabel;
+              <>
+                {oneOffFolders.length > 0 ? (
+                  <div className="history-folders-group" id="actionHistoryFolders">
+                    {visibleFolders.map((folder) => {
+                      const isExpanded = expandedFolderKeys.includes(folder.folderKey);
+                      const items = folderItemsByKey[folder.folderKey] || [];
+                      const itemLimit = folderItemDisplayLimits[folder.folderKey] ?? 5;
+                      const visibleItems = items.slice(0, itemLimit);
+                      const isLoading = Boolean(folderLoadingByKey[folder.folderKey]);
+                      const canExpandItems = itemLimit < folder.count;
+                      const canCollapseItems = itemLimit > 5;
 
-                return (
-                  <div
-                    key={conversation.id}
-                    className={`history-item${isActive ? ' is-active' : ''}`}
-                    data-conversation-id={conversation.id}
-                    onClick={() => onOpenHistoryConversation(conversation.id)}
-                  >
-                    <div className="history-item-top">
-                      <div className="history-item-title">{title}</div>
-                    </div>
-                    <div className="history-item-meta">{meta}</div>
-                    <button
-                      className="history-item-dismiss history-delete-btn"
-                      type="button"
-                      title="Delete chat"
-                      aria-label="Delete chat"
-                      data-conversation-delete-id={conversation.id}
-                      data-conversation-title={title}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        void workspaceStore.getState().deleteHistoryConversation(conversation.id);
-                      }}
-                    >
-                      <svg width="6" height="6" viewBox="0 0 6 6" fill="none" xmlns="http://www.w3.org/2000/svg">
-                        <path d="M5.0176 0.16856C5.24234 -0.0561765 5.60671 -0.0561758 5.83145 0.16856C6.05618 0.393297 6.05618 0.757668 5.83145 0.982404L0.982408 5.83145C0.757671 6.05618 0.393301 6.05618 0.168565 5.83145C-0.0561719 5.60671 -0.0561719 5.24234 0.168565 5.0176L5.0176 0.16856Z" fill="currentColor" />
-                        <path d="M5.83144 5.0176C6.05617 5.24233 6.05617 5.6067 5.83144 5.83144C5.6067 6.05618 5.24233 6.05618 5.01759 5.83144L0.168552 0.982397C-0.0561841 0.75766 -0.0561842 0.39329 0.168552 0.168553C0.393289 -0.0561842 0.757662 -0.0561842 0.982399 0.168553L5.83144 5.0176Z" fill="currentColor" />
-                      </svg>
-                    </button>
+                      return (
+                        <div
+                          key={folder.folderKey}
+                          className={`history-folder${isExpanded ? ' is-expanded' : ''}${folder.isDeletedGroup ? ' is-deleted-group' : ''}`}
+                          data-folder-key={folder.folderKey}
+                        >
+                          <button
+                            type="button"
+                            className="history-folder-header"
+                            aria-expanded={isExpanded ? 'true' : 'false'}
+                            onClick={() => void workspaceStore.getState().toggleFolderExpanded(folder.folderKey)}
+                          >
+                            <svg
+                              className="history-folder-chevron"
+                              width="8"
+                              height="8"
+                              viewBox="0 0 8 8"
+                              fill="none"
+                              aria-hidden="true"
+                            >
+                              <path
+                                d="M2.5 1.5L5.5 4L2.5 6.5"
+                                stroke="currentColor"
+                                strokeWidth="1.4"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                              />
+                            </svg>
+                            <svg
+                              className="history-folder-icon"
+                              width="13"
+                              height="11"
+                              viewBox="0 0 13 11"
+                              fill="none"
+                              aria-hidden="true"
+                            >
+                              <path
+                                d="M1 2C1 1.44772 1.44772 1 2 1H4.58579C4.851 1 5.10536 1.10536 5.29289 1.29289L6 2H11C11.5523 2 12 2.44772 12 3V9C12 9.55228 11.5523 10 11 10H2C1.44772 10 1 9.55228 1 9V2Z"
+                                stroke="currentColor"
+                                strokeWidth="1.2"
+                                strokeLinejoin="round"
+                              />
+                            </svg>
+                            <span className="history-folder-name">{folder.name}</span>
+                            <span className="history-folder-count">{folder.count}</span>
+                          </button>
+
+                          {isExpanded ? (
+                            <div className="history-folder-items">
+                              {isLoading && visibleItems.length === 0 ? (
+                                <div className="history-item-meta history-folder-empty">Loading...</div>
+                              ) : visibleItems.length === 0 ? (
+                                <div className="history-item-meta history-folder-empty">No items.</div>
+                              ) : (
+                                visibleItems.map((conversation) => {
+                                  const previewTitle = formatOneOffPreviewText(conversation.latest);
+                                  const savedActionName = folder.isDeletedGroup
+                                    ? String(conversation.latest?.template_name || '').trim()
+                                    : undefined;
+                                  return renderConversationRow(conversation, {
+                                    title: previewTitle,
+                                    metaPrefix: savedActionName,
+                                    extraClassName: 'history-folder-item'
+                                  });
+                                })
+                              )}
+
+                              {canExpandItems || canCollapseItems ? (
+                                <div className="sidebar-pagination-row history-folder-pagination">
+                                  <button
+                                    className={`sidebar-more-link${!canExpandItems ? ' hidden' : ''}`}
+                                    hidden={!canExpandItems}
+                                    type="button"
+                                    onClick={() => void workspaceStore.getState().showMoreFolderItems(folder.folderKey)}
+                                  >
+                                    more...
+                                  </button>
+                                  <span
+                                    className={`sidebar-pagination-divider${!canExpandItems || !canCollapseItems ? ' hidden' : ''}`}
+                                    hidden={!canExpandItems || !canCollapseItems}
+                                  >
+                                    •
+                                  </span>
+                                  <button
+                                    className={`sidebar-less-link${!canCollapseItems ? ' hidden' : ''}`}
+                                    hidden={!canCollapseItems}
+                                    type="button"
+                                    onClick={() => workspaceStore.getState().showLessFolderItems(folder.folderKey)}
+                                  >
+                                    less...
+                                  </button>
+                                </div>
+                              ) : null}
+                            </div>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+
+                    {canExpandFolders || canCollapseFolders ? (
+                      <div className="sidebar-pagination-row history-folders-pagination" id="foldersPaginationRow">
+                        <button
+                          id="foldersMoreBtn"
+                          className={`sidebar-more-link${!canExpandFolders ? ' hidden' : ''}`}
+                          hidden={!canExpandFolders}
+                          type="button"
+                          onClick={() => workspaceStore.getState().showMoreFolders()}
+                        >
+                          more...
+                        </button>
+                        <span
+                          id="foldersPaginationDivider"
+                          className={`sidebar-pagination-divider${!canExpandFolders || !canCollapseFolders ? ' hidden' : ''}`}
+                          hidden={!canExpandFolders || !canCollapseFolders}
+                        >
+                          •
+                        </span>
+                        <button
+                          id="foldersLessBtn"
+                          className={`sidebar-less-link${!canCollapseFolders ? ' hidden' : ''}`}
+                          hidden={!canCollapseFolders}
+                          type="button"
+                          onClick={() => workspaceStore.getState().showLessFolders()}
+                        >
+                          less...
+                        </button>
+                      </div>
+                    ) : null}
                   </div>
-                );
-              })
+                ) : null}
+
+                {oneOffFolders.length > 0 && visibleChats.length > 0 ? (
+                  <div className="history-folders-divider" aria-hidden="true" />
+                ) : null}
+
+                {visibleChats.length === 0 && oneOffFolders.length === 0 ? (
+                  <div className="history-item-meta" style={{ padding: '10px 12px' }}>No chats found.</div>
+                ) : (
+                  visibleChats.map((conversation) => renderConversationRow(conversation, {
+                    title: getConversationDisplayTitle(conversation)
+                  }))
+                )}
+              </>
             )}
           </div>
 

@@ -2790,6 +2790,22 @@ ipcMain.handle('get-conversations-count', async (_event) => {
   return db.getConversationsCount();
 });
 
+ipcMain.handle('get-regular-conversations-metadata', async (_event, limit, offset) => {
+  return db.getRegularConversationsMetadata(limit || 50, offset || 0);
+});
+
+ipcMain.handle('get-regular-conversations-count', async (_event) => {
+  return db.getRegularConversationsCount();
+});
+
+ipcMain.handle('get-one-off-action-folders', async () => {
+  return db.getOneOffActionFolders();
+});
+
+ipcMain.handle('get-one-off-folder-conversations', async (_event, folderKey, limit, offset) => {
+  return db.getOneOffFolderConversations(folderKey, limit || 50, offset || 0);
+});
+
 ipcMain.handle('search-interactions', async (_event, payload) => {
   if (!historySearch) {
     return { query: '', interactions: [], matches: [] };
