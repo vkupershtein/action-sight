@@ -41,6 +41,7 @@ export interface InlineAttachmentEntry {
   charCount?: number;
   truncated?: boolean;
   truncationSummary?: string;
+  embeddedImageCount?: number;
 }
 
 export interface FileRefAttachmentEntry {
@@ -53,6 +54,7 @@ export interface FileRefAttachmentEntry {
   charCount?: number;
   truncated?: boolean;
   truncationSummary?: string;
+  embeddedImageCount?: number;
 }
 
 export type AttachmentEntry = InlineAttachmentEntry | FileRefAttachmentEntry;
@@ -519,7 +521,8 @@ export function cloneAttachmentEntries(entries: AttachmentEntry[]): AttachmentEn
       ...(typeof entry.sizeBytes === 'number' ? { sizeBytes: entry.sizeBytes } : {}),
       ...(typeof entry.charCount === 'number' ? { charCount: entry.charCount } : {}),
       ...(typeof entry.truncated === 'boolean' ? { truncated: entry.truncated } : {}),
-      ...(entry.truncationSummary ? { truncationSummary: entry.truncationSummary } : {})
+      ...(entry.truncationSummary ? { truncationSummary: entry.truncationSummary } : {}),
+      ...(typeof entry.embeddedImageCount === 'number' ? { embeddedImageCount: entry.embeddedImageCount } : {})
     };
     if (entry.kind === 'inline') {
       cloned.push({ kind: 'inline', type, name, dataUrl: String(entry.dataUrl || ''), ...optionalMeta });

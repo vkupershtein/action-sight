@@ -222,3 +222,59 @@ test('AttachmentManager inspects documents, persists truncated content, replays 
 
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });
+
+test('AttachmentManager persists, hydrates, respects binary budget, and copies embedded document images', async () => {
+  const tmpDir = createTempDir();
+  const sourceDir = path.join(tmpDir, 'sources');
+  const storeDir = path.join(tmpDir, 'store');
+  fs.mkdirSync(sourceDir, { recursive: true });
+
+  const docPath = path.join(sourceDir, 'report.docx');
+  fs.writeFileSync(docPath, Buffer.from('mock docx'));
+
+  const img1 = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x01]);
+  const img2 = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x02]);
+  const manager = new AttachmentManager({
+    baseDir: storeDir,
+    maxBinaryAttachments: 1,
+    extractDocumentContent: async () => ({
+      format: 'docx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      text: 'Summary text\n\n[Embedded image: image-1.png]\n\n[Embedded image: image-2.png]',
+      fullCharCount: 70,
+      charCount: 70,
+      truncated: false,
+      embeddedImageCount: 2,
+      embeddedImages: [
+        { name: 'image-1.png', mimeType: 'image/png', buffer: img1 },
+        { name: 'image-2.png', mimeType: 'image/png', buffer: img2 }
+      ]
+    })
+  });
+
+  const persisted = await manager.persistTurnAttachments('conv-emb', [
+    { kind: 'document', name: 'report.docx', path: docPath, source: 'file' }
+  ]);
+  assert.equal(persisted.length, 1);
+  assert.equal(persisted[0].embeddedImages?.length, 2);
+
+  const hydrated = manager.hydrateMessagesForProvider(
+    [{ role: 'user', content: 'Analyze figures', attachments: persisted }],
+    { supportsNativePdf: true }
+  );
+  const parts = hydrated[0].content as Array<Record<string, unknown>>;
+  assert.match(String(parts[1].text), /\[Attached file: report\.docx\]/);
+  assert.match(String(parts[2].text), /omitted to save context/i);
+  assert.equal(parts[3].text, '[Embedded image from report.docx: image-2.png]');
+  assert.equal(parts[4].type, 'image');
+  assert.ok(String(parts[4].image).startsWith('data:image/png;base64,'));
+
+  const copiedJson = manager.copyTurnAttachments(JSON.stringify(persisted), 'conv-emb-fork');
+  assert.ok(copiedJson);
+  const copied = JSON.parse(copiedJson) as Array<{ embeddedImages?: Array<{ relativePath: string }> }>;
+  assert.equal(copied[0].embeddedImages?.length, 2);
+  assert.ok(copied[0].embeddedImages?.[0].relativePath.startsWith('conv-emb-fork/'));
+  assert.equal(fs.existsSync(path.join(storeDir, copied[0].embeddedImages?.[0].relativePath || '')), true);
+
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+});

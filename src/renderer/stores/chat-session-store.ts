@@ -70,6 +70,7 @@ export interface ChatSessionApi {
       charCount?: number;
       truncated?: boolean;
       truncationSummary?: string;
+      embeddedImageCount?: number;
     };
     error?: string;
   }>;
@@ -1415,7 +1416,8 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
               sizeBytes: info.sizeBytes,
               ...(typeof info.charCount === 'number' ? { charCount: info.charCount } : {}),
               ...(typeof info.truncated === 'boolean' ? { truncated: info.truncated } : {}),
-              ...(info.truncationSummary ? { truncationSummary: info.truncationSummary } : {})
+              ...(info.truncationSummary ? { truncationSummary: info.truncationSummary } : {}),
+              ...(typeof info.embeddedImageCount === 'number' ? { embeddedImageCount: info.embeddedImageCount } : {})
             });
           } catch (error) {
             const message = error instanceof Error ? error.message : 'Unable to attach file.';

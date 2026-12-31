@@ -4,7 +4,27 @@ declare module 'mammoth' {
     messages: Array<{ type: string; message: string }>;
   }
 
-  export function convertToHtml(input: { buffer: Buffer } | { path: string }): Promise<MammothResult>;
+  export interface MammothImageElement {
+    contentType: string;
+    altText?: string;
+    readAsBuffer(): Promise<Buffer>;
+    readAsBase64String(): Promise<string>;
+  }
+
+  export interface ConvertToHtmlOptions {
+    convertImage?: unknown;
+  }
+
+  export const images: {
+    imgElement(
+      fn: (image: MammothImageElement) => Promise<Record<string, string>>
+    ): unknown;
+  };
+
+  export function convertToHtml(
+    input: { buffer: Buffer } | { path: string },
+    options?: ConvertToHtmlOptions
+  ): Promise<MammothResult>;
   export function extractRawText(input: { buffer: Buffer } | { path: string }): Promise<MammothResult>;
 }
 
@@ -14,6 +34,16 @@ declare module 'snappyjs' {
 }
 
 declare module 'turndown' {
+  export interface TurndownNode {
+    nodeName?: string;
+    getAttribute?(attr: string): string | null;
+  }
+
+  export interface TurndownRule {
+    filter: string | string[] | ((node: TurndownNode) => boolean);
+    replacement: (content: string, node: TurndownNode) => string;
+  }
+
   export interface TurndownOptions {
     headingStyle?: 'setext' | 'atx';
     codeBlockStyle?: 'indented' | 'fenced';
@@ -25,6 +55,7 @@ declare module 'turndown' {
   export default class TurndownService {
     constructor(options?: TurndownOptions);
     use(plugin: unknown): this;
+    addRule(key: string, rule: TurndownRule): this;
     turndown(html: string): string;
   }
 }

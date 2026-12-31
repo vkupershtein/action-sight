@@ -1,6 +1,13 @@
 export type AttachmentKind = 'image' | 'pdf' | 'document';
 export type AttachmentSource = 'file' | 'screenshot';
 
+export interface StoredEmbeddedImageMeta {
+  name: string;
+  mimeType: string;
+  relativePath: string;
+  sizeBytes: number;
+}
+
 export interface StoredAttachmentMeta {
   id: string;
   kind: AttachmentKind;
@@ -14,6 +21,7 @@ export interface StoredAttachmentMeta {
   charCount?: number;
   truncated?: boolean;
   truncationSummary?: string;
+  embeddedImages?: StoredEmbeddedImageMeta[];
 }
 
 export interface PendingAttachmentInput {
@@ -119,6 +127,29 @@ export function normalizeStoredAttachmentMeta(item: unknown): StoredAttachmentMe
   const truncationSummary = typeof record.truncationSummary === 'string' && record.truncationSummary.trim()
     ? record.truncationSummary.trim()
     : undefined;
+  const embeddedImages = Array.isArray(record.embeddedImages)
+    ? record.embeddedImages
+      .map((entry): StoredEmbeddedImageMeta | null => {
+        if (!entry || typeof entry !== 'object') {
+          return null;
+        }
+        const img = entry as Record<string, unknown>;
+        const imgName = sanitizeAttachmentFilename(img.name, '');
+        const imgMime = typeof img.mimeType === 'string' ? img.mimeType.trim().toLowerCase() : '';
+        const imgPath = typeof img.relativePath === 'string' ? img.relativePath.trim().replace(/\\/g, '/') : '';
+        const imgSize = Number(img.sizeBytes);
+        if (!imgName || !imgMime.startsWith('image/') || !imgPath) {
+          return null;
+        }
+        return {
+          name: imgName,
+          mimeType: imgMime,
+          relativePath: imgPath,
+          sizeBytes: Number.isFinite(imgSize) && imgSize >= 0 ? imgSize : 0
+        };
+      })
+      .filter((entry): entry is StoredEmbeddedImageMeta => entry !== null)
+    : undefined;
 
   return {
     id,
@@ -131,7 +162,8 @@ export function normalizeStoredAttachmentMeta(item: unknown): StoredAttachmentMe
     ...(source ? { source } : {}),
     ...(charCount !== undefined ? { charCount } : {}),
     ...(truncated !== undefined ? { truncated } : {}),
-    ...(truncationSummary ? { truncationSummary } : {})
+    ...(truncationSummary ? { truncationSummary } : {}),
+    ...(embeddedImages && embeddedImages.length > 0 ? { embeddedImages } : {})
   };
 }
 
@@ -309,10 +341,18 @@ export function formatAttachmentTooltip(meta: {
   charCount?: number;
   truncated?: boolean;
   truncationSummary?: string;
+  embeddedImageCount?: number;
+  embeddedImages?: StoredEmbeddedImageMeta[];
 }): string {
   const details: string[] = [];
   if (typeof meta.charCount === 'number' && Number.isFinite(meta.charCount) && meta.charCount > 0) {
     details.push(`${Math.floor(meta.charCount).toLocaleString()} chars`);
+  }
+  const imageCount = typeof meta.embeddedImageCount === 'number' && Number.isFinite(meta.embeddedImageCount)
+    ? Math.floor(meta.embeddedImageCount)
+    : (Array.isArray(meta.embeddedImages) ? meta.embeddedImages.length : 0);
+  if (imageCount > 0) {
+    details.push(`${imageCount} ${imageCount === 1 ? 'image' : 'images'}`);
   }
   if (typeof meta.sizeBytes === 'number' && Number.isFinite(meta.sizeBytes) && meta.sizeBytes > 0) {
     details.push(formatByteSize(meta.sizeBytes));

@@ -341,3 +341,79 @@ test('extractFileContent slices and searches PDF pages cleanly', async () => {
 
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });
+
+test('extractBufferContent extracts DOCX embedded PNG images separately without leaking base64 data URIs', async () => {
+  const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]);
+  const zip = new JSZip();
+  zip.file('[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8"?>
+    <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+      <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+      <Default Extension="xml" ContentType="application/xml"/>
+      <Default Extension="png" ContentType="image/png"/>
+      <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+      <Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>
+    </Types>`);
+  zip.file('_rels/.rels', `<?xml version="1.0" encoding="UTF-8"?>
+    <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+      <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+    </Relationships>`);
+  zip.file('word/_rels/document.xml.rels', `<?xml version="1.0" encoding="UTF-8"?>
+    <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+      <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+      <Relationship Id="rIdImg1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image1.png"/>
+    </Relationships>`);
+  zip.file('word/styles.xml', `<?xml version="1.0" encoding="UTF-8"?>
+    <w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>`);
+  zip.file('word/media/image1.png', pngBytes);
+  zip.file('word/document.xml', `<?xml version="1.0" encoding="UTF-8"?>
+    <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+      xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+      xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"
+      xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"
+      xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">
+      <w:body>
+        <w:p><w:r><w:t>Before figure</w:t></w:r></w:p>
+        <w:tbl>
+          <w:tr><w:tc>
+            <w:p><w:r><w:drawing><wp:inline>
+              <wp:docPr id="1" name="Chart" descr="Training loss curve"/>
+              <a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">
+                <pic:pic><pic:blipFill><a:blip r:embed="rIdImg1"/></pic:blipFill></pic:pic>
+              </a:graphicData></a:graphic>
+            </wp:inline></w:drawing></w:r></w:p>
+          </w:tc></w:tr>
+        </w:tbl>
+        <w:p><w:r><w:t>After figure</w:t></w:r></w:p>
+      </w:body>
+    </w:document>`);
+
+  const buffer = await zip.generateAsync({ type: 'nodebuffer' });
+  const result = await extractBufferContent(buffer, 'figures.docx');
+  assert.equal(result.truncated, false);
+  assert.equal(result.text.includes('data:image/'), false);
+  assert.match(result.text, /\[Embedded image: image-1\.png — Training loss curve\]/);
+  assert.match(result.text, /Before figure/);
+  assert.match(result.text, /After figure/);
+  assert.equal(result.embeddedImageCount, 1);
+  assert.equal(result.embeddedImages?.length, 1);
+  assert.equal(result.embeddedImages?.[0].mimeType, 'image/png');
+  assert.deepEqual(result.embeddedImages?.[0].buffer, pngBytes);
+});
+
+test('extractBufferContent extracts PPTX embedded slide images and advances single-line truncation hint', async () => {
+  const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a]);
+  const zip = new JSZip();
+  zip.file('ppt/slides/slide1.xml', `<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>Diagram Slide</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:sld>`);
+  zip.file('ppt/slides/_rels/slide1.xml.rels', `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image1.png"/></Relationships>`);
+  zip.file('ppt/media/image1.png', pngBytes);
+
+  const pptxRes = await extractBufferContent(await zip.generateAsync({ type: 'nodebuffer' }), 'slides.pptx');
+  assert.match(pptxRes.text, /\[Embedded image: slide-image-1\.png\]/);
+  assert.equal(pptxRes.embeddedImageCount, 1);
+  assert.deepEqual(pptxRes.embeddedImages?.[0].buffer, pngBytes);
+
+  const singleLongLine = `${'x'.repeat(250)}\nsecond line`;
+  const truncRes = await extractBufferContent(Buffer.from(singleLongLine, 'utf8'), 'wide.txt', { maxChars: 100 });
+  assert.equal(truncRes.truncated, true);
+  assert.match(truncRes.truncationSummary || '', /advance to startLine 2/i);
+});

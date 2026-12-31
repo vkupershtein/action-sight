@@ -395,7 +395,8 @@ export function ComposerArea({
               sizeBytes: attachment.sizeBytes,
               charCount: attachment.charCount,
               truncated: attachment.truncated,
-              truncationSummary: attachment.truncationSummary
+              truncationSummary: attachment.truncationSummary,
+              embeddedImageCount: attachment.embeddedImageCount
             });
             return (
               <div key={`${attachment.name}-${index}`} className="attachment-chip" title={tooltip}>

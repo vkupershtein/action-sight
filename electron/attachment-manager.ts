@@ -11,7 +11,8 @@ import {
   serializeStoredAttachments,
   type AttachmentKind,
   type AttachmentSource,
-  type StoredAttachmentMeta
+  type StoredAttachmentMeta,
+  type StoredEmbeddedImageMeta
 } from '../src/shared/attachments';
 import {
   classifyDocumentPath,
@@ -68,6 +69,7 @@ const EXT_BY_MIME: Record<string, string> = {
 };
 
 export interface AttachmentManagerLogger {
+  info?: (...args: unknown[]) => void;
   warn?: (...args: unknown[]) => void;
 }
 
@@ -124,6 +126,7 @@ export interface InspectedAttachmentFileResult {
     charCount?: number;
     truncated?: boolean;
     truncationSummary?: string;
+    embeddedImageCount?: number;
   };
   error?: string;
 }
@@ -511,7 +514,8 @@ export class AttachmentManager {
       const extracted = await this.extractDocumentContent(attachmentPath, {
         fsImpl: this.fsImpl,
         maxFileBytes: this.maxDocumentFileBytes,
-        maxChars: this.maxDocumentChars
+        maxChars: this.maxDocumentChars,
+        extractEmbeddedImages: false
       });
       return {
         success: true,
@@ -524,7 +528,8 @@ export class AttachmentManager {
           sizeBytes: stat.size,
           charCount: extracted.charCount,
           truncated: extracted.truncated,
-          ...(extracted.truncationSummary ? { truncationSummary: extracted.truncationSummary } : {})
+          ...(extracted.truncationSummary ? { truncationSummary: extracted.truncationSummary } : {}),
+          ...(extracted.embeddedImageCount ? { embeddedImageCount: extracted.embeddedImageCount } : {})
         }
       };
     } catch (error) {
@@ -603,6 +608,7 @@ export class AttachmentManager {
       let charCount: number | undefined;
       let truncated: boolean | undefined;
       let truncationSummary: string | undefined;
+      let embeddedImages: StoredEmbeddedImageMeta[] | undefined;
 
       if (readResult.kind === 'pdf') {
         try {
@@ -634,6 +640,23 @@ export class AttachmentManager {
           truncationSummary = docResult.truncationSummary;
           extractedTextPath = `${folder}/${id}.txt`;
           this.fsImpl.writeFileSync(path.join(this.baseDir, extractedTextPath), docResult.text, 'utf8');
+
+          if (Array.isArray(docResult.embeddedImages) && docResult.embeddedImages.length > 0) {
+            const storedImages: StoredEmbeddedImageMeta[] = [];
+            for (let i = 0; i < docResult.embeddedImages.length; i += 1) {
+              const img = docResult.embeddedImages[i];
+              const imgExt = EXT_BY_MIME[img.mimeType] || path.extname(img.name).toLowerCase() || '.png';
+              const imgRelPath = `${folder}/${id}-img-${i + 1}${imgExt}`;
+              this.fsImpl.writeFileSync(path.join(this.baseDir, imgRelPath), img.buffer);
+              storedImages.push({
+                name: img.name,
+                mimeType: img.mimeType,
+                relativePath: imgRelPath,
+                sizeBytes: img.buffer.length
+              });
+            }
+            embeddedImages = storedImages;
+          }
         } catch (error) {
           this.logger.warn?.(`Document extraction failed for "${uniqueName}":`, error);
           this.fsImpl.rmSync(diskPath, { force: true });
@@ -652,7 +675,8 @@ export class AttachmentManager {
         ...(readResult.source ? { source: readResult.source } : {}),
         ...(charCount !== undefined ? { charCount } : {}),
         ...(truncated !== undefined ? { truncated } : {}),
-        ...(truncationSummary ? { truncationSummary } : {})
+        ...(truncationSummary ? { truncationSummary } : {}),
+        ...(embeddedImages && embeddedImages.length > 0 ? { embeddedImages } : {})
       });
     }
 
@@ -838,6 +862,11 @@ export class AttachmentManager {
         if (att.kind === 'image' || (att.kind === 'pdf' && options.supportsNativePdf)) {
           binaryIdsInOrder.push(att.id);
         }
+        if (att.kind === 'document' && Array.isArray(att.embeddedImages)) {
+          for (let idx = 0; idx < att.embeddedImages.length; idx += 1) {
+            binaryIdsInOrder.push(`${att.id}:img:${idx}`);
+          }
+        }
       }
     }
 
@@ -877,7 +906,7 @@ export class AttachmentManager {
       }
 
       for (const meta of attachments) {
-        parts.push(...this.buildAttachmentParts(meta, options.supportsNativePdf, activeBinaryIds.has(meta.id)));
+        parts.push(...this.buildAttachmentParts(meta, options.supportsNativePdf, activeBinaryIds));
       }
 
       if (parts.length > 0) {
@@ -946,6 +975,18 @@ export class AttachmentManager {
             };
           }
           try {
+            this.logger.info?.(`[AttachmentManager] read_attachment "${meta.name}"`, {
+              attachmentId: meta.id,
+              startLine: args.startLine,
+              endLine: args.endLine,
+              sheetName: args.sheetName,
+              startRow: args.startRow,
+              maxRows: args.maxRows,
+              startSlide: args.startSlide,
+              endSlide: args.endSlide,
+              startPage: args.startPage,
+              endPage: args.endPage
+            });
             const result = await this.extractDocumentContent(resolvedPath, {
               fsImpl: this.fsImpl,
               maxFileBytes: meta.kind === 'pdf' ? this.maxFileBytes : this.maxDocumentFileBytes,
@@ -959,8 +1000,10 @@ export class AttachmentManager {
               endSlide: args.endSlide,
               startPage: args.startPage,
               endPage: args.endPage,
+              extractEmbeddedImages: false,
               extractPdfPages: this.getPdfPagesExtractor()
             });
+            this.logger.info?.(`[AttachmentManager] read_attachment "${meta.name}" done (${result.charCount} chars, truncated=${result.truncated})`);
             return {
               ok: true,
               attachmentId: meta.id,
@@ -973,6 +1016,7 @@ export class AttachmentManager {
               ...(result.structure ? { structure: result.structure } : {})
             };
           } catch (error) {
+            this.logger.warn?.(`[AttachmentManager] read_attachment "${meta.name}" failed:`, error);
             return {
               ok: false,
               attachmentId: meta.id,
@@ -1006,12 +1050,14 @@ export class AttachmentManager {
             };
           }
           try {
+            this.logger.info?.(`[AttachmentManager] search_attachment "${meta.name}" query="${args.query}"`);
             const result = await this.searchDocumentContent(resolvedPath, args.query, {
               fsImpl: this.fsImpl,
               sheetName: args.sheetName,
               maxMatches: args.maxMatches,
               extractPdfPages: this.getPdfPagesExtractor()
             });
+            this.logger.info?.(`[AttachmentManager] search_attachment "${meta.name}" found ${result.totalMatches} match(es)`);
             return {
               ok: true,
               attachmentId: meta.id,
@@ -1019,6 +1065,7 @@ export class AttachmentManager {
               ...result
             };
           } catch (error) {
+            this.logger.warn?.(`[AttachmentManager] search_attachment "${meta.name}" failed:`, error);
             return {
               ok: false,
               attachmentId: meta.id,
@@ -1032,17 +1079,18 @@ export class AttachmentManager {
   }
 
   /**
-   * Build provider-agnostic AI SDK parts for a single stored attachment.
+   * Build provider-agnostic AI SDK parts for a single stored attachment, including any embedded document images.
    * @param {StoredAttachmentMeta} meta - Stored attachment metadata.
    * @param {boolean} supportsNativePdf - Whether the target provider accepts native PDF file parts.
-   * @param {boolean} withinBinaryBudget - Whether this attachment is within the inline binary cap.
+   * @param {Set<string>} activeBinaryIds - Attachment and embedded image keys permitted within the inline binary cap.
    * @returns {Array<Record<string, unknown>>}
    */
   private buildAttachmentParts(
     meta: StoredAttachmentMeta,
     supportsNativePdf: boolean,
-    withinBinaryBudget: boolean
+    activeBinaryIds: Set<string>
   ): Array<Record<string, unknown>> {
+    const withinBinaryBudget = activeBinaryIds.has(meta.id);
     const filePath = this.resolveSafePath(meta.relativePath);
     if (!filePath || !this.fsImpl.existsSync(filePath)) {
       return [{
@@ -1108,19 +1156,44 @@ export class AttachmentManager {
       }];
     }
 
+    const parts: Array<Record<string, unknown>> = [];
     const extractedText = this.readExtractedText(meta.extractedTextPath);
     const toolHint = meta.truncated ? `\n\n${buildTruncationToolHint(meta)}` : '';
     if (extractedText) {
-      return [{
+      parts.push({
         type: 'text',
         text: `[Attached file: ${meta.name}]\n\n${extractedText}${toolHint}`
-      }];
+      });
+    } else {
+      parts.push({
+        type: 'text',
+        text: `[Attached file: ${meta.name} — no readable text could be extracted]`
+      });
     }
 
-    return [{
-      type: 'text',
-      text: `[Attached file: ${meta.name} — no readable text could be extracted]`
-    }];
+    if (Array.isArray(meta.embeddedImages) && meta.embeddedImages.length > 0) {
+      for (let idx = 0; idx < meta.embeddedImages.length; idx += 1) {
+        const img = meta.embeddedImages[idx];
+        const key = `${meta.id}:img:${idx}`;
+        if (!activeBinaryIds.has(key)) {
+          parts.push({
+            type: 'text',
+            text: `[Previously attached embedded image from ${meta.name}: ${img.name} — omitted to save context]`
+          });
+          continue;
+        }
+        const imgPath = this.resolveSafePath(img.relativePath);
+        if (!imgPath || !this.fsImpl.existsSync(imgPath)) {
+          continue;
+        }
+        const imgBuffer = this.fsImpl.readFileSync(imgPath);
+        const dataUrl = `data:${img.mimeType};base64,${imgBuffer.toString('base64')}`;
+        parts.push({ type: 'text', text: `[Embedded image from ${meta.name}: ${img.name}]` });
+        parts.push({ type: 'image', image: dataUrl });
+      }
+    }
+
+    return parts;
   }
 
   /**
@@ -1218,11 +1291,34 @@ export class AttachmentManager {
         }
       }
 
+      let nextEmbeddedImages: StoredEmbeddedImageMeta[] | undefined;
+      if (Array.isArray(meta.embeddedImages) && meta.embeddedImages.length > 0) {
+        const copiedImages: StoredEmbeddedImageMeta[] = [];
+        for (let idx = 0; idx < meta.embeddedImages.length; idx += 1) {
+          const img = meta.embeddedImages[idx];
+          const sourceImgPath = this.resolveSafePath(img.relativePath);
+          if (!sourceImgPath || !this.fsImpl.existsSync(sourceImgPath)) {
+            continue;
+          }
+          const imgExt = path.extname(img.relativePath) || EXT_BY_MIME[img.mimeType] || '.png';
+          const nextImgRelPath = `${folder}/${nextId}-img-${idx + 1}${imgExt}`;
+          this.fsImpl.copyFileSync(sourceImgPath, path.join(this.baseDir, nextImgRelPath));
+          copiedImages.push({
+            ...img,
+            relativePath: nextImgRelPath
+          });
+        }
+        if (copiedImages.length > 0) {
+          nextEmbeddedImages = copiedImages;
+        }
+      }
+
       copied.push({
         ...meta,
         id: nextId,
         relativePath: nextRelativePath,
-        ...(nextExtractedTextPath ? { extractedTextPath: nextExtractedTextPath } : {})
+        ...(nextExtractedTextPath ? { extractedTextPath: nextExtractedTextPath } : {}),
+        ...(nextEmbeddedImages ? { embeddedImages: nextEmbeddedImages } : {})
       });
     }
 

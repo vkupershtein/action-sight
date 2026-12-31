@@ -12,6 +12,25 @@ export const DEFAULT_MAX_PDF_FILE_BYTES = 20 * 1024 * 1024;
 export const DEFAULT_MAX_DOCUMENT_CHARS = 30_000;
 export const DEFAULT_MAX_PDF_CHARS = 60_000;
 export const DEFAULT_MAX_SEARCH_MATCHES = 25;
+export const DEFAULT_MAX_EMBEDDED_IMAGES = 8;
+export const DEFAULT_MAX_EMBEDDED_IMAGE_BYTES = 5 * 1024 * 1024;
+
+const EMBEDDED_IMAGE_SRC_PREFIX = 'actionsight-embedded://';
+const SUPPORTED_EMBEDDED_IMAGE_EXT: Record<string, string> = {
+  'image/png': '.png',
+  'image/jpeg': '.jpg',
+  'image/webp': '.webp',
+  'image/gif': '.gif',
+  'image/bmp': '.bmp'
+};
+const SUPPORTED_EMBEDDED_IMAGE_MIME_BY_EXT: Record<string, string> = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.bmp': 'image/bmp'
+};
 
 const BINARY_SAMPLE_BYTES = 8_192;
 const MAX_CONTROL_BYTE_RATIO = 0.1;
@@ -42,6 +61,12 @@ export interface ExtractedFileStructure {
   sheets?: DocumentSheetSummary[];
 }
 
+export interface ExtractedEmbeddedImage {
+  name: string;
+  mimeType: string;
+  buffer: Buffer;
+}
+
 export interface ExtractFileOptions {
   maxFileBytes?: number;
   maxChars?: number;
@@ -54,6 +79,9 @@ export interface ExtractFileOptions {
   endSlide?: number;
   startPage?: number;
   endPage?: number;
+  extractEmbeddedImages?: boolean;
+  maxEmbeddedImages?: number;
+  maxEmbeddedImageBytes?: number;
   fsImpl?: typeof fs;
   extractPdfPages?: (buffer: Buffer) => Promise<string[]>;
 }
@@ -67,6 +95,8 @@ export interface ExtractedFileResult {
   truncated: boolean;
   truncationSummary?: string;
   structure?: ExtractedFileStructure;
+  embeddedImages?: ExtractedEmbeddedImage[];
+  embeddedImageCount?: number;
 }
 
 export interface SearchFileMatch {
@@ -553,16 +583,19 @@ function extractTextLines(
   }
 
   let body: string;
-  let shownEndLine: number;
+  let truncationSummary: string;
   if (shownCount === 1 && selectedLines[0].length > maxChars) {
     body = selectedLines[0].slice(0, maxChars);
-    shownEndLine = startLine;
+    const nextLineNote = startLine < totalLines
+      ? `; advance to startLine ${startLine + 1} for remaining lines of ${totalLines}`
+      : '';
+    truncationSummary = `Truncated at ${maxChars.toLocaleString()} chars (line ${startLine} alone exceeded the cap and was cut off${nextLineNote})`;
   } else {
     body = selectedLines.slice(0, shownCount).join('\n');
-    shownEndLine = startLine + shownCount - 1;
+    const shownEndLine = startLine + shownCount - 1;
+    truncationSummary = `Truncated at ${maxChars.toLocaleString()} chars (showing lines ${startLine}-${shownEndLine} of ${totalLines})`;
   }
 
-  const truncationSummary = `Truncated at ${maxChars.toLocaleString()} chars (showing lines ${startLine}-${shownEndLine} of ${totalLines})`;
   return {
     format,
     mimeType,
@@ -732,16 +765,44 @@ async function extractXlsxBuffer(
 }
 
 /**
- * Extract a Word (.docx) buffer into clean Markdown using mammoth and turndown.
+ * Extract a Word (.docx) buffer into clean Markdown using mammoth and turndown,
+ * extracting embedded raster images separately instead of inlining base64 data URIs.
  * @param {Buffer} buffer - Raw DOCX bytes.
- * @param {ExtractFileOptions} [options] - Optional line slicing and character cap.
+ * @param {ExtractFileOptions} [options] - Optional line slicing, character cap, and embedded image options.
  * @returns {Promise<ExtractedFileResult>}
  */
 async function extractDocxBuffer(
   buffer: Buffer,
   options: ExtractFileOptions = {}
 ): Promise<ExtractedFileResult> {
-  const htmlResult = await mammoth.convertToHtml({ buffer });
+  const shouldExtractImages = options.extractEmbeddedImages !== false;
+  const maxImages = normalizePositiveInt(options.maxEmbeddedImages, DEFAULT_MAX_EMBEDDED_IMAGES);
+  const maxImageBytes = normalizePositiveInt(options.maxEmbeddedImageBytes, DEFAULT_MAX_EMBEDDED_IMAGE_BYTES);
+  const embeddedImages: ExtractedEmbeddedImage[] = [];
+  let embeddedImageCount = 0;
+
+  const convertImage = mammoth.images.imgElement(async (image) => {
+    const contentType = String(image.contentType || '').trim().toLowerCase();
+    const ext = SUPPORTED_EMBEDDED_IMAGE_EXT[contentType];
+    if (!ext) {
+      return { src: `${EMBEDDED_IMAGE_SRC_PREFIX}unsupported-image`, alt: image.altText || '' };
+    }
+    embeddedImageCount += 1;
+    const name = `image-${embeddedImageCount}${ext}`;
+    if (shouldExtractImages && embeddedImages.length < maxImages) {
+      try {
+        const imgBuffer = await image.readAsBuffer();
+        if (imgBuffer.length > 0 && imgBuffer.length <= maxImageBytes) {
+          embeddedImages.push({ name, mimeType: contentType, buffer: imgBuffer });
+        }
+      } catch {
+        return { src: `${EMBEDDED_IMAGE_SRC_PREFIX}${name}`, alt: image.altText || '' };
+      }
+    }
+    return { src: `${EMBEDDED_IMAGE_SRC_PREFIX}${name}`, alt: image.altText || '' };
+  });
+
+  const htmlResult = await mammoth.convertToHtml({ buffer }, { convertImage });
   let markdown = '';
 
   if (htmlResult.value.trim()) {
@@ -751,7 +812,35 @@ async function extractDocxBuffer(
       bulletListMarker: '-'
     });
     turndown.use(turndownGfm);
-    markdown = turndown.turndown(htmlResult.value).replace(/\n{3,}/g, '\n\n').trim();
+    turndown.addRule('embedded-image-placeholder', {
+      filter: (node) => node.nodeName === 'IMG',
+      replacement: (_content, node) => {
+        const src = node.getAttribute?.('src') || '';
+        const alt = (node.getAttribute?.('alt') || '').trim();
+        if (src.startsWith(EMBEDDED_IMAGE_SRC_PREFIX)) {
+          const name = src.slice(EMBEDDED_IMAGE_SRC_PREFIX.length);
+          const suffix = alt ? ` — ${alt}` : '';
+          return `\n\n[Embedded image: ${name}${suffix}]\n\n`;
+        }
+        return alt ? `\n\n[Embedded image: ${alt}]\n\n` : '\n\n[Embedded image]\n\n';
+      }
+    });
+    markdown = turndown.turndown(htmlResult.value);
+    markdown = markdown
+      .replace(/<img\b([^>]*)\/?>/gi, (_match, attrs: string) => {
+        const srcMatch = /\bsrc="([^"]*)"/i.exec(attrs);
+        const altMatch = /\balt="([^"]*)"/i.exec(attrs);
+        const src = srcMatch ? srcMatch[1] : '';
+        const alt = altMatch ? altMatch[1].trim() : '';
+        if (src.startsWith(EMBEDDED_IMAGE_SRC_PREFIX)) {
+          const name = src.slice(EMBEDDED_IMAGE_SRC_PREFIX.length);
+          const suffix = alt ? ` — ${alt}` : '';
+          return `\n\n[Embedded image: ${name}${suffix}]\n\n`;
+        }
+        return alt ? `\n\n[Embedded image: ${alt}]\n\n` : '\n\n[Embedded image]\n\n';
+      })
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
   }
 
   if (!markdown) {
@@ -759,7 +848,12 @@ async function extractDocxBuffer(
     markdown = normalizeLineEndings(rawResult.value).replace(/\n{3,}/g, '\n\n').trim();
   }
 
-  return extractTextLines(markdown, 'docx', DOCX_MIME, options);
+  const textResult = extractTextLines(markdown, 'docx', DOCX_MIME, options);
+  return {
+    ...textResult,
+    ...(embeddedImageCount > 0 ? { embeddedImageCount } : {}),
+    ...(embeddedImages.length > 0 ? { embeddedImages } : {})
+  };
 }
 
 /**
@@ -884,13 +978,55 @@ function formatSlideSections(
 }
 
 /**
- * Extract slides and speaker notes from a PowerPoint (.pptx) archive.
- * @param {Buffer} buffer - Raw PPTX bytes.
- * @returns {Promise<Array<{ number: number; text: string }>>}
+ * Resolve embedded raster image archive paths referenced by a PowerPoint slide.
+ * @param {JSZip} zip - Loaded PPTX archive.
+ * @param {number} slideNumber - 1-indexed slide number.
+ * @returns {Promise<string[]>}
  */
-async function extractPptxSlides(buffer: Buffer): Promise<Array<{ number: number; text: string }>> {
+async function resolvePptxSlideImagePaths(zip: JSZip, slideNumber: number): Promise<string[]> {
+  const relsEntry = zip.file(`ppt/slides/_rels/slide${slideNumber}.xml.rels`);
+  if (!relsEntry) {
+    return [];
+  }
+  const relsXml = await relsEntry.async('text');
+  const targetRegex = /Target="([^"]*media\/[^"]+)"/gi;
+  const imagePaths: string[] = [];
+  const seen = new Set<string>();
+  let match = targetRegex.exec(relsXml);
+  while (match !== null) {
+    const normalized = path.posix.normalize(path.posix.join('ppt/slides', match[1]));
+    const ext = path.posix.extname(normalized).toLowerCase();
+    if (SUPPORTED_EMBEDDED_IMAGE_MIME_BY_EXT[ext] && zip.file(normalized) && !seen.has(normalized)) {
+      seen.add(normalized);
+      imagePaths.push(normalized);
+    }
+    match = targetRegex.exec(relsXml);
+  }
+  return imagePaths;
+}
+
+/**
+ * Extract slides, speaker notes, and embedded raster images from a PowerPoint (.pptx) archive.
+ * @param {Buffer} buffer - Raw PPTX bytes.
+ * @param {ExtractFileOptions} [options] - Optional embedded image extraction controls.
+ * @returns {Promise<{ slides: Array<{ number: number; text: string }>; embeddedImages: ExtractedEmbeddedImage[]; embeddedImageCount: number }>}
+ */
+async function extractPptxSlides(
+  buffer: Buffer,
+  options: ExtractFileOptions = {}
+): Promise<{
+  slides: Array<{ number: number; text: string }>;
+  embeddedImages: ExtractedEmbeddedImage[];
+  embeddedImageCount: number;
+}> {
   const zip = await JSZip.loadAsync(buffer);
   const slideEntries: Array<{ number: number; file: JSZip.JSZipObject }> = [];
+  const shouldExtractImages = options.extractEmbeddedImages !== false;
+  const maxImages = normalizePositiveInt(options.maxEmbeddedImages, DEFAULT_MAX_EMBEDDED_IMAGES);
+  const maxImageBytes = normalizePositiveInt(options.maxEmbeddedImageBytes, DEFAULT_MAX_EMBEDDED_IMAGE_BYTES);
+  const embeddedImages: ExtractedEmbeddedImage[] = [];
+  const seenImagePaths = new Map<string, string>();
+  let embeddedImageCount = 0;
 
   zip.forEach((relativePath, file) => {
     const match = /^ppt\/slides\/slide(\d+)\.xml$/i.exec(relativePath);
@@ -905,6 +1041,30 @@ async function extractPptxSlides(buffer: Buffer): Promise<Array<{ number: number
   for (const entry of slideEntries) {
     const slideXml = await entry.file.async('text');
     const slideBody = extractParagraphTextFromXml(slideXml);
+    const imagePaths = await resolvePptxSlideImagePaths(zip, entry.number);
+    const imageMarkers: string[] = [];
+
+    for (const imgPath of imagePaths) {
+      let imgName = seenImagePaths.get(imgPath);
+      if (!imgName) {
+        embeddedImageCount += 1;
+        const ext = path.posix.extname(imgPath).toLowerCase();
+        const mimeType = SUPPORTED_EMBEDDED_IMAGE_MIME_BY_EXT[ext];
+        imgName = `slide-image-${embeddedImageCount}${ext}`;
+        seenImagePaths.set(imgPath, imgName);
+        if (shouldExtractImages && embeddedImages.length < maxImages && mimeType) {
+          const imgFile = zip.file(imgPath);
+          if (imgFile) {
+            const imgBuffer = await imgFile.async('nodebuffer');
+            if (imgBuffer.length > 0 && imgBuffer.length <= maxImageBytes) {
+              embeddedImages.push({ name: imgName, mimeType, buffer: imgBuffer });
+            }
+          }
+        }
+      }
+      imageMarkers.push(`[Embedded image: ${imgName}]`);
+    }
+
     const notesPath = await resolvePptxNotesPath(zip, entry.number);
     let notesText = '';
     if (notesPath) {
@@ -913,13 +1073,21 @@ async function extractPptxSlides(buffer: Buffer): Promise<Array<{ number: number
         notesText = extractParagraphTextFromXml(await notesFile.async('text'));
       }
     }
-    const combined = notesText
-      ? `${slideBody}${slideBody ? '\n\n' : ''}### Speaker Notes\n${notesText}`
-      : slideBody;
-    slides.push({ number: entry.number, text: combined });
+
+    const sections: string[] = [];
+    if (slideBody) {
+      sections.push(slideBody);
+    }
+    if (imageMarkers.length > 0) {
+      sections.push(imageMarkers.join('\n'));
+    }
+    if (notesText) {
+      sections.push(`### Speaker Notes\n${notesText}`);
+    }
+    slides.push({ number: entry.number, text: sections.join('\n\n') });
   }
 
-  return slides;
+  return { slides, embeddedImages, embeddedImageCount };
 }
 
 /**
@@ -1385,8 +1553,15 @@ export async function extractBufferContent(
       return extractXlsxBuffer(buffer, options);
     case 'docx':
       return extractDocxBuffer(buffer, options);
-    case 'pptx':
-      return formatSlideSections(await extractPptxSlides(buffer), 'pptx', PPTX_MIME, options);
+    case 'pptx': {
+      const pptx = await extractPptxSlides(buffer, options);
+      const slideResult = formatSlideSections(pptx.slides, 'pptx', PPTX_MIME, options);
+      return {
+        ...slideResult,
+        ...(pptx.embeddedImageCount > 0 ? { embeddedImageCount: pptx.embeddedImageCount } : {}),
+        ...(pptx.embeddedImages.length > 0 ? { embeddedImages: pptx.embeddedImages } : {})
+      };
+    }
     case 'keynote':
       return formatSlideSections(await extractKeynoteSlidesFromZip(buffer), 'keynote', KEYNOTE_MIME, options);
     case 'csv':
@@ -1540,7 +1715,7 @@ export async function searchFileContent(
   if (classification.format === 'pptx' || classification.format === 'keynote') {
     const stat = fsImpl.statSync(filePath);
     const slides = classification.format === 'pptx'
-      ? await extractPptxSlides(fsImpl.readFileSync(filePath))
+      ? (await extractPptxSlides(fsImpl.readFileSync(filePath), { extractEmbeddedImages: false })).slides
       : (stat.isDirectory()
         ? await extractKeynoteSlidesFromDirectory(filePath, fsImpl)
         : await extractKeynoteSlidesFromZip(fsImpl.readFileSync(filePath)));

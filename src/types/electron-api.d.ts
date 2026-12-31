@@ -427,6 +427,7 @@ export interface ElectronAPI {
       charCount?: number;
       truncated?: boolean;
       truncationSummary?: string;
+      embeddedImageCount?: number;
     };
     error?: string;
   }>;
