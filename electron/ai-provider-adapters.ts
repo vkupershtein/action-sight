@@ -86,6 +86,7 @@ export interface ProviderAdapter {
   readonly fallbackTitleToPromptOnError: boolean;
   readonly supportsToolFallbackWithoutTools?: boolean;
   readonly supportsNativePdf?: boolean;
+  supportsNativeVideo?: (modelId: string) => boolean;
   hasNativeWebSearch?: (modelId: string) => boolean;
   matchesModel(modelId: string): boolean;
   resolveCredential(modelId?: string): Promise<string | null>;
@@ -97,6 +98,7 @@ export interface ProviderAdapter {
 export interface OpenRouterAdapterDeps {
   getApiKey: () => string | null | Promise<string | null>;
   getTitleModel: () => string | null;
+  supportsNativeVideoForModel?: (modelId: string) => boolean;
   streamChatCompletion: (params: ProviderStreamParams) => Promise<ProviderStreamResult>;
   generateChatCompletion: (params: ProviderGenerateParams) => Promise<ProviderGenerateResult>;
 }
@@ -134,6 +136,7 @@ export function createOpenRouterProviderAdapter(deps: OpenRouterAdapterDeps): Pr
     usesSearchPlanningPass: true,
     fallbackTitleToPromptOnError: false,
     supportsNativePdf: true,
+    supportsNativeVideo: (modelId: string) => Boolean(deps.supportsNativeVideoForModel?.(modelId)),
     hasNativeWebSearch: () => true,
 
     matchesModel(modelId: string): boolean {
@@ -185,6 +188,7 @@ export function createChatGptProviderAdapter(deps: ChatGptAdapterDeps): Provider
     usesSearchPlanningPass: false,
     fallbackTitleToPromptOnError: true,
     supportsNativePdf: true,
+    supportsNativeVideo: () => false,
     hasNativeWebSearch: () => true,
 
     matchesModel(modelId: string): boolean {
@@ -225,6 +229,7 @@ export function createOpenAiCompatibleProviderAdapter(deps: OpenAiCompatibleAdap
     fallbackTitleToPromptOnError: true,
     supportsToolFallbackWithoutTools: true,
     supportsNativePdf: false,
+    supportsNativeVideo: () => false,
     hasNativeWebSearch: (modelId: string) => Boolean(deps.hasNativeWebSearchForModel?.(modelId)),
 
     matchesModel(modelId: string): boolean {
@@ -280,6 +285,7 @@ export function createDirectByokProviderAdapter(deps: DirectByokAdapterDeps): Pr
     fallbackTitleToPromptOnError: true,
     supportsToolFallbackWithoutTools: true,
     supportsNativePdf: true,
+    supportsNativeVideo: () => deps.providerId === 'google',
     hasNativeWebSearch: () => true,
 
     matchesModel(modelId: string): boolean {

@@ -85,7 +85,7 @@ test('AttachmentManager hydrates multi-turn messages with filename labels, nativ
     { role: 'user', content: '', attachments: turn2Meta }
   ];
 
-  const nativeHydrated = manager.hydrateMessagesForProvider(messages, { supportsNativePdf: true });
+  const nativeHydrated = await manager.hydrateMessagesForProvider(messages, { supportsNativePdf: true });
   assert.equal(nativeHydrated.length, 3);
   const nativeTurn1Parts = nativeHydrated[0].content as Array<Record<string, unknown>>;
   assert.equal(nativeTurn1Parts[0].text, 'Compare these');
@@ -98,14 +98,14 @@ test('AttachmentManager hydrates multi-turn messages with filename labels, nativ
   assert.equal(nativeTurn2Parts[0].text, '[Attached image: latest.png]');
   assert.equal(nativeTurn2Parts[1].type, 'image');
 
-  const nonNativeHydrated = manager.hydrateMessagesForProvider(messages, { supportsNativePdf: false });
+  const nonNativeHydrated = await manager.hydrateMessagesForProvider(messages, { supportsNativePdf: false });
   const nonNativeTurn1Parts = nonNativeHydrated[0].content as Array<Record<string, unknown>>;
   assert.equal(nonNativeTurn1Parts[1].text, '[Attached image: old-chart.png]');
   assert.equal(nonNativeTurn1Parts[2].type, 'image');
   assert.equal(nonNativeTurn1Parts[3].text, '[Attached PDF: report.pdf]\n\nSelectable PDF body');
 
   fs.unlinkSync(path.join(storeDir, turn2Meta[0].relativePath));
-  const missingHydrated = manager.hydrateMessagesForProvider(messages, { supportsNativePdf: true });
+  const missingHydrated = await manager.hydrateMessagesForProvider(messages, { supportsNativePdf: true });
   const missingTurn2Parts = missingHydrated[2].content as Array<Record<string, unknown>>;
   assert.equal(
     missingTurn2Parts[0].text,
@@ -126,7 +126,7 @@ test('AttachmentManager reports scanned PDF notice when no selectable text exist
     { kind: 'pdf', name: 'scan.pdf', dataUrl: 'data:application/pdf;base64,JVBERi0xLjQK' }
   ]);
 
-  const hydrated = manager.hydrateMessagesForProvider(
+  const hydrated = await manager.hydrateMessagesForProvider(
     [{ role: 'user', content: 'Read this', attachments: meta }],
     { supportsNativePdf: false }
   );
@@ -180,7 +180,7 @@ test('AttachmentManager inspects documents, persists truncated content, replays 
   assert.equal(persisted[0].truncated, true);
   assert.ok(persisted[0].extractedTextPath);
 
-  const hydrated = manager.hydrateMessagesForProvider(
+  const hydrated = await manager.hydrateMessagesForProvider(
     [{ role: 'user', content: 'Find row 99', attachments: persisted }],
     { supportsNativePdf: true }
   );
@@ -258,7 +258,7 @@ test('AttachmentManager persists, hydrates, respects binary budget, and copies e
   assert.equal(persisted.length, 1);
   assert.equal(persisted[0].embeddedImages?.length, 2);
 
-  const hydrated = manager.hydrateMessagesForProvider(
+  const hydrated = await manager.hydrateMessagesForProvider(
     [{ role: 'user', content: 'Analyze figures', attachments: persisted }],
     { supportsNativePdf: true }
   );
@@ -275,6 +275,155 @@ test('AttachmentManager persists, hydrates, respects binary budget, and copies e
   assert.equal(copied[0].embeddedImages?.length, 2);
   assert.ok(copied[0].embeddedImages?.[0].relativePath.startsWith('conv-emb-fork/'));
   assert.equal(fs.existsSync(path.join(storeDir, copied[0].embeddedImages?.[0].relativePath || '')), true);
+
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+});
+
+test('AttachmentManager inspects, persists, routes, and exposes tools for GIF and video attachments', async () => {
+  const tmpDir = createTempDir();
+  const sourceDir = path.join(tmpDir, 'sources');
+  const storeDir = path.join(tmpDir, 'store');
+  fs.mkdirSync(sourceDir, { recursive: true });
+
+  const gifPath = path.join(sourceDir, 'anim.gif');
+  fs.writeFileSync(gifPath, Buffer.from('GIF89a_mock'));
+
+  const videoPath = path.join(sourceDir, 'demo.mp4');
+  fs.writeFileSync(videoPath, Buffer.from('mock_video_bytes'));
+
+  const fakeJpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+  let geminiUploadCount = 0;
+
+  const manager = new AttachmentManager({
+    baseDir: storeDir,
+    mediaInspector: {
+      inspectGifFile: () => ({
+        width: 400,
+        height: 300,
+        frameCount: 4,
+        durationSec: 2.0,
+        isAnimated: true
+      }),
+      probeVideoFile: async () => ({
+        durationSec: 90,
+        width: 1280,
+        height: 720,
+        fps: 30,
+        hasAudio: true,
+        videoCodec: 'h264',
+        audioCodec: 'aac'
+      }),
+      extractVideoFrame: async (_p, ts) => ({
+        timestampSec: ts,
+        width: 320,
+        height: 180,
+        mimeType: 'image/jpeg',
+        buffer: fakeJpeg
+      }),
+      extractVideoFrames: async (_p, timestamps) => timestamps.map((ts) => ({
+        timestampSec: ts,
+        width: 640,
+        height: 360,
+        mimeType: 'image/jpeg',
+        buffer: fakeJpeg
+      })),
+      extractGifFrames: async () => [
+        { timestampSec: 0, width: 400, height: 300, mimeType: 'image/jpeg', buffer: fakeJpeg },
+        { timestampSec: 1.0, width: 400, height: 300, mimeType: 'image/jpeg', buffer: fakeJpeg }
+      ]
+    },
+    audioTranscriptionService: {
+      getCapability: () => ({ available: true }),
+      transcribeVideoFile: async () => ({
+        text: 'Welcome to the walkthrough.',
+        formattedTranscript: '[0:00 - 1:30] Welcome to the walkthrough.',
+        providerId: 'openai',
+        providerLabel: 'OpenAI',
+        segments: [{ startSec: 0, endSec: 90, text: 'Welcome to the walkthrough.' }]
+      })
+    },
+    uploadGeminiFile: async () => {
+      geminiUploadCount += 1;
+      return {
+        name: 'files/abc123',
+        uri: 'https://generativelanguage.googleapis.com/v1beta/files/abc123',
+        expiresAt: Date.now() + 60_000
+      };
+    }
+  });
+
+  const inspectedGif = await manager.inspectAttachmentFile({ path: gifPath, name: 'anim.gif' });
+  assert.equal(inspectedGif.success, true);
+  assert.equal(inspectedGif.attachment?.kind, 'gif');
+  assert.equal(inspectedGif.attachment?.isAnimated, true);
+
+  const inspectedVideo = await manager.inspectAttachmentFile({ path: videoPath, name: 'demo.mp4' });
+  assert.equal(inspectedVideo.success, true);
+  assert.equal(inspectedVideo.attachment?.kind, 'video');
+  assert.equal(inspectedVideo.attachment?.durationSec, 90);
+  assert.ok(inspectedVideo.attachment?.previewDataUrl?.startsWith('data:image/jpeg;base64,'));
+
+  const persisted = await manager.persistTurnAttachments('conv-media', [
+    { kind: 'gif', name: 'anim.gif', path: gifPath, source: 'file' },
+    { kind: 'video', name: 'demo.mp4', path: videoPath, source: 'file' }
+  ]);
+  assert.equal(persisted.length, 2);
+  assert.equal(persisted[0].keyframes?.length, 2);
+  assert.ok((persisted[1].keyframes?.length ?? 0) > 0);
+
+  const nativeInline = await manager.hydrateMessagesForProvider(
+    [{ role: 'user', content: 'Analyze media', attachments: [persisted[1]] }],
+    { supportsNativePdf: true, supportsNativeVideo: true, providerId: 'google', modelId: 'google:gemini-3.6-flash', credential: 'g-key' }
+  );
+  const inlineParts = nativeInline[0].content as Array<Record<string, unknown>>;
+  assert.equal(inlineParts[2].type, 'file');
+  assert.equal(inlineParts[2].mediaType, 'video/mp4');
+
+  const largeVideoMeta = { ...persisted[1], sizeBytes: 80 * 1024 * 1024, sourcePath: videoPath };
+  const geminiFiles = await manager.hydrateMessagesForProvider(
+    [{ role: 'user', content: 'Analyze large video', attachments: [largeVideoMeta] }],
+    { supportsNativePdf: true, supportsNativeVideo: true, providerId: 'google', modelId: 'google:gemini-3.6-flash', credential: 'g-key' }
+  );
+  const geminiParts = geminiFiles[0].content as Array<Record<string, unknown>>;
+  assert.equal(geminiUploadCount, 1);
+  assert.equal(geminiParts[2].type, 'file');
+  assert.equal(geminiParts[2].data instanceof URL, true);
+
+  const fallbackHydrated = await manager.hydrateMessagesForProvider(
+    [{ role: 'user', content: 'Analyze video', attachments: persisted }],
+    { supportsNativePdf: false, supportsNativeVideo: false, providerId: 'anthropic', modelId: 'anthropic:claude-sonnet-5' }
+  );
+  const fallbackParts = fallbackHydrated[0].content as Array<Record<string, unknown>>;
+  assert.ok(fallbackParts.some((part) => String(part.text || '').includes('Welcome to the walkthrough.')));
+  assert.ok(fallbackParts.some((part) => part.type === 'image'));
+
+  const tools = manager.createToolsForMessages(
+    [{ role: 'user', content: 'Zoom in', attachments: [persisted[1]] }],
+    { supportsNativePdf: false, supportsNativeVideo: false }
+  );
+  assert.ok(tools);
+  const inspectFramesTool = tools.inspect_video_frames as {
+    execute: (args: Record<string, unknown>) => Promise<Record<string, unknown>>;
+    toModelOutput: (opts: { output: Record<string, unknown> }) => { type: string; value: unknown[] };
+  };
+  const frameOut = await inspectFramesTool.execute({
+    attachmentId: persisted[1].id,
+    timestampsSec: [10, 20]
+  });
+  assert.equal(frameOut.ok, true);
+  const modelOut = inspectFramesTool.toModelOutput({ output: frameOut });
+  assert.equal(modelOut.type, 'content');
+  assert.ok(modelOut.value.some((item) => (item as { type?: string }).type === 'image-data'));
+
+  const searchTranscriptTool = tools.search_video_transcript as {
+    execute: (args: Record<string, unknown>) => Promise<Record<string, unknown>>;
+  };
+  const searchOut = await searchTranscriptTool.execute({
+    attachmentId: persisted[1].id,
+    query: 'walkthrough'
+  });
+  assert.equal(searchOut.ok, true);
+  assert.equal(searchOut.totalMatches, 1);
 
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });

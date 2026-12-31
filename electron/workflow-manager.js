@@ -920,7 +920,10 @@ class WorkflowManager {
           ? message.content.trim()
           : (Array.isArray(message.content) ? message.content : '');
         const persistedAttachments = Array.isArray(message.attachments)
-          ? message.attachments.filter((att) => att && typeof att.relativePath === 'string' && att.relativePath.trim().length > 0)
+          ? message.attachments.filter((att) => att && (
+            (typeof att.relativePath === 'string' && att.relativePath.trim().length > 0)
+            || (typeof att.sourcePath === 'string' && att.sourcePath.trim().length > 0)
+          ))
           : [];
         const attachments = persistedAttachments.length > 0 ? persistedAttachments : undefined;
         return {

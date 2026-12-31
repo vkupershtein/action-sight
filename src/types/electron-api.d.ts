@@ -418,8 +418,8 @@ export interface ElectronAPI {
   inspectAttachmentFile(payload: { path: string; name?: string; mimeType?: string }): Promise<{
     success: boolean;
     attachment?: {
-      kind: 'image' | 'pdf' | 'document';
-      type: 'image' | 'pdf' | 'document';
+      kind: 'image' | 'pdf' | 'document' | 'gif' | 'video';
+      type: 'image' | 'pdf' | 'document' | 'gif' | 'video';
       name: string;
       mimeType: string;
       path: string;
@@ -428,11 +428,25 @@ export interface ElectronAPI {
       truncated?: boolean;
       truncationSummary?: string;
       embeddedImageCount?: number;
+      width?: number;
+      height?: number;
+      durationSec?: number;
+      frameCount?: number;
+      isAnimated?: boolean;
+      hasAudio?: boolean;
+      videoCodec?: string;
+      audioCodec?: string;
+      previewDataUrl?: string;
     };
     error?: string;
   }>;
   captureScreenshotAttachment(): Promise<Record<string, unknown>>;
   readAttachmentPreview(payload: { relativePath: string; mimeType?: string }): Promise<{ success: boolean; dataUrl?: string; error?: string }>;
+  getAudioTranscriptionCapability(): Promise<{
+    available: boolean;
+    providers: Array<{ providerId: string; label: string }>;
+    preferredProvider?: string;
+  }>;
   transcribeAudio(arrayBuffer: ArrayBuffer): Promise<Record<string, unknown>>;
 
   requestLlmResponse(payload: Record<string, unknown>): Promise<Record<string, unknown>>;

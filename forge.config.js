@@ -29,6 +29,17 @@ if (fs.existsSync(googleDriveOauthConfigPath)) {
   extraResources.push(googleDriveOauthConfigPath);
 }
 
+let bundledFfmpegPath = null;
+try {
+  const resolvedFfmpeg = require('ffmpeg-static');
+  if (typeof resolvedFfmpeg === 'string' && fs.existsSync(resolvedFfmpeg)) {
+    bundledFfmpegPath = resolvedFfmpeg;
+    extraResources.push(resolvedFfmpeg);
+  }
+} catch {
+  bundledFfmpegPath = null;
+}
+
 const macEntitlementsPath = path.join(process.cwd(), 'entitlements.mac.plist');
 
 /**
@@ -125,6 +136,7 @@ module.exports = {
       /^\/entitlements\.mac\.plist$/,
       /^\/\.env($|\.)/,
       /\.p(8|12)$/i,
+      ...(bundledFfmpegPath ? [/^\/node_modules\/ffmpeg-static\/ffmpeg(\.exe)?$/i] : []),
     ],
   },
   rebuildConfig: {},

@@ -12,8 +12,32 @@ import {
   type AttachmentKind,
   type AttachmentSource,
   type StoredAttachmentMeta,
-  type StoredEmbeddedImageMeta
+  type StoredEmbeddedImageMeta,
+  type StoredMediaFrameMeta
 } from '../src/shared/attachments';
+import {
+  classifyMediaPath,
+  DEFAULT_FRAME_MAX_DIMENSION,
+  DEFAULT_OVERVIEW_FRAME_COUNT,
+  DEFAULT_STORED_VIDEO_COPY_MAX_BYTES,
+  formatMediaDuration,
+  resolveVideoDeliveryMode
+} from '../src/shared/media';
+import {
+  computeEvenTimestamps,
+  extractGifFrames,
+  extractVideoFrame,
+  extractVideoFrames,
+  inspectGifFile,
+  probeVideoFile,
+  uploadFileToGeminiFilesApi,
+  type ExtractedFrame,
+  type GeminiUploadedFile,
+  type GifMetadata,
+  type MediaInspectorDeps,
+  type VideoMetadata
+} from './media-inspector';
+import type { AudioTranscriptionResult } from './audio-transcription';
 import {
   classifyDocumentPath,
   DEFAULT_MAX_DOCUMENT_CHARS,
@@ -38,6 +62,9 @@ export const DEFAULT_MAX_BINARY_ATTACHMENTS_PER_REQUEST = 6;
 export const MAX_EXTRACTED_PDF_TEXT_CHARS = DEFAULT_MAX_PDF_CHARS;
 export const MAX_EXTRACTED_DOCUMENT_CHARS = DEFAULT_MAX_DOCUMENT_CHARS;
 const TOOL_SLICE_MAX_CHARS = 20_000;
+const MAX_INLINE_TRANSCRIPT_CHARS = 30_000;
+const MAX_INSPECT_VIDEO_FRAMES = 6;
+const INSPECT_FRAME_MAX_DIMENSION = 1280;
 
 export { extractPdfTextFromBuffer };
 
@@ -73,12 +100,51 @@ export interface AttachmentManagerLogger {
   warn?: (...args: unknown[]) => void;
 }
 
+export interface MediaInspectorAdapter {
+  inspectGifFile?: (filePath: string, fsImpl?: typeof fs) => GifMetadata;
+  probeVideoFile?: (filePath: string, deps?: MediaInspectorDeps) => Promise<VideoMetadata>;
+  extractVideoFrame?: (
+    filePath: string,
+    timestampSec: number,
+    options?: { maxDimension?: number; durationSec?: number; deps?: MediaInspectorDeps }
+  ) => Promise<ExtractedFrame>;
+  extractVideoFrames?: (
+    filePath: string,
+    timestampsSec: number[],
+    options?: { maxDimension?: number; durationSec?: number; deps?: MediaInspectorDeps }
+  ) => Promise<ExtractedFrame[]>;
+  extractGifFrames?: (
+    filePath: string,
+    maxFrames: number,
+    options?: { maxDimension?: number; durationSec?: number; deps?: MediaInspectorDeps }
+  ) => Promise<ExtractedFrame[]>;
+}
+
+export interface AudioTranscriptionAdapter {
+  getCapability: (preferredModelId?: string | null) => { available: boolean };
+  transcribeVideoFile: (
+    filePath: string,
+    durationSec: number,
+    options?: { preferredModelId?: string | null }
+  ) => Promise<AudioTranscriptionResult>;
+}
+
 export interface AttachmentManagerDeps {
   baseDir: string;
   fsImpl?: typeof fs;
   extractPdfText?: (buffer: Buffer) => Promise<string>;
   extractDocumentContent?: (filePath: string, options?: ExtractFileOptions) => Promise<ExtractedFileResult>;
   searchDocumentContent?: (filePath: string, query: string, options?: SearchFileOptions) => Promise<SearchFileResult>;
+  mediaInspector?: MediaInspectorAdapter;
+  audioTranscriptionService?: AudioTranscriptionAdapter | null;
+  uploadGeminiFile?: (params: {
+    apiKey: string;
+    filePath: string;
+    mimeType: string;
+    displayName?: string;
+    fsImpl?: typeof fs;
+  }) => Promise<GeminiUploadedFile>;
+  getOpenRouterVideoModels?: () => string[];
   maxBinaryAttachments?: number;
   maxFileBytes?: number;
   maxDocumentFileBytes?: number;
@@ -94,6 +160,11 @@ export interface ConversationMessageWithAttachments {
 
 export interface HydrateMessagesOptions {
   supportsNativePdf: boolean;
+  supportsNativeVideo?: boolean;
+  providerId?: string;
+  modelId?: string;
+  credential?: string | null;
+  onStatus?: (statusText: string) => void;
   maxBinaryAttachments?: number;
 }
 
@@ -127,6 +198,15 @@ export interface InspectedAttachmentFileResult {
     truncated?: boolean;
     truncationSummary?: string;
     embeddedImageCount?: number;
+    width?: number;
+    height?: number;
+    durationSec?: number;
+    frameCount?: number;
+    isAnimated?: boolean;
+    hasAudio?: boolean;
+    videoCodec?: string;
+    audioCodec?: string;
+    previewDataUrl?: string;
   };
   error?: string;
 }
@@ -195,6 +275,9 @@ function ensurePdfFilename(filename: string): string {
 function detectImageMimeType(filePath: string, hintedMimeType = ''): string | null {
   const ext = path.extname(filePath).toLowerCase();
   const hinted = hintedMimeType.trim().toLowerCase();
+  if (ext === '.gif' || hinted === 'image/gif') {
+    return null;
+  }
   if (ext && IMAGE_MIME_BY_EXT[ext]) {
     return IMAGE_MIME_BY_EXT[ext];
   }
@@ -282,11 +365,28 @@ export class AttachmentManager {
   private readonly extractPdfText: ((buffer: Buffer) => Promise<string>) | null;
   private readonly extractDocumentContent: (filePath: string, options?: ExtractFileOptions) => Promise<ExtractedFileResult>;
   private readonly searchDocumentContent: (filePath: string, query: string, options?: SearchFileOptions) => Promise<SearchFileResult>;
+  private readonly mediaInspector: Required<MediaInspectorAdapter>;
+  private readonly audioTranscriptionService: AudioTranscriptionAdapter | null;
+  private readonly uploadGeminiFile: (params: {
+    apiKey: string;
+    filePath: string;
+    mimeType: string;
+    displayName?: string;
+    fsImpl?: typeof fs;
+  }) => Promise<GeminiUploadedFile>;
+  private readonly getOpenRouterVideoModels: (() => string[]) | null;
   private readonly maxBinaryAttachments: number;
   private readonly maxFileBytes: number;
   private readonly maxDocumentFileBytes: number;
   private readonly maxDocumentChars: number;
   private readonly logger: AttachmentManagerLogger;
+  private readonly geminiUploadCache: Map<string, GeminiUploadedFile>;
+  private readonly transcriptCache: Map<string, {
+    transcriptPath: string;
+    transcriptCharCount: number;
+    transcriptTruncated: boolean;
+    transcriptProvider: string;
+  }>;
 
   /**
    * Create an AttachmentManager instance.
@@ -298,6 +398,16 @@ export class AttachmentManager {
     this.extractPdfText = deps.extractPdfText ?? null;
     this.extractDocumentContent = deps.extractDocumentContent ?? extractFileContent;
     this.searchDocumentContent = deps.searchDocumentContent ?? searchFileContent;
+    this.mediaInspector = {
+      inspectGifFile: deps.mediaInspector?.inspectGifFile ?? inspectGifFile,
+      probeVideoFile: deps.mediaInspector?.probeVideoFile ?? probeVideoFile,
+      extractVideoFrame: deps.mediaInspector?.extractVideoFrame ?? extractVideoFrame,
+      extractVideoFrames: deps.mediaInspector?.extractVideoFrames ?? extractVideoFrames,
+      extractGifFrames: deps.mediaInspector?.extractGifFrames ?? extractGifFrames
+    };
+    this.audioTranscriptionService = deps.audioTranscriptionService ?? null;
+    this.uploadGeminiFile = deps.uploadGeminiFile ?? uploadFileToGeminiFilesApi;
+    this.getOpenRouterVideoModels = deps.getOpenRouterVideoModels ?? null;
     this.maxBinaryAttachments = Number.isInteger(deps.maxBinaryAttachments) && (deps.maxBinaryAttachments ?? 0) > 0
       ? Number(deps.maxBinaryAttachments)
       : DEFAULT_MAX_BINARY_ATTACHMENTS_PER_REQUEST;
@@ -311,6 +421,8 @@ export class AttachmentManager {
       ? Number(deps.maxDocumentChars)
       : MAX_EXTRACTED_DOCUMENT_CHARS;
     this.logger = deps.logger ?? {};
+    this.geminiUploadCache = new Map();
+    this.transcriptCache = new Map();
   }
 
   /**
@@ -462,6 +574,78 @@ export class AttachmentManager {
         return { success: false, error: 'Attachment file is empty.' };
       }
 
+      const mediaClass = classifyMediaPath(attachmentPath, hintedMime);
+      if (mediaClass?.kind === 'gif') {
+        const gifMeta = this.mediaInspector.inspectGifFile(attachmentPath, this.fsImpl);
+        let previewDataUrl: string | undefined;
+        try {
+          if (stat.size <= 4 * 1024 * 1024) {
+            const rawGif = this.fsImpl.readFileSync(attachmentPath);
+            previewDataUrl = `data:image/gif;base64,${rawGif.toString('base64')}`;
+          } else {
+            const thumb = await this.mediaInspector.extractVideoFrame(attachmentPath, 0, {
+              maxDimension: 256,
+              durationSec: gifMeta.durationSec,
+              deps: { fsImpl: this.fsImpl }
+            });
+            previewDataUrl = `data:image/jpeg;base64,${thumb.buffer.toString('base64')}`;
+          }
+        } catch (error) {
+          this.logger.warn?.(`GIF preview generation failed for "${outputName}":`, error);
+        }
+        return {
+          success: true,
+          attachment: {
+            kind: 'gif',
+            type: 'gif',
+            name: outputName,
+            mimeType: 'image/gif',
+            path: attachmentPath,
+            sizeBytes: stat.size,
+            width: gifMeta.width,
+            height: gifMeta.height,
+            frameCount: gifMeta.frameCount,
+            durationSec: gifMeta.durationSec,
+            isAnimated: gifMeta.isAnimated,
+            ...(previewDataUrl ? { previewDataUrl } : {})
+          }
+        };
+      }
+
+      if (mediaClass?.kind === 'video') {
+        const videoMeta = await this.mediaInspector.probeVideoFile(attachmentPath, { fsImpl: this.fsImpl });
+        let previewDataUrl: string | undefined;
+        try {
+          const thumbTs = computeEvenTimestamps(videoMeta.durationSec, 1)[0] ?? 0;
+          const thumb = await this.mediaInspector.extractVideoFrame(attachmentPath, thumbTs, {
+            maxDimension: 256,
+            durationSec: videoMeta.durationSec,
+            deps: { fsImpl: this.fsImpl }
+          });
+          previewDataUrl = `data:image/jpeg;base64,${thumb.buffer.toString('base64')}`;
+        } catch (error) {
+          this.logger.warn?.(`Video thumbnail generation failed for "${outputName}":`, error);
+        }
+        return {
+          success: true,
+          attachment: {
+            kind: 'video',
+            type: 'video',
+            name: outputName,
+            mimeType: mediaClass.mimeType,
+            path: attachmentPath,
+            sizeBytes: stat.size,
+            width: videoMeta.width,
+            height: videoMeta.height,
+            durationSec: videoMeta.durationSec,
+            hasAudio: videoMeta.hasAudio,
+            ...(videoMeta.videoCodec ? { videoCodec: videoMeta.videoCodec } : {}),
+            ...(videoMeta.audioCodec ? { audioCodec: videoMeta.audioCodec } : {}),
+            ...(previewDataUrl ? { previewDataUrl } : {})
+          }
+        };
+      }
+
       const imageMime = detectImageMimeType(attachmentPath, hintedMime);
       if (imageMime) {
         if (stat.size > this.maxFileBytes) {
@@ -576,14 +760,37 @@ export class AttachmentManager {
       const alreadyStored = normalizeStoredAttachmentMeta(rawInput);
       if (alreadyStored) {
         const resolvedExisting = this.resolveSafePath(alreadyStored.relativePath);
-        if (resolvedExisting && this.fsImpl.existsSync(resolvedExisting)) {
+        if (
+          (resolvedExisting && this.fsImpl.existsSync(resolvedExisting))
+          || (alreadyStored.sourcePath && this.fsImpl.existsSync(alreadyStored.sourcePath))
+        ) {
           usedNames.add(alreadyStored.name.toLowerCase());
           persisted.push(alreadyStored);
           continue;
         }
       }
 
-      const readResult = await this.readPendingInputBytes(rawInput as Record<string, unknown>);
+      const inputRecord = rawInput as Record<string, unknown>;
+      const inputPath = typeof inputRecord.path === 'string' ? inputRecord.path.trim() : '';
+      const hintedMime = typeof inputRecord.mimeType === 'string' ? inputRecord.mimeType.trim().toLowerCase() : '';
+      const mediaClass = inputPath ? classifyMediaPath(inputPath, hintedMime) : null;
+      if (mediaClass && inputPath && this.fsImpl.existsSync(inputPath)) {
+        const mediaMeta = await this.persistMediaAttachment({
+          folder,
+          localPath: inputPath,
+          rawName: sanitizeAttachmentFilename(inputRecord.name, path.basename(inputPath) || 'media'),
+          kind: mediaClass.kind,
+          mimeType: mediaClass.mimeType,
+          source: inputRecord.source === 'screenshot' ? 'screenshot' : 'file',
+          usedNames
+        });
+        if (mediaMeta) {
+          persisted.push(mediaMeta);
+        }
+        continue;
+      }
+
+      const readResult = await this.readPendingInputBytes(inputRecord);
       if (!readResult) {
         continue;
       }
@@ -838,15 +1045,197 @@ export class AttachmentManager {
   }
 
   /**
-   * Hydrate conversation messages with per-turn attachments, filename labels, and provider PDF capabilities.
+   * Persist a GIF or video attachment without duplicating arbitrarily large video files on disk.
+   * Extracts lightweight thumbnails and overview keyframes for multi-turn use.
+   * @param {object} params - Persistence parameters.
+   * @returns {Promise<StoredAttachmentMeta | null>}
+   */
+  private async persistMediaAttachment(params: {
+    folder: string;
+    localPath: string;
+    rawName: string;
+    kind: 'gif' | 'video';
+    mimeType: string;
+    source: AttachmentSource;
+    usedNames: Set<string>;
+  }): Promise<StoredAttachmentMeta | null> {
+    try {
+      const stat = this.fsImpl.statSync(params.localPath);
+      if (!stat.isFile() || stat.size <= 0) {
+        return null;
+      }
+
+      const uniqueName = disambiguateAttachmentName(params.rawName, params.usedNames);
+      const id = crypto.randomUUID();
+      const ext = resolveStoredExtension(params.rawName, params.kind, params.mimeType);
+
+      if (params.kind === 'gif') {
+        const gifMeta = this.mediaInspector.inspectGifFile(params.localPath, this.fsImpl);
+        const relativePath = `${params.folder}/${id}${ext}`;
+        const diskPath = path.join(this.baseDir, relativePath);
+        this.fsImpl.copyFileSync(params.localPath, diskPath);
+
+        let thumbnailPath: string | undefined;
+        let keyframes: StoredMediaFrameMeta[] | undefined;
+
+        if (gifMeta.isAnimated) {
+          try {
+            const extracted = await this.mediaInspector.extractGifFrames(
+              diskPath,
+              DEFAULT_OVERVIEW_FRAME_COUNT,
+              {
+                maxDimension: DEFAULT_FRAME_MAX_DIMENSION,
+                durationSec: gifMeta.durationSec,
+                deps: { fsImpl: this.fsImpl }
+              }
+            );
+            keyframes = this.writeExtractedKeyframes(params.folder, id, extracted);
+            thumbnailPath = keyframes[0]?.relativePath;
+          } catch (error) {
+            this.logger.warn?.(`GIF keyframe extraction failed for "${uniqueName}":`, error);
+          }
+        }
+
+        return {
+          id,
+          kind: 'gif',
+          name: uniqueName,
+          mimeType: 'image/gif',
+          sizeBytes: stat.size,
+          relativePath,
+          source: params.source,
+          width: gifMeta.width,
+          height: gifMeta.height,
+          frameCount: gifMeta.frameCount,
+          durationSec: gifMeta.durationSec,
+          isAnimated: gifMeta.isAnimated,
+          ...(thumbnailPath ? { thumbnailPath } : {}),
+          ...(keyframes && keyframes.length > 0 ? { keyframes } : {})
+        };
+      }
+
+      const videoMeta = await this.mediaInspector.probeVideoFile(params.localPath, { fsImpl: this.fsImpl });
+      const copyOriginal = stat.size <= DEFAULT_STORED_VIDEO_COPY_MAX_BYTES;
+      let relativePath: string;
+      let sourcePath: string | undefined;
+      let workingVideoPath: string;
+
+      if (copyOriginal) {
+        relativePath = `${params.folder}/${id}${ext}`;
+        workingVideoPath = path.join(this.baseDir, relativePath);
+        this.fsImpl.copyFileSync(params.localPath, workingVideoPath);
+      } else {
+        relativePath = `${params.folder}/${id}.video.json`;
+        sourcePath = params.localPath;
+        workingVideoPath = params.localPath;
+        this.fsImpl.writeFileSync(
+          path.join(this.baseDir, relativePath),
+          JSON.stringify({
+            name: uniqueName,
+            mimeType: params.mimeType,
+            sizeBytes: stat.size,
+            durationSec: videoMeta.durationSec,
+            width: videoMeta.width,
+            height: videoMeta.height,
+            hasAudio: videoMeta.hasAudio
+          }),
+          'utf8'
+        );
+      }
+
+      let thumbnailPath: string | undefined;
+      let keyframes: StoredMediaFrameMeta[] | undefined;
+      try {
+        const timestamps = computeEvenTimestamps(videoMeta.durationSec, DEFAULT_OVERVIEW_FRAME_COUNT);
+        const extracted = await this.mediaInspector.extractVideoFrames(workingVideoPath, timestamps, {
+          maxDimension: DEFAULT_FRAME_MAX_DIMENSION,
+          durationSec: videoMeta.durationSec,
+          deps: { fsImpl: this.fsImpl }
+        });
+        keyframes = this.writeExtractedKeyframes(params.folder, id, extracted);
+        thumbnailPath = keyframes[0]?.relativePath;
+      } catch (error) {
+        this.logger.warn?.(`Video keyframe extraction failed for "${uniqueName}":`, error);
+      }
+
+      return {
+        id,
+        kind: 'video',
+        name: uniqueName,
+        mimeType: params.mimeType,
+        sizeBytes: stat.size,
+        relativePath,
+        ...(sourcePath ? { sourcePath } : {}),
+        source: params.source,
+        durationSec: videoMeta.durationSec,
+        width: videoMeta.width,
+        height: videoMeta.height,
+        hasAudio: videoMeta.hasAudio,
+        ...(videoMeta.videoCodec ? { videoCodec: videoMeta.videoCodec } : {}),
+        ...(videoMeta.audioCodec ? { audioCodec: videoMeta.audioCodec } : {}),
+        ...(thumbnailPath ? { thumbnailPath } : {}),
+        ...(keyframes && keyframes.length > 0 ? { keyframes } : {})
+      };
+    } catch (error) {
+      this.logger.warn?.(`Media persistence failed for "${params.rawName}":`, error);
+      return null;
+    }
+  }
+
+  /**
+   * Persist extracted JPEG keyframes into the conversation attachment directory.
+   * @param {string} folder - Sanitized conversation folder name.
+   * @param {string} attachmentId - Owning attachment identifier.
+   * @param {ExtractedFrame[]} frames - Extracted JPEG frames.
+   * @returns {StoredMediaFrameMeta[]}
+   */
+  private writeExtractedKeyframes(
+    folder: string,
+    attachmentId: string,
+    frames: ExtractedFrame[]
+  ): StoredMediaFrameMeta[] {
+    const stored: StoredMediaFrameMeta[] = [];
+    for (let i = 0; i < frames.length; i += 1) {
+      const frame = frames[i];
+      const frameRelPath = `${folder}/${attachmentId}-frame-${i + 1}.jpg`;
+      this.fsImpl.writeFileSync(path.join(this.baseDir, frameRelPath), frame.buffer);
+      stored.push({
+        timestampSec: frame.timestampSec,
+        relativePath: frameRelPath,
+        width: frame.width,
+        height: frame.height,
+        sizeBytes: frame.buffer.length
+      });
+    }
+    return stored;
+  }
+
+  /**
+   * Resolve the local readable video path for a stored video attachment.
+   * @param {StoredAttachmentMeta} meta - Stored video metadata.
+   * @returns {string | null}
+   */
+  private resolveVideoFilePath(meta: StoredAttachmentMeta): string | null {
+    if (meta.sourcePath && this.fsImpl.existsSync(meta.sourcePath)) {
+      return meta.sourcePath;
+    }
+    const stored = this.resolveSafePath(meta.relativePath);
+    if (stored && !stored.endsWith('.video.json') && this.fsImpl.existsSync(stored)) {
+      return stored;
+    }
+    return null;
+  }
+
+  /**
+   * Hydrate conversation messages with per-turn attachments, media routing, and provider capabilities.
    * @param {ConversationMessageWithAttachments[]} messages - Ordered conversation messages.
    * @param {HydrateMessagesOptions} options - Provider capabilities and binary attachment budget.
-   * @returns {HydratedProviderMessage[]}
+   * @returns {Promise<HydratedProviderMessage[]>}
    */
-  hydrateMessagesForProvider(
+  async hydrateMessagesForProvider(
     messages: ConversationMessageWithAttachments[],
     options: HydrateMessagesOptions
-  ): HydratedProviderMessage[] {
+  ): Promise<HydratedProviderMessage[]> {
     const list = Array.isArray(messages) ? messages : [];
     const maxBinary = Number.isInteger(options.maxBinaryAttachments) && (options.maxBinaryAttachments ?? 0) > 0
       ? Number(options.maxBinaryAttachments)
@@ -859,7 +1248,7 @@ export class AttachmentManager {
       }
       for (const att of msg.attachments) {
         if (!att) continue;
-        if (att.kind === 'image' || (att.kind === 'pdf' && options.supportsNativePdf)) {
+        if (att.kind === 'image' || att.kind === 'gif' || att.kind === 'video' || (att.kind === 'pdf' && options.supportsNativePdf)) {
           binaryIdsInOrder.push(att.id);
         }
         if (att.kind === 'document' && Array.isArray(att.embeddedImages)) {
@@ -906,7 +1295,8 @@ export class AttachmentManager {
       }
 
       for (const meta of attachments) {
-        parts.push(...this.buildAttachmentParts(meta, options.supportsNativePdf, activeBinaryIds));
+        const attachmentParts = await this.buildAttachmentParts(meta, options, activeBinaryIds);
+        parts.push(...attachmentParts);
       }
 
       if (parts.length > 0) {
@@ -918,17 +1308,20 @@ export class AttachmentManager {
   }
 
   /**
-   * Build read-only partial-read and search tools scoped strictly to truncated attachments in this conversation.
-   * Returns null when no truncated document or PDF attachments are present.
+   * Build read-only partial-read, search, and on-demand video inspection tools for attachments in this conversation.
+   * Returns null when no truncated documents/PDFs or video attachments are present.
    * @param {ConversationMessageWithAttachments[]} messages - Ordered conversation messages.
-   * @param {{ supportsNativePdf: boolean }} _options - Provider capabilities.
+   * @param {{ supportsNativePdf: boolean; supportsNativeVideo?: boolean }} _options - Provider capabilities.
    * @returns {Record<string, unknown> | null}
    */
   createToolsForMessages(
     messages: ConversationMessageWithAttachments[],
-    _options: { supportsNativePdf: boolean }
+    _options: { supportsNativePdf: boolean; supportsNativeVideo?: boolean }
   ): Record<string, unknown> | null {
     const allowedAttachments = new Map<string, StoredAttachmentMeta>();
+    const videoAttachments = new Map<string, StoredAttachmentMeta>();
+    const transcriptAttachments = new Map<string, StoredAttachmentMeta>();
+
     for (const msg of messages) {
       if (msg.role !== 'user' || !Array.isArray(msg.attachments)) {
         continue;
@@ -937,15 +1330,24 @@ export class AttachmentManager {
         if ((att.kind === 'document' || att.kind === 'pdf') && att.truncated) {
           allowedAttachments.set(att.id, att);
         }
+        if (att.kind === 'video') {
+          videoAttachments.set(att.id, att);
+          const cachedTranscript = this.transcriptCache.get(att.id);
+          if (att.transcriptPath || cachedTranscript?.transcriptPath) {
+            transcriptAttachments.set(att.id, att);
+          }
+        }
       }
     }
 
-    if (allowedAttachments.size === 0) {
+    if (allowedAttachments.size === 0 && videoAttachments.size === 0) {
       return null;
     }
 
-    return {
-      read_attachment: tool({
+    const tools: Record<string, unknown> = {};
+
+    if (allowedAttachments.size > 0) {
+      tools.read_attachment = tool({
         description: 'Read a specific section of a truncated attached document or PDF in this conversation. Supports line ranges (text/code/csv/tsv/docx), sheet + row ranges (xlsx), slide ranges (pptx/key), and page ranges (pdf).',
         inputSchema: z.object({
           attachmentId: z.string().min(1).describe('The attachmentId from the truncated file notice.'),
@@ -1025,8 +1427,9 @@ export class AttachmentManager {
             };
           }
         }
-      }),
-      search_attachment: tool({
+      });
+
+      tools.search_attachment = tool({
         description: 'Search case-insensitively inside a truncated attached document or PDF in this conversation and return matching snippets with line, sheet/row, slide, or page locations.',
         inputSchema: z.object({
           attachmentId: z.string().min(1).describe('The attachmentId from the truncated file notice.'),
@@ -1074,23 +1477,199 @@ export class AttachmentManager {
             };
           }
         }
-      })
-    };
+      });
+    }
+
+    if (videoAttachments.size > 0) {
+      tools.inspect_video_frames = tool({
+        description: 'Extract and inspect specific video frames on demand from an attached video of any length. Provide explicit timestampsSec OR a startSec/endSec range with count (1-6).',
+        inputSchema: z.object({
+          attachmentId: z.string().min(1).describe('The attachmentId from the attached video notice.'),
+          timestampsSec: z.array(z.number().min(0)).max(MAX_INSPECT_VIDEO_FRAMES).optional().describe('Explicit timestamps in seconds to capture.'),
+          startSec: z.number().min(0).optional().describe('Start of time range in seconds.'),
+          endSec: z.number().min(0).optional().describe('End of time range in seconds.'),
+          count: z.number().int().min(1).max(MAX_INSPECT_VIDEO_FRAMES).optional().describe('Number of evenly spaced frames to extract inside [startSec, endSec].')
+        }),
+        execute: async (args) => {
+          const meta = videoAttachments.get(args.attachmentId);
+          if (!meta) {
+            return { ok: false, error: 'Video attachment not found in this conversation.', frames: [] as Array<{ timestampSec: number; base64: string; width: number; height: number }> };
+          }
+          const videoPath = this.resolveVideoFilePath(meta);
+          if (!videoPath) {
+            return { ok: false, error: `Video "${meta.name}" is not available on this device.`, frames: [] as Array<{ timestampSec: number; base64: string; width: number; height: number }> };
+          }
+          const durationSec = meta.durationSec ?? 0;
+          let targetTimestamps: number[] = [];
+          if (Array.isArray(args.timestampsSec) && args.timestampsSec.length > 0) {
+            targetTimestamps = args.timestampsSec.slice(0, MAX_INSPECT_VIDEO_FRAMES);
+          } else {
+            const rangeStart = Math.max(0, args.startSec ?? 0);
+            const rangeEnd = Math.min(durationSec > 0 ? durationSec : rangeStart + 10, args.endSec ?? (durationSec > 0 ? durationSec : rangeStart + 10));
+            const frameCount = Math.min(MAX_INSPECT_VIDEO_FRAMES, Math.max(1, args.count ?? 3));
+            const span = Math.max(0, rangeEnd - rangeStart);
+            targetTimestamps = frameCount === 1
+              ? [Number((rangeStart + span / 2).toFixed(2))]
+              : Array.from({ length: frameCount }, (_, idx) => Number((rangeStart + (span * idx) / (frameCount - 1)).toFixed(2)));
+          }
+
+          try {
+            const extracted = await this.mediaInspector.extractVideoFrames(videoPath, targetTimestamps, {
+              maxDimension: INSPECT_FRAME_MAX_DIMENSION,
+              durationSec: durationSec > 0 ? durationSec : undefined,
+              deps: { fsImpl: this.fsImpl }
+            });
+            return {
+              ok: true,
+              name: meta.name,
+              frames: extracted.map((frame) => ({
+                timestampSec: frame.timestampSec,
+                width: frame.width,
+                height: frame.height,
+                base64: frame.buffer.toString('base64')
+              }))
+            };
+          } catch (error) {
+            return {
+              ok: false,
+              error: error instanceof Error ? error.message : 'Failed to extract video frames.',
+              frames: [] as Array<{ timestampSec: number; base64: string; width: number; height: number }>
+            };
+          }
+        },
+        toModelOutput: ({ output }) => {
+          if (!output.ok || output.frames.length === 0) {
+            return {
+              type: 'text',
+              value: output.error || 'No video frames could be extracted.'
+            };
+          }
+          const content: Array<
+            | { type: 'text'; text: string }
+            | { type: 'image-data'; data: string; mediaType: string }
+          > = [
+            {
+              type: 'text',
+              text: `Extracted ${output.frames.length} frame(s) from "${output.name ?? 'video'}".`
+            }
+          ];
+          for (const frame of output.frames) {
+            content.push({
+              type: 'text',
+              text: `Frame at ${formatMediaDuration(frame.timestampSec)} (${frame.timestampSec.toFixed(2)}s)`
+            });
+            content.push({
+              type: 'image-data',
+              data: frame.base64,
+              mediaType: 'image/jpeg'
+            });
+          }
+          return {
+            type: 'content',
+            value: content
+          };
+        }
+      });
+
+      tools.read_video_transcript = tool({
+        description: 'Read a line or time-range slice from the cached transcript of an attached video.',
+        inputSchema: z.object({
+          attachmentId: z.string().min(1).describe('The attachmentId from the attached video notice.'),
+          startLine: z.number().int().min(1).optional().describe('1-indexed start line in the transcript.'),
+          endLine: z.number().int().min(1).optional().describe('1-indexed inclusive end line in the transcript.')
+        }),
+        execute: async (args) => {
+          const meta = videoAttachments.get(args.attachmentId);
+          const cachedPath = this.transcriptCache.get(args.attachmentId)?.transcriptPath ?? meta?.transcriptPath;
+          if (!meta || !cachedPath) {
+            return { ok: false, error: 'No transcript is available for this video.' };
+          }
+          const text = this.readExtractedText(cachedPath);
+          if (!text) {
+            return { ok: false, error: 'Transcript file could not be read.' };
+          }
+          const lines = text.split(/\r?\n/);
+          const start = Math.max(1, args.startLine ?? 1);
+          const end = Math.min(lines.length, args.endLine ?? Math.min(lines.length, start + 199));
+          const slice = lines.slice(start - 1, end).join('\n');
+          return {
+            ok: true,
+            attachmentId: meta.id,
+            name: meta.name,
+            totalLines: lines.length,
+            startLine: start,
+            endLine: end,
+            content: slice.slice(0, TOOL_SLICE_MAX_CHARS)
+          };
+        }
+      });
+
+      tools.search_video_transcript = tool({
+        description: 'Search case-insensitively inside the cached timestamped transcript of an attached video.',
+        inputSchema: z.object({
+          attachmentId: z.string().min(1).describe('The attachmentId from the attached video notice.'),
+          query: z.string().min(1).max(200).describe('Text to search for inside the transcript.'),
+          maxMatches: z.number().int().min(1).max(25).optional().describe('Maximum matches to return (1-25).')
+        }),
+        execute: async (args) => {
+          const meta = videoAttachments.get(args.attachmentId);
+          const cachedPath = this.transcriptCache.get(args.attachmentId)?.transcriptPath ?? meta?.transcriptPath;
+          if (!meta || !cachedPath) {
+            return { ok: false, error: 'No transcript is available for this video.' };
+          }
+          const text = this.readExtractedText(cachedPath);
+          if (!text) {
+            return { ok: false, error: 'Transcript file could not be read.' };
+          }
+          const needle = args.query.toLowerCase();
+          const limit = Math.min(25, Math.max(1, args.maxMatches ?? 10));
+          const matches: Array<{ line: number; text: string }> = [];
+          const lines = text.split(/\r?\n/);
+          for (let i = 0; i < lines.length; i += 1) {
+            if (lines[i].toLowerCase().includes(needle)) {
+              matches.push({ line: i + 1, text: lines[i] });
+              if (matches.length >= limit) {
+                break;
+              }
+            }
+          }
+          return {
+            ok: true,
+            attachmentId: meta.id,
+            name: meta.name,
+            totalMatches: matches.length,
+            matches
+          };
+        }
+      });
+    }
+
+    return tools;
   }
 
   /**
-   * Build provider-agnostic AI SDK parts for a single stored attachment, including any embedded document images.
+   * Build provider-agnostic AI SDK parts for a single stored attachment, including media routing.
    * @param {StoredAttachmentMeta} meta - Stored attachment metadata.
-   * @param {boolean} supportsNativePdf - Whether the target provider accepts native PDF file parts.
+   * @param {HydrateMessagesOptions} options - Target provider capability options.
    * @param {Set<string>} activeBinaryIds - Attachment and embedded image keys permitted within the inline binary cap.
-   * @returns {Array<Record<string, unknown>>}
+   * @returns {Promise<Array<Record<string, unknown>>>}
    */
-  private buildAttachmentParts(
+  private async buildAttachmentParts(
     meta: StoredAttachmentMeta,
-    supportsNativePdf: boolean,
+    options: HydrateMessagesOptions,
     activeBinaryIds: Set<string>
-  ): Array<Record<string, unknown>> {
+  ): Promise<Array<Record<string, unknown>>> {
+    const supportsNativePdf = options.supportsNativePdf;
     const withinBinaryBudget = activeBinaryIds.has(meta.id);
+
+    if (meta.kind === 'gif') {
+      return this.buildGifParts(meta, withinBinaryBudget);
+    }
+
+    if (meta.kind === 'video') {
+      return this.buildVideoParts(meta, options, withinBinaryBudget);
+    }
+
     const filePath = this.resolveSafePath(meta.relativePath);
     if (!filePath || !this.fsImpl.existsSync(filePath)) {
       return [{
@@ -1197,6 +1776,231 @@ export class AttachmentManager {
   }
 
   /**
+   * Build provider-agnostic content parts for a static or animated GIF attachment.
+   * @param {StoredAttachmentMeta} meta - Stored GIF metadata.
+   * @param {boolean} withinBinaryBudget - Whether binary image parts are permitted within budget.
+   * @returns {Array<Record<string, unknown>>}
+   */
+  private buildGifParts(
+    meta: StoredAttachmentMeta,
+    withinBinaryBudget: boolean
+  ): Array<Record<string, unknown>> {
+    if (!withinBinaryBudget) {
+      return [{
+        type: 'text',
+        text: `[Previously attached GIF: ${meta.name} — omitted to save context]`
+      }];
+    }
+
+    if (meta.isAnimated && Array.isArray(meta.keyframes) && meta.keyframes.length > 0) {
+      const parts: Array<Record<string, unknown>> = [{
+        type: 'text',
+        text: `[Attached animated GIF: ${meta.name} (${meta.frameCount ?? meta.keyframes.length} frames, ${formatMediaDuration(meta.durationSec ?? 0)}) — showing ${meta.keyframes.length} keyframe(s)]`
+      }];
+      for (let i = 0; i < meta.keyframes.length; i += 1) {
+        const frame = meta.keyframes[i];
+        const framePath = this.resolveSafePath(frame.relativePath);
+        if (!framePath || !this.fsImpl.existsSync(framePath)) {
+          continue;
+        }
+        const buffer = this.fsImpl.readFileSync(framePath);
+        parts.push({
+          type: 'text',
+          text: `[GIF frame ${i + 1}/${meta.keyframes.length} at ${formatMediaDuration(frame.timestampSec)}]`
+        });
+        parts.push({
+          type: 'image',
+          image: `data:image/jpeg;base64,${buffer.toString('base64')}`
+        });
+      }
+      if (parts.length > 1) {
+        return parts;
+      }
+    }
+
+    const filePath = this.resolveSafePath(meta.relativePath);
+    if (!filePath || !this.fsImpl.existsSync(filePath)) {
+      return [{
+        type: 'text',
+        text: `[Previously attached GIF: ${meta.name} — file not available on this device]`
+      }];
+    }
+    const buffer = this.fsImpl.readFileSync(filePath);
+    return [
+      { type: 'text', text: `[Attached GIF: ${meta.name}]` },
+      { type: 'image', image: `data:image/gif;base64,${buffer.toString('base64')}` }
+    ];
+  }
+
+  /**
+   * Build provider-agnostic content parts for a video attachment using native pass-through,
+   * Gemini Files API resumable upload, or overview keyframes + transcript + on-demand tools.
+   * @param {StoredAttachmentMeta} meta - Stored video metadata.
+   * @param {HydrateMessagesOptions} options - Provider routing capabilities.
+   * @param {boolean} withinBinaryBudget - Whether binary parts are permitted within budget.
+   * @returns {Promise<Array<Record<string, unknown>>>}
+   */
+  private async buildVideoParts(
+    meta: StoredAttachmentMeta,
+    options: HydrateMessagesOptions,
+    withinBinaryBudget: boolean
+  ): Promise<Array<Record<string, unknown>>> {
+    const durationLabel = formatMediaDuration(meta.durationSec ?? 0);
+    const dimLabel = meta.width && meta.height ? `${meta.width}x${meta.height}` : 'unknown resolution';
+    const videoFilePath = this.resolveVideoFilePath(meta);
+
+    if (!withinBinaryBudget) {
+      return [{
+        type: 'text',
+        text: `[Previously attached video: ${meta.name} (${durationLabel}, ${dimLabel}, attachmentId: "${meta.id}") — omitted to save context. Use inspect_video_frames if needed.]`
+      }];
+    }
+
+    const deliveryMode = resolveVideoDeliveryMode({
+      providerId: options.providerId ?? '',
+      modelId: options.modelId ?? '',
+      sizeBytes: meta.sizeBytes,
+      openRouterVideoModels: this.getOpenRouterVideoModels?.()
+    });
+
+    if (deliveryMode === 'native-inline' && videoFilePath) {
+      const buffer = this.fsImpl.readFileSync(videoFilePath);
+      const dataUrl = `data:${meta.mimeType};base64,${buffer.toString('base64')}`;
+      return [
+        { type: 'text', text: `[Attached video: ${meta.name} (${durationLabel}, ${dimLabel})]` },
+        {
+          type: 'file',
+          data: dataUrl,
+          mimeType: meta.mimeType,
+          mediaType: meta.mimeType,
+          filename: meta.name
+        }
+      ];
+    }
+
+    if (deliveryMode === 'native-gemini-files' && videoFilePath && options.credential) {
+      try {
+        const cached = this.geminiUploadCache.get(meta.id);
+        let uri = cached && cached.expiresAt > Date.now()
+          ? cached.uri
+          : (meta.geminiFileUri && (meta.geminiFileExpiresAt ?? 0) > Date.now() ? meta.geminiFileUri : '');
+        if (!uri) {
+          options.onStatus?.('Uploading video to Gemini...');
+          const uploaded = await this.uploadGeminiFile({
+            apiKey: options.credential,
+            filePath: videoFilePath,
+            mimeType: meta.mimeType,
+            displayName: meta.name,
+            fsImpl: this.fsImpl
+          });
+          this.geminiUploadCache.set(meta.id, uploaded);
+          uri = uploaded.uri;
+        }
+        return [
+          { type: 'text', text: `[Attached video: ${meta.name} (${durationLabel}, ${dimLabel})]` },
+          {
+            type: 'file',
+            data: new URL(uri),
+            mimeType: meta.mimeType,
+            mediaType: meta.mimeType,
+            filename: meta.name
+          }
+        ];
+      } catch (error) {
+        this.logger.warn?.(`Gemini Files API upload failed for "${meta.name}", falling back to keyframes:`, error);
+      }
+    }
+
+    const parts: Array<Record<string, unknown>> = [];
+    const frameList = Array.isArray(meta.keyframes) ? meta.keyframes : [];
+    parts.push({
+      type: 'text',
+      text: `[Attached video: ${meta.name} (attachmentId: "${meta.id}", ${durationLabel}, ${dimLabel}${meta.videoCodec ? `, ${meta.videoCodec}` : ''}) — showing ${frameList.length} overview keyframe(s). Call inspect_video_frames with attachmentId="${meta.id}" to examine any specific timestamp or range in higher detail.]`
+    });
+
+    for (let i = 0; i < frameList.length; i += 1) {
+      const frame = frameList[i];
+      const framePath = this.resolveSafePath(frame.relativePath);
+      if (!framePath || !this.fsImpl.existsSync(framePath)) {
+        continue;
+      }
+      const buffer = this.fsImpl.readFileSync(framePath);
+      parts.push({
+        type: 'text',
+        text: `[Video "${meta.name}" — frame ${i + 1}/${frameList.length} at ${formatMediaDuration(frame.timestampSec)}]`
+      });
+      parts.push({
+        type: 'image',
+        image: `data:image/jpeg;base64,${buffer.toString('base64')}`
+      });
+    }
+
+    let transcriptPath = meta.transcriptPath ?? this.transcriptCache.get(meta.id)?.transcriptPath;
+    let transcriptProvider = meta.transcriptProvider ?? this.transcriptCache.get(meta.id)?.transcriptProvider;
+
+    if (
+      meta.hasAudio
+      && !transcriptPath
+      && videoFilePath
+      && this.audioTranscriptionService
+      && this.audioTranscriptionService.getCapability(options.modelId).available
+    ) {
+      try {
+        options.onStatus?.('Transcribing video audio...');
+        const transcript = await this.audioTranscriptionService.transcribeVideoFile(
+          videoFilePath,
+          meta.durationSec ?? 0,
+          { preferredModelId: options.modelId }
+        );
+        const textToSave = transcript.formattedTranscript || transcript.text;
+        if (textToSave.trim()) {
+          const folder = path.posix.dirname(meta.relativePath.replace(/\\/g, '/'));
+          const nextTranscriptPath = `${folder}/${meta.id}-transcript.txt`;
+          const fullTranscriptPath = path.join(this.baseDir, nextTranscriptPath);
+          this.fsImpl.mkdirSync(path.dirname(fullTranscriptPath), { recursive: true });
+          this.fsImpl.writeFileSync(fullTranscriptPath, textToSave, 'utf8');
+          transcriptPath = nextTranscriptPath;
+          transcriptProvider = transcript.providerLabel;
+          this.transcriptCache.set(meta.id, {
+            transcriptPath: nextTranscriptPath,
+            transcriptCharCount: textToSave.length,
+            transcriptTruncated: textToSave.length > MAX_INLINE_TRANSCRIPT_CHARS,
+            transcriptProvider: transcript.providerLabel
+          });
+        }
+      } catch (error) {
+        this.logger.warn?.(`Video audio transcription failed for "${meta.name}":`, error);
+        parts.push({
+          type: 'text',
+          text: `[Audio note for "${meta.name}": transcription failed (${error instanceof Error ? error.message : 'unknown error'}).]`
+        });
+      }
+    } else if (meta.hasAudio && !transcriptPath) {
+      parts.push({
+        type: 'text',
+        text: `[Audio note for "${meta.name}": video has an audio track, but no speech-to-text provider is currently configured.]`
+      });
+    }
+
+    if (transcriptPath) {
+      const fullText = this.readExtractedText(transcriptPath);
+      if (fullText) {
+        const truncated = fullText.length > MAX_INLINE_TRANSCRIPT_CHARS;
+        const inlineText = truncated ? fullText.slice(0, MAX_INLINE_TRANSCRIPT_CHARS) : fullText;
+        const hint = truncated
+          ? `\n\n[Note: Transcript truncated at ${MAX_INLINE_TRANSCRIPT_CHARS.toLocaleString()} chars. Call read_video_transcript or search_video_transcript with attachmentId="${meta.id}" to inspect more.]`
+          : '';
+        parts.push({
+          type: 'text',
+          text: `[Transcript for "${meta.name}"${transcriptProvider ? ` via ${transcriptProvider}` : ''}]\n\n${inlineText}${hint}`
+        });
+      }
+    }
+
+    return parts;
+  }
+
+  /**
    * Read cached extracted text for an attachment if present on disk.
    * @param {string | null | undefined} extractedTextPath - Relative path to extracted text file.
    * @returns {string}
@@ -1234,7 +2038,7 @@ export class AttachmentManager {
       const ext = path.extname(resolved).toLowerCase();
       const resolvedMime = (typeof mimeType === 'string' && mimeType.trim().startsWith('image/'))
         ? mimeType.trim().toLowerCase()
-        : (IMAGE_MIME_BY_EXT[ext] || 'image/png');
+        : (IMAGE_MIME_BY_EXT[ext] || (ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg' : 'image/png'));
       const buffer = this.fsImpl.readFileSync(resolved);
       return {
         success: true,
@@ -1313,12 +2117,57 @@ export class AttachmentManager {
         }
       }
 
+      let nextThumbnailPath: string | undefined = meta.thumbnailPath;
+      if (meta.thumbnailPath) {
+        const sourceThumbPath = this.resolveSafePath(meta.thumbnailPath);
+        if (sourceThumbPath && this.fsImpl.existsSync(sourceThumbPath)) {
+          nextThumbnailPath = `${folder}/${nextId}-thumb${path.extname(meta.thumbnailPath) || '.jpg'}`;
+          this.fsImpl.copyFileSync(sourceThumbPath, path.join(this.baseDir, nextThumbnailPath));
+        }
+      }
+
+      let nextKeyframes: StoredMediaFrameMeta[] | undefined;
+      if (Array.isArray(meta.keyframes) && meta.keyframes.length > 0) {
+        const copiedFrames: StoredMediaFrameMeta[] = [];
+        for (let idx = 0; idx < meta.keyframes.length; idx += 1) {
+          const frame = meta.keyframes[idx];
+          const sourceFramePath = this.resolveSafePath(frame.relativePath);
+          if (!sourceFramePath || !this.fsImpl.existsSync(sourceFramePath)) {
+            continue;
+          }
+          const nextFrameRelPath = `${folder}/${nextId}-frame-${idx + 1}.jpg`;
+          this.fsImpl.copyFileSync(sourceFramePath, path.join(this.baseDir, nextFrameRelPath));
+          copiedFrames.push({
+            ...frame,
+            relativePath: nextFrameRelPath
+          });
+        }
+        if (copiedFrames.length > 0) {
+          nextKeyframes = copiedFrames;
+          if (!nextThumbnailPath) {
+            nextThumbnailPath = copiedFrames[0].relativePath;
+          }
+        }
+      }
+
+      let nextTranscriptPath: string | undefined = meta.transcriptPath;
+      if (meta.transcriptPath) {
+        const sourceTranscriptPath = this.resolveSafePath(meta.transcriptPath);
+        if (sourceTranscriptPath && this.fsImpl.existsSync(sourceTranscriptPath)) {
+          nextTranscriptPath = `${folder}/${nextId}-transcript.txt`;
+          this.fsImpl.copyFileSync(sourceTranscriptPath, path.join(this.baseDir, nextTranscriptPath));
+        }
+      }
+
       copied.push({
         ...meta,
         id: nextId,
         relativePath: nextRelativePath,
         ...(nextExtractedTextPath ? { extractedTextPath: nextExtractedTextPath } : {}),
-        ...(nextEmbeddedImages ? { embeddedImages: nextEmbeddedImages } : {})
+        ...(nextEmbeddedImages ? { embeddedImages: nextEmbeddedImages } : {}),
+        ...(nextThumbnailPath ? { thumbnailPath: nextThumbnailPath } : {}),
+        ...(nextKeyframes ? { keyframes: nextKeyframes } : {}),
+        ...(nextTranscriptPath ? { transcriptPath: nextTranscriptPath } : {})
       });
     }
 

@@ -61,8 +61,8 @@ export interface ChatSessionApi {
   inspectAttachmentFile?: (payload: { path: string; name?: string; mimeType?: string }) => Promise<{
     success: boolean;
     attachment?: {
-      kind: 'image' | 'pdf' | 'document';
-      type: 'image' | 'pdf' | 'document';
+      kind: 'image' | 'pdf' | 'document' | 'gif' | 'video';
+      type: 'image' | 'pdf' | 'document' | 'gif' | 'video';
       name: string;
       mimeType: string;
       path: string;
@@ -71,6 +71,13 @@ export interface ChatSessionApi {
       truncated?: boolean;
       truncationSummary?: string;
       embeddedImageCount?: number;
+      width?: number;
+      height?: number;
+      durationSec?: number;
+      frameCount?: number;
+      isAnimated?: boolean;
+      hasAudio?: boolean;
+      previewDataUrl?: string;
     };
     error?: string;
   }>;
@@ -84,6 +91,11 @@ export interface ChatSessionApi {
   getOpenRouterKeyStatus?: () => Promise<{ hasKey?: boolean }>;
   getChatGptStatus?: () => Promise<ChatGptStatus>;
   getDirectByokStatus?: () => Promise<DirectByokStatusMap>;
+  getAudioTranscriptionCapability?: () => Promise<{
+    available: boolean;
+    providers: Array<{ providerId: string; label: string }>;
+    preferredProvider?: string;
+  }>;
   transcribeAudio?: (arrayBuffer: ArrayBuffer) => Promise<{ success?: boolean; text?: string; error?: string }>;
   notify?: (message: string, type?: 'info' | 'success' | 'warning' | 'error') => void;
   onMainStreamCompleted?: () => void;
@@ -1417,7 +1429,14 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
               ...(typeof info.charCount === 'number' ? { charCount: info.charCount } : {}),
               ...(typeof info.truncated === 'boolean' ? { truncated: info.truncated } : {}),
               ...(info.truncationSummary ? { truncationSummary: info.truncationSummary } : {}),
-              ...(typeof info.embeddedImageCount === 'number' ? { embeddedImageCount: info.embeddedImageCount } : {})
+              ...(typeof info.embeddedImageCount === 'number' ? { embeddedImageCount: info.embeddedImageCount } : {}),
+              ...(typeof info.width === 'number' ? { width: info.width } : {}),
+              ...(typeof info.height === 'number' ? { height: info.height } : {}),
+              ...(typeof info.durationSec === 'number' ? { durationSec: info.durationSec } : {}),
+              ...(typeof info.frameCount === 'number' ? { frameCount: info.frameCount } : {}),
+              ...(typeof info.isAnimated === 'boolean' ? { isAnimated: info.isAnimated } : {}),
+              ...(typeof info.hasAudio === 'boolean' ? { hasAudio: info.hasAudio } : {}),
+              ...(info.previewDataUrl ? { previewDataUrl: info.previewDataUrl } : {})
             });
           } catch (error) {
             const message = error instanceof Error ? error.message : 'Unable to attach file.';
@@ -1742,6 +1761,18 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
 
     async checkVoiceCapability(): Promise<boolean> {
       try {
+        if (api.getAudioTranscriptionCapability) {
+          const cap = await api.getAudioTranscriptionCapability();
+          if (cap.available) {
+            return true;
+          }
+          api.notify?.(
+            'Voice transcription requires a configured speech-to-text provider (OpenAI, Google Gemini, Alibaba Qwen, DeepSeek, xAI Grok, OpenRouter, or a compatible endpoint).',
+            'info'
+          );
+          api.onOpenSettingsSection?.('api-keys');
+          return false;
+        }
         const [orStatus, chatGptStatus, directByokStatus] = await Promise.all([
           api.getOpenRouterKeyStatus ? api.getOpenRouterKeyStatus() : Promise.resolve({ hasKey: true }),
           api.getChatGptStatus ? api.getChatGptStatus() : Promise.resolve({ connected: false }),

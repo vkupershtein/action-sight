@@ -47,6 +47,7 @@ const {
 } = require('./ai-provider-client');
 const { createAiExecutionEngine } = require('../dist/electron/electron/ai-execution');
 const { AttachmentManager } = require('../dist/electron/electron/attachment-manager');
+const { createAudioTranscriptionService } = require('../dist/electron/electron/audio-transcription');
 const {
   createOpenRouterProviderAdapter,
   createChatGptProviderAdapter,
@@ -84,6 +85,7 @@ let supportConfig;
 let db;
 let aiExecutionEngine;
 let attachmentManager;
+let audioTranscriptionService = null;
 let appDataTransfer;
 let historySearch;
 let clipboardManager;
@@ -1437,8 +1439,16 @@ app.whenReady().then(() => {
     logger: log,
     debugLogDir: IS_DEBUG_LOG ? path.dirname(log.transports.file.getFile().path) : null
   });
+  audioTranscriptionService = createAudioTranscriptionService({
+    directByokManager,
+    openAiCompatibleManager,
+    openRouterManager,
+    logger: log
+  });
   attachmentManager = new AttachmentManager({
     baseDir: path.join(app.getPath('userData'), 'attachments'),
+    audioTranscriptionService,
+    getOpenRouterVideoModels: () => openRouterManager.getVideoCapableModelIds(),
     logger: log
   });
 
@@ -1447,6 +1457,7 @@ app.whenReady().then(() => {
       createOpenRouterProviderAdapter({
         getApiKey: () => openRouterManager.resolveApiKeyWithSource().apiKey,
         getTitleModel: () => openRouterManager.getGlobalTaskModel('title_generation'),
+        supportsNativeVideoForModel: (modelId) => openRouterManager.isVideoCapableModel(modelId),
         streamChatCompletion,
         generateChatCompletion
       }),
@@ -2720,9 +2731,30 @@ ipcMain.handle('read-attachment-preview', async (_event, payload) => {
  * @param {ArrayBuffer} arrayBuffer - The raw audio buffer.
  * @returns {Promise<Object>} Object containing success and transcribed text or error.
  */
+ipcMain.handle('get-audio-transcription-capability', async () => {
+  if (!audioTranscriptionService) {
+    return { available: false, providers: [] };
+  }
+  const selectedModel = openRouterManager?.getSelectedModel?.() || null;
+  return audioTranscriptionService.getCapability(selectedModel);
+});
+
 ipcMain.handle('transcribe-audio', async (_event, arrayBuffer) => {
   try {
-    const audioModel = openRouterManager.getGlobalTaskModel('audio_transcription') || 'openai/whisper-1';
+    const selectedModel = openRouterManager?.getSelectedModel?.() || null;
+    if (audioTranscriptionService) {
+      const result = await audioTranscriptionService.transcribeAudioBuffer(arrayBuffer, {
+        preferredModelId: selectedModel
+      });
+      return {
+        success: true,
+        text: result.text,
+        providerId: result.providerId,
+        providerLabel: result.providerLabel
+      };
+    }
+
+    const audioModel = openRouterManager.getGlobalTaskModel('audio_transcription') || 'openai/gpt-transcribe';
     const openAiKey = directByokManager ? directByokManager.getApiKey('openai') : null;
     if (openAiKey) {
       const text = await transcribeAudioWithOpenAi(openAiKey, arrayBuffer, audioModel);
@@ -2731,10 +2763,9 @@ ipcMain.handle('transcribe-audio', async (_event, arrayBuffer) => {
 
     const { apiKey } = openRouterManager.resolveApiKeyWithSource();
     if (!apiKey) {
-      log.error('Audio transcription IPC failed: Neither OpenAI API key nor OpenRouter key is configured.');
       return {
         success: false,
-        error: 'Voice transcription requires an OpenAI API key or OpenRouter connection. Please configure one in Settings.'
+        error: 'Audio transcription requires a configured speech-to-text provider in Settings.'
       };
     }
     const text = await transcribeAudio(apiKey, arrayBuffer, audioModel);

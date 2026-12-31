@@ -56,11 +56,18 @@ export type WebSearchToolResolver = (context: {
 export interface AttachmentHydratorAdapter {
   hydrateMessagesForProvider: (
     messages: Array<{ role: string; content: unknown; attachments?: unknown[] }>,
-    options: { supportsNativePdf: boolean }
-  ) => ProviderMessage[];
+    options: {
+      supportsNativePdf: boolean;
+      supportsNativeVideo?: boolean;
+      providerId?: string;
+      modelId?: string;
+      credential?: string | null;
+      onStatus?: (statusText: string) => void;
+    }
+  ) => ProviderMessage[] | Promise<ProviderMessage[]>;
   createToolsForMessages?: (
     messages: Array<{ role: string; content: unknown; attachments?: unknown[] }>,
-    options: { supportsNativePdf: boolean }
+    options: { supportsNativePdf: boolean; supportsNativeVideo?: boolean }
   ) => Record<string, unknown> | null;
 }
 
@@ -686,10 +693,11 @@ export class AiExecutionEngine {
             ? searchResolution.tools
             : null;
           const activeSearchProviderLabel = searchResolution?.providerLabel ?? null;
+          const supportsNativeVideo = Boolean(provider.supportsNativeVideo?.(candidate));
           const attachmentTools = this.attachmentManager?.createToolsForMessages
             ? this.attachmentManager.createToolsForMessages(
               executionMessages as Array<{ role: string; content: unknown; attachments?: unknown[] }>,
-              { supportsNativePdf: provider.supportsNativePdf !== false }
+              { supportsNativePdf: provider.supportsNativePdf !== false, supportsNativeVideo }
             )
             : null;
 
@@ -732,9 +740,16 @@ export class AiExecutionEngine {
                 (msg) => Array.isArray(msg.attachments) && msg.attachments.length > 0
               );
               const hydratedMessages = this.attachmentManager && hasPerMessageAttachments
-                ? this.attachmentManager.hydrateMessagesForProvider(
+                ? await this.attachmentManager.hydrateMessagesForProvider(
                   passConfig.messages as Array<{ role: string; content: unknown; attachments?: unknown[] }>,
-                  { supportsNativePdf: provider.supportsNativePdf !== false }
+                  {
+                    supportsNativePdf: provider.supportsNativePdf !== false,
+                    supportsNativeVideo,
+                    providerId: provider.id,
+                    modelId: passConfig.model,
+                    credential: effectiveCredential,
+                    onStatus: emitStatus
+                  }
                 )
                 : passConfig.messages;
 
@@ -1192,6 +1207,18 @@ export class AiExecutionEngine {
       }
       if (event.toolName === 'search_attachment') {
         emitStatus('Searching attached file...');
+        return;
+      }
+      if (event.toolName === 'inspect_video_frames') {
+        emitStatus('Inspecting video frames...');
+        return;
+      }
+      if (event.toolName === 'read_video_transcript') {
+        emitStatus('Reading video transcript...');
+        return;
+      }
+      if (event.toolName === 'search_video_transcript') {
+        emitStatus('Searching video transcript...');
       }
       return;
     }
@@ -1215,6 +1242,14 @@ export class AiExecutionEngine {
       }
       if (event.toolName === 'read_attachment' || event.toolName === 'search_attachment') {
         emitStatus('Finished reading attached file. Preparing answer...');
+        return;
+      }
+      if (event.toolName === 'inspect_video_frames') {
+        emitStatus('Inspected video frames. Preparing answer...');
+        return;
+      }
+      if (event.toolName === 'read_video_transcript' || event.toolName === 'search_video_transcript') {
+        emitStatus('Finished reading video transcript. Preparing answer...');
       }
       return;
     }

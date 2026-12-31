@@ -9,6 +9,10 @@ import {
   getAttachmentBadgeLabel
 } from '../../shared/attachments';
 import {
+  formatMediaDuration,
+  resolveVideoDeliveryMode
+} from '../../shared/media';
+import {
   extractTemplateParameters,
   getTemplateParams,
   type NormalizedTemplate
@@ -389,6 +393,27 @@ export function ComposerArea({
         <div id="detailAttachmentList" className="attachment-list">
           {detailAttachments.map((attachment, index) => {
             const badge = getAttachmentBadgeLabel(attachment.name, attachment.type, attachment.mimeType);
+            const thumbUrl = attachment.previewDataUrl
+              ?? (attachment.kind === 'inline' && (attachment.type === 'image' || attachment.type === 'gif') ? attachment.dataUrl : undefined);
+            const durationLabel = typeof attachment.durationSec === 'number' && attachment.durationSec > 0
+              ? formatMediaDuration(attachment.durationSec)
+              : '';
+            const selectedProviderId = selectedModelId.startsWith('google:')
+              ? 'google'
+              : (selectedModelId.startsWith('openai:')
+                ? 'openai'
+                : (selectedModelId.startsWith('anthropic:')
+                  ? 'anthropic'
+                  : (selectedModelId.startsWith('chatgpt:')
+                    ? 'chatgpt'
+                    : (selectedModelId.startsWith('openai-compat:') ? 'openai-compatible' : 'openrouter'))));
+            const videoModeLabel = attachment.type === 'video'
+              ? (resolveVideoDeliveryMode({
+                providerId: selectedProviderId,
+                modelId: selectedModelId,
+                sizeBytes: attachment.sizeBytes ?? 0
+              }) === 'keyframes-and-tools' ? 'Frames' : '')
+              : '';
             const tooltip = formatAttachmentTooltip({
               name: attachment.name,
               kind: attachment.type,
@@ -396,12 +421,24 @@ export function ComposerArea({
               charCount: attachment.charCount,
               truncated: attachment.truncated,
               truncationSummary: attachment.truncationSummary,
-              embeddedImageCount: attachment.embeddedImageCount
+              embeddedImageCount: attachment.embeddedImageCount,
+              durationSec: attachment.durationSec,
+              width: attachment.width,
+              height: attachment.height,
+              frameCount: attachment.frameCount,
+              isAnimated: attachment.isAnimated,
+              hasAudio: attachment.hasAudio
             });
             return (
               <div key={`${attachment.name}-${index}`} className="attachment-chip" title={tooltip}>
-                <span className="attachment-chip-badge">{badge}</span>
+                {thumbUrl ? (
+                  <img className="attachment-chip-thumb" src={thumbUrl} alt={attachment.name} />
+                ) : (
+                  <span className="attachment-chip-badge">{badge}</span>
+                )}
                 <span className="attachment-chip-name">{attachment.name}</span>
+                {durationLabel ? <span className="attachment-chip-meta">{durationLabel}</span> : null}
+                {videoModeLabel ? <span className="attachment-chip-meta">{videoModeLabel}</span> : null}
                 <button
                   type="button"
                   aria-label="Remove attachment"

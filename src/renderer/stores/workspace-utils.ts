@@ -11,6 +11,7 @@ import {
   type PendingAttachmentInput,
   type StoredAttachmentMeta
 } from '../../shared/attachments';
+import { classifyMediaPath } from '../../shared/media';
 import type { TurnUsage } from '../../shared/token-usage';
 
 export type UiMode = 'main' | 'review-compact' | 'review-expanded';
@@ -42,6 +43,13 @@ export interface InlineAttachmentEntry {
   truncated?: boolean;
   truncationSummary?: string;
   embeddedImageCount?: number;
+  width?: number;
+  height?: number;
+  durationSec?: number;
+  frameCount?: number;
+  isAnimated?: boolean;
+  hasAudio?: boolean;
+  previewDataUrl?: string;
 }
 
 export interface FileRefAttachmentEntry {
@@ -55,6 +63,13 @@ export interface FileRefAttachmentEntry {
   truncated?: boolean;
   truncationSummary?: string;
   embeddedImageCount?: number;
+  width?: number;
+  height?: number;
+  durationSec?: number;
+  frameCount?: number;
+  isAnimated?: boolean;
+  hasAudio?: boolean;
+  previewDataUrl?: string;
 }
 
 export type AttachmentEntry = InlineAttachmentEntry | FileRefAttachmentEntry;
@@ -423,7 +438,7 @@ export function toRequestMessages(messages: ChatMessage[]): RequestMessage[] {
  * @returns {PendingAttachmentInput}
  */
 export function toPendingAttachmentInput(entry: AttachmentEntry): PendingAttachmentInput {
-  const kind: AttachmentKind = entry.type === 'pdf' ? 'pdf' : (entry.type === 'document' ? 'document' : 'image');
+  const kind: AttachmentKind = entry.type;
   if (entry.kind === 'inline') {
     return {
       kind,
@@ -451,10 +466,13 @@ export function toPendingAttachmentInput(entry: AttachmentEntry): PendingAttachm
  * @returns {StoredAttachmentMeta}
  */
 export function toOptimisticAttachmentMeta(entry: AttachmentEntry, index: number): StoredAttachmentMeta {
-  const kind: AttachmentKind = entry.type === 'pdf' ? 'pdf' : (entry.type === 'document' ? 'document' : 'image');
+  const kind: AttachmentKind = entry.type;
   const defaultMime = kind === 'pdf'
     ? 'application/pdf'
-    : (kind === 'document' ? 'text/plain' : 'image/png');
+    : (kind === 'document'
+      ? 'text/plain'
+      : (kind === 'gif' ? 'image/gif' : (kind === 'video' ? 'video/mp4' : 'image/png')));
+  const preview = entry.previewDataUrl ?? (entry.kind === 'inline' ? entry.dataUrl : undefined);
   return {
     id: `pending-${Date.now()}-${index}`,
     kind,
@@ -463,10 +481,16 @@ export function toOptimisticAttachmentMeta(entry: AttachmentEntry, index: number
     sizeBytes: entry.sizeBytes ?? 0,
     relativePath: '',
     source: entry.kind === 'inline' && kind === 'image' ? 'screenshot' : 'file',
-    ...(entry.kind === 'inline' && entry.dataUrl ? { previewDataUrl: entry.dataUrl } : {}),
+    ...(preview ? { previewDataUrl: preview } : {}),
     ...(typeof entry.charCount === 'number' ? { charCount: entry.charCount } : {}),
     ...(typeof entry.truncated === 'boolean' ? { truncated: entry.truncated } : {}),
-    ...(entry.truncationSummary ? { truncationSummary: entry.truncationSummary } : {})
+    ...(entry.truncationSummary ? { truncationSummary: entry.truncationSummary } : {}),
+    ...(typeof entry.width === 'number' ? { width: entry.width } : {}),
+    ...(typeof entry.height === 'number' ? { height: entry.height } : {}),
+    ...(typeof entry.durationSec === 'number' ? { durationSec: entry.durationSec } : {}),
+    ...(typeof entry.frameCount === 'number' ? { frameCount: entry.frameCount } : {}),
+    ...(typeof entry.isAnimated === 'boolean' ? { isAnimated: entry.isAnimated } : {}),
+    ...(typeof entry.hasAudio === 'boolean' ? { hasAudio: entry.hasAudio } : {})
   };
 }
 
@@ -546,7 +570,11 @@ export function normalizeIncomingAttachment(item: unknown): InlineAttachmentEntr
   const localName = typeof record.name === 'string' && record.name.trim() ? record.name.trim() : 'attachment';
   const localType: AttachmentKind | null = record.type === 'image'
     ? 'image'
-    : (record.type === 'pdf' ? 'pdf' : (record.type === 'document' ? 'document' : null));
+    : (record.type === 'pdf'
+      ? 'pdf'
+      : (record.type === 'document'
+        ? 'document'
+        : (record.type === 'gif' ? 'gif' : (record.type === 'video' ? 'video' : null))));
   const localDataUrl = typeof record.dataUrl === 'string' ? record.dataUrl.trim() : '';
 
   if (localType && localDataUrl.startsWith('data:')) {
@@ -602,9 +630,12 @@ export function normalizeLocalFileAttachment(
   if (!localPath) {
     return null;
   }
+  const mediaClass = classifyMediaPath(name, mime);
   const isImage = mime.startsWith('image/');
   const isPdf = mime === 'application/pdf' || name.toLowerCase().endsWith('.pdf');
-  const type: AttachmentKind = isPdf ? 'pdf' : (isImage ? 'image' : 'document');
+  const type: AttachmentKind = mediaClass
+    ? mediaClass.kind
+    : (isPdf ? 'pdf' : (isImage ? 'image' : 'document'));
   return {
     kind: 'fileRef',
     name,

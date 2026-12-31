@@ -20,6 +20,30 @@ function getUnsupportedSettingWarnings(options) {
 function serializeToolResult(part) {
   const output = part.output;
   if (output?.type === 'execution-denied') return output.reason || 'Tool execution was denied.';
+  if (output?.type === 'content' && Array.isArray(output.value)) {
+    const hasImages = output.value.some((item) => item && (item.type === 'image-data' || item.type === 'image-url'));
+    if (hasImages) {
+      return output.value.map((item) => {
+        if (!item) return null;
+        if (item.type === 'text') {
+          return { type: 'input_text', text: String(item.text ?? '') };
+        }
+        if (item.type === 'image-data' && item.data) {
+          const mime = item.mediaType || 'image/jpeg';
+          return { type: 'input_image', image_url: toDataUri(item.data, mime) };
+        }
+        if (item.type === 'image-url' && item.url) {
+          return { type: 'input_image', image_url: String(item.url) };
+        }
+        return null;
+      }).filter(Boolean);
+    }
+    const textOnly = output.value
+      .filter((item) => item && item.type === 'text')
+      .map((item) => String(item.text ?? ''))
+      .join('\n');
+    return textOnly;
+  }
   const value = output?.value ?? part.result ?? null;
   return typeof value === 'string' ? value : JSON.stringify(value);
 }

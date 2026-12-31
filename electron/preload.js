@@ -237,6 +237,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   inspectAttachmentFile: (payload) => ipcRenderer.invoke('inspect-attachment-file', payload),
   captureScreenshotAttachment: () => ipcRenderer.invoke('capture-screenshot-attachment'),
   readAttachmentPreview: (payload) => ipcRenderer.invoke('read-attachment-preview', payload),
+  getAudioTranscriptionCapability: () => ipcRenderer.invoke('get-audio-transcription-capability'),
   transcribeAudio: (arrayBuffer) => ipcRenderer.invoke('transcribe-audio', arrayBuffer),
 
   requestLlmResponse: (payload) => ipcRenderer.invoke('llm-request', payload),

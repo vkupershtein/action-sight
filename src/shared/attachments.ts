@@ -1,10 +1,20 @@
-export type AttachmentKind = 'image' | 'pdf' | 'document';
+import { formatMediaDuration } from './media';
+
+export type AttachmentKind = 'image' | 'pdf' | 'document' | 'gif' | 'video';
 export type AttachmentSource = 'file' | 'screenshot';
 
 export interface StoredEmbeddedImageMeta {
   name: string;
   mimeType: string;
   relativePath: string;
+  sizeBytes: number;
+}
+
+export interface StoredMediaFrameMeta {
+  timestampSec: number;
+  relativePath: string;
+  width: number;
+  height: number;
   sizeBytes: number;
 }
 
@@ -15,6 +25,7 @@ export interface StoredAttachmentMeta {
   mimeType: string;
   sizeBytes: number;
   relativePath: string;
+  sourcePath?: string;
   extractedTextPath?: string | null;
   source?: AttachmentSource;
   previewDataUrl?: string;
@@ -22,11 +33,27 @@ export interface StoredAttachmentMeta {
   truncated?: boolean;
   truncationSummary?: string;
   embeddedImages?: StoredEmbeddedImageMeta[];
+  durationSec?: number;
+  width?: number;
+  height?: number;
+  frameCount?: number;
+  isAnimated?: boolean;
+  hasAudio?: boolean;
+  videoCodec?: string;
+  audioCodec?: string;
+  thumbnailPath?: string;
+  keyframes?: StoredMediaFrameMeta[];
+  transcriptPath?: string;
+  transcriptCharCount?: number;
+  transcriptTruncated?: boolean;
+  transcriptProvider?: string;
+  geminiFileUri?: string;
+  geminiFileExpiresAt?: number;
 }
 
 export interface PendingAttachmentInput {
   kind?: AttachmentKind;
-  type?: 'image' | 'pdf' | 'document';
+  type?: AttachmentKind;
   name: string;
   mimeType?: string;
   path?: string;
@@ -34,7 +61,7 @@ export interface PendingAttachmentInput {
   source?: AttachmentSource;
 }
 
-const VALID_KINDS = new Set<AttachmentKind>(['image', 'pdf', 'document']);
+const VALID_KINDS = new Set<AttachmentKind>(['image', 'pdf', 'document', 'gif', 'video']);
 
 /**
  * Sanitize an attachment display filename, stripping directory traversal and unsafe characters.
@@ -151,6 +178,74 @@ export function normalizeStoredAttachmentMeta(item: unknown): StoredAttachmentMe
       .filter((entry): entry is StoredEmbeddedImageMeta => entry !== null)
     : undefined;
 
+  const sourcePath = typeof record.sourcePath === 'string' && record.sourcePath.trim()
+    ? record.sourcePath.trim()
+    : undefined;
+  const rawDurationSec = Number(record.durationSec);
+  const durationSec = Number.isFinite(rawDurationSec) && rawDurationSec >= 0 ? rawDurationSec : undefined;
+  const rawWidth = Number(record.width);
+  const width = Number.isFinite(rawWidth) && rawWidth > 0 ? Math.floor(rawWidth) : undefined;
+  const rawHeight = Number(record.height);
+  const height = Number.isFinite(rawHeight) && rawHeight > 0 ? Math.floor(rawHeight) : undefined;
+  const rawFrameCount = Number(record.frameCount);
+  const frameCount = Number.isFinite(rawFrameCount) && rawFrameCount > 0 ? Math.floor(rawFrameCount) : undefined;
+  const isAnimated = typeof record.isAnimated === 'boolean' ? record.isAnimated : undefined;
+  const hasAudio = typeof record.hasAudio === 'boolean' ? record.hasAudio : undefined;
+  const videoCodec = typeof record.videoCodec === 'string' && record.videoCodec.trim()
+    ? record.videoCodec.trim()
+    : undefined;
+  const audioCodec = typeof record.audioCodec === 'string' && record.audioCodec.trim()
+    ? record.audioCodec.trim()
+    : undefined;
+  const thumbnailPath = typeof record.thumbnailPath === 'string' && record.thumbnailPath.trim()
+    ? record.thumbnailPath.trim().replace(/\\/g, '/')
+    : undefined;
+  const keyframes = Array.isArray(record.keyframes)
+    ? record.keyframes
+      .map((entry): StoredMediaFrameMeta | null => {
+        if (!entry || typeof entry !== 'object') {
+          return null;
+        }
+        const frame = entry as Record<string, unknown>;
+        const framePath = typeof frame.relativePath === 'string' ? frame.relativePath.trim().replace(/\\/g, '/') : '';
+        const ts = Number(frame.timestampSec);
+        const fWidth = Number(frame.width);
+        const fHeight = Number(frame.height);
+        const fSize = Number(frame.sizeBytes);
+        if (!framePath || !Number.isFinite(ts) || ts < 0) {
+          return null;
+        }
+        return {
+          timestampSec: ts,
+          relativePath: framePath,
+          width: Number.isFinite(fWidth) && fWidth > 0 ? Math.floor(fWidth) : 0,
+          height: Number.isFinite(fHeight) && fHeight > 0 ? Math.floor(fHeight) : 0,
+          sizeBytes: Number.isFinite(fSize) && fSize >= 0 ? fSize : 0
+        };
+      })
+      .filter((entry): entry is StoredMediaFrameMeta => entry !== null)
+    : undefined;
+  const transcriptPath = typeof record.transcriptPath === 'string' && record.transcriptPath.trim()
+    ? record.transcriptPath.trim().replace(/\\/g, '/')
+    : undefined;
+  const rawTranscriptChars = Number(record.transcriptCharCount);
+  const transcriptCharCount = Number.isFinite(rawTranscriptChars) && rawTranscriptChars >= 0
+    ? Math.floor(rawTranscriptChars)
+    : undefined;
+  const transcriptTruncated = typeof record.transcriptTruncated === 'boolean'
+    ? record.transcriptTruncated
+    : undefined;
+  const transcriptProvider = typeof record.transcriptProvider === 'string' && record.transcriptProvider.trim()
+    ? record.transcriptProvider.trim()
+    : undefined;
+  const geminiFileUri = typeof record.geminiFileUri === 'string' && record.geminiFileUri.trim()
+    ? record.geminiFileUri.trim()
+    : undefined;
+  const rawGeminiExpires = Number(record.geminiFileExpiresAt);
+  const geminiFileExpiresAt = Number.isFinite(rawGeminiExpires) && rawGeminiExpires > 0
+    ? rawGeminiExpires
+    : undefined;
+
   return {
     id,
     kind,
@@ -158,12 +253,29 @@ export function normalizeStoredAttachmentMeta(item: unknown): StoredAttachmentMe
     mimeType,
     sizeBytes: Number.isFinite(sizeBytes) && sizeBytes >= 0 ? sizeBytes : 0,
     relativePath,
+    ...(sourcePath ? { sourcePath } : {}),
     ...(extractedTextPath ? { extractedTextPath } : {}),
     ...(source ? { source } : {}),
     ...(charCount !== undefined ? { charCount } : {}),
     ...(truncated !== undefined ? { truncated } : {}),
     ...(truncationSummary ? { truncationSummary } : {}),
-    ...(embeddedImages && embeddedImages.length > 0 ? { embeddedImages } : {})
+    ...(embeddedImages && embeddedImages.length > 0 ? { embeddedImages } : {}),
+    ...(durationSec !== undefined ? { durationSec } : {}),
+    ...(width !== undefined ? { width } : {}),
+    ...(height !== undefined ? { height } : {}),
+    ...(frameCount !== undefined ? { frameCount } : {}),
+    ...(isAnimated !== undefined ? { isAnimated } : {}),
+    ...(hasAudio !== undefined ? { hasAudio } : {}),
+    ...(videoCodec ? { videoCodec } : {}),
+    ...(audioCodec ? { audioCodec } : {}),
+    ...(thumbnailPath ? { thumbnailPath } : {}),
+    ...(keyframes && keyframes.length > 0 ? { keyframes } : {}),
+    ...(transcriptPath ? { transcriptPath } : {}),
+    ...(transcriptCharCount !== undefined ? { transcriptCharCount } : {}),
+    ...(transcriptTruncated !== undefined ? { transcriptTruncated } : {}),
+    ...(transcriptProvider ? { transcriptProvider } : {}),
+    ...(geminiFileUri ? { geminiFileUri } : {}),
+    ...(geminiFileExpiresAt !== undefined ? { geminiFileExpiresAt } : {})
   };
 }
 
@@ -294,6 +406,12 @@ export function getAttachmentBadgeLabel(
   kind: AttachmentKind,
   mimeType?: string
 ): string {
+  if (kind === 'gif') {
+    return 'GIF';
+  }
+  if (kind === 'video') {
+    return 'VID';
+  }
   if (kind === 'image') {
     return 'IMG';
   }
@@ -305,6 +423,12 @@ export function getAttachmentBadgeLabel(
     return BADGE_BY_EXTENSION[ext];
   }
   const normalizedMime = mimeType ? mimeType.trim().toLowerCase() : '';
+  if (normalizedMime === 'image/gif') {
+    return 'GIF';
+  }
+  if (normalizedMime.startsWith('video/')) {
+    return 'VID';
+  }
   if (normalizedMime === 'application/pdf') {
     return 'PDF';
   }
@@ -343,8 +467,32 @@ export function formatAttachmentTooltip(meta: {
   truncationSummary?: string;
   embeddedImageCount?: number;
   embeddedImages?: StoredEmbeddedImageMeta[];
+  durationSec?: number;
+  width?: number;
+  height?: number;
+  frameCount?: number;
+  isAnimated?: boolean;
+  hasAudio?: boolean;
+  transcriptProvider?: string;
 }): string {
   const details: string[] = [];
+  if (typeof meta.durationSec === 'number' && Number.isFinite(meta.durationSec) && meta.durationSec > 0) {
+    details.push(formatMediaDuration(meta.durationSec));
+  }
+  if (
+    typeof meta.width === 'number'
+    && typeof meta.height === 'number'
+    && meta.width > 0
+    && meta.height > 0
+  ) {
+    details.push(`${Math.floor(meta.width)}x${Math.floor(meta.height)}`);
+  }
+  if (meta.kind === 'gif' && typeof meta.frameCount === 'number' && meta.frameCount > 1) {
+    details.push(`${Math.floor(meta.frameCount)} frames`);
+  }
+  if (meta.kind === 'video' && meta.hasAudio !== undefined) {
+    details.push(meta.hasAudio ? (meta.transcriptProvider ? `Audio (${meta.transcriptProvider})` : 'Audio') : 'No audio');
+  }
   if (typeof meta.charCount === 'number' && Number.isFinite(meta.charCount) && meta.charCount > 0) {
     details.push(`${Math.floor(meta.charCount).toLocaleString()} chars`);
   }

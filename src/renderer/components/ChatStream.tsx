@@ -5,6 +5,7 @@ import {
   getAttachmentBadgeLabel,
   type StoredAttachmentMeta
 } from '../../shared/attachments';
+import { formatMediaDuration } from '../../shared/media';
 import { renderMarkdownToSafeHtml } from '../modules/markdown.js';
 import { parseRichMarkdownSegments } from '../modules/rich-markdown';
 import { openProjectSupport } from '../modules/project-support.js';
@@ -55,9 +56,15 @@ function UserAttachmentChips({ attachments }: { attachments?: StoredAttachmentMe
 
   useEffect(() => {
     const list = Array.isArray(attachments) ? attachments : [];
-    const missing = list.filter(
-      (att) => att.kind === 'image' && !att.previewDataUrl && att.relativePath && !previews[att.relativePath]
-    );
+    const missing = list.filter((att) => {
+      const previewPath = att.thumbnailPath || (att.kind === 'image' || att.kind === 'gif' ? att.relativePath : '');
+      return Boolean(
+        (att.kind === 'image' || att.kind === 'gif' || att.kind === 'video')
+        && !att.previewDataUrl
+        && previewPath
+        && !previews[previewPath]
+      );
+    });
     if (missing.length === 0 || !window.electronAPI?.readAttachmentPreview) {
       return undefined;
     }
@@ -65,13 +72,15 @@ function UserAttachmentChips({ attachments }: { attachments?: StoredAttachmentMe
     let cancelled = false;
     void Promise.all(
       missing.map(async (att) => {
+        const previewPath = att.thumbnailPath || att.relativePath;
+        const previewMime = att.thumbnailPath ? 'image/jpeg' : att.mimeType;
         try {
           const res = await window.electronAPI.readAttachmentPreview({
-            relativePath: att.relativePath,
-            mimeType: att.mimeType
+            relativePath: previewPath,
+            mimeType: previewMime
           });
           if (!cancelled && res?.success && res.dataUrl) {
-            setPreviews((prev) => ({ ...prev, [att.relativePath]: res.dataUrl as string }));
+            setPreviews((prev) => ({ ...prev, [previewPath]: res.dataUrl as string }));
           }
         } catch {
           return;
@@ -91,8 +100,12 @@ function UserAttachmentChips({ attachments }: { attachments?: StoredAttachmentMe
   return (
     <div className="chat-msg-attachments">
       {attachments.map((att, idx) => {
-        const thumbUrl = att.previewDataUrl || (att.relativePath ? previews[att.relativePath] : '');
+        const previewKey = att.thumbnailPath || att.relativePath;
+        const thumbUrl = att.previewDataUrl || (previewKey ? previews[previewKey] : '');
         const badge = getAttachmentBadgeLabel(att.name, att.kind, att.mimeType);
+        const durationLabel = typeof att.durationSec === 'number' && att.durationSec > 0
+          ? formatMediaDuration(att.durationSec)
+          : '';
         const tooltip = formatAttachmentTooltip(att);
         return (
           <div key={`${att.id || att.name}-${idx}`} className="chat-msg-attachment-chip" title={tooltip}>
@@ -102,6 +115,7 @@ function UserAttachmentChips({ attachments }: { attachments?: StoredAttachmentMe
               <span className="chat-msg-attachment-badge">{badge}</span>
             )}
             <span className="chat-msg-attachment-name">{att.name}</span>
+            {durationLabel ? <span className="chat-msg-attachment-meta">{durationLabel}</span> : null}
           </div>
         );
       })}

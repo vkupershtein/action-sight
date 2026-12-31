@@ -4,6 +4,7 @@ import http from 'node:http';
 import path from 'node:path';
 import type { AiExecutionRoutingDeps, RouteOptions } from './ai-execution';
 import { PROVIDER_OVERRIDE_KEYS, PROVIDER_SELECTION_KEYS } from '../src/shared/openrouter-providers';
+import { supportsNativeVideoModel } from '../src/shared/media';
 import { resolveOpenRouterPricingKeys, type ModelPricingEntry } from '../src/shared/token-usage';
 
 export const OPENROUTER_SETTINGS_KEYS = {
@@ -82,6 +83,7 @@ export interface OpenRouterModelCatalogEntry {
   name: string;
   created: number | null;
   contextLength: number | null;
+  inputModalities?: string[];
 }
 
 export interface OpenRouterModelCatalog {
@@ -358,11 +360,18 @@ function toCatalogEntry(model: RawOpenRouterModel): OpenRouterModelCatalogEntry 
   const name = String(model?.name || '').trim() || id;
   const created = Number(model?.created);
   const contextLength = Number(model?.context_length);
+  const rawModalities = model?.architecture?.input_modalities;
+  const inputModalities = Array.isArray(rawModalities)
+    ? rawModalities
+      .map((entry) => String(entry || '').trim().toLowerCase())
+      .filter((entry) => entry.length > 0)
+    : undefined;
   return {
     id,
     name,
     created: Number.isFinite(created) ? created : null,
-    contextLength: Number.isFinite(contextLength) ? contextLength : null
+    contextLength: Number.isFinite(contextLength) ? contextLength : null,
+    ...(inputModalities && inputModalities.length > 0 ? { inputModalities } : {})
   };
 }
 
@@ -1034,6 +1043,34 @@ export class OpenRouterManager {
       updatedAt: this.dynamicRoutingState.updatedAt,
       modelCatalog: this.dynamicRoutingState.modelCatalog
     };
+  }
+
+  /**
+   * Collect all OpenRouter model IDs whose cached architecture metadata declares video input modality.
+   * @returns {string[]}
+   */
+  getVideoCapableModelIds(): string[] {
+    const result = new Set<string>();
+    const catalog = this.dynamicRoutingState.modelCatalog;
+    const allEntries: OpenRouterModelCatalogEntry[] = [
+      ...Object.values(catalog.providers).flat(),
+      ...catalog.free
+    ];
+    for (const entry of allEntries) {
+      if (Array.isArray(entry.inputModalities) && entry.inputModalities.includes('video')) {
+        result.add(entry.id);
+      }
+    }
+    return Array.from(result);
+  }
+
+  /**
+   * Check whether a given OpenRouter model ID supports native video input.
+   * @param {string} modelId - OpenRouter model identifier.
+   * @returns {boolean}
+   */
+  isVideoCapableModel(modelId: string): boolean {
+    return supportsNativeVideoModel('openrouter', modelId, this.getVideoCapableModelIds());
   }
 
   /**

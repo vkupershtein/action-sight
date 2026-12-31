@@ -1809,6 +1809,16 @@ body:not(.platform-win32) .custom-titlebar {
   white-space: nowrap;
 }
 
+.chat-msg-attachment-meta {
+  font-size: 10px;
+  color: var(--text-muted, var(--text-subtle));
+  background: var(--bg-panel, transparent);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 1px 4px;
+  flex-shrink: 0;
+}
+
 .chat-msg.status .chat-msg-body {
   width: 100%;
   color: var(--text-subtle);
@@ -2676,6 +2686,24 @@ body:not(.platform-win32) .custom-titlebar {
   font-weight: 600;
   letter-spacing: 0.03em;
   color: var(--accent);
+  flex-shrink: 0;
+}
+
+.attachment-chip-thumb {
+  width: 20px;
+  height: 20px;
+  object-fit: cover;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.attachment-chip-meta {
+  font-size: 10px;
+  color: var(--text-muted, var(--text-subtle));
+  background: var(--bg-panel, transparent);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 1px 5px;
   flex-shrink: 0;
 }
 
