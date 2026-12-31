@@ -849,4 +849,42 @@ describe('ChatSessionStore', () => {
     assert.equal(latestAssistant.role, 'assistant');
     assert.deepEqual(latestAssistant.usage, liveUsage);
   });
+
+  it('inspects and attaches valid documents while reporting rejected files without dropping the batch', async () => {
+    const fake = createFakeChatApi({
+      async inspectAttachmentFile(payload) {
+        if (payload.name === 'bad.doc') {
+          return { success: false, error: 'Legacy .doc files are not supported.' };
+        }
+        return {
+          success: true,
+          attachment: {
+            kind: 'document',
+            type: 'document',
+            name: payload.name || 'notes.md',
+            mimeType: 'text/markdown',
+            path: payload.path,
+            sizeBytes: 42000,
+            charCount: 30000,
+            truncated: true,
+            truncationSummary: 'Truncated at 30,000 chars (showing lines 1-500 of 900)'
+          }
+        };
+      }
+    });
+
+    const store = createChatSessionStore(fake.api);
+    await store.getState().attachLocalFiles([
+      { name: 'bad.doc', path: '/tmp/bad.doc', type: 'application/msword' },
+      { name: 'notes.md', path: '/tmp/notes.md', type: 'text/markdown' }
+    ]);
+
+    assert.equal(store.getState().detailAttachments.length, 1);
+    assert.equal(store.getState().detailAttachments[0].type, 'document');
+    assert.equal(store.getState().detailAttachments[0].name, 'notes.md');
+    assert.equal(store.getState().detailAttachments[0].truncated, true);
+    assert.equal(fake.notifications.length, 1);
+    assert.equal(fake.notifications[0].type, 'error');
+    assert.match(fake.notifications[0].message, /bad\.doc/);
+  });
 });

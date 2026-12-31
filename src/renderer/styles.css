@@ -2662,12 +2662,28 @@ body:not(.platform-win32) .custom-titlebar {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  max-width: 100%;
   border: 1px solid var(--border);
   border-radius: 999px;
   background: var(--bg-surface);
   font-size: 11px;
   color: var(--text-subtle);
   padding: 4px 8px;
+}
+
+.attachment-chip-badge {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.attachment-chip-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 220px;
 }
 
 .attachment-chip button {

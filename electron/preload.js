@@ -234,6 +234,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   openExternalUrl: (url) => ipcRenderer.invoke('open-external-url', url),
   copyTextToClipboard: (text) => ipcRenderer.invoke('copy-text-to-clipboard', text),
   resolveAttachmentFile: (payload) => ipcRenderer.invoke('resolve-attachment-file', payload),
+  inspectAttachmentFile: (payload) => ipcRenderer.invoke('inspect-attachment-file', payload),
   captureScreenshotAttachment: () => ipcRenderer.invoke('capture-screenshot-attachment'),
   readAttachmentPreview: (payload) => ipcRenderer.invoke('read-attachment-preview', payload),
   transcribeAudio: (arrayBuffer) => ipcRenderer.invoke('transcribe-audio', arrayBuffer),

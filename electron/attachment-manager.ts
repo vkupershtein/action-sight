@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { tool } from 'ai';
+import { z } from 'zod';
 import {
   disambiguateAttachmentName,
   normalizeStoredAttachmentMeta,
@@ -11,10 +13,32 @@ import {
   type AttachmentSource,
   type StoredAttachmentMeta
 } from '../src/shared/attachments';
+import {
+  classifyDocumentPath,
+  DEFAULT_MAX_DOCUMENT_CHARS,
+  DEFAULT_MAX_DOCUMENT_FILE_BYTES,
+  DEFAULT_MAX_PDF_CHARS,
+  DEFAULT_MAX_PDF_FILE_BYTES,
+  extractBufferContent,
+  extractFileContent,
+  extractPdfPagesFromBuffer,
+  extractPdfTextFromBuffer,
+  searchFileContent,
+  zipKeynoteDirectory,
+  type ExtractedFileResult,
+  type ExtractFileOptions,
+  type SearchFileOptions,
+  type SearchFileResult
+} from './file-content-extractor';
 
-export const MAX_ATTACHMENT_FILE_BYTES = 20 * 1024 * 1024;
+export const MAX_ATTACHMENT_FILE_BYTES = DEFAULT_MAX_PDF_FILE_BYTES;
+export const MAX_DOCUMENT_ATTACHMENT_FILE_BYTES = DEFAULT_MAX_DOCUMENT_FILE_BYTES;
 export const DEFAULT_MAX_BINARY_ATTACHMENTS_PER_REQUEST = 6;
-export const MAX_EXTRACTED_PDF_TEXT_CHARS = 60_000;
+export const MAX_EXTRACTED_PDF_TEXT_CHARS = DEFAULT_MAX_PDF_CHARS;
+export const MAX_EXTRACTED_DOCUMENT_CHARS = DEFAULT_MAX_DOCUMENT_CHARS;
+const TOOL_SLICE_MAX_CHARS = 20_000;
+
+export { extractPdfTextFromBuffer };
 
 const IMAGE_MIME_BY_EXT: Record<string, string> = {
   '.png': 'image/png',
@@ -31,7 +55,16 @@ const EXT_BY_MIME: Record<string, string> = {
   'image/webp': '.webp',
   'image/gif': '.gif',
   'image/bmp': '.bmp',
-  'application/pdf': '.pdf'
+  'application/pdf': '.pdf',
+  'text/plain': '.txt',
+  'text/markdown': '.md',
+  'text/csv': '.csv',
+  'text/tab-separated-values': '.tsv',
+  'application/json': '.json',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': '.docx',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': '.xlsx',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': '.pptx',
+  'application/vnd.apple.keynote': '.key'
 };
 
 export interface AttachmentManagerLogger {
@@ -42,8 +75,12 @@ export interface AttachmentManagerDeps {
   baseDir: string;
   fsImpl?: typeof fs;
   extractPdfText?: (buffer: Buffer) => Promise<string>;
+  extractDocumentContent?: (filePath: string, options?: ExtractFileOptions) => Promise<ExtractedFileResult>;
+  searchDocumentContent?: (filePath: string, query: string, options?: SearchFileOptions) => Promise<SearchFileResult>;
   maxBinaryAttachments?: number;
   maxFileBytes?: number;
+  maxDocumentFileBytes?: number;
+  maxDocumentChars?: number;
   logger?: AttachmentManagerLogger;
 }
 
@@ -75,50 +112,20 @@ export interface ResolvedAttachmentFileResult {
   error?: string;
 }
 
-const importEsm = new Function('specifier', 'return import(specifier)') as <T>(specifier: string) => Promise<T>;
-let unpdfModulePromise: Promise<{
-  extractText: (data: Uint8Array, options?: { mergePages?: boolean }) => Promise<{ text?: string | string[] }>;
-}> | null = null;
-
-/**
- * Lazily load the ESM-only unpdf package from CommonJS Electron.
- * @returns {Promise<{ extractText: Function }>}
- */
-function loadUnpdfModule(): Promise<{
-  extractText: (data: Uint8Array, options?: { mergePages?: boolean }) => Promise<{ text?: string | string[] }>;
-}> {
-  if (!unpdfModulePromise) {
-    unpdfModulePromise = importEsm('unpdf');
-  }
-  return unpdfModulePromise;
-}
-
-/**
- * Extract selectable text from a PDF buffer using unpdf, capping length safely.
- * @param {Buffer} buffer - Raw PDF file bytes.
- * @returns {Promise<string>}
- */
-export async function extractPdfTextFromBuffer(buffer: Buffer): Promise<string> {
-  try {
-    const { extractText } = await loadUnpdfModule();
-    const result = await extractText(new Uint8Array(buffer), { mergePages: true });
-    const rawText = Array.isArray(result?.text)
-      ? result.text.join('\n\n')
-      : (typeof result?.text === 'string' ? result.text : '');
-    const normalized = rawText
-      .replace(/\r\n/g, '\n')
-      .replace(/\n{3,}/g, '\n\n')
-      .trim();
-    if (!normalized) {
-      return '';
-    }
-    if (normalized.length <= MAX_EXTRACTED_PDF_TEXT_CHARS) {
-      return normalized;
-    }
-    return `${normalized.slice(0, MAX_EXTRACTED_PDF_TEXT_CHARS)}\n\n[Truncated after ${MAX_EXTRACTED_PDF_TEXT_CHARS} characters]`;
-  } catch {
-    return '';
-  }
+export interface InspectedAttachmentFileResult {
+  success: boolean;
+  attachment?: {
+    kind: AttachmentKind;
+    type: AttachmentKind;
+    name: string;
+    mimeType: string;
+    path: string;
+    sizeBytes: number;
+    charCount?: number;
+    truncated?: boolean;
+    truncationSummary?: string;
+  };
+  error?: string;
 }
 
 /**
@@ -133,7 +140,7 @@ function sanitizeConversationFolder(conversationId: string): string {
 }
 
 /**
- * Resolve MIME type from a file path, expected type, and optional hint.
+ * Resolve image or PDF MIME type from a file path, expected type, and optional hint.
  * @param {string} filePath - Local file path.
  * @param {string} expectedType - Expected attachment type ('image' or 'pdf').
  * @param {string} hintedMimeType - Optional MIME hint.
@@ -177,7 +184,25 @@ function ensurePdfFilename(filename: string): string {
 }
 
 /**
- * Decode a base64 data URL into MIME type and raw Buffer.
+ * Check whether a path and MIME hint correspond to a raster image attachment.
+ * @param {string} filePath - Local file path.
+ * @param {string} hintedMimeType - Optional MIME type hint.
+ * @returns {string | null}
+ */
+function detectImageMimeType(filePath: string, hintedMimeType = ''): string | null {
+  const ext = path.extname(filePath).toLowerCase();
+  const hinted = hintedMimeType.trim().toLowerCase();
+  if (ext && IMAGE_MIME_BY_EXT[ext]) {
+    return IMAGE_MIME_BY_EXT[ext];
+  }
+  if (hinted.startsWith('image/') && hinted !== 'image/svg+xml') {
+    return hinted;
+  }
+  return null;
+}
+
+/**
+ * Decode a base64 or URI-encoded data URL into MIME type and raw Buffer.
  * @param {string} dataUrl - Input data URL.
  * @returns {{ mimeType: string; buffer: Buffer } | null}
  */
@@ -208,32 +233,96 @@ function decodeDataUrl(dataUrl: string): { mimeType: string; buffer: Buffer } | 
 }
 
 /**
- * Deep main-process manager owning attachment persistence, local PDF text extraction,
- * multi-turn provider hydration, and conversation attachment cleanup.
+ * Build a hint instructing the model how to inspect a truncated attachment using partial-read tools.
+ * @param {StoredAttachmentMeta} meta - Truncated attachment metadata.
+ * @returns {string}
+ */
+function buildTruncationToolHint(meta: StoredAttachmentMeta): string {
+  const summary = meta.truncationSummary ? `${meta.truncationSummary}. ` : '';
+  return `[Note: "${meta.name}" (attachmentId: "${meta.id}") was truncated. ${summary}Call read_attachment or search_attachment with attachmentId="${meta.id}" to inspect other sections or search the full file.]`;
+}
+
+/**
+ * Compute a safe file extension to use when persisting an attachment on disk.
+ * @param {string} rawName - Original filename.
+ * @param {AttachmentKind} kind - Normalized attachment kind.
+ * @param {string} mimeType - Normalized MIME type.
+ * @returns {string}
+ */
+function resolveStoredExtension(rawName: string, kind: AttachmentKind, mimeType: string): string {
+  const extFromName = path.extname(rawName).toLowerCase();
+  if (kind === 'document' && extFromName) {
+    return extFromName;
+  }
+  if (EXT_BY_MIME[mimeType]) {
+    return EXT_BY_MIME[mimeType];
+  }
+  if (extFromName) {
+    return extFromName;
+  }
+  if (kind === 'pdf') {
+    return '.pdf';
+  }
+  if (kind === 'document') {
+    return '.txt';
+  }
+  return '.png';
+}
+
+/**
+ * Deep main-process manager owning attachment validation, persistence, extraction,
+ * multi-turn provider hydration, partial-read tool creation, and cleanup.
  */
 export class AttachmentManager {
   private readonly baseDir: string;
   private readonly fsImpl: typeof fs;
-  private readonly extractPdfText: (buffer: Buffer) => Promise<string>;
+  private readonly extractPdfText: ((buffer: Buffer) => Promise<string>) | null;
+  private readonly extractDocumentContent: (filePath: string, options?: ExtractFileOptions) => Promise<ExtractedFileResult>;
+  private readonly searchDocumentContent: (filePath: string, query: string, options?: SearchFileOptions) => Promise<SearchFileResult>;
   private readonly maxBinaryAttachments: number;
   private readonly maxFileBytes: number;
+  private readonly maxDocumentFileBytes: number;
+  private readonly maxDocumentChars: number;
   private readonly logger: AttachmentManagerLogger;
 
   /**
    * Create an AttachmentManager instance.
-   * @param {AttachmentManagerDeps} deps - Injected filesystem, directory, and PDF extractor dependencies.
+   * @param {AttachmentManagerDeps} deps - Injected filesystem, directory, and extractor dependencies.
    */
   constructor(deps: AttachmentManagerDeps) {
     this.baseDir = path.resolve(deps.baseDir);
     this.fsImpl = deps.fsImpl ?? fs;
-    this.extractPdfText = deps.extractPdfText ?? extractPdfTextFromBuffer;
+    this.extractPdfText = deps.extractPdfText ?? null;
+    this.extractDocumentContent = deps.extractDocumentContent ?? extractFileContent;
+    this.searchDocumentContent = deps.searchDocumentContent ?? searchFileContent;
     this.maxBinaryAttachments = Number.isInteger(deps.maxBinaryAttachments) && (deps.maxBinaryAttachments ?? 0) > 0
       ? Number(deps.maxBinaryAttachments)
       : DEFAULT_MAX_BINARY_ATTACHMENTS_PER_REQUEST;
     this.maxFileBytes = Number.isInteger(deps.maxFileBytes) && (deps.maxFileBytes ?? 0) > 0
       ? Number(deps.maxFileBytes)
       : MAX_ATTACHMENT_FILE_BYTES;
+    this.maxDocumentFileBytes = Number.isInteger(deps.maxDocumentFileBytes) && (deps.maxDocumentFileBytes ?? 0) > 0
+      ? Number(deps.maxDocumentFileBytes)
+      : MAX_DOCUMENT_ATTACHMENT_FILE_BYTES;
+    this.maxDocumentChars = Number.isInteger(deps.maxDocumentChars) && (deps.maxDocumentChars ?? 0) > 0
+      ? Number(deps.maxDocumentChars)
+      : MAX_EXTRACTED_DOCUMENT_CHARS;
     this.logger = deps.logger ?? {};
+  }
+
+  /**
+   * Build a page-array extractor compatible with extractFileContent when a custom extractPdfText callback is injected.
+   * @returns {((buffer: Buffer) => Promise<string[]>) | undefined}
+   */
+  private getPdfPagesExtractor(): ((buffer: Buffer) => Promise<string[]>) | undefined {
+    const customPdf = this.extractPdfText;
+    if (!customPdf) {
+      return undefined;
+    }
+    return async (buffer: Buffer): Promise<string[]> => {
+      const text = await customPdf(buffer);
+      return text.trim() ? [text.trim()] : [];
+    };
   }
 
   /**
@@ -255,7 +344,7 @@ export class AttachmentManager {
   }
 
   /**
-   * Validate and read one local file reference into a renderer-compatible attachment payload.
+   * Validate and read one local image/PDF file reference into a renderer-compatible data URL payload.
    * @param {unknown} payload - IPC file reference payload.
    * @returns {ResolvedAttachmentFileResult}
    */
@@ -315,7 +404,139 @@ export class AttachmentManager {
   }
 
   /**
-   * Persist incoming turn attachments onto local disk and extract selectable PDF text.
+   * Validate and inspect an image, PDF, or document file immediately upon attach.
+   * Rejects empty, oversized, binary, corrupt, unreadable Keynote, and legacy Office files.
+   * @param {unknown} payload - IPC payload containing local path, optional name, and MIME hint.
+   * @returns {Promise<InspectedAttachmentFileResult>}
+   */
+  async inspectAttachmentFile(payload: unknown): Promise<InspectedAttachmentFileResult> {
+    try {
+      const record = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>;
+      const attachmentPath = typeof record.path === 'string' ? record.path.trim() : '';
+      if (!attachmentPath || attachmentPath.includes('\0')) {
+        return { success: false, error: 'Invalid attachment path.' };
+      }
+
+      if (!this.fsImpl.existsSync(attachmentPath)) {
+        return { success: false, error: 'Attachment file was not found.' };
+      }
+
+      const stat = this.fsImpl.statSync(attachmentPath);
+      const ext = path.extname(attachmentPath).toLowerCase();
+      const hintedMime = typeof record.mimeType === 'string' ? record.mimeType.trim().toLowerCase() : '';
+      const defaultName = path.basename(attachmentPath) || 'attachment';
+      const outputName = sanitizeAttachmentFilename(record.name, defaultName);
+
+      if (stat.isDirectory()) {
+        if (ext !== '.key') {
+          return { success: false, error: 'Attachment path is not a file.' };
+        }
+        const extracted = await this.extractDocumentContent(attachmentPath, {
+          fsImpl: this.fsImpl,
+          maxChars: this.maxDocumentChars
+        });
+        return {
+          success: true,
+          attachment: {
+            kind: 'document',
+            type: 'document',
+            name: outputName,
+            mimeType: extracted.mimeType,
+            path: attachmentPath,
+            sizeBytes: 0,
+            charCount: extracted.charCount,
+            truncated: extracted.truncated,
+            ...(extracted.truncationSummary ? { truncationSummary: extracted.truncationSummary } : {})
+          }
+        };
+      }
+
+      if (!stat.isFile()) {
+        return { success: false, error: 'Attachment path is not a file.' };
+      }
+
+      if (!Number.isFinite(stat.size) || stat.size <= 0) {
+        return { success: false, error: 'Attachment file is empty.' };
+      }
+
+      const imageMime = detectImageMimeType(attachmentPath, hintedMime);
+      if (imageMime) {
+        if (stat.size > this.maxFileBytes) {
+          return { success: false, error: 'Image file is too large.' };
+        }
+        return {
+          success: true,
+          attachment: {
+            kind: 'image',
+            type: 'image',
+            name: outputName,
+            mimeType: imageMime,
+            path: attachmentPath,
+            sizeBytes: stat.size
+          }
+        };
+      }
+
+      const classification = classifyDocumentPath(attachmentPath, hintedMime);
+      if (!classification.supported) {
+        return { success: false, error: classification.error };
+      }
+
+      if (classification.format === 'pdf') {
+        if (stat.size > this.maxFileBytes) {
+          return { success: false, error: 'PDF file is too large.' };
+        }
+        const extracted = await this.extractDocumentContent(attachmentPath, {
+          fsImpl: this.fsImpl,
+          maxFileBytes: this.maxFileBytes,
+          maxChars: MAX_EXTRACTED_PDF_TEXT_CHARS,
+          extractPdfPages: this.getPdfPagesExtractor()
+        });
+        return {
+          success: true,
+          attachment: {
+            kind: 'pdf',
+            type: 'pdf',
+            name: ensurePdfFilename(outputName),
+            mimeType: 'application/pdf',
+            path: attachmentPath,
+            sizeBytes: stat.size,
+            charCount: extracted.charCount,
+            truncated: extracted.truncated,
+            ...(extracted.truncationSummary ? { truncationSummary: extracted.truncationSummary } : {})
+          }
+        };
+      }
+
+      const extracted = await this.extractDocumentContent(attachmentPath, {
+        fsImpl: this.fsImpl,
+        maxFileBytes: this.maxDocumentFileBytes,
+        maxChars: this.maxDocumentChars
+      });
+      return {
+        success: true,
+        attachment: {
+          kind: 'document',
+          type: 'document',
+          name: outputName,
+          mimeType: extracted.mimeType,
+          path: attachmentPath,
+          sizeBytes: stat.size,
+          charCount: extracted.charCount,
+          truncated: extracted.truncated,
+          ...(extracted.truncationSummary ? { truncationSummary: extracted.truncationSummary } : {})
+        }
+      };
+    } catch (error) {
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to inspect attachment file.'
+      };
+    }
+  }
+
+  /**
+   * Persist incoming turn attachments onto local disk and extract text for PDFs and documents.
    * @param {string} conversationId - Owning conversation identifier.
    * @param {unknown} pendingInputs - Incoming attachment inputs from renderer or workflow.
    * @param {StoredAttachmentMeta[]} [existingConversationAttachments] - Earlier attachments in the conversation for filename disambiguation.
@@ -357,45 +578,81 @@ export class AttachmentManager {
         }
       }
 
-      const extracted = this.readPendingInputBytes(rawInput as Record<string, unknown>);
-      if (!extracted) {
+      const readResult = await this.readPendingInputBytes(rawInput as Record<string, unknown>);
+      if (!readResult) {
         continue;
       }
 
-      if (extracted.buffer.length === 0 || extracted.buffer.length > this.maxFileBytes) {
-        this.logger.warn?.(`Skipping attachment "${extracted.rawName}" due to invalid size (${extracted.buffer.length} bytes).`);
+      const maxAllowedBytes = readResult.kind === 'document' ? this.maxDocumentFileBytes : this.maxFileBytes;
+      if (readResult.buffer.length === 0 || readResult.buffer.length > maxAllowedBytes) {
+        this.logger.warn?.(`Skipping attachment "${readResult.rawName}" due to invalid size (${readResult.buffer.length} bytes).`);
         continue;
       }
 
       const uniqueName = disambiguateAttachmentName(
-        extracted.kind === 'pdf' ? ensurePdfFilename(extracted.rawName) : extracted.rawName,
+        readResult.kind === 'pdf' ? ensurePdfFilename(readResult.rawName) : readResult.rawName,
         usedNames
       );
       const id = crypto.randomUUID();
-      const ext = EXT_BY_MIME[extracted.mimeType]
-        || (extracted.kind === 'pdf' ? '.pdf' : '.png');
+      const ext = resolveStoredExtension(readResult.rawName, readResult.kind, readResult.mimeType);
       const relativePath = `${folder}/${id}${ext}`;
       const diskPath = path.join(this.baseDir, relativePath);
-      this.fsImpl.writeFileSync(diskPath, extracted.buffer);
+      this.fsImpl.writeFileSync(diskPath, readResult.buffer);
 
       let extractedTextPath: string | null = null;
-      if (extracted.kind === 'pdf') {
-        const extractedText = await this.extractPdfText(extracted.buffer);
-        if (extractedText) {
+      let charCount: number | undefined;
+      let truncated: boolean | undefined;
+      let truncationSummary: string | undefined;
+
+      if (readResult.kind === 'pdf') {
+        try {
+          const pdfResult = await this.extractDocumentContent(diskPath, {
+            fsImpl: this.fsImpl,
+            maxFileBytes: this.maxFileBytes,
+            maxChars: MAX_EXTRACTED_PDF_TEXT_CHARS,
+            extractPdfPages: this.getPdfPagesExtractor()
+          });
+          charCount = pdfResult.charCount;
+          truncated = pdfResult.truncated;
+          truncationSummary = pdfResult.truncationSummary;
+          if (pdfResult.text) {
+            extractedTextPath = `${folder}/${id}.txt`;
+            this.fsImpl.writeFileSync(path.join(this.baseDir, extractedTextPath), pdfResult.text, 'utf8');
+          }
+        } catch (error) {
+          this.logger.warn?.(`PDF text extraction failed for "${uniqueName}":`, error);
+        }
+      } else if (readResult.kind === 'document') {
+        try {
+          const docResult = await this.extractDocumentContent(diskPath, {
+            fsImpl: this.fsImpl,
+            maxFileBytes: this.maxDocumentFileBytes,
+            maxChars: this.maxDocumentChars
+          });
+          charCount = docResult.charCount;
+          truncated = docResult.truncated;
+          truncationSummary = docResult.truncationSummary;
           extractedTextPath = `${folder}/${id}.txt`;
-          this.fsImpl.writeFileSync(path.join(this.baseDir, extractedTextPath), extractedText, 'utf8');
+          this.fsImpl.writeFileSync(path.join(this.baseDir, extractedTextPath), docResult.text, 'utf8');
+        } catch (error) {
+          this.logger.warn?.(`Document extraction failed for "${uniqueName}":`, error);
+          this.fsImpl.rmSync(diskPath, { force: true });
+          continue;
         }
       }
 
       persisted.push({
         id,
-        kind: extracted.kind,
+        kind: readResult.kind,
         name: uniqueName,
-        mimeType: extracted.mimeType,
-        sizeBytes: extracted.buffer.length,
+        mimeType: readResult.mimeType,
+        sizeBytes: readResult.buffer.length,
         relativePath,
         ...(extractedTextPath ? { extractedTextPath } : {}),
-        ...(extracted.source ? { source: extracted.source } : {})
+        ...(readResult.source ? { source: readResult.source } : {}),
+        ...(charCount !== undefined ? { charCount } : {}),
+        ...(truncated !== undefined ? { truncated } : {}),
+        ...(truncationSummary ? { truncationSummary } : {})
       });
     }
 
@@ -405,15 +662,15 @@ export class AttachmentManager {
   /**
    * Read raw bytes and normalized type metadata from a pending attachment input.
    * @param {Record<string, unknown>} record - Raw attachment input object.
-   * @returns {{ kind: AttachmentKind; rawName: string; mimeType: string; buffer: Buffer; source?: AttachmentSource } | null}
+   * @returns {Promise<{ kind: AttachmentKind; rawName: string; mimeType: string; buffer: Buffer; source?: AttachmentSource } | null>}
    */
-  private readPendingInputBytes(record: Record<string, unknown>): {
+  private async readPendingInputBytes(record: Record<string, unknown>): Promise<{
     kind: AttachmentKind;
     rawName: string;
     mimeType: string;
     buffer: Buffer;
     source?: AttachmentSource;
-  } | null {
+  } | null> {
     const rawSource = record.source === 'screenshot' ? 'screenshot' : (record.source === 'file' ? 'file' : undefined);
     const localPath = typeof record.path === 'string' ? record.path.trim() : '';
 
@@ -423,19 +680,69 @@ export class AttachmentManager {
           return null;
         }
         const stat = this.fsImpl.statSync(localPath);
-        if (!stat.isFile() || stat.size <= 0 || stat.size > this.maxFileBytes) {
-          return null;
-        }
         const expectedType = String(record.kind || record.type || '').trim().toLowerCase();
         const hintedMime = String(record.mimeType || '').trim().toLowerCase();
-        const mimeType = resolveAttachmentMimeType(localPath, expectedType, hintedMime);
-        if (!mimeType) {
+        const rawName = sanitizeAttachmentFilename(record.name, path.basename(localPath) || 'attachment');
+
+        if (stat.isDirectory()) {
+          if (path.extname(localPath).toLowerCase() !== '.key') {
+            return null;
+          }
+          const zipped = await zipKeynoteDirectory(localPath, this.fsImpl);
+          return {
+            kind: 'document',
+            rawName,
+            mimeType: 'application/vnd.apple.keynote',
+            buffer: zipped,
+            source: rawSource ?? 'file'
+          };
+        }
+
+        if (!stat.isFile() || stat.size <= 0) {
           return null;
         }
-        const kind: AttachmentKind = mimeType === 'application/pdf' ? 'pdf' : 'image';
-        const rawName = sanitizeAttachmentFilename(record.name, path.basename(localPath) || 'attachment');
-        const buffer = this.fsImpl.readFileSync(localPath);
-        return { kind, rawName, mimeType, buffer, source: rawSource ?? 'file' };
+
+        const imageMime = expectedType === 'image'
+          ? (resolveAttachmentMimeType(localPath, 'image', hintedMime) ?? 'image/png')
+          : detectImageMimeType(localPath, hintedMime);
+        if (imageMime && expectedType !== 'pdf' && expectedType !== 'document') {
+          if (stat.size > this.maxFileBytes) {
+            return null;
+          }
+          return {
+            kind: 'image',
+            rawName,
+            mimeType: imageMime,
+            buffer: this.fsImpl.readFileSync(localPath),
+            source: rawSource ?? 'file'
+          };
+        }
+
+        const classification = classifyDocumentPath(localPath, hintedMime);
+        if (classification.supported && classification.format === 'pdf') {
+          if (stat.size > this.maxFileBytes) {
+            return null;
+          }
+          return {
+            kind: 'pdf',
+            rawName,
+            mimeType: 'application/pdf',
+            buffer: this.fsImpl.readFileSync(localPath),
+            source: rawSource ?? 'file'
+          };
+        }
+
+        if (classification.supported && stat.size <= this.maxDocumentFileBytes) {
+          return {
+            kind: 'document',
+            rawName,
+            mimeType: classification.mimeType,
+            buffer: this.fsImpl.readFileSync(localPath),
+            source: rawSource ?? 'file'
+          };
+        }
+
+        return null;
       } catch {
         return null;
       }
@@ -472,19 +779,35 @@ export class AttachmentManager {
     const rawKind = String(record.kind || record.type || '').trim().toLowerCase();
     const isPdf = rawKind === 'pdf' || decoded.mimeType === 'application/pdf';
     const isImage = rawKind === 'image' || rawKind === 'image_url' || decoded.mimeType.startsWith('image/');
-    if (!isPdf && !isImage) {
+    if (isPdf) {
+      return {
+        kind: 'pdf',
+        rawName: rawName || 'document.pdf',
+        mimeType: 'application/pdf',
+        buffer: decoded.buffer,
+        source: rawSource
+      };
+    }
+    if (isImage && rawKind !== 'document') {
+      return {
+        kind: 'image',
+        rawName: rawName || (rawSource === 'screenshot' ? 'screenshot.png' : 'image.png'),
+        mimeType: decoded.mimeType.startsWith('image/') ? decoded.mimeType : 'image/png',
+        buffer: decoded.buffer,
+        source: rawSource
+      };
+    }
+
+    const fallbackDocName = rawName || 'document.txt';
+    const docClass = classifyDocumentPath(fallbackDocName, decoded.mimeType);
+    if (!docClass.supported) {
       return null;
     }
 
-    const kind: AttachmentKind = isPdf ? 'pdf' : 'image';
-    const mimeType = isPdf ? 'application/pdf' : (decoded.mimeType.startsWith('image/') ? decoded.mimeType : 'image/png');
-    const fallbackName = kind === 'pdf'
-      ? 'document.pdf'
-      : (rawSource === 'screenshot' ? 'screenshot.png' : 'image.png');
     return {
-      kind,
-      rawName: rawName || fallbackName,
-      mimeType,
+      kind: 'document',
+      rawName: fallbackDocName,
+      mimeType: docClass.mimeType,
       buffer: decoded.buffer,
       source: rawSource
     };
@@ -566,6 +889,149 @@ export class AttachmentManager {
   }
 
   /**
+   * Build read-only partial-read and search tools scoped strictly to truncated attachments in this conversation.
+   * Returns null when no truncated document or PDF attachments are present.
+   * @param {ConversationMessageWithAttachments[]} messages - Ordered conversation messages.
+   * @param {{ supportsNativePdf: boolean }} _options - Provider capabilities.
+   * @returns {Record<string, unknown> | null}
+   */
+  createToolsForMessages(
+    messages: ConversationMessageWithAttachments[],
+    _options: { supportsNativePdf: boolean }
+  ): Record<string, unknown> | null {
+    const allowedAttachments = new Map<string, StoredAttachmentMeta>();
+    for (const msg of messages) {
+      if (msg.role !== 'user' || !Array.isArray(msg.attachments)) {
+        continue;
+      }
+      for (const att of msg.attachments) {
+        if ((att.kind === 'document' || att.kind === 'pdf') && att.truncated) {
+          allowedAttachments.set(att.id, att);
+        }
+      }
+    }
+
+    if (allowedAttachments.size === 0) {
+      return null;
+    }
+
+    return {
+      read_attachment: tool({
+        description: 'Read a specific section of a truncated attached document or PDF in this conversation. Supports line ranges (text/code/csv/tsv/docx), sheet + row ranges (xlsx), slide ranges (pptx/key), and page ranges (pdf).',
+        inputSchema: z.object({
+          attachmentId: z.string().min(1).describe('The attachmentId from the truncated file notice.'),
+          startLine: z.number().int().min(1).optional().describe('1-indexed start line for text/code/csv/tsv/docx files.'),
+          endLine: z.number().int().min(1).optional().describe('1-indexed inclusive end line for text/code/csv/tsv/docx files.'),
+          sheetName: z.string().min(1).optional().describe('Worksheet name for .xlsx spreadsheets.'),
+          startRow: z.number().int().min(1).optional().describe('1-indexed start row for .xlsx spreadsheets.'),
+          maxRows: z.number().int().min(1).max(500).optional().describe('Maximum rows to return for .xlsx spreadsheets.'),
+          startSlide: z.number().int().min(1).optional().describe('1-indexed start slide for .pptx or .key presentations.'),
+          endSlide: z.number().int().min(1).optional().describe('1-indexed inclusive end slide for .pptx or .key presentations.'),
+          startPage: z.number().int().min(1).optional().describe('1-indexed start page for .pdf files.'),
+          endPage: z.number().int().min(1).optional().describe('1-indexed inclusive end page for .pdf files.')
+        }),
+        execute: async (args) => {
+          const meta = allowedAttachments.get(args.attachmentId);
+          if (!meta) {
+            return {
+              ok: false,
+              error: 'Attachment not found in this conversation.'
+            };
+          }
+          const resolvedPath = this.resolveSafePath(meta.relativePath);
+          if (!resolvedPath || !this.fsImpl.existsSync(resolvedPath)) {
+            return {
+              ok: false,
+              error: `Attachment "${meta.name}" is not available on this device.`
+            };
+          }
+          try {
+            const result = await this.extractDocumentContent(resolvedPath, {
+              fsImpl: this.fsImpl,
+              maxFileBytes: meta.kind === 'pdf' ? this.maxFileBytes : this.maxDocumentFileBytes,
+              maxChars: TOOL_SLICE_MAX_CHARS,
+              startLine: args.startLine,
+              endLine: args.endLine,
+              sheetName: args.sheetName,
+              startRow: args.startRow,
+              maxRows: args.maxRows,
+              startSlide: args.startSlide,
+              endSlide: args.endSlide,
+              startPage: args.startPage,
+              endPage: args.endPage,
+              extractPdfPages: this.getPdfPagesExtractor()
+            });
+            return {
+              ok: true,
+              attachmentId: meta.id,
+              name: meta.name,
+              format: result.format,
+              content: result.text,
+              charCount: result.charCount,
+              truncated: result.truncated,
+              ...(result.truncationSummary ? { truncationSummary: result.truncationSummary } : {}),
+              ...(result.structure ? { structure: result.structure } : {})
+            };
+          } catch (error) {
+            return {
+              ok: false,
+              attachmentId: meta.id,
+              name: meta.name,
+              error: error instanceof Error ? error.message : 'Failed to read attachment.'
+            };
+          }
+        }
+      }),
+      search_attachment: tool({
+        description: 'Search case-insensitively inside a truncated attached document or PDF in this conversation and return matching snippets with line, sheet/row, slide, or page locations.',
+        inputSchema: z.object({
+          attachmentId: z.string().min(1).describe('The attachmentId from the truncated file notice.'),
+          query: z.string().min(1).max(200).describe('Text to search for inside the file.'),
+          sheetName: z.string().min(1).optional().describe('Optional worksheet name filter for .xlsx files.'),
+          maxMatches: z.number().int().min(1).max(25).optional().describe('Maximum number of matches to return (1-25).')
+        }),
+        execute: async (args) => {
+          const meta = allowedAttachments.get(args.attachmentId);
+          if (!meta) {
+            return {
+              ok: false,
+              error: 'Attachment not found in this conversation.'
+            };
+          }
+          const resolvedPath = this.resolveSafePath(meta.relativePath);
+          if (!resolvedPath || !this.fsImpl.existsSync(resolvedPath)) {
+            return {
+              ok: false,
+              error: `Attachment "${meta.name}" is not available on this device.`
+            };
+          }
+          try {
+            const result = await this.searchDocumentContent(resolvedPath, args.query, {
+              fsImpl: this.fsImpl,
+              sheetName: args.sheetName,
+              maxMatches: args.maxMatches,
+              extractPdfPages: this.getPdfPagesExtractor()
+            });
+            return {
+              ok: true,
+              attachmentId: meta.id,
+              name: meta.name,
+              ...result
+            };
+          } catch (error) {
+            return {
+              ok: false,
+              attachmentId: meta.id,
+              name: meta.name,
+              error: error instanceof Error ? error.message : 'Failed to search attachment.'
+            };
+          }
+        }
+      })
+    };
+  }
+
+  /**
    * Build provider-agnostic AI SDK parts for a single stored attachment.
    * @param {StoredAttachmentMeta} meta - Stored attachment metadata.
    * @param {boolean} supportsNativePdf - Whether the target provider accepts native PDF file parts.
@@ -602,12 +1068,13 @@ export class AttachmentManager {
 
     if (meta.kind === 'pdf') {
       const extractedText = this.readExtractedText(meta.extractedTextPath);
+      const toolHint = meta.truncated ? `\n\n${buildTruncationToolHint(meta)}` : '';
       if (supportsNativePdf) {
         if (!withinBinaryBudget) {
           if (extractedText) {
             return [{
               type: 'text',
-              text: `[Attached PDF (extracted text): ${meta.name}]\n\n${extractedText}`
+              text: `[Attached PDF (extracted text): ${meta.name}]\n\n${extractedText}${toolHint}`
             }];
           }
           return [{
@@ -632,7 +1099,7 @@ export class AttachmentManager {
       if (extractedText) {
         return [{
           type: 'text',
-          text: `[Attached PDF: ${meta.name}]\n\n${extractedText}`
+          text: `[Attached PDF: ${meta.name}]\n\n${extractedText}${toolHint}`
         }];
       }
       return [{
@@ -641,9 +1108,18 @@ export class AttachmentManager {
       }];
     }
 
+    const extractedText = this.readExtractedText(meta.extractedTextPath);
+    const toolHint = meta.truncated ? `\n\n${buildTruncationToolHint(meta)}` : '';
+    if (extractedText) {
+      return [{
+        type: 'text',
+        text: `[Attached file: ${meta.name}]\n\n${extractedText}${toolHint}`
+      }];
+    }
+
     return [{
       type: 'text',
-      text: `[Attached file: ${meta.name}]`
+      text: `[Attached file: ${meta.name} — no readable text could be extracted]`
     }];
   }
 
@@ -728,7 +1204,7 @@ export class AttachmentManager {
         continue;
       }
 
-      const ext = path.extname(meta.relativePath) || EXT_BY_MIME[meta.mimeType] || '';
+      const ext = path.extname(meta.relativePath) || resolveStoredExtension(meta.name, meta.kind, meta.mimeType);
       const nextRelativePath = `${folder}/${nextId}${ext}`;
       const targetPath = path.join(this.baseDir, nextRelativePath);
       this.fsImpl.copyFileSync(sourcePath, targetPath);
@@ -786,3 +1262,5 @@ export class AttachmentManager {
     }
   }
 }
+
+export { extractBufferContent, extractPdfPagesFromBuffer };

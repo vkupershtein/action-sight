@@ -151,6 +151,7 @@ async function bootstrapMainWindow(): Promise<void> {
       error?: string;
       attachment?: { dataUrl?: string; name?: string; type?: string };
     }>,
+    inspectAttachmentFile: (payload) => electronApi.inspectAttachmentFile(payload),
     captureScreenshotAttachment: () => electronApi.captureScreenshotAttachment(),
     copyTextToClipboard: (text) => electronApi.copyTextToClipboard(text),
     getOpenRouterKeyStatus: () => electronApi.getOpenRouterKeyStatus() as Promise<{ hasKey?: boolean }>,

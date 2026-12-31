@@ -5,9 +5,12 @@ import type { ChatSessionStore } from '../stores/chat-session-store';
 import type { ModelCatalogStore } from '../stores/model-catalog-store';
 import { useVanillaStore } from '../stores/use-store';
 import {
+  formatAttachmentTooltip,
+  getAttachmentBadgeLabel
+} from '../../shared/attachments';
+import {
   extractTemplateParameters,
   getTemplateParams,
-  normalizeLocalFileAttachment,
   type NormalizedTemplate
 } from '../stores/workspace-utils';
 import type { ReasoningEffort } from '../../types/electron-api';
@@ -256,13 +259,16 @@ export function ComposerArea({
   };
 
   const handleFilesSelected = (files: FileList | null): void => {
-    if (!files) return;
-    for (const file of Array.from(files)) {
-      const entry = normalizeLocalFileAttachment(file as File & { path?: string });
-      if (entry) {
-        chatSessionStore.getState().addAttachment(entry);
-      }
-    }
+    if (!files || files.length === 0) return;
+    const localFiles = Array.from(files).map((file) => {
+      const electronFile = file as File & { path?: string };
+      return {
+        name: file.name,
+        path: electronFile.path,
+        type: file.type
+      };
+    });
+    void chatSessionStore.getState().attachLocalFiles(localFiles);
   };
 
   const handleToggleVoice = async (): Promise<void> => {
@@ -381,19 +387,31 @@ export function ComposerArea({
     >
       <div className="floating-composer-card" id="composerCard">
         <div id="detailAttachmentList" className="attachment-list">
-          {detailAttachments.map((attachment, index) => (
-            <div key={`${attachment.name}-${index}`} className="attachment-chip">
-              <span>{`${attachment.type.toUpperCase()}: ${attachment.name}`}</span>
-              <button
-                type="button"
-                aria-label="Remove attachment"
-                data-attachment-index={String(index)}
-                onClick={() => chatSessionStore.getState().removeAttachment(index)}
-              >
-                &times;
-              </button>
-            </div>
-          ))}
+          {detailAttachments.map((attachment, index) => {
+            const badge = getAttachmentBadgeLabel(attachment.name, attachment.type, attachment.mimeType);
+            const tooltip = formatAttachmentTooltip({
+              name: attachment.name,
+              kind: attachment.type,
+              sizeBytes: attachment.sizeBytes,
+              charCount: attachment.charCount,
+              truncated: attachment.truncated,
+              truncationSummary: attachment.truncationSummary
+            });
+            return (
+              <div key={`${attachment.name}-${index}`} className="attachment-chip" title={tooltip}>
+                <span className="attachment-chip-badge">{badge}</span>
+                <span className="attachment-chip-name">{attachment.name}</span>
+                <button
+                  type="button"
+                  aria-label="Remove attachment"
+                  data-attachment-index={String(index)}
+                  onClick={() => chatSessionStore.getState().removeAttachment(index)}
+                >
+                  &times;
+                </button>
+              </div>
+            );
+          })}
         </div>
 
         <div className="composer-input-row">

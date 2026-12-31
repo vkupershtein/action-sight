@@ -1,6 +1,10 @@
 import { Fragment, type JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { StoredAttachmentMeta } from '../../shared/attachments';
+import {
+  formatAttachmentTooltip,
+  getAttachmentBadgeLabel,
+  type StoredAttachmentMeta
+} from '../../shared/attachments';
 import { renderMarkdownToSafeHtml } from '../modules/markdown.js';
 import { parseRichMarkdownSegments } from '../modules/rich-markdown';
 import { openProjectSupport } from '../modules/project-support.js';
@@ -88,9 +92,10 @@ function UserAttachmentChips({ attachments }: { attachments?: StoredAttachmentMe
     <div className="chat-msg-attachments">
       {attachments.map((att, idx) => {
         const thumbUrl = att.previewDataUrl || (att.relativePath ? previews[att.relativePath] : '');
-        const badge = att.kind === 'pdf' ? 'PDF' : 'IMG';
+        const badge = getAttachmentBadgeLabel(att.name, att.kind, att.mimeType);
+        const tooltip = formatAttachmentTooltip(att);
         return (
-          <div key={`${att.id || att.name}-${idx}`} className="chat-msg-attachment-chip" title={att.name}>
+          <div key={`${att.id || att.name}-${idx}`} className="chat-msg-attachment-chip" title={tooltip}>
             {thumbUrl ? (
               <img className="chat-msg-attachment-thumb" src={thumbUrl} alt={att.name} />
             ) : (

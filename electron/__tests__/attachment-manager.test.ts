@@ -136,3 +136,89 @@ test('AttachmentManager reports scanned PDF notice when no selectable text exist
 
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });
+
+test('AttachmentManager inspects documents, persists truncated content, replays across turns, and creates scoped partial-read tools', async () => {
+  const tmpDir = createTempDir();
+  const sourceDir = path.join(tmpDir, 'sources');
+  const storeDir = path.join(tmpDir, 'store');
+  fs.mkdirSync(sourceDir, { recursive: true });
+
+  const longLines = Array.from({ length: 120 }, (_, i) => `row-${i + 1}: payload-${i + 1}`);
+  const longDocPath = path.join(sourceDir, 'server.log');
+  fs.writeFileSync(longDocPath, longLines.join('\n'), 'utf8');
+
+  const legacyDocPath = path.join(sourceDir, 'old.doc');
+  fs.writeFileSync(legacyDocPath, Buffer.from('legacy'));
+
+  const binaryPath = path.join(sourceDir, 'raw.dat');
+  fs.writeFileSync(binaryPath, Buffer.from([0x00, 0x01, 0x02, 0x03]));
+
+  const manager = new AttachmentManager({
+    baseDir: storeDir,
+    maxDocumentChars: 200
+  });
+
+  const inspectedValid = await manager.inspectAttachmentFile({ path: longDocPath, name: 'server.log' });
+  assert.equal(inspectedValid.success, true);
+  assert.equal(inspectedValid.attachment?.kind, 'document');
+  assert.equal(inspectedValid.attachment?.truncated, true);
+  assert.ok((inspectedValid.attachment?.charCount ?? 0) > 0);
+
+  const inspectedLegacy = await manager.inspectAttachmentFile({ path: legacyDocPath, name: 'old.doc' });
+  assert.equal(inspectedLegacy.success, false);
+  assert.match(inspectedLegacy.error || '', /\.docx/i);
+
+  const inspectedBinary = await manager.inspectAttachmentFile({ path: binaryPath, name: 'raw.dat' });
+  assert.equal(inspectedBinary.success, false);
+  assert.match(inspectedBinary.error || '', /binary/i);
+
+  const persisted = await manager.persistTurnAttachments('conv-doc', [
+    { kind: 'document', name: 'server.log', path: longDocPath, source: 'file' }
+  ]);
+  assert.equal(persisted.length, 1);
+  assert.equal(persisted[0].kind, 'document');
+  assert.equal(persisted[0].truncated, true);
+  assert.ok(persisted[0].extractedTextPath);
+
+  const hydrated = manager.hydrateMessagesForProvider(
+    [{ role: 'user', content: 'Find row 99', attachments: persisted }],
+    { supportsNativePdf: true }
+  );
+  const parts = hydrated[0].content as Array<Record<string, unknown>>;
+  assert.match(String(parts[1].text), /\[Attached file: server\.log\]/);
+  assert.match(String(parts[1].text), new RegExp(`attachmentId: "${persisted[0].id}"`));
+
+  const noTools = manager.createToolsForMessages(
+    [{ role: 'user', content: 'Hi', attachments: [{ ...persisted[0], truncated: false }] }],
+    { supportsNativePdf: true }
+  );
+  assert.equal(noTools, null);
+
+  const tools = manager.createToolsForMessages(
+    [{ role: 'user', content: 'Find row 99', attachments: persisted }],
+    { supportsNativePdf: true }
+  );
+  assert.ok(tools);
+  const readTool = tools.read_attachment as { execute: (args: Record<string, unknown>) => Promise<Record<string, unknown>> };
+  const searchTool = tools.search_attachment as { execute: (args: Record<string, unknown>) => Promise<Record<string, unknown>> };
+
+  const blocked = await readTool.execute({ attachmentId: 'unknown-id' });
+  assert.equal(blocked.ok, false);
+
+  const sliceResult = await readTool.execute({
+    attachmentId: persisted[0].id,
+    startLine: 98,
+    endLine: 100
+  });
+  assert.equal(sliceResult.ok, true);
+  assert.match(String(sliceResult.content), /row-99: payload-99/);
+
+  const searchResult = await searchTool.execute({
+    attachmentId: persisted[0].id,
+    query: 'payload-115'
+  });
+  assert.equal(searchResult.ok, true);
+  assert.equal(searchResult.totalMatches, 1);
+
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+});

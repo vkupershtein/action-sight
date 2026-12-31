@@ -11,6 +11,9 @@ export interface StoredAttachmentMeta {
   extractedTextPath?: string | null;
   source?: AttachmentSource;
   previewDataUrl?: string;
+  charCount?: number;
+  truncated?: boolean;
+  truncationSummary?: string;
 }
 
 export interface PendingAttachmentInput {
@@ -110,6 +113,12 @@ export function normalizeStoredAttachmentMeta(item: unknown): StoredAttachmentMe
     ? record.extractedTextPath.trim().replace(/\\/g, '/')
     : null;
   const source = record.source === 'screenshot' ? 'screenshot' : (record.source === 'file' ? 'file' : undefined);
+  const rawCharCount = Number(record.charCount);
+  const charCount = Number.isFinite(rawCharCount) && rawCharCount >= 0 ? Math.floor(rawCharCount) : undefined;
+  const truncated = typeof record.truncated === 'boolean' ? record.truncated : undefined;
+  const truncationSummary = typeof record.truncationSummary === 'string' && record.truncationSummary.trim()
+    ? record.truncationSummary.trim()
+    : undefined;
 
   return {
     id,
@@ -119,8 +128,202 @@ export function normalizeStoredAttachmentMeta(item: unknown): StoredAttachmentMe
     sizeBytes: Number.isFinite(sizeBytes) && sizeBytes >= 0 ? sizeBytes : 0,
     relativePath,
     ...(extractedTextPath ? { extractedTextPath } : {}),
-    ...(source ? { source } : {})
+    ...(source ? { source } : {}),
+    ...(charCount !== undefined ? { charCount } : {}),
+    ...(truncated !== undefined ? { truncated } : {}),
+    ...(truncationSummary ? { truncationSummary } : {})
   };
+}
+
+const BADGE_BY_EXTENSION: Record<string, string> = {
+  '.pdf': 'PDF',
+  '.docx': 'DOCX',
+  '.xlsx': 'XLSX',
+  '.csv': 'CSV',
+  '.tsv': 'TSV',
+  '.pptx': 'PPTX',
+  '.key': 'KEY',
+  '.md': 'MD',
+  '.markdown': 'MD',
+  '.json': 'JSON',
+  '.jsonl': 'JSON',
+  '.yaml': 'YAML',
+  '.yml': 'YAML',
+  '.xml': 'XML',
+  '.html': 'HTML',
+  '.htm': 'HTML',
+  '.txt': 'TXT',
+  '.log': 'TXT',
+  '.rst': 'TXT',
+  '.tex': 'TXT',
+  '.js': 'CODE',
+  '.jsx': 'CODE',
+  '.mjs': 'CODE',
+  '.cjs': 'CODE',
+  '.ts': 'CODE',
+  '.tsx': 'CODE',
+  '.mts': 'CODE',
+  '.cts': 'CODE',
+  '.py': 'CODE',
+  '.rb': 'CODE',
+  '.go': 'CODE',
+  '.rs': 'CODE',
+  '.java': 'CODE',
+  '.kt': 'CODE',
+  '.kts': 'CODE',
+  '.c': 'CODE',
+  '.h': 'CODE',
+  '.cpp': 'CODE',
+  '.hpp': 'CODE',
+  '.cc': 'CODE',
+  '.cs': 'CODE',
+  '.php': 'CODE',
+  '.swift': 'CODE',
+  '.scala': 'CODE',
+  '.sh': 'CODE',
+  '.bash': 'CODE',
+  '.zsh': 'CODE',
+  '.ps1': 'CODE',
+  '.bat': 'CODE',
+  '.cmd': 'CODE',
+  '.sql': 'CODE',
+  '.graphql': 'CODE',
+  '.gql': 'CODE',
+  '.css': 'CODE',
+  '.scss': 'CODE',
+  '.less': 'CODE',
+  '.svg': 'CODE',
+  '.toml': 'CODE',
+  '.ini': 'CODE',
+  '.cfg': 'CODE',
+  '.conf': 'CODE',
+  '.properties': 'CODE',
+  '.vue': 'CODE',
+  '.svelte': 'CODE',
+  '.astro': 'CODE',
+  '.prisma': 'CODE',
+  '.proto': 'CODE',
+  '.tf': 'CODE',
+  '.hcl': 'CODE',
+  '.r': 'CODE',
+  '.lua': 'CODE',
+  '.pl': 'CODE',
+  '.dart': 'CODE',
+  '.ex': 'CODE',
+  '.exs': 'CODE',
+  '.erl': 'CODE',
+  '.hs': 'CODE',
+  '.clj': 'CODE',
+  '.ml': 'CODE',
+  '.zig': 'CODE',
+  '.nim': 'CODE',
+  '.v': 'CODE',
+  '.sol': 'CODE'
+};
+
+/**
+ * Extract the lowercase file extension from a filename or path without Node path dependencies.
+ * @param {string} name - Filename or path.
+ * @returns {string}
+ */
+function getLowerExtension(name: string): string {
+  const base = name.replace(/\\/g, '/').split('/').pop() ?? '';
+  const dotIndex = base.lastIndexOf('.');
+  if (dotIndex <= 0 || dotIndex === base.length - 1) {
+    return '';
+  }
+  return base.slice(dotIndex).toLowerCase();
+}
+
+/**
+ * Format a byte count into a short human-readable label.
+ * @param {number} bytes - Raw byte count.
+ * @returns {string}
+ */
+function formatByteSize(bytes: number): string {
+  if (bytes < 1024) {
+    return `${bytes} B`;
+  }
+  if (bytes < 1024 * 1024) {
+    return `${(bytes / 1024).toFixed(1)} KB`;
+  }
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/**
+ * Return a concise uppercase badge label for an attachment chip.
+ * @param {string} name - Attachment filename.
+ * @param {AttachmentKind} kind - Attachment kind ('image', 'pdf', or 'document').
+ * @param {string} [mimeType] - Optional MIME type hint.
+ * @returns {string}
+ */
+export function getAttachmentBadgeLabel(
+  name: string,
+  kind: AttachmentKind,
+  mimeType?: string
+): string {
+  if (kind === 'image') {
+    return 'IMG';
+  }
+  if (kind === 'pdf') {
+    return 'PDF';
+  }
+  const ext = getLowerExtension(name);
+  if (ext && BADGE_BY_EXTENSION[ext]) {
+    return BADGE_BY_EXTENSION[ext];
+  }
+  const normalizedMime = mimeType ? mimeType.trim().toLowerCase() : '';
+  if (normalizedMime === 'application/pdf') {
+    return 'PDF';
+  }
+  if (normalizedMime.startsWith('image/')) {
+    return 'IMG';
+  }
+  if (normalizedMime === 'text/csv') {
+    return 'CSV';
+  }
+  if (normalizedMime === 'text/tab-separated-values') {
+    return 'TSV';
+  }
+  if (normalizedMime === 'text/markdown') {
+    return 'MD';
+  }
+  if (normalizedMime === 'application/json') {
+    return 'JSON';
+  }
+  if (normalizedMime.startsWith('text/')) {
+    return 'TXT';
+  }
+  return 'FILE';
+}
+
+/**
+ * Build a readable hover tooltip for an attachment chip with filename, size/char count, and truncation status.
+ * @param {{ name: string; kind: AttachmentKind; sizeBytes?: number; charCount?: number; truncated?: boolean; truncationSummary?: string }} meta - Attachment display metadata.
+ * @returns {string}
+ */
+export function formatAttachmentTooltip(meta: {
+  name: string;
+  kind: AttachmentKind;
+  sizeBytes?: number;
+  charCount?: number;
+  truncated?: boolean;
+  truncationSummary?: string;
+}): string {
+  const details: string[] = [];
+  if (typeof meta.charCount === 'number' && Number.isFinite(meta.charCount) && meta.charCount > 0) {
+    details.push(`${Math.floor(meta.charCount).toLocaleString()} chars`);
+  }
+  if (typeof meta.sizeBytes === 'number' && Number.isFinite(meta.sizeBytes) && meta.sizeBytes > 0) {
+    details.push(formatByteSize(meta.sizeBytes));
+  }
+  if (meta.truncated) {
+    details.push(meta.truncationSummary ? meta.truncationSummary : 'Truncated');
+  }
+  if (details.length === 0) {
+    return meta.name;
+  }
+  return `${meta.name} — ${details.join(' • ')}`;
 }
 
 /**

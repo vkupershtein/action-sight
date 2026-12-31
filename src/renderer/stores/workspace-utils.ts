@@ -7,6 +7,7 @@ import type {
 } from '../../types/electron-api';
 import {
   parseStoredAttachmentsJson,
+  type AttachmentKind,
   type PendingAttachmentInput,
   type StoredAttachmentMeta
 } from '../../shared/attachments';
@@ -32,16 +33,26 @@ export interface ConversationSummary {
 
 export interface InlineAttachmentEntry {
   kind: 'inline';
-  type: 'image' | 'pdf';
+  type: AttachmentKind;
   name: string;
   dataUrl: string;
+  mimeType?: string;
+  sizeBytes?: number;
+  charCount?: number;
+  truncated?: boolean;
+  truncationSummary?: string;
 }
 
 export interface FileRefAttachmentEntry {
   kind: 'fileRef';
-  type: 'image' | 'pdf';
+  type: AttachmentKind;
   name: string;
   path: string;
+  mimeType?: string;
+  sizeBytes?: number;
+  charCount?: number;
+  truncated?: boolean;
+  truncationSummary?: string;
 }
 
 export type AttachmentEntry = InlineAttachmentEntry | FileRefAttachmentEntry;
@@ -410,14 +421,15 @@ export function toRequestMessages(messages: ChatMessage[]): RequestMessage[] {
  * @returns {PendingAttachmentInput}
  */
 export function toPendingAttachmentInput(entry: AttachmentEntry): PendingAttachmentInput {
-  const kind = entry.type === 'pdf' ? 'pdf' : 'image';
+  const kind: AttachmentKind = entry.type === 'pdf' ? 'pdf' : (entry.type === 'document' ? 'document' : 'image');
   if (entry.kind === 'inline') {
     return {
       kind,
       type: kind,
       name: entry.name,
       dataUrl: entry.dataUrl,
-      source: 'screenshot'
+      ...(entry.mimeType ? { mimeType: entry.mimeType } : {}),
+      source: kind === 'image' ? 'screenshot' : 'file'
     };
   }
   return {
@@ -425,6 +437,7 @@ export function toPendingAttachmentInput(entry: AttachmentEntry): PendingAttachm
     type: kind,
     name: entry.name,
     path: entry.path,
+    ...(entry.mimeType ? { mimeType: entry.mimeType } : {}),
     source: 'file'
   };
 }
@@ -436,17 +449,22 @@ export function toPendingAttachmentInput(entry: AttachmentEntry): PendingAttachm
  * @returns {StoredAttachmentMeta}
  */
 export function toOptimisticAttachmentMeta(entry: AttachmentEntry, index: number): StoredAttachmentMeta {
-  const kind = entry.type === 'pdf' ? 'pdf' : 'image';
-  const mimeType = kind === 'pdf' ? 'application/pdf' : 'image/png';
+  const kind: AttachmentKind = entry.type === 'pdf' ? 'pdf' : (entry.type === 'document' ? 'document' : 'image');
+  const defaultMime = kind === 'pdf'
+    ? 'application/pdf'
+    : (kind === 'document' ? 'text/plain' : 'image/png');
   return {
     id: `pending-${Date.now()}-${index}`,
     kind,
     name: entry.name,
-    mimeType,
-    sizeBytes: 0,
+    mimeType: entry.mimeType || defaultMime,
+    sizeBytes: entry.sizeBytes ?? 0,
     relativePath: '',
-    source: entry.kind === 'inline' ? 'screenshot' : 'file',
-    ...(entry.kind === 'inline' && entry.dataUrl ? { previewDataUrl: entry.dataUrl } : {})
+    source: entry.kind === 'inline' && kind === 'image' ? 'screenshot' : 'file',
+    ...(entry.kind === 'inline' && entry.dataUrl ? { previewDataUrl: entry.dataUrl } : {}),
+    ...(typeof entry.charCount === 'number' ? { charCount: entry.charCount } : {}),
+    ...(typeof entry.truncated === 'boolean' ? { truncated: entry.truncated } : {}),
+    ...(entry.truncationSummary ? { truncationSummary: entry.truncationSummary } : {})
   };
 }
 
@@ -495,11 +513,18 @@ export function cloneAttachmentEntries(entries: AttachmentEntry[]): AttachmentEn
       continue;
     }
     const name = typeof entry.name === 'string' && entry.name.trim() ? entry.name.trim() : 'attachment';
-    const type: 'image' | 'pdf' = entry.type === 'pdf' ? 'pdf' : 'image';
+    const type: AttachmentKind = entry.type === 'pdf' ? 'pdf' : (entry.type === 'document' ? 'document' : 'image');
+    const optionalMeta = {
+      ...(entry.mimeType ? { mimeType: entry.mimeType } : {}),
+      ...(typeof entry.sizeBytes === 'number' ? { sizeBytes: entry.sizeBytes } : {}),
+      ...(typeof entry.charCount === 'number' ? { charCount: entry.charCount } : {}),
+      ...(typeof entry.truncated === 'boolean' ? { truncated: entry.truncated } : {}),
+      ...(entry.truncationSummary ? { truncationSummary: entry.truncationSummary } : {})
+    };
     if (entry.kind === 'inline') {
-      cloned.push({ kind: 'inline', type, name, dataUrl: String(entry.dataUrl || '') });
+      cloned.push({ kind: 'inline', type, name, dataUrl: String(entry.dataUrl || ''), ...optionalMeta });
     } else if (entry.kind === 'fileRef') {
-      cloned.push({ kind: 'fileRef', type, name, path: String(entry.path || '') });
+      cloned.push({ kind: 'fileRef', type, name, path: String(entry.path || ''), ...optionalMeta });
     }
   }
   return cloned;
@@ -516,7 +541,9 @@ export function normalizeIncomingAttachment(item: unknown): InlineAttachmentEntr
   }
   const record = item as Record<string, unknown>;
   const localName = typeof record.name === 'string' && record.name.trim() ? record.name.trim() : 'attachment';
-  const localType = record.type === 'image' ? 'image' : record.type === 'pdf' ? 'pdf' : null;
+  const localType: AttachmentKind | null = record.type === 'image'
+    ? 'image'
+    : (record.type === 'pdf' ? 'pdf' : (record.type === 'document' ? 'document' : null));
   const localDataUrl = typeof record.dataUrl === 'string' ? record.dataUrl.trim() : '';
 
   if (localType && localDataUrl.startsWith('data:')) {
@@ -568,20 +595,19 @@ export function normalizeLocalFileAttachment(
   if (!name) {
     return null;
   }
-  const isImage = mime.startsWith('image/');
-  const isPdf = mime === 'application/pdf' || name.toLowerCase().endsWith('.pdf');
-  if (!isImage && !isPdf) {
-    return null;
-  }
   const localPath = String(file.path || '').trim();
   if (!localPath) {
     return null;
   }
+  const isImage = mime.startsWith('image/');
+  const isPdf = mime === 'application/pdf' || name.toLowerCase().endsWith('.pdf');
+  const type: AttachmentKind = isPdf ? 'pdf' : (isImage ? 'image' : 'document');
   return {
     kind: 'fileRef',
     name,
-    type: isPdf ? 'pdf' : 'image',
-    path: localPath
+    type,
+    path: localPath,
+    ...(mime ? { mimeType: mime } : {})
   };
 }
 

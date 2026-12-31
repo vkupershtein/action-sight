@@ -415,6 +415,21 @@ export interface ElectronAPI {
   openExternalUrl(url: string): Promise<Record<string, unknown>>;
   copyTextToClipboard(text: string): Promise<Record<string, unknown>>;
   resolveAttachmentFile(payload: Record<string, unknown>): Promise<Record<string, unknown>>;
+  inspectAttachmentFile(payload: { path: string; name?: string; mimeType?: string }): Promise<{
+    success: boolean;
+    attachment?: {
+      kind: 'image' | 'pdf' | 'document';
+      type: 'image' | 'pdf' | 'document';
+      name: string;
+      mimeType: string;
+      path: string;
+      sizeBytes: number;
+      charCount?: number;
+      truncated?: boolean;
+      truncationSummary?: string;
+    };
+    error?: string;
+  }>;
   captureScreenshotAttachment(): Promise<Record<string, unknown>>;
   readAttachmentPreview(payload: { relativePath: string; mimeType?: string }): Promise<{ success: boolean; dataUrl?: string; error?: string }>;
   transcribeAudio(arrayBuffer: ArrayBuffer): Promise<Record<string, unknown>>;

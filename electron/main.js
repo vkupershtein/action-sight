@@ -2696,6 +2696,13 @@ ipcMain.handle('resolve-attachment-file', async (_event, payload) => {
     : resolveAttachmentFilePayload(payload);
 });
 
+ipcMain.handle('inspect-attachment-file', async (_event, payload) => {
+  if (!attachmentManager) {
+    return { success: false, error: 'Attachment manager is unavailable.' };
+  }
+  return attachmentManager.inspectAttachmentFile(payload);
+});
+
 ipcMain.handle('capture-screenshot-attachment', async () => {
   return captureScreenshotAttachmentPayload();
 });

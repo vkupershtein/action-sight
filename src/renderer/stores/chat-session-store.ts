@@ -58,6 +58,21 @@ export interface ChatSessionApi {
     error?: string;
     attachment?: { dataUrl?: string; name?: string; type?: string };
   }>;
+  inspectAttachmentFile?: (payload: { path: string; name?: string; mimeType?: string }) => Promise<{
+    success: boolean;
+    attachment?: {
+      kind: 'image' | 'pdf' | 'document';
+      type: 'image' | 'pdf' | 'document';
+      name: string;
+      mimeType: string;
+      path: string;
+      sizeBytes: number;
+      charCount?: number;
+      truncated?: boolean;
+      truncationSummary?: string;
+    };
+    error?: string;
+  }>;
   captureScreenshotAttachment?: () => Promise<{
     success?: boolean;
     cancelled?: boolean;
@@ -210,6 +225,7 @@ export interface ChatSessionState {
   toggleWebAccess: () => void;
   setReasoningEffort: (effort: ReasoningEffort) => void;
   addAttachment: (entry: AttachmentEntry) => void;
+  attachLocalFiles: (files: Array<{ name: string; path?: string; type?: string }>) => Promise<void>;
   removeAttachment: (index: number) => void;
   captureScreenshot: () => Promise<void>;
 
@@ -1366,6 +1382,64 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
       set((state) => ({
         detailAttachments: [...state.detailAttachments, entry]
       }));
+    },
+
+    async attachLocalFiles(files: Array<{ name: string; path?: string; type?: string }>): Promise<void> {
+      const errors: string[] = [];
+
+      for (const file of files) {
+        const localPath = typeof file.path === 'string' ? file.path.trim() : '';
+        if (!localPath) {
+          errors.push(`${file.name || 'File'}: Unable to access local file path.`);
+          continue;
+        }
+
+        if (api.inspectAttachmentFile) {
+          try {
+            const result = await api.inspectAttachmentFile({
+              path: localPath,
+              name: file.name,
+              mimeType: file.type
+            });
+            if (!result.success || !result.attachment) {
+              errors.push(`${file.name || 'File'}: ${result.error || 'Unable to attach file.'}`);
+              continue;
+            }
+            const info = result.attachment;
+            get().addAttachment({
+              kind: 'fileRef',
+              type: info.kind,
+              name: info.name,
+              path: info.path,
+              mimeType: info.mimeType,
+              sizeBytes: info.sizeBytes,
+              ...(typeof info.charCount === 'number' ? { charCount: info.charCount } : {}),
+              ...(typeof info.truncated === 'boolean' ? { truncated: info.truncated } : {}),
+              ...(info.truncationSummary ? { truncationSummary: info.truncationSummary } : {})
+            });
+          } catch (error) {
+            const message = error instanceof Error ? error.message : 'Unable to attach file.';
+            errors.push(`${file.name || 'File'}: ${message}`);
+          }
+          continue;
+        }
+
+        const lowerName = file.name.toLowerCase();
+        const lowerType = (file.type || '').toLowerCase();
+        const isPdf = lowerType === 'application/pdf' || lowerName.endsWith('.pdf');
+        const isImage = lowerType.startsWith('image/');
+        get().addAttachment({
+          kind: 'fileRef',
+          type: isPdf ? 'pdf' : (isImage ? 'image' : 'document'),
+          name: file.name,
+          path: localPath,
+          ...(lowerType ? { mimeType: lowerType } : {})
+        });
+      }
+
+      if (errors.length > 0) {
+        api.notify?.(errors.join('\n'), 'error');
+      }
     },
 
     removeAttachment(index: number): void {

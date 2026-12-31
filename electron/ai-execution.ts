@@ -58,6 +58,10 @@ export interface AttachmentHydratorAdapter {
     messages: Array<{ role: string; content: unknown; attachments?: unknown[] }>,
     options: { supportsNativePdf: boolean }
   ) => ProviderMessage[];
+  createToolsForMessages?: (
+    messages: Array<{ role: string; content: unknown; attachments?: unknown[] }>,
+    options: { supportsNativePdf: boolean }
+  ) => Record<string, unknown> | null;
 }
 
 export interface AiExecutionRoutingDeps {
@@ -682,6 +686,12 @@ export class AiExecutionEngine {
             ? searchResolution.tools
             : null;
           const activeSearchProviderLabel = searchResolution?.providerLabel ?? null;
+          const attachmentTools = this.attachmentManager?.createToolsForMessages
+            ? this.attachmentManager.createToolsForMessages(
+              executionMessages as Array<{ role: string; content: unknown; attachments?: unknown[] }>,
+              { supportsNativePdf: provider.supportsNativePdf !== false }
+            )
+            : null;
 
           callbacks.onAttempt?.({
             model: candidate,
@@ -706,6 +716,7 @@ export class AiExecutionEngine {
                 fallbackModels: input.fallbackModels ?? null,
                 webFetchTools: disableToolsForRequest ? null : webFetchTools,
                 webSearchTools: disableToolsForRequest ? null : webSearchTools,
+                attachmentTools: disableToolsForRequest ? null : attachmentTools,
                 executionMessages,
                 currentMessages,
                 searchPlan: requestState.searchPlan,
@@ -822,13 +833,13 @@ export class AiExecutionEngine {
             if (
               provider.supportsToolFallbackWithoutTools &&
               !disableToolsForRequest &&
-              Boolean(webFetchTools || webSearchTools) &&
+              Boolean(webFetchTools || webSearchTools || attachmentTools) &&
               isToolUnsupportedError(error)
             ) {
               disableToolsForRequest = true;
               currentResponse = '';
               passUsages = [];
-              emitStatus('Model does not support web tools; retrying without tools...');
+              emitStatus('Model does not support tools; retrying without tools...');
               callbacks.onResetOutput?.();
               continue;
             }
@@ -1002,6 +1013,7 @@ export class AiExecutionEngine {
     fallbackModels: string[] | null;
     webFetchTools: Record<string, unknown> | null;
     webSearchTools: Record<string, unknown> | null;
+    attachmentTools?: Record<string, unknown> | null;
     executionMessages: ProviderMessage[];
     currentMessages: ProviderMessage[];
     searchPlan: SearchPlan | null;
@@ -1030,11 +1042,12 @@ export class AiExecutionEngine {
 
     const localTools: Record<string, unknown> = {
       ...(params.webFetchTools ?? {}),
-      ...(params.webSearchTools ?? {})
+      ...(params.webSearchTools ?? {}),
+      ...(params.attachmentTools ?? {})
     };
     const localToolNames = Object.keys(localTools);
     const hasLocalTools = localToolNames.length > 0;
-    const localStopWhen = params.webSearchTools ? stepCountIs(6) : stepCountIs(4);
+    const localStopWhen = (params.webSearchTools || params.attachmentTools) ? stepCountIs(6) : stepCountIs(4);
 
     const runningSearchPlanningPass =
       params.provider.usesSearchPlanningPass &&
@@ -1171,6 +1184,14 @@ export class AiExecutionEngine {
       }
       if (event.toolName === 'fetch_youtube_transcript') {
         emitStatus('Fetching YouTube transcript...');
+        return;
+      }
+      if (event.toolName === 'read_attachment') {
+        emitStatus('Reading attached file...');
+        return;
+      }
+      if (event.toolName === 'search_attachment') {
+        emitStatus('Searching attached file...');
       }
       return;
     }
@@ -1186,9 +1207,14 @@ export class AiExecutionEngine {
       }
       if (event.toolName === 'fetch_web_page') {
         emitStatus('Webpage fetched. Preparing answer...');
+        return;
       }
       if (event.toolName === 'fetch_youtube_transcript') {
         emitStatus('YouTube transcript fetched. Preparing answer...');
+        return;
+      }
+      if (event.toolName === 'read_attachment' || event.toolName === 'search_attachment') {
+        emitStatus('Finished reading attached file. Preparing answer...');
       }
       return;
     }

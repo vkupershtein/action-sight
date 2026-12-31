@@ -761,3 +761,53 @@ test('execute sums multi-pass usage, discards failed retries, and falls back to 
   });
   assert.equal(completedUsages.length, 2);
 });
+
+test('AiExecutionEngine attaches partial-read attachment tools and falls back cleanly when model rejects tools', async () => {
+  const seenToolSets: string[][] = [];
+  let attempt = 0;
+
+  const engine = createAiExecutionEngine({
+    providers: [
+      createOpenAiCompatibleProviderAdapter({
+        resolveCredentialForModel: async () => ({ credential: null, requiresCredential: false }),
+        hasNativeWebSearchForModel: () => false,
+        streamChatCompletion: async (params) => {
+          attempt += 1;
+          seenToolSets.push(Object.keys(params.tools ?? {}));
+          if (attempt === 1) {
+            const err = new Error('This model does not support tools');
+            throw err;
+          }
+          return { text: 'Answered without tools', model: params.model };
+        },
+        generateChatCompletion: async () => ({ text: 'Title' })
+      })
+    ],
+    routing: {
+      normalizeLegacyModelId: (m) => m,
+      normalizeProvider: (r) => r,
+      getProviderOverrides: () => ({}),
+      getGlobalDefaultModel: () => null
+    },
+    attachmentManager: {
+      hydrateMessagesForProvider: (messages) => messages.map((m) => ({
+        role: m.role,
+        content: typeof m.content === 'string' ? m.content : ''
+      })),
+      createToolsForMessages: () => ({
+        read_attachment: {},
+        search_attachment: {}
+      })
+    },
+    delay: async () => undefined
+  });
+
+  const outcome = await engine.execute({
+    model: 'openai-compat:ollama:llama3.2',
+    messages: [{ role: 'user', content: 'Check row 50', attachments: [{ id: 'doc-1' }] }]
+  });
+
+  assert.equal(outcome.status, 'completed');
+  assert.equal(outcome.text, 'Answered without tools');
+  assert.deepEqual(seenToolSets, [['read_attachment', 'search_attachment'], []]);
+});
