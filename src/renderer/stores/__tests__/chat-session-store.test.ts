@@ -887,4 +887,119 @@ describe('ChatSessionStore', () => {
     assert.equal(fake.notifications[0].type, 'error');
     assert.match(fake.notifications[0].message, /bad\.doc/);
   });
+
+  it('tracks live tool lifecycle events, queues approvals, persists tool activity, and cancels on chat switch', async () => {
+    const fake = createFakeChatApi();
+    let cancelCalls = 0;
+    const resolvedDecisions: Array<{ requestId: string; action: string; note?: string }> = [];
+
+    fake.api.cancelResponseStreaming = async () => {
+      cancelCalls += 1;
+    };
+    fake.api.resolveToolApproval = async (decision) => {
+      resolvedDecisions.push(decision);
+      return { ok: true };
+    };
+    fake.api.getInteractionConversation = async () => ({
+      success: true,
+      interactions: [
+        {
+          id: 10,
+          conversation_id: 'conv-tools',
+          turn_index: 1,
+          template_id: 1,
+          template_name: 'Chat',
+          model: 'openai/gpt-4o',
+          prompt_text: 'Search news',
+          response_text: 'Here are the results',
+          tool_activity_json: JSON.stringify([
+            {
+              callId: 'c-hist',
+              toolName: 'web_search',
+              displayName: 'Web search',
+              riskTier: 'read',
+              source: 'builtin',
+              status: 'completed',
+              inputSummary: 'latest news',
+              startedAt: '2027-01-01T00:00:00.000Z'
+            }
+          ]),
+          status: 'completed'
+        }
+      ]
+    });
+
+    const store = createChatSessionStore(fake.api);
+    store.setState({ detailConversationId: 'conv-live', isMainStreaming: true });
+
+    store.getState().handleToolLifecycleEvent({
+      type: 'tool-start',
+      conversationId: 'conv-live',
+      turnIndex: 1,
+      streamTarget: 'main',
+      entry: {
+        callId: 'call-1',
+        toolName: 'edit_file',
+        displayName: 'Edit file',
+        riskTier: 'write',
+        source: 'builtin',
+        status: 'running',
+        inputSummary: 'notes.md',
+        startedAt: '2027-01-01T00:00:00.000Z'
+      }
+    });
+    assert.equal(store.getState().pendingToolActivity.length, 1);
+
+    store.getState().handleToolLifecycleEvent({
+      type: 'tool-approval-required',
+      conversationId: 'conv-live',
+      turnIndex: 1,
+      streamTarget: 'main',
+      request: {
+        requestId: 'req-1',
+        callId: 'call-1',
+        conversationId: 'conv-live',
+        turnIndex: 1,
+        toolName: 'edit_file',
+        displayName: 'Edit file',
+        riskTier: 'write',
+        scopeKey: 'folder:/docs',
+        preview: {
+          kind: 'diff',
+          title: 'Edit notes.md',
+          filePath: 'notes.md',
+          unifiedDiff: '-old\n+new',
+          addedLines: 1,
+          removedLines: 1
+        },
+        requestedAt: '2027-01-01T00:00:01.000Z'
+      }
+    });
+    assert.equal(store.getState().pendingApprovalQueue.length, 1);
+
+    const ok = await store.getState().resolveToolApproval({
+      requestId: 'req-1',
+      action: 'allow-once'
+    });
+    assert.equal(ok, true);
+    assert.deepEqual(resolvedDecisions, [{ requestId: 'req-1', action: 'allow-once' }]);
+
+    await store.getState().openHistoryConversation('conv-tools', [
+      {
+        id: 1,
+        name: 'Chat',
+        prompt: '{{input}}',
+        allowPreSendInput: true,
+        allowScreenshotInput: false,
+        enableWebSearch: false,
+        enableWebFetch: false
+      }
+    ]);
+    assert.equal(cancelCalls, 1);
+    assert.equal(store.getState().pendingApprovalQueue.length, 0);
+    assert.equal(store.getState().pendingToolActivity.length, 0);
+    const assistantMsg = store.getState().detailMessages.find((m) => m.role === 'assistant');
+    assert.equal(assistantMsg?.toolActivity?.length, 1);
+    assert.equal(assistantMsg?.toolActivity?.[0]?.toolName, 'web_search');
+  });
 });

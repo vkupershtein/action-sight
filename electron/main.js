@@ -46,6 +46,12 @@ const {
   normalizeProviderError
 } = require('./ai-provider-client');
 const { createAiExecutionEngine } = require('../dist/electron/electron/ai-execution');
+const { ToolApprovalGate } = require('../dist/electron/electron/tool-runtime');
+const {
+  getToolApprovalSettings,
+  setToolApprovalSettings,
+  resetBlockedFilePatterns
+} = require('../dist/electron/electron/tool-approval-settings');
 const { AttachmentManager } = require('../dist/electron/electron/attachment-manager');
 const { createAudioTranscriptionService } = require('../dist/electron/electron/audio-transcription');
 const {
@@ -84,6 +90,7 @@ let mainWindow;
 let supportConfig;
 let db;
 let aiExecutionEngine;
+let toolApprovalGate;
 let attachmentManager;
 let audioTranscriptionService = null;
 let appDataTransfer;
@@ -1452,6 +1459,10 @@ app.whenReady().then(() => {
     logger: log
   });
 
+  toolApprovalGate = new ToolApprovalGate({
+    getSettings: () => getToolApprovalSettings(db)
+  });
+
   aiExecutionEngine = createAiExecutionEngine({
     providers: [
       createOpenRouterProviderAdapter({
@@ -1507,6 +1518,7 @@ app.whenReady().then(() => {
     createWebFetchTools: (context) => webAccessManager.createToolsForRequest(context),
     resolveWebSearchForRequest: (context) => (webSearchManager ? webSearchManager.resolveToolsForRequest(context) : null),
     attachmentManager,
+    toolApprovalGate,
     estimateCost: ({ providerId, model, usage }) => {
       if (!openRouterManager) {
         return null;
@@ -1699,6 +1711,8 @@ app.on('will-quit', () => {
   modelDiscoveryScheduler?.stop();
   chatGptSessionManager?.cancelAuthorization();
   openRouterManager?.cancelOAuth();
+  aiExecutionEngine?.abortActive({ reason: 'app-quit' });
+  toolApprovalGate?.cancelAll('app-quit');
 
   // Cleanup workflow manager
   if (workflowManager) {
@@ -2084,6 +2098,33 @@ ipcMain.handle('set-usage-display-settings', async (_event, patch) => {
   const result = setUsageDisplaySettings(db, patch);
   if (result?.success && result.settings) {
     broadcastToWindows('usage-display-settings-changed', result.settings);
+  }
+  return result;
+});
+
+ipcMain.handle('resolve-tool-approval', async (_event, decision) => {
+  if (!toolApprovalGate) {
+    return { ok: false, error: 'Tool approval gate is not initialized.' };
+  }
+  return toolApprovalGate.resolveDecision(decision);
+});
+
+ipcMain.handle('get-tool-approval-settings', async () => {
+  return getToolApprovalSettings(db);
+});
+
+ipcMain.handle('set-tool-approval-settings', async (_event, patch) => {
+  const result = setToolApprovalSettings(db, patch);
+  if (result?.success && result.settings) {
+    broadcastToWindows('tool-approval-settings-changed', result.settings);
+  }
+  return result;
+});
+
+ipcMain.handle('reset-blocked-file-patterns', async () => {
+  const result = resetBlockedFilePatterns(db);
+  if (result?.success && result.settings) {
+    broadcastToWindows('tool-approval-settings-changed', result.settings);
   }
   return result;
 });

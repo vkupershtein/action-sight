@@ -1,6 +1,11 @@
 import type { AppUpdatePhase, AppUpdateState } from '../shared/app-updates';
+import type {
+  ToolApprovalDecision,
+  ToolApprovalSettings,
+  ToolLifecycleEvent
+} from '../shared/tool-runtime';
 
-export type { AppUpdatePhase, AppUpdateState };
+export type { AppUpdatePhase, AppUpdateState, ToolApprovalDecision, ToolApprovalSettings, ToolLifecycleEvent };
 
 export type AppTheme = 'light' | 'dark';
 
@@ -160,6 +165,7 @@ export interface InteractionRecord {
   response_text?: string | null;
   attachments_json?: string | null;
   usage_json?: string | null;
+  tool_activity_json?: string | null;
   status: string;
   error?: string | null;
   deleted_at?: string | null;
@@ -278,6 +284,20 @@ export interface ElectronAPI {
     success: boolean;
     settings?: UsageDisplaySettings;
   }>;
+  resolveToolApproval(decision: ToolApprovalDecision): Promise<{ ok: boolean; error?: string }>;
+  getToolApprovalSettings(): Promise<ToolApprovalSettings>;
+  setToolApprovalSettings(patch: Partial<ToolApprovalSettings>): Promise<{
+    success: boolean;
+    settings?: ToolApprovalSettings;
+    error?: string;
+  }>;
+  resetBlockedFilePatterns(): Promise<{
+    success: boolean;
+    settings?: ToolApprovalSettings;
+    error?: string;
+  }>;
+  onToolApprovalSettingsChanged(callback: (settings: ToolApprovalSettings) => void): void;
+  onToolLifecycleEvent(callback: (event: ToolLifecycleEvent) => void): void;
   getSyncStatus(): Promise<SyncStatus>;
   connectGoogleSync(): Promise<Record<string, unknown>>;
   disconnectGoogleSync(): Promise<Record<string, unknown>>;

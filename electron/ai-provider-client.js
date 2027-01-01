@@ -667,6 +667,7 @@ async function consumeFullStream({ result, onDelta, onEvent, traceLabel = '' }) 
           type: 'tool-call',
           stepNumber: currentStepNumber || 1,
           toolName: String(part.toolName || 'unknown'),
+          toolCallId: typeof part.toolCallId === 'string' ? part.toolCallId : undefined,
           input: part.input
         });
       }
@@ -684,6 +685,7 @@ async function consumeFullStream({ result, onDelta, onEvent, traceLabel = '' }) 
           type: 'tool-result',
           stepNumber: currentStepNumber || 1,
           toolName: String(part.toolName || 'unknown'),
+          toolCallId: typeof part.toolCallId === 'string' ? part.toolCallId : undefined,
           output: part.output
         });
       }
@@ -701,6 +703,7 @@ async function consumeFullStream({ result, onDelta, onEvent, traceLabel = '' }) 
           type: 'tool-error',
           stepNumber: currentStepNumber || 1,
           toolName: String(part.toolName || 'unknown'),
+          toolCallId: typeof part.toolCallId === 'string' ? part.toolCallId : undefined,
           error: part.error
         });
       }

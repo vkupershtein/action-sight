@@ -1,5 +1,5 @@
 import type { JSX } from 'preact';
-import { useCallback, useEffect, useLayoutEffect, useRef } from 'preact/hooks';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { buildAcceleratorFromKeyboardEvent } from '../modules/accelerators.js';
 import { formatHotkeyForDisplay, maskAccountLabel, maskEmail } from '../modules/utils.js';
 import {
@@ -27,6 +27,7 @@ const SETTINGS_NAV_ITEMS: Array<{ key: string; label: string }> = [
   { key: 'chatgpt', label: 'ChatGPT Plan' },
   { key: 'api-keys', label: 'API Keys & Local' },
   { key: 'web-search', label: 'Web Search' },
+  { key: 'tools-approvals', label: 'Tools & Approvals' },
   { key: 'cloud-sync', label: 'Cloud Sync' },
   { key: 'updates', label: 'Updates' },
   { key: 'support', label: 'Support the Project' },
@@ -99,6 +100,7 @@ export function SettingsModal({ store }: SettingsModalProps): JSX.Element {
   const launchAtLogin = useVanillaStore(store, (state) => state.launchAtLogin);
   const theme = useVanillaStore(store, (state) => state.theme);
   const usageDisplaySettings = useVanillaStore(store, (state) => state.usageDisplaySettings);
+  const toolApprovalSettings = useVanillaStore(store, (state) => state.toolApprovalSettings);
   const providerModelOverrides = useVanillaStore(store, (state) => state.providerModelOverrides);
   const providerModelCatalog = useVanillaStore(store, (state) => state.providerModelCatalog);
   const providerModelCatalogSource = useVanillaStore(store, (state) => state.providerModelCatalogSource);
@@ -123,6 +125,14 @@ export function SettingsModal({ store }: SettingsModalProps): JSX.Element {
   const themeLightBtnRef = useRef<HTMLButtonElement | null>(null);
   const themeDarkBtnRef = useRef<HTMLButtonElement | null>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
+  const [blockedPatternsDraft, setBlockedPatternsDraft] = useState(
+    toolApprovalSettings.blockedFilePatterns.join('\n')
+  );
+  const [blockedPatternsSaved, setBlockedPatternsSaved] = useState(false);
+
+  useEffect(() => {
+    setBlockedPatternsDraft(toolApprovalSettings.blockedFilePatterns.join('\n'));
+  }, [toolApprovalSettings.blockedFilePatterns]);
 
   const scrollToSection = useCallback((sectionKey: string, behavior: ScrollBehavior) => {
     const container = contentRef.current;
@@ -947,6 +957,81 @@ export function SettingsModal({ store }: SettingsModalProps): JSX.Element {
             <div className="settings-section" data-settings-section="web-search">
               <h4>Web Search</h4>
               <WebSearchSettingsCard store={store} mode="settings" />
+            </div>
+
+            <div className="settings-section" data-settings-section="tools-approvals">
+              <h4>Tools &amp; Approvals</h4>
+              <p className="settings-description">Control how ActionSight approves tool actions and protects sensitive files on this device. These settings are not synced.</p>
+              <label className="settings-checkbox-row" htmlFor="autoApproveWritesToggle">
+                <input
+                  id="autoApproveWritesToggle"
+                  type="checkbox"
+                  checked={toolApprovalSettings.autoApproveWrites}
+                  onChange={(event) => {
+                    void store.getState().updateToolApprovalSettings({
+                      autoApproveWrites: event.currentTarget.checked
+                    });
+                  }}
+                />
+                <span>
+                  <strong>Auto-approve edits and writes</strong>
+                  <br />
+                  <span className="settings-description">Run write tools without asking for confirmation. Destructive actions (such as deletes) always ask, and blocked file patterns are never bypassed.</span>
+                </span>
+              </label>
+
+              <div className="tools-approvals-patterns-block">
+                <label className="tools-approvals-patterns-label" htmlFor="blockedFilePatternsInput">
+                  Blocked File Patterns
+                </label>
+                <p className="settings-description">
+                  Files matching these patterns are strictly blocked from tool access (one pattern per line). Supports <code>*</code>, <code>?</code>, <code>**</code>, and <code>!</code> exceptions such as <code>!.env.example</code>.
+                </p>
+                <textarea
+                  id="blockedFilePatternsInput"
+                  className="tools-approvals-patterns-input"
+                  rows={6}
+                  spellcheck={false}
+                  value={blockedPatternsDraft}
+                  onInput={(event) => {
+                    setBlockedPatternsDraft((event.currentTarget as HTMLTextAreaElement).value);
+                    setBlockedPatternsSaved(false);
+                  }}
+                />
+                <div className="tools-approvals-patterns-actions">
+                  <button
+                    id="saveBlockedFilePatternsBtn"
+                    className="btn btn-primary"
+                    type="button"
+                    onClick={() => {
+                      const lines = blockedPatternsDraft
+                        .split(/\r?\n/)
+                        .map((line) => line.trim())
+                        .filter((line) => line.length > 0);
+                      void store.getState().updateToolApprovalSettings({ blockedFilePatterns: lines }).then(() => {
+                        setBlockedPatternsSaved(true);
+                      });
+                    }}
+                  >
+                    Save Patterns
+                  </button>
+                  <button
+                    id="resetBlockedFilePatternsBtn"
+                    className="btn btn-secondary"
+                    type="button"
+                    onClick={() => {
+                      void store.getState().resetBlockedFilePatterns().then(() => {
+                        setBlockedPatternsSaved(true);
+                      });
+                    }}
+                  >
+                    Reset to defaults
+                  </button>
+                  {blockedPatternsSaved ? (
+                    <span className="tools-approvals-saved-hint">Saved</span>
+                  ) : null}
+                </div>
+              </div>
             </div>
 
             <div className="settings-section" data-settings-section="cloud-sync">

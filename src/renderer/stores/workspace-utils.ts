@@ -13,6 +13,7 @@ import {
 } from '../../shared/attachments';
 import { classifyMediaPath } from '../../shared/media';
 import type { TurnUsage } from '../../shared/token-usage';
+import type { ToolActivityEntry } from '../../shared/tool-runtime';
 
 export type UiMode = 'main' | 'review-compact' | 'review-expanded';
 export type SidebarTab = 'tools' | 'history';
@@ -82,6 +83,7 @@ export interface ChatMessage {
   turnIndex?: number;
   attachments?: StoredAttachmentMeta[];
   usage?: TurnUsage | null;
+  toolActivity?: ToolActivityEntry[];
 }
 
 export interface RequestMessage {

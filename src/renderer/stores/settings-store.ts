@@ -1,6 +1,12 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import { PROVIDER_CATALOG } from '../../shared/openrouter-providers';
 import { createEmptyWebSearchStatus } from '../../shared/web-search-providers';
+import {
+  DEFAULT_BLOCKED_FILE_PATTERNS,
+  DEFAULT_TOOL_APPROVAL_SETTINGS,
+  normalizeBlockedFilePatterns,
+  type ToolApprovalSettings
+} from '../../shared/tool-runtime';
 import type {
   AppTheme,
   AppUpdateState,
@@ -122,6 +128,18 @@ export interface SettingsApi {
     error?: string;
   }>;
   applyUsageDisplaySettings?: (settings: UsageDisplaySettings) => void;
+  getToolApprovalSettings?: () => Promise<ToolApprovalSettings>;
+  setToolApprovalSettings?: (patch: Partial<ToolApprovalSettings>) => Promise<{
+    success?: boolean;
+    settings?: ToolApprovalSettings;
+    error?: string;
+  }>;
+  resetBlockedFilePatterns?: () => Promise<{
+    success?: boolean;
+    settings?: ToolApprovalSettings;
+    error?: string;
+  }>;
+  onToolApprovalSettingsChanged?: (callback: (settings: ToolApprovalSettings) => void) => void;
   getOpenRouterAuthStatus?: () => Promise<Record<string, unknown>>;
   getOpenRouterKeyStatus?: () => Promise<Record<string, unknown>>;
   startOpenRouterOAuth?: () => Promise<{ success?: boolean; error?: string }>;
@@ -312,6 +330,10 @@ export interface SettingsStoreState {
   changeTheme: (nextTheme: string) => Promise<void>;
   refreshUsageDisplaySettings: () => Promise<void>;
   updateUsageDisplaySettings: (patch: Partial<UsageDisplaySettings>) => Promise<void>;
+  toolApprovalSettings: ToolApprovalSettings;
+  refreshToolApprovalSettings: () => Promise<void>;
+  updateToolApprovalSettings: (patch: Partial<ToolApprovalSettings>) => Promise<void>;
+  resetBlockedFilePatterns: () => Promise<void>;
   refreshProviderModels: () => Promise<void>;
   setProviderOverride: (providerKey: string, modelId: string | null) => Promise<boolean>;
   openProviderPopover: (providerKey: string) => void;
@@ -698,6 +720,10 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
     },
     theme: 'light',
     usageDisplaySettings: { ...DEFAULT_USAGE_DISPLAY_SETTINGS },
+    toolApprovalSettings: {
+      autoApproveWrites: DEFAULT_TOOL_APPROVAL_SETTINGS.autoApproveWrites,
+      blockedFilePatterns: [...DEFAULT_BLOCKED_FILE_PATTERNS]
+    },
     providerModelOverrides: {},
     providerModelCatalog: { providers: {}, free: [] },
     providerModelCatalogSource: 'not-started',
@@ -800,6 +826,17 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
         set({
           webSearchStatus: status && typeof status === 'object' ? status : createEmptyWebSearchStatus()
         });
+      });
+
+      api.onToolApprovalSettingsChanged?.((settings) => {
+        if (settings && typeof settings === 'object') {
+          set({
+            toolApprovalSettings: {
+              autoApproveWrites: Boolean(settings.autoApproveWrites),
+              blockedFilePatterns: normalizeBlockedFilePatterns(settings.blockedFilePatterns)
+            }
+          });
+        }
       });
 
       api.onSyncStatusChanged?.((status) => {
@@ -911,6 +948,7 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
       await get().refreshLaunchAtLogin();
       await get().refreshTheme();
       await get().refreshUsageDisplaySettings();
+      await get().refreshToolApprovalSettings();
       await get().refreshOpenRouterAuthStatus();
       await get().refreshChatGptStatus();
       await get().refreshOpenAiCompatProfiles();
@@ -1221,6 +1259,76 @@ export function createSettingsStore(api: SettingsApi): SettingsStore {
         set({ usageDisplaySettings: previous });
         api.applyUsageDisplaySettings?.(previous);
         const message = error instanceof Error ? error.message : 'Failed to save usage display setting.';
+        api.notify?.(message, 'error');
+      }
+    },
+
+    async refreshToolApprovalSettings() {
+      let settings: ToolApprovalSettings = {
+        autoApproveWrites: DEFAULT_TOOL_APPROVAL_SETTINGS.autoApproveWrites,
+        blockedFilePatterns: [...DEFAULT_BLOCKED_FILE_PATTERNS]
+      };
+      try {
+        if (api.getToolApprovalSettings) {
+          const loaded = await api.getToolApprovalSettings();
+          if (loaded) {
+            settings = {
+              autoApproveWrites: Boolean(loaded.autoApproveWrites),
+              blockedFilePatterns: normalizeBlockedFilePatterns(loaded.blockedFilePatterns)
+            };
+          }
+        }
+      } catch {
+        settings = {
+          autoApproveWrites: DEFAULT_TOOL_APPROVAL_SETTINGS.autoApproveWrites,
+          blockedFilePatterns: [...DEFAULT_BLOCKED_FILE_PATTERNS]
+        };
+      }
+      set({ toolApprovalSettings: settings });
+    },
+
+    async updateToolApprovalSettings(patch: Partial<ToolApprovalSettings>) {
+      const previous = get().toolApprovalSettings;
+      const optimistic: ToolApprovalSettings = {
+        autoApproveWrites: patch.autoApproveWrites !== undefined
+          ? Boolean(patch.autoApproveWrites)
+          : previous.autoApproveWrites,
+        blockedFilePatterns: patch.blockedFilePatterns !== undefined
+          ? normalizeBlockedFilePatterns(patch.blockedFilePatterns)
+          : previous.blockedFilePatterns
+      };
+      set({ toolApprovalSettings: optimistic });
+      try {
+        const result = await api.setToolApprovalSettings?.(patch);
+        if (result && result.success === false) {
+          throw new Error(result.error || 'Failed to save tool approval settings.');
+        }
+        const nextSettings = result?.settings ?? optimistic;
+        set({ toolApprovalSettings: nextSettings });
+      } catch (error) {
+        set({ toolApprovalSettings: previous });
+        const message = error instanceof Error ? error.message : 'Failed to save tool approval settings.';
+        api.notify?.(message, 'error');
+      }
+    },
+
+    async resetBlockedFilePatterns() {
+      const previous = get().toolApprovalSettings;
+      const optimistic: ToolApprovalSettings = {
+        ...previous,
+        blockedFilePatterns: [...DEFAULT_BLOCKED_FILE_PATTERNS]
+      };
+      set({ toolApprovalSettings: optimistic });
+      try {
+        const result = await api.resetBlockedFilePatterns?.();
+        if (result && result.success === false) {
+          throw new Error(result.error || 'Failed to reset blocked file patterns.');
+        }
+        const nextSettings = result?.settings ?? optimistic;
+        set({ toolApprovalSettings: nextSettings });
+      } catch (error) {
+        set({ toolApprovalSettings: previous });
+        const message = error instanceof Error ? error.message : 'Failed to reset blocked file patterns.';
         api.notify?.(message, 'error');
       }
     },

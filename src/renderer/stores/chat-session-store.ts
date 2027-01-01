@@ -13,6 +13,14 @@ import {
   type TurnUsage
 } from '../../shared/token-usage';
 import {
+  compactToolActivityForPersistence,
+  parseToolActivityJson,
+  type ToolActivityEntry,
+  type ToolApprovalDecision,
+  type ToolApprovalRequest,
+  type ToolLifecycleEvent
+} from '../../shared/tool-runtime';
+import {
   appendQuoteToDraft,
   buildInitialPromptText,
   cloneAttachmentEntries,
@@ -40,6 +48,7 @@ export interface ChatSessionApi {
   getLlmSettings: () => Promise<LlmSettings>;
   requestLlmResponse: (payload: Record<string, unknown>) => Promise<Record<string, unknown>>;
   cancelResponseStreaming: () => Promise<unknown>;
+  resolveToolApproval?: (decision: ToolApprovalDecision) => Promise<{ ok: boolean; error?: string }>;
   replaceTextAndClose: (text: string) => Promise<unknown>;
   getInteractionConversation: (conversationId: string) => Promise<{
     success?: boolean;
@@ -120,6 +129,7 @@ export interface StreamCompletePayload {
   turnIndex?: number;
   turnAttachments?: StoredAttachmentMeta[];
   usage?: TurnUsage | null;
+  toolActivity?: ToolActivityEntry[];
 }
 
 export interface ReviewModePayload {
@@ -174,6 +184,9 @@ export interface ChatSessionState {
   pendingRequestMessages: RequestMessage[];
   pendingAssistantText: string;
   pendingStatusText: string;
+  pendingToolActivity: ToolActivityEntry[];
+  pendingApprovalQueue: ToolApprovalRequest[];
+  resolvingApprovalIds: Record<string, boolean>;
   isMainStreaming: boolean;
   isReviewStreaming: boolean;
 
@@ -233,6 +246,8 @@ export interface ChatSessionState {
   handleReviewStreamUpdate: (payload: StreamUpdatePayload) => void;
   handleReviewStreamComplete: (payload?: StreamCompletePayload) => void;
   handleLlmError: (payload?: { error?: string; message?: string }) => void;
+  handleToolLifecycleEvent: (event: ToolLifecycleEvent) => void;
+  resolveToolApproval: (decision: ToolApprovalDecision) => Promise<boolean>;
   cancelStreaming: () => Promise<void>;
 
   toggleWebAccess: () => void;
@@ -295,7 +310,8 @@ function buildMessagesFromInteractions(turns: InteractionRecord[]): ChatMessage[
       });
     }
     const assistantContent = String(turn.response_text || '').trim();
-    if (assistantContent) {
+    const toolActivity = parseToolActivityJson(turn.tool_activity_json);
+    if (assistantContent || toolActivity.length > 0) {
       const turnUsage = parseTurnUsageJson(turn.usage_json);
       messages.push({
         id: `turn-${turn.id}-assistant`,
@@ -303,7 +319,8 @@ function buildMessagesFromInteractions(turns: InteractionRecord[]): ChatMessage[
         content: assistantContent,
         timestampIso: turn.updated_at || timestamp,
         turnIndex,
-        ...(turnUsage ? { usage: turnUsage } : {})
+        ...(turnUsage ? { usage: turnUsage } : {}),
+        ...(toolActivity.length > 0 ? { toolActivity } : {})
       });
     }
   }
@@ -438,7 +455,12 @@ function finalizeStreamedTurn(
     }
   }
 
-  if (finalAssistantText) {
+  const finalizedToolActivity = compactToolActivityForPersistence(
+    Array.isArray(payload?.toolActivity) && payload.toolActivity.length > 0
+      ? payload.toolActivity
+      : state.pendingToolActivity
+  );
+  if (finalAssistantText || finalizedToolActivity.length > 0) {
     const turnUsage = normalizeTurnUsage(payload?.usage);
     nextMessages.push({
       id: `msg-assistant-${Date.now()}-${nextMessages.length}`,
@@ -446,7 +468,8 @@ function finalizeStreamedTurn(
       content: finalAssistantText,
       timestampIso: nowIso,
       turnIndex: nextTurnIndex,
-      ...(turnUsage ? { usage: turnUsage } : {})
+      ...(turnUsage ? { usage: turnUsage } : {}),
+      ...(finalizedToolActivity.length > 0 ? { toolActivity: finalizedToolActivity } : {})
     });
   }
 
@@ -460,6 +483,9 @@ function finalizeStreamedTurn(
     pendingRequestMessages: [],
     pendingAssistantText: '',
     pendingStatusText: '',
+    pendingToolActivity: [],
+    pendingApprovalQueue: [],
+    resolvingApprovalIds: {},
     isMainStreaming: false,
     isReviewStreaming: false,
     isInitialActionTurnPending: false
@@ -497,6 +523,9 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
     pendingRequestMessages: [],
     pendingAssistantText: '',
     pendingStatusText: '',
+    pendingToolActivity: [],
+    pendingApprovalQueue: [],
+    resolvingApprovalIds: {},
     isMainStreaming: false,
     isReviewStreaming: false,
 
@@ -532,6 +561,10 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
     },
 
     openToolAsNewChat(tool: NormalizedTemplate): void {
+      const current = get();
+      if (current.isMainStreaming || current.isReviewStreaming || current.pendingApprovalQueue.length > 0) {
+        void api.cancelResponseStreaming();
+      }
       const webEnabled = Boolean(tool.enableWebSearch || tool.enableWebFetch);
       set({
         detailConversationId: '',
@@ -550,6 +583,9 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
         pendingRequestMessages: [],
         pendingAssistantText: '',
         pendingStatusText: '',
+        pendingToolActivity: [],
+        pendingApprovalQueue: [],
+        resolvingApprovalIds: {},
         isMainStreaming: false,
         isReviewStreaming: false,
         isReviewSession: false,
@@ -569,6 +605,11 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
     ): Promise<{ success: boolean; resolvedToolId: number | null; oneOffFolderKey?: string | null }> {
       if (!conversationId) {
         return { success: false, resolvedToolId: null, oneOffFolderKey: null };
+      }
+
+      const current = get();
+      if (current.isMainStreaming || current.isReviewStreaming || current.pendingApprovalQueue.length > 0) {
+        void api.cancelResponseStreaming();
       }
 
       try {
@@ -643,6 +684,9 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
           pendingRequestMessages: [],
           pendingAssistantText: '',
           pendingStatusText: '',
+          pendingToolActivity: [],
+          pendingApprovalQueue: [],
+          resolvingApprovalIds: {},
           isMainStreaming: false,
           isReviewStreaming: false,
           isReviewSession: false,
@@ -771,6 +815,9 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
         pendingRequestMessages: requestMessages,
         pendingAssistantText: '',
         pendingStatusText: '',
+        pendingToolActivity: [],
+        pendingApprovalQueue: [],
+        resolvingApprovalIds: {},
         isMainStreaming: streamTarget === 'main',
         isReviewStreaming: streamTarget === 'review',
         activeMessageEditId: '',
@@ -881,6 +928,9 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
         pendingRequestMessages: requestMessages,
         pendingAssistantText: '',
         pendingStatusText: '',
+        pendingToolActivity: [],
+        pendingApprovalQueue: [],
+        resolvingApprovalIds: {},
         isMainStreaming: streamTarget === 'main',
         isReviewStreaming: streamTarget === 'review',
         activeMessageEditId: '',
@@ -1214,6 +1264,9 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
         pendingRequestMessages: [],
         pendingAssistantText: '',
         pendingStatusText: '',
+        pendingToolActivity: [],
+        pendingApprovalQueue: [],
+        resolvingApprovalIds: {},
         isMainStreaming: false,
         isReviewStreaming: !deferStart && !initialResponseText,
         isReviewSession: true,
@@ -1253,6 +1306,9 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
           pendingRequestMessages: [],
           pendingAssistantText: '',
           pendingStatusText: '',
+          pendingToolActivity: [],
+          pendingApprovalQueue: [],
+          resolvingApprovalIds: {},
           isMainStreaming: false,
           isReviewStreaming: false,
           isReviewSession: false,
@@ -1309,7 +1365,7 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
 
     handleLlmError(payload?: { error?: string; message?: string }): void {
       const state = get();
-      if (state.isMainStreaming || state.isReviewStreaming) {
+      if (state.isMainStreaming || state.isReviewStreaming || state.pendingApprovalQueue.length > 0) {
         const shouldRestoreDraft = !state.pendingAssistantText.trim() && state.lastDispatchedDraft !== null;
         const shouldRestoreRegenerate = !state.pendingAssistantText.trim() && state.pendingRegenerateSnapshot !== null;
         set({
@@ -1318,6 +1374,9 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
           pendingRequestMessages: [],
           pendingAssistantText: '',
           pendingStatusText: '',
+          pendingToolActivity: [],
+          pendingApprovalQueue: [],
+          resolvingApprovalIds: {},
           ...(shouldRestoreRegenerate && state.pendingRegenerateSnapshot
             ? {
               detailMessages: [...state.detailMessages, state.pendingRegenerateSnapshot.replacedAssistantMessage]
@@ -1335,6 +1394,84 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
       }
       const message = payload?.error || payload?.message || 'LLM request failed.';
       api.notify?.(message, 'error');
+    },
+
+    handleToolLifecycleEvent(event: ToolLifecycleEvent): void {
+      if (disposed) {
+        return;
+      }
+      set((state) => {
+        if (
+          state.detailConversationId &&
+          event.conversationId &&
+          event.conversationId !== 'default' &&
+          state.detailConversationId !== event.conversationId
+        ) {
+          return {};
+        }
+
+        if (event.type === 'tool-start' || event.type === 'tool-result' || event.type === 'tool-error') {
+          const existingIndex = state.pendingToolActivity.findIndex((item) => item.callId === event.entry.callId);
+          const nextActivity = existingIndex >= 0
+            ? state.pendingToolActivity.map((item, idx) => (idx === existingIndex ? event.entry : item))
+            : [...state.pendingToolActivity, event.entry];
+          return { pendingToolActivity: nextActivity };
+        }
+
+        if (event.type === 'tool-approval-required') {
+          const alreadyQueued = state.pendingApprovalQueue.some(
+            (item) => item.requestId === event.request.requestId
+          );
+          if (alreadyQueued) {
+            return {};
+          }
+          return {
+            pendingApprovalQueue: [...state.pendingApprovalQueue, event.request]
+          };
+        }
+
+        const nextQueue = state.pendingApprovalQueue.filter(
+          (item) => item.requestId !== event.requestId
+        );
+        const nextResolving = { ...state.resolvingApprovalIds };
+        delete nextResolving[event.requestId];
+        return {
+          pendingApprovalQueue: nextQueue,
+          resolvingApprovalIds: nextResolving
+        };
+      });
+    },
+
+    async resolveToolApproval(decision: ToolApprovalDecision): Promise<boolean> {
+      if (!api.resolveToolApproval) {
+        api.notify?.('Tool approvals are unavailable.', 'error');
+        return false;
+      }
+      const { requestId } = decision;
+      set((state) => ({
+        resolvingApprovalIds: {
+          ...state.resolvingApprovalIds,
+          [requestId]: true
+        }
+      }));
+      try {
+        const result = await api.resolveToolApproval(decision);
+        if (!result.ok) {
+          api.notify?.(result.error || 'Could not resolve approval request.', 'error');
+          return false;
+        }
+        return true;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Failed to resolve approval request.';
+        api.notify?.(message, 'error');
+        return false;
+      } finally {
+        set((state) => {
+          const nextResolving = { ...state.resolvingApprovalIds };
+          delete nextResolving[requestId];
+          return { resolvingApprovalIds: nextResolving };
+        });
+      }
     },
 
     async cancelStreaming(): Promise<void> {
@@ -1370,6 +1507,9 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
             pendingRequestMessages: [],
             pendingAssistantText: '',
             pendingStatusText: '',
+            pendingToolActivity: [],
+            pendingApprovalQueue: [],
+            resolvingApprovalIds: {},
             lastDispatchedDraft: null,
             pendingRegenerateSnapshot: null
           };
@@ -1672,6 +1812,9 @@ export function createChatSessionStore(api: ChatSessionApi): ChatSessionStore {
         pendingRequestMessages: requestMessages,
         pendingAssistantText: '',
         pendingStatusText: '',
+        pendingToolActivity: [],
+        pendingApprovalQueue: [],
+        resolvingApprovalIds: {},
         isMainStreaming: streamTarget === 'main',
         isReviewStreaming: streamTarget === 'review',
         activeMessageEditId: '',

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { ToolApprovalGate } from '../tool-runtime';
 import {
   AiExecutionEngine,
   appendUnlinkedSources,
@@ -810,4 +811,86 @@ test('AiExecutionEngine attaches partial-read attachment tools and falls back cl
   assert.equal(outcome.status, 'completed');
   assert.equal(outcome.text, 'Answered without tools');
   assert.deepEqual(seenToolSets, [['read_attachment', 'search_attachment'], []]);
+});
+
+test('AiExecutionEngine routes extraTools through ToolApprovalGate, emits lifecycle events, and appends step-limit notice', async () => {
+  const gate = new ToolApprovalGate();
+  const events: Array<{ type: string; requestId?: string }> = [];
+  let approvalResolved = false;
+
+  const engine = createAiExecutionEngine({
+    toolApprovalGate: gate,
+    providers: [
+      createDirectByokProviderAdapter({
+        providerId: 'openai',
+        getApiKey: () => 'sk-test',
+        getTitleModel: () => null,
+        streamChatCompletion: async (params) => {
+          const tools = params.tools as Record<string, {
+            execute: (input: unknown, options: { toolCallId: string; messages: []; abortSignal: AbortSignal }) => Promise<unknown>;
+          }>;
+          const execPromise = tools.write_file.execute(
+            { path: 'notes.md', content: 'hello' },
+            { toolCallId: 'call-write-1', messages: [], abortSignal: params.signal }
+          );
+          await new Promise((resolve) => setTimeout(resolve, 10));
+          const output = await execPromise;
+          assert.deepEqual(output, { saved: true });
+          return {
+            text: '',
+            model: params.model,
+            steps: Array.from({ length: 10 }, () => ({ finishReason: 'tool-calls' }))
+          };
+        },
+        generateChatCompletion: async () => ({ text: '' })
+      })
+    ],
+    routing: {
+      normalizeLegacyModelId: (m) => m,
+      normalizeProvider: (r) => r,
+      getProviderOverrides: () => ({}),
+      getGlobalDefaultModel: () => null
+    },
+    delay: async () => undefined
+  });
+
+  const outcome = await engine.execute(
+    {
+      model: 'openai:gpt-4o',
+      promptText: 'Write notes.md',
+      conversationId: 'conv-engine-tools',
+      turnIndex: 1,
+      maxToolSteps: 10,
+      extraTools: [
+        {
+          name: 'write_file',
+          source: 'builtin',
+          riskTier: 'write',
+          scopeKey: 'folder:/docs',
+          definition: {
+            execute: async () => ({ saved: true })
+          }
+        }
+      ]
+    },
+    {
+      onToolEvent: (event) => {
+        if (event.type === 'tool-approval-required' && !approvalResolved) {
+          approvalResolved = true;
+          events.push({ type: event.type, requestId: event.request.requestId });
+          gate.resolveDecision({ requestId: event.request.requestId, action: 'allow-once' });
+          return;
+        }
+        events.push({ type: event.type });
+      }
+    }
+  );
+
+  assert.equal(outcome.status, 'completed');
+  assert.equal(outcome.stepLimitReached, true);
+  assert.match(outcome.text || '', /maximum tool step limit/i);
+  assert.equal(approvalResolved, true);
+  assert.equal(outcome.toolActivity?.length, 1);
+  assert.equal(outcome.toolActivity?.[0]?.toolName, 'write_file');
+  assert.equal(outcome.toolActivity?.[0]?.status, 'completed');
 });

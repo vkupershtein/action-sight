@@ -653,3 +653,45 @@ test('OpenRouter Gemini keeps omitting reasoning for Default in both generation 
     assert.equal(requests.length, 4);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+test('ChatGPT serializes execution-denied refusals and sanitized MCP tool names inside actionsight namespace', async () => {
+  const { translatePromptToResponsesInput, translateToolsToResponsesFormat } = require('../chatgpt-ai-provider');
+
+  const translatedTools = translateToolsToResponsesFormat([
+    {
+      type: 'function',
+      name: 'mcp_github__list_issues',
+      description: 'List issues',
+      inputSchema: { type: 'object', properties: {} }
+    }
+  ], false);
+
+  assert.equal(translatedTools[0].type, 'namespace');
+  assert.equal(translatedTools[0].name, 'actionsight');
+  assert.equal(translatedTools[0].tools[0].name, 'mcp_github__list_issues');
+
+  const translatedInput = translatePromptToResponsesInput([
+    {
+      role: 'tool',
+      content: [
+        {
+          type: 'tool-result',
+          toolCallId: 'call-denied-1',
+          toolName: 'mcp_github__list_issues',
+          output: {
+            type: 'execution-denied',
+            reason: 'The user denied execution. User note: Not now.'
+          }
+        }
+      ]
+    }
+  ]);
+
+  assert.deepEqual(translatedInput, [
+    {
+      type: 'function_call_output',
+      call_id: 'call-denied-1',
+      output: 'The user denied execution. User note: Not now.'
+    }
+  ]);
+});

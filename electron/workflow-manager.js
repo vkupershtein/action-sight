@@ -11,6 +11,7 @@ const { randomUUID } = require('crypto');
 const { buildPromptFallbackTitle } = require('../dist/electron/electron/ai-execution');
 const { serializeStoredAttachments } = require('../dist/electron/src/shared/attachments');
 const { serializeTurnUsage } = require('../dist/electron/src/shared/token-usage');
+const { serializeToolActivity } = require('../dist/electron/src/shared/tool-runtime');
 
 class WorkflowManager {
   constructor(
@@ -55,6 +56,7 @@ class WorkflowManager {
     this.currentInitialSelectedAttachments = [];
     this.currentInitialAttachmentParts = [];
     this.currentTurnAttachments = [];
+    this.currentTurnToolActivity = [];
     this.responseReviewBootstrap = {};
     this.currentStreamTarget = 'review';
     this.pendingHotkeyInvocationOptions = this.buildInvocationOptions();
@@ -861,6 +863,7 @@ class WorkflowManager {
     this.currentInitialSelectedAttachments = [];
     this.currentInitialAttachmentParts = [];
     this.currentTurnAttachments = [];
+    this.currentTurnToolActivity = [];
     this.responseReviewBootstrap = {};
     this.currentStreamTarget = 'review';
     this.pendingHotkeyInvocationOptions = this.buildInvocationOptions();
@@ -1091,6 +1094,7 @@ class WorkflowManager {
     costQualityTradeoff,
     reasoningEffort,
     correlationId,
+    maxToolSteps,
     regenerate = false
   }) {
     if (!this.aiExecutionEngine) {
@@ -1152,6 +1156,7 @@ class WorkflowManager {
     this.currentStatusText = '';
     this.currentResponseCompleted = false;
     this.currentTurnUsage = null;
+    this.currentTurnToolActivity = [];
     this.currentStreamTarget = streamTarget === 'main' ? 'main' : 'review';
     this.lastInteractionFlush = 0;
     this.lastInteractionLength = 0;
@@ -1167,6 +1172,7 @@ class WorkflowManager {
           model: existingRegenerateTurn.model,
           response_text: existingRegenerateTurn.response_text ?? '',
           usage_json: existingRegenerateTurn.usage_json ?? null,
+          tool_activity_json: existingRegenerateTurn.tool_activity_json ?? null,
           status: existingRegenerateTurn.status || 'completed',
           error: existingRegenerateTurn.error ?? null
         }
@@ -1198,7 +1204,11 @@ class WorkflowManager {
         costQualityTradeoff,
         reasoningEffort,
         credential: apiKey || null,
-        correlationId
+        correlationId,
+        conversationId: effectiveConversationId,
+        turnIndex: effectiveTurnIndex,
+        streamTarget: this.currentStreamTarget,
+        ...(typeof maxToolSteps === 'number' ? { maxToolSteps } : {})
       },
       {
         onStart: ({ primaryModel, credential }) => {
@@ -1264,6 +1274,9 @@ class WorkflowManager {
         onStatus: (statusText) => {
           this.onStatusUpdate(statusText);
         },
+        onToolEvent: (event) => {
+          this.emitToolLifecycleEvent(event);
+        },
         onDelta: ({ fullText, model: resolvedModel }) => {
           this.currentResponse = fullText;
           if (resolvedModel) {
@@ -1271,9 +1284,10 @@ class WorkflowManager {
           }
           this.onResponseUpdate(fullText);
         },
-        onComplete: ({ text, model: completedModel, usage }) => {
+        onComplete: ({ text, model: completedModel, usage, toolActivity }) => {
           this.currentResponse = text;
           this.currentTurnUsage = usage ?? null;
+          this.currentTurnToolActivity = Array.isArray(toolActivity) ? toolActivity : [];
           this.currentRegenerateRollback = null;
           this.onResponseReady(text);
           this.onResponseComplete();
@@ -1281,13 +1295,16 @@ class WorkflowManager {
             model: completedModel,
             status: 'completed',
             response_text: text,
-            usage_json: serializeTurnUsage(usage)
+            usage_json: serializeTurnUsage(usage),
+            tool_activity_json: serializeToolActivity(this.currentTurnToolActivity)
           });
         },
         onCancelled: (reason) => {
           if (!this.restoreRegenerateRollbackIfEmpty()) {
+            const serializedTools = serializeToolActivity(this.currentTurnToolActivity);
             this.updateInteraction({
               ...(this.currentResponse.trim() ? { response_text: this.currentResponse } : {}),
+              ...(serializedTools ? { tool_activity_json: serializedTools } : {}),
               status: reason || 'cancelled'
             });
           }
@@ -1317,6 +1334,7 @@ class WorkflowManager {
       model: rollback.model,
       response_text: rollback.response_text,
       usage_json: rollback.usage_json ?? null,
+      tool_activity_json: rollback.tool_activity_json ?? null,
       status: rollback.status,
       error: rollback.error
     });
@@ -1331,6 +1349,7 @@ class WorkflowManager {
     this.currentResponse = '';
     this.currentStatusText = '';
     this.currentTurnUsage = null;
+    this.currentTurnToolActivity = [];
     this.lastInteractionFlush = 0;
     this.lastInteractionLength = 0;
     this.updateInteraction({ response_text: '', status: 'streaming', error: null });
@@ -1533,6 +1552,28 @@ class WorkflowManager {
   }
 
   /**
+   * Forward one structured tool lifecycle event to the main window renderer.
+   * @param {object} event Tool lifecycle event payload.
+   * @returns {void}
+   */
+  emitToolLifecycleEvent(event) {
+    if (!this.mainWindow || this.mainWindow.isDestroyed() || !event) return;
+    if (event.type === 'tool-result' || event.type === 'tool-error') {
+      const idx = this.currentTurnToolActivity.findIndex((item) => item.callId === event.entry?.callId);
+      if (idx >= 0) {
+        this.currentTurnToolActivity[idx] = event.entry;
+      } else if (event.entry) {
+        this.currentTurnToolActivity.push(event.entry);
+      }
+    }
+    try {
+      this.mainWindow.webContents.send('tool-lifecycle-event', event);
+    } catch (error) {
+      console.warn('[Workflow] Failed to emit tool lifecycle event:', error?.message || error);
+    }
+  }
+
+  /**
    * Emit stream completion payload to main-window inline chat surface.
    * @returns {void}
    */
@@ -1545,7 +1586,8 @@ class WorkflowManager {
       turnIndex: Number.isInteger(this.currentTurnIndex) ? this.currentTurnIndex : 0,
       templateId: this.currentTemplate?.id ?? null,
       turnAttachments: Array.isArray(this.currentTurnAttachments) ? this.currentTurnAttachments : [],
-      usage: this.currentTurnUsage ?? null
+      usage: this.currentTurnUsage ?? null,
+      toolActivity: Array.isArray(this.currentTurnToolActivity) ? this.currentTurnToolActivity : []
     });
   }
 
@@ -1583,7 +1625,8 @@ class WorkflowManager {
       turnIndex: Number.isInteger(this.currentTurnIndex) ? this.currentTurnIndex : 0,
       templateId: this.currentTemplate?.id ?? null,
       turnAttachments: Array.isArray(this.currentTurnAttachments) ? this.currentTurnAttachments : [],
-      usage: this.currentTurnUsage ?? null
+      usage: this.currentTurnUsage ?? null,
+      toolActivity: Array.isArray(this.currentTurnToolActivity) ? this.currentTurnToolActivity : []
     });
   }
 

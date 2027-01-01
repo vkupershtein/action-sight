@@ -143,6 +143,7 @@ async function bootstrapMainWindow(): Promise<void> {
     getLlmSettings: () => electronApi.getLlmSettings(),
     requestLlmResponse: (payload) => electronApi.requestLlmResponse(payload),
     cancelResponseStreaming: () => electronApi.cancelResponseStreaming(),
+    resolveToolApproval: (decision) => electronApi.resolveToolApproval(decision),
     replaceTextAndClose: (text) => electronApi.replaceTextAndClose(text),
     getInteractionConversation: (id) => electronApi.getInteractionConversation(id),
     forkInteractionConversation: (payload) => electronApi.forkInteractionConversation(payload),
@@ -254,6 +255,13 @@ async function bootstrapMainWindow(): Promise<void> {
     }),
     setUsageDisplaySettings: (patch) => electronApi.setUsageDisplaySettings?.(patch) ?? Promise.resolve({ success: false }),
     applyUsageDisplaySettings: (settings) => workspaceStore.getState().setUsageDisplaySettings(settings),
+    getToolApprovalSettings: () => electronApi.getToolApprovalSettings?.() ?? Promise.resolve({
+      autoApproveWrites: false,
+      blockedFilePatterns: []
+    }),
+    setToolApprovalSettings: (patch) => electronApi.setToolApprovalSettings?.(patch) ?? Promise.resolve({ success: false }),
+    resetBlockedFilePatterns: () => electronApi.resetBlockedFilePatterns?.() ?? Promise.resolve({ success: false }),
+    onToolApprovalSettingsChanged: (cb) => electronApi.onToolApprovalSettingsChanged?.(cb),
     getOpenRouterAuthStatus: () => electronApi.getOpenRouterAuthStatus(),
     getOpenRouterKeyStatus: () => electronApi.getOpenRouterKeyStatus(),
     startOpenRouterOAuth: () => electronApi.startOpenRouterOAuth(),
@@ -496,6 +504,9 @@ async function bootstrapMainWindow(): Promise<void> {
   });
   electronApi.onLlmError?.((payload) => {
     chatSessionStore.getState().handleLlmError(payload as { error?: string; message?: string });
+  });
+  electronApi.onToolLifecycleEvent?.((event) => {
+    chatSessionStore.getState().handleToolLifecycleEvent(event);
   });
 
   window.addEventListener('templates-changed', () => {

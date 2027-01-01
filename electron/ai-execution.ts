@@ -1,5 +1,10 @@
 import { hasToolCall, stepCountIs } from 'ai';
 import { mergeTurnUsages, type TurnUsage } from '../src/shared/token-usage';
+import {
+  compactToolActivityForPersistence,
+  type ToolActivityEntry,
+  type ToolLifecycleEvent
+} from '../src/shared/tool-runtime';
 import type {
   ProviderAdapter,
   ProviderId,
@@ -7,6 +12,13 @@ import type {
   ProviderStreamEvent,
   ProviderStreamResult
 } from './ai-provider-adapters';
+import {
+  createBuiltInToolRegistrations,
+  resolveEffectiveToolStepBudget,
+  ToolApprovalGate,
+  ToolRuntime,
+  type ToolRegistration
+} from './tool-runtime';
 
 export interface RouteOptions {
   correlationId?: string | null;
@@ -85,6 +97,7 @@ export interface AiExecutionEngineDeps {
   createWebFetchTools?: WebFetchToolFactory | null;
   resolveWebSearchForRequest?: WebSearchToolResolver | null;
   attachmentManager?: AttachmentHydratorAdapter | null;
+  toolApprovalGate?: ToolApprovalGate | null;
   estimateCost?: (params: { providerId: ProviderId; model: string; usage: TurnUsage }) => number | null;
   delay?: (ms: number) => Promise<void>;
   maxSameCandidateRetries?: number;
@@ -113,6 +126,11 @@ export interface ExecuteRequestInput {
   reasoningEffort?: string | null;
   credential?: string | null;
   correlationId?: string | null;
+  conversationId?: string | null;
+  turnIndex?: number | null;
+  streamTarget?: 'main' | 'review';
+  maxToolSteps?: number | null;
+  extraTools?: ToolRegistration[] | null;
 }
 
 export interface ExecuteRequestCallbacks {
@@ -121,7 +139,15 @@ export interface ExecuteRequestCallbacks {
   onResetOutput?: () => void;
   onDelta?: (info: { fullText: string; model?: string }) => void;
   onStatus?: (statusText: string) => void;
-  onComplete?: (info: { text: string; model: string; sources: CitationSource[]; usage?: TurnUsage | null }) => void;
+  onToolEvent?: (event: ToolLifecycleEvent) => void;
+  onComplete?: (info: {
+    text: string;
+    model: string;
+    sources: CitationSource[];
+    usage?: TurnUsage | null;
+    toolActivity?: ToolActivityEntry[];
+    stepLimitReached?: boolean;
+  }) => void;
   onCancelled?: (reason: string) => void;
   onError?: (message: string, code?: string) => void;
 }
@@ -132,6 +158,8 @@ export interface ExecuteRequestOutcome {
   model?: string;
   sources?: CitationSource[];
   usage?: TurnUsage | null;
+  toolActivity?: ToolActivityEntry[];
+  stepLimitReached?: boolean;
   error?: string;
   code?: string;
 }
@@ -360,6 +388,8 @@ export class AiExecutionEngine {
   private readonly createWebFetchTools: WebFetchToolFactory | null;
   private readonly resolveWebSearchForRequest: WebSearchToolResolver | null;
   private readonly attachmentManager: AttachmentHydratorAdapter | null;
+  private readonly toolApprovalGate: ToolApprovalGate;
+  private readonly toolRuntime: ToolRuntime;
   private readonly estimateCost: ((params: { providerId: ProviderId; model: string; usage: TurnUsage }) => number | null) | null;
   private readonly delay: (ms: number) => Promise<void>;
   private readonly maxSameCandidateRetries: number;
@@ -377,6 +407,8 @@ export class AiExecutionEngine {
     this.createWebFetchTools = deps.createWebFetchTools ?? null;
     this.resolveWebSearchForRequest = deps.resolveWebSearchForRequest ?? null;
     this.attachmentManager = deps.attachmentManager ?? null;
+    this.toolApprovalGate = deps.toolApprovalGate ?? new ToolApprovalGate();
+    this.toolRuntime = new ToolRuntime(this.toolApprovalGate);
     this.estimateCost = deps.estimateCost ?? null;
     this.delay = deps.delay ?? defaultDelay;
     this.maxSameCandidateRetries = deps.maxSameCandidateRetries ?? 1;
@@ -626,9 +658,31 @@ export class AiExecutionEngine {
     let currentStatusText = '';
     let resolvedModel = candidates[0];
     const currentSources: CitationSource[] = [];
+    let toolActivityEntries: ToolActivityEntry[] = [];
+    let stepLimitReached = false;
     let passUsages: TurnUsage[] = [];
     let lastError: unknown = null;
     let succeeded = false;
+
+    const conversationId = typeof input.conversationId === 'string' && input.conversationId.trim()
+      ? input.conversationId.trim()
+      : 'default';
+    const turnIndex = typeof input.turnIndex === 'number' && Number.isInteger(input.turnIndex) && input.turnIndex > 0
+      ? input.turnIndex
+      : 1;
+    const streamTarget: 'main' | 'review' = input.streamTarget === 'review' ? 'review' : 'main';
+
+    const recordAndEmitToolEvent = (event: ToolLifecycleEvent): void => {
+      if (event.type === 'tool-start' || event.type === 'tool-result' || event.type === 'tool-error') {
+        const existingIndex = toolActivityEntries.findIndex((entry) => entry.callId === event.entry.callId);
+        if (existingIndex >= 0) {
+          toolActivityEntries[existingIndex] = event.entry;
+        } else {
+          toolActivityEntries.push(event.entry);
+        }
+      }
+      callbacks.onToolEvent?.(event);
+    };
 
     const emitStatus = (statusText: string): void => {
       currentStatusText = statusText;
@@ -673,6 +727,8 @@ export class AiExecutionEngine {
           if (i > 0 || sameCandidateRetryCount > 0) {
             currentResponse = '';
             currentStatusText = '';
+            toolActivityEntries = [];
+            stepLimitReached = false;
             passUsages = [];
             callbacks.onResetOutput?.();
           }
@@ -700,6 +756,30 @@ export class AiExecutionEngine {
               { supportsNativePdf: provider.supportsNativePdf !== false, supportsNativeVideo }
             )
             : null;
+          const extraToolRegistrations = Array.isArray(input.extraTools) ? input.extraTools : [];
+          const hasAgentTools = extraToolRegistrations.some(
+            (registration) => registration.riskTier === 'write' || registration.riskTier === 'destructive' || registration.source === 'mcp'
+          );
+          const builtInRegistrations = createBuiltInToolRegistrations({
+            ...(webFetchTools ?? {}),
+            ...(webSearchTools ?? {}),
+            ...(attachmentTools ?? {})
+          });
+          const mergedRegistrations = [...builtInRegistrations, ...extraToolRegistrations];
+          const runtimeTools = !disableToolsForRequest && mergedRegistrations.length > 0
+            ? this.toolRuntime.buildExecutionToolSet(mergedRegistrations, {
+              conversationId,
+              turnIndex,
+              streamTarget,
+              signal: executionState.controller.signal,
+              onEvent: recordAndEmitToolEvent
+            })
+            : null;
+          const effectiveMaxToolSteps = resolveEffectiveToolStepBudget({
+            requestedMaxSteps: input.maxToolSteps ?? null,
+            hasWebSearchOrAttachmentTools: Boolean(webSearchTools || attachmentTools),
+            hasAgentTools
+          });
 
           callbacks.onAttempt?.({
             model: candidate,
@@ -722,9 +802,8 @@ export class AiExecutionEngine {
                 candidate,
                 enableWebSearch: effectiveEnableWebSearch,
                 fallbackModels: input.fallbackModels ?? null,
-                webFetchTools: disableToolsForRequest ? null : webFetchTools,
-                webSearchTools: disableToolsForRequest ? null : webSearchTools,
-                attachmentTools: disableToolsForRequest ? null : attachmentTools,
+                runtimeTools,
+                effectiveMaxToolSteps,
                 executionMessages,
                 currentMessages,
                 searchPlan: requestState.searchPlan,
@@ -795,6 +874,10 @@ export class AiExecutionEngine {
                 }
               });
 
+              if (executionState.controller.signal.aborted) {
+                throw new Error('AbortError');
+              }
+
               if (result?.usage) {
                 passUsages.push(result.usage);
               }
@@ -829,6 +912,18 @@ export class AiExecutionEngine {
                 resolvedModel = result.model;
               }
 
+              if (Array.isArray(result?.steps) && result.steps.length >= effectiveMaxToolSteps) {
+                const lastStep = result.steps[result.steps.length - 1] as { finishReason?: unknown } | undefined;
+                if (currentResponse.trim().length === 0 || lastStep?.finishReason === 'tool-calls') {
+                  stepLimitReached = true;
+                  const limitNotice = `Reached the maximum tool step limit (${effectiveMaxToolSteps} steps). Ask me to continue if more work is needed.`;
+                  currentResponse = currentResponse.trim().length > 0
+                    ? `${currentResponse.trim()}\n\n_${limitNotice}_`
+                    : limitNotice;
+                  callbacks.onDelta?.({ fullText: currentResponse, model: resolvedModel });
+                }
+              }
+
               succeeded = true;
               stepSucceeded = true;
               break;
@@ -848,11 +943,13 @@ export class AiExecutionEngine {
             if (
               provider.supportsToolFallbackWithoutTools &&
               !disableToolsForRequest &&
-              Boolean(webFetchTools || webSearchTools || attachmentTools) &&
+              Boolean(runtimeTools) &&
               isToolUnsupportedError(error)
             ) {
               disableToolsForRequest = true;
               currentResponse = '';
+              toolActivityEntries = [];
+              stepLimitReached = false;
               passUsages = [];
               emitStatus('Model does not support tools; retrying without tools...');
               callbacks.onResetOutput?.();
@@ -896,18 +993,23 @@ export class AiExecutionEngine {
             };
           }
         }
+        const compactedToolActivity = compactToolActivityForPersistence(toolActivityEntries);
         callbacks.onComplete?.({
           text: currentResponse,
           model: resolvedModel,
           sources: currentSources,
-          usage: turnUsage
+          usage: turnUsage,
+          toolActivity: compactedToolActivity,
+          stepLimitReached
         });
         return {
           status: 'completed',
           text: currentResponse,
           model: resolvedModel,
           sources: currentSources,
-          usage: turnUsage
+          usage: turnUsage,
+          toolActivity: compactedToolActivity,
+          stepLimitReached
         };
       }
 
@@ -1026,9 +1128,8 @@ export class AiExecutionEngine {
     candidate: string;
     enableWebSearch: boolean;
     fallbackModels: string[] | null;
-    webFetchTools: Record<string, unknown> | null;
-    webSearchTools: Record<string, unknown> | null;
-    attachmentTools?: Record<string, unknown> | null;
+    runtimeTools: Record<string, unknown> | null;
+    effectiveMaxToolSteps: number;
     executionMessages: ProviderMessage[];
     currentMessages: ProviderMessage[];
     searchPlan: SearchPlan | null;
@@ -1056,13 +1157,11 @@ export class AiExecutionEngine {
     let stopWhen: unknown;
 
     const localTools: Record<string, unknown> = {
-      ...(params.webFetchTools ?? {}),
-      ...(params.webSearchTools ?? {}),
-      ...(params.attachmentTools ?? {})
+      ...(params.runtimeTools ?? {})
     };
     const localToolNames = Object.keys(localTools);
     const hasLocalTools = localToolNames.length > 0;
-    const localStopWhen = (params.webSearchTools || params.attachmentTools) ? stepCountIs(6) : stepCountIs(4);
+    const localStopWhen = stepCountIs(params.effectiveMaxToolSteps);
 
     const runningSearchPlanningPass =
       params.provider.usesSearchPlanningPass &&

@@ -20,6 +20,8 @@ import { useVanillaStore } from '../stores/use-store';
 import type { WorkspaceStore } from '../stores/workspace-store';
 import { formatTimeLabel, type NormalizedTemplate } from '../stores/workspace-utils';
 import { CodePreviewBlock, MermaidBlock } from './RichMarkdownBlocks';
+import { ToolActivityPanel } from './ToolActivityPanel';
+import { ToolApprovalCard } from './ToolApprovalCard';
 
 export interface ChatStreamProps {
   workspaceStore: WorkspaceStore;
@@ -142,6 +144,9 @@ export function ChatStream({
   const pendingRequestMessages = useVanillaStore(chatSessionStore, (s) => s.pendingRequestMessages);
   const pendingAssistantText = useVanillaStore(chatSessionStore, (s) => s.pendingAssistantText);
   const pendingStatusText = useVanillaStore(chatSessionStore, (s) => s.pendingStatusText);
+  const pendingToolActivity = useVanillaStore(chatSessionStore, (s) => s.pendingToolActivity);
+  const pendingApprovalQueue = useVanillaStore(chatSessionStore, (s) => s.pendingApprovalQueue);
+  const resolvingApprovalIds = useVanillaStore(chatSessionStore, (s) => s.resolvingApprovalIds);
   const isMainStreaming = useVanillaStore(chatSessionStore, (s) => s.isMainStreaming);
   const isReviewStreaming = useVanillaStore(chatSessionStore, (s) => s.isReviewStreaming);
   const activeMessageEditId = useVanillaStore(chatSessionStore, (s) => s.activeMessageEditId);
@@ -160,7 +165,8 @@ export function ChatStream({
 
   const isStreaming = isMainStreaming || isReviewStreaming;
   const messages = chatSessionStore.getState().getDisplayMessages();
-  const hasMessages = messages.length > 0;
+  const hasMessages = messages.length > 0 || pendingToolActivity.length > 0 || pendingApprovalQueue.length > 0;
+  const activeApprovalRequest = pendingApprovalQueue.length > 0 ? pendingApprovalQueue[0] : null;
   let lastAssistantMessageId = '';
   for (let i = detailMessages.length - 1; i >= 0; i -= 1) {
     if (detailMessages[i].role === 'assistant') {
@@ -173,7 +179,7 @@ export function ChatStream({
     if (containerRef.current && hasMessages) {
       containerRef.current.scrollTop = containerRef.current.scrollHeight;
     }
-  }, [hasMessages, messages.length, pendingAssistantText, pendingStatusText]);
+  }, [hasMessages, messages.length, pendingAssistantText, pendingStatusText, pendingToolActivity.length, pendingApprovalQueue.length]);
 
   useEffect(() => {
     if (!activeMessageEditId) {
@@ -254,38 +260,45 @@ export function ChatStream({
                       }}
                     />
                   ) : isAssistant ? (
-                    <div className="chat-msg-content">
-                      {parseRichMarkdownSegments(message.content).map((segment, segmentIndex) => {
-                        if (segment.type === 'mermaid') {
+                    <>
+                      {message.id === 'stream-assistant' && pendingToolActivity.length > 0 ? (
+                        <ToolActivityPanel entries={pendingToolActivity} isLive />
+                      ) : (message.toolActivity && message.toolActivity.length > 0 ? (
+                        <ToolActivityPanel entries={message.toolActivity} />
+                      ) : null)}
+                      <div className="chat-msg-content">
+                        {parseRichMarkdownSegments(message.content).map((segment, segmentIndex) => {
+                          if (segment.type === 'mermaid') {
+                            return (
+                              <MermaidBlock
+                                key={`seg-mermaid-${segmentIndex}`}
+                                code={segment.code}
+                                isComplete={segment.isComplete}
+                                theme={theme}
+                              />
+                            );
+                          }
+                          if (segment.type === 'code-preview') {
+                            return (
+                              <CodePreviewBlock
+                                key={`seg-preview-${segmentIndex}`}
+                                language={segment.language}
+                                code={segment.code}
+                                isComplete={segment.isComplete}
+                                theme={theme}
+                              />
+                            );
+                          }
                           return (
-                            <MermaidBlock
-                              key={`seg-mermaid-${segmentIndex}`}
-                              code={segment.code}
-                              isComplete={segment.isComplete}
-                              theme={theme}
+                            <div
+                              key={`seg-md-${segmentIndex}`}
+                              className="chat-msg-markdown-segment"
+                              dangerouslySetInnerHTML={{ __html: renderMarkdownToSafeHtml(segment.content) }}
                             />
                           );
-                        }
-                        if (segment.type === 'code-preview') {
-                          return (
-                            <CodePreviewBlock
-                              key={`seg-preview-${segmentIndex}`}
-                              language={segment.language}
-                              code={segment.code}
-                              isComplete={segment.isComplete}
-                              theme={theme}
-                            />
-                          );
-                        }
-                        return (
-                          <div
-                            key={`seg-md-${segmentIndex}`}
-                            className="chat-msg-markdown-segment"
-                            dangerouslySetInnerHTML={{ __html: renderMarkdownToSafeHtml(segment.content) }}
-                          />
-                        );
-                      })}
-                    </div>
+                        })}
+                      </div>
+                    </>
                   ) : (
                     <>
                       <UserAttachmentChips attachments={message.attachments} />
@@ -417,6 +430,18 @@ export function ChatStream({
             </Fragment>
           );
         })}
+
+        {activeApprovalRequest ? (
+          <ToolApprovalCard
+            key={activeApprovalRequest.requestId}
+            request={activeApprovalRequest}
+            queuedCount={pendingApprovalQueue.length}
+            isResolving={Boolean(resolvingApprovalIds[activeApprovalRequest.requestId])}
+            onResolve={(decision) => {
+              void chatSessionStore.getState().resolveToolApproval(decision);
+            }}
+          />
+        ) : null}
       </div>
     </section>
   );

@@ -66,6 +66,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
   setAppTheme: (theme) => ipcRenderer.invoke('set-app-theme', theme),
   getUsageDisplaySettings: () => ipcRenderer.invoke('get-usage-display-settings'),
   setUsageDisplaySettings: (patch) => ipcRenderer.invoke('set-usage-display-settings', patch),
+  resolveToolApproval: (decision) => ipcRenderer.invoke('resolve-tool-approval', decision),
+  getToolApprovalSettings: () => ipcRenderer.invoke('get-tool-approval-settings'),
+  setToolApprovalSettings: (patch) => ipcRenderer.invoke('set-tool-approval-settings', patch),
+  resetBlockedFilePatterns: () => ipcRenderer.invoke('reset-blocked-file-patterns'),
+  onToolApprovalSettingsChanged: (callback) => {
+    ipcRenderer.on('tool-approval-settings-changed', (_event, settings) => callback(settings));
+  },
+  onToolLifecycleEvent: (callback) => {
+    ipcRenderer.on('tool-lifecycle-event', (_event, payload) => callback(payload));
+  },
   getSyncStatus: () => ipcRenderer.invoke('sync-get-status'),
   connectGoogleSync: () => ipcRenderer.invoke('sync-connect-google'),
   disconnectGoogleSync: () => ipcRenderer.invoke('sync-disconnect'),

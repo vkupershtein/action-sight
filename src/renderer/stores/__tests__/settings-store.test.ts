@@ -431,4 +431,38 @@ describe('SettingsStore', () => {
     await store.getState().installAppUpdate();
     assert.equal(installCalled, 1);
   });
+
+  it('manages local tool approval settings and resets blocked file patterns', async () => {
+    const fake = createFakeSettingsApi();
+    let persisted = {
+      autoApproveWrites: false,
+      blockedFilePatterns: ['.env', '*.pem']
+    };
+    fake.api.getToolApprovalSettings = async () => ({
+      autoApproveWrites: persisted.autoApproveWrites,
+      blockedFilePatterns: [...persisted.blockedFilePatterns]
+    });
+    fake.api.setToolApprovalSettings = async (patch) => {
+      persisted = {
+        autoApproveWrites: patch.autoApproveWrites ?? persisted.autoApproveWrites,
+        blockedFilePatterns: patch.blockedFilePatterns ?? persisted.blockedFilePatterns
+      };
+      return { success: true, settings: { ...persisted, blockedFilePatterns: [...persisted.blockedFilePatterns] } };
+    };
+    fake.api.resetBlockedFilePatterns = async () => {
+      persisted = { ...persisted, blockedFilePatterns: ['.env', '.env.*', '*.pem'] };
+      return { success: true, settings: { ...persisted, blockedFilePatterns: [...persisted.blockedFilePatterns] } };
+    };
+
+    const store = createSettingsStore(fake.api);
+    await store.getState().refreshToolApprovalSettings();
+    assert.equal(store.getState().toolApprovalSettings.autoApproveWrites, false);
+    assert.deepEqual(store.getState().toolApprovalSettings.blockedFilePatterns, ['.env', '*.pem']);
+
+    await store.getState().updateToolApprovalSettings({ autoApproveWrites: true });
+    assert.equal(store.getState().toolApprovalSettings.autoApproveWrites, true);
+
+    await store.getState().resetBlockedFilePatterns();
+    assert.deepEqual(store.getState().toolApprovalSettings.blockedFilePatterns, ['.env', '.env.*', '*.pem']);
+  });
 });
